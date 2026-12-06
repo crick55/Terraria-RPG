@@ -1,0 +1,17 @@
+{
+  "name": "Les Chroniques de Terraria",
+  "short_name": "Terraria RPG",
+  "start_url": "./index.html",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#06050c",
+  "theme_color": "#5a189a",
+  "icons": [
+    {
+      "src": "https://cdn-icons-png.flaticon.com/512/3408/3408506.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

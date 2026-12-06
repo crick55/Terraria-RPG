@@ -172,7 +172,6 @@
       }
 
       create() {
-        // Découpe automatique en 4 cases égales selon la vraie taille de chaque image
         this.sliceSheetInFour('timio_raw', 'timio');
         this.sliceSheetInFour('galathea_raw', 'galathea');
         this.sliceSheetInFour('celes_raw', 'celes');
@@ -244,7 +243,7 @@
         this.anims.create({ key: 'timio_run', frames: this.anims.generateFrameNumbers('timio', { start: 1, end: 2 }), frameRate: 8, repeat: -1 });
         this.anims.create({ key: 'timio_action', frames: [{ key: 'timio', frame: 3 }], frameRate: 1 });
 
-        // Galathea (0: repos, 1-2: course, 3: lancer)
+        // Galathea (0: repos, 1-2: course, 3: lancer de chaussure)
         this.anims.create({ key: 'galathea_idle', frames: [{ key: 'galathea', frame: 0 }], frameRate: 1 });
         this.anims.create({ key: 'galathea_run', frames: this.anims.generateFrameNumbers('galathea', { start: 1, end: 2 }), frameRate: 8, repeat: -1 });
         this.anims.create({ key: 'galathea_action', frames: [{ key: 'galathea', frame: 3 }], frameRate: 1 });
@@ -304,7 +303,7 @@
         this.add.image(110, GAME_HEIGHT - 78, 'crystal').setScale(1.3);
         this.add.image(GAME_WIDTH - 110, GAME_HEIGHT - 78, 'crystal').setScale(1.3);
 
-        // Les 3 vrais sprites calibrés à la même hauteur sur l'écran titre
+        // Les 3 héros calibrés sur l'écran titre
         fitSpriteHeight(this.add.sprite(cx - 90, GAME_HEIGHT - 102, 'galathea', 0), 76);
         fitSpriteHeight(this.add.sprite(cx, GAME_HEIGHT - 104, 'timio', 0), 80);
         fitSpriteHeight(this.add.sprite(cx + 90, GAME_HEIGHT - 102, 'celes', 0), 76);
@@ -364,6 +363,7 @@
 
     // =========================================================
     // SCÈNE 3 : NIVEAU 1.1 — LES CAVERNES DE BRUTUS
+    // Acte 1 : Timio -> Acte 2 : Celès -> Acte 3 : Galathea
     // =========================================================
     class CaveLevelScene extends Phaser.Scene {
       constructor() { super('CaveLevelScene'); }
@@ -433,32 +433,31 @@
         this.currentAct = 1;
         this.activeHeroKey = 'timio';
         this.actionAnimLock = false;
-        this.galatheaThrowing = false;
         this.oxygen = 100;
         this.wasUnderwater = false;
         this.dialogueActive = false;
         this.dialogueQueue = [];
         this.checkpoint = { x: 80, y: 340 };
 
-        // --- JOUEUR PRINCIPAL (TIMIO) ---
+        // --- ACTE 1 : TIMIO COMMENCE ---
         this.player = this.physics.add.sprite(80, 340, 'timio', 0);
         this.applyHeroScaleAndHitbox('timio');
         this.player.setCollideWorldBounds(true);
         this.player.setBounce(0.02);
         this.player.setDepth(10);
 
-        // --- PNJ GALATHEA & CELÈS ---
-        this.galatheaNPC = fitSpriteHeight(
-          this.physics.add.sprite(1550, 384, 'galathea', 0).setImmovable(true).setDepth(10),
-          HERO_TARGET_H
-        );
-        this.galatheaNPC.body.allowGravity = false;
-
+        // --- PNJ À REJOINDRE : CELÈS (fin Acte 1) puis GALATHEA (fin Acte 2) ---
         this.celesNPC = fitSpriteHeight(
-          this.physics.add.sprite(2920, 384, 'celes', 0).setImmovable(true).setDepth(10),
+          this.physics.add.sprite(1550, 384, 'celes', 0).setImmovable(true).setDepth(10),
           HERO_TARGET_H
         );
         this.celesNPC.body.allowGravity = false;
+
+        this.galatheaNPC = fitSpriteHeight(
+          this.physics.add.sprite(2920, 384, 'galathea', 0).setImmovable(true).setDepth(10),
+          HERO_TARGET_H
+        );
+        this.galatheaNPC.body.allowGravity = false;
 
         // --- BOSS BRUTUS ---
         this.brutus = fitSpriteHeight(
@@ -485,7 +484,7 @@
         this.cameras.main.setBounds(0, 0, this.worldWidth, this.worldHeight);
         this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
 
-        // Masque d'obscurité de l'Acte 1
+        // Masque d'obscurité de l'Acte 1 (lampe torche de Timio)
         this.darknessRT = this.add.renderTexture(0, 0, GAME_WIDTH, GAME_HEIGHT)
           .setOrigin(0, 0).setScrollFactor(0).setDepth(25);
         this.lightBrush = this.make.graphics({ x: 0, y: 0, add: false });
@@ -498,7 +497,7 @@
         this.startDialogue([
           { speaker: 'GALATHEA (au loin)', portraitFrame: 1, color: '#72efdd', text: "Mais où sommes-nous ?! Que se passe-t-il ? Est-ce que tout le monde va bien ?" },
           { speaker: 'CELÈS', portraitFrame: 2, color: '#ff9ebb', text: "Je ne sais pas, il fait si sombre... Timio ? Tu es là ?" },
-          { speaker: 'TIMIO', portraitFrame: 0, color: '#c4b0ff', text: "Pas de réseau sur mon téléphone... J'allume la lampe torche. Je dois trouver une sortie !" }
+          { speaker: 'TIMIO', portraitFrame: 0, color: '#c4b0ff', text: "Pas de réseau sur mon téléphone... J'allume la lampe torche. Je dois rejoindre Celès !" }
         ]);
       }
 
@@ -801,7 +800,7 @@
           }
         }
 
-        // Animation de Celès / du héros actif (sans jamais changer de personnage)
+        // Animation du personnage actif unique
         if (!this.actionAnimLock) {
           if (!this.player.body.blocked.down && !isUnderwater) {
             this.player.anims.play(`${this.activeHeroKey}_action`, true);
@@ -809,24 +808,6 @@
             this.player.anims.play(`${this.activeHeroKey}_run`, true);
           } else {
             this.player.anims.play(`${this.activeHeroKey}_idle`, true);
-          }
-        }
-
-        // À l'Acte 3, Galathea suit Celès juste derrière elle sur le même niveau
-        if (this.currentAct === 3 && this.galatheaNPC.visible) {
-          const offset = this.player.flipX ? 45 : -45;
-          const targetX = this.player.x + offset;
-          const dist = Math.abs(targetX - this.galatheaNPC.x);
-          this.galatheaNPC.x = Phaser.Math.Linear(this.galatheaNPC.x, targetX, 0.14);
-          this.galatheaNPC.y = this.player.y;
-          this.galatheaNPC.setFlipX(this.player.flipX);
-
-          if (!this.galatheaThrowing) {
-            if (dist > 4) {
-              this.galatheaNPC.anims.play('galathea_run', true);
-            } else {
-              this.galatheaNPC.anims.play('galathea_idle', true);
-            }
           }
         }
 
@@ -885,7 +866,6 @@
         if (this.currentAct === 2) {
           this.brutus.setPosition(this.checkpoint.x - 165, 330);
         } else if (this.currentAct === 3) {
-          this.galatheaNPC.setPosition(this.checkpoint.x - 45, this.checkpoint.y);
           this.brutus.setPosition(3460, 330);
           this.brutus.setFlipX(true);
           this.brutus.anims.play('brutus_idle', true);
@@ -895,18 +875,19 @@
       }
 
       handleActTriggers() {
+        // --- PASSAGE ACTE 1 (TIMIO) -> ACTE 2 (CELÈS) ---
         if (this.currentAct === 1 && this.player.x >= 1490) {
           this.currentAct = 2;
-          this.activeHeroKey = 'galathea';
+          this.activeHeroKey = 'celes';
           this.checkpoint = { x: 1560, y: 340 };
 
-          this.galatheaNPC.setVisible(false);
-          this.applyHeroScaleAndHitbox('galathea');
+          this.celesNPC.setVisible(false);
+          this.applyHeroScaleAndHitbox('celes');
           this.player.setPosition(1560, 340);
 
-          this.heroPortrait.setFrame(1);
-          this.heroNameText.setText('GALATHEA — Acte 2/3').setColor('#72efdd');
-          this.objectiveText.setText('Fuis Brutus et traverse la rivière !');
+          this.heroPortrait.setFrame(2);
+          this.heroNameText.setText('CELÈS — Acte 2/3').setColor('#ff9ebb');
+          this.objectiveText.setText('Fuis Brutus et rejoins Galathea !');
 
           this.brutus.setPosition(1730, 330);
           this.brutus.setVisible(true);
@@ -915,9 +896,9 @@
           sfx.roar();
 
           this.startDialogue([
-            { speaker: 'GALATHEA', portraitFrame: 1, color: '#72efdd', text: "Oh quel bonheur de te retrouver Célestine ! ... Euh bonjour ?!" },
+            { speaker: 'CELÈS', portraitFrame: 2, color: '#ff9ebb', text: "Timio, tu as trouvé un passage ! Attends... c'est quoi ce bruit derrière nous ?!" },
             { speaker: 'BRUTUS', portraitFrame: 3, color: '#ff595e', text: "GROOOAAAAAAH !!" },
-            { speaker: 'GALATHEA', portraitFrame: 1, color: '#72efdd', text: "Au secours !! Il a un gourdin ! Cours vers la rivière !" }
+            { speaker: 'CELÈS', portraitFrame: 2, color: '#ff9ebb', text: "Un géant avec un gourdin ! Vite, traverse la rivière vers Galathea !" }
           ], () => {
             this.brutus.setPosition(1450, 330);
             this.brutusState = 'chasing';
@@ -925,24 +906,20 @@
           });
         }
 
+        // --- PASSAGE ACTE 2 (CELÈS) -> ACTE 3 (GALATHEA SEULE) ---
         if (this.currentAct === 2 && this.player.x >= 2880) {
           this.currentAct = 3;
-          this.activeHeroKey = 'celes';
+          this.activeHeroKey = 'galathea';
           this.checkpoint = { x: 2940, y: 340 };
 
-          // Joueur bascule sur Celès
-          this.celesNPC.setVisible(false);
-          this.applyHeroScaleAndHitbox('celes');
+          // On bascule uniquement sur Galathea (personne d'autre ne la suit)
+          this.galatheaNPC.setVisible(false);
+          this.applyHeroScaleAndHitbox('galathea');
           this.player.setPosition(2940, 340);
 
-          // Galathea réapparaît juste derrière Celès sur le sol
-          this.galatheaNPC.setPosition(2895, 384);
-          this.galatheaNPC.setVisible(true);
-          this.galatheaNPC.anims.play('galathea_idle', true);
-
-          this.heroPortrait.setFrame(2);
-          this.heroNameText.setText('CELÈS & GALATHEA — Acte 3/3').setColor('#ff9ebb');
-          this.objectiveText.setText('1) B: Chaussure (Galathea)  2) C: Flash (Celès) !');
+          this.heroPortrait.setFrame(1);
+          this.heroNameText.setText('GALATHEA — Acte 3/3').setColor('#72efdd');
+          this.objectiveText.setText('1) B: Chaussure  2) C: Flash Téléphone !');
 
           this.brutus.setPosition(3460, 330);
           this.brutus.setFlipX(true);
@@ -950,9 +927,9 @@
           this.brutusState = 'arena_approaching';
 
           this.startDialogue([
-            { speaker: 'CELÈS', portraitFrame: 2, color: '#ff9ebb', text: "Galathea, attrape ma main ! Voilà, tu es hors de l'eau !" },
+            { speaker: 'GALATHEA', portraitFrame: 1, color: '#72efdd', text: "Celès, par ici ! Prends mon téléphone et passe-moi devant, je m'occupe de lui !" },
             { speaker: 'GALATHEA', portraitFrame: 1, color: '#72efdd', text: "Eh saleté de monstre, tu as abîmé mon brushing ! Prends ma chaussure (Bouton B) !" },
-            { speaker: 'CELÈS', portraitFrame: 2, color: '#ff9ebb', text: "Et dès qu'il est distrait, je l'aveugle avec le FLASH de mon téléphone (Bouton C) !" }
+            { speaker: 'CELÈS', portraitFrame: 2, color: '#ff9ebb', text: "Et dès qu'il est sonné, utilise le FLASH du téléphone (Bouton C) pour l'aveugler !" }
           ]);
         }
 
@@ -963,29 +940,26 @@
       }
 
       handleActions() {
-        // Bouton B : Galathea lance sa chaussure (disponible tant que la porte n'est pas ouverte)
+        // Bouton B : Galathea lance sa chaussure avec sa vraie pose de lancer (frame 3)
         if (controls.actionJustPressed && this.currentAct === 3 && !this.doorOpen) {
           sfx.throwShoe();
-          this.galatheaThrowing = true;
-          this.galatheaNPC.anims.play('galathea_action', true);
-          this.time.delayedCall(350, () => {
-            this.galatheaThrowing = false;
-            if (this.galatheaNPC.visible) this.galatheaNPC.anims.play('galathea_idle', true);
-          });
+          this.actionAnimLock = true;
+          this.player.anims.play('galathea_action', true);
+          this.time.delayedCall(350, () => { this.actionAnimLock = false; });
 
-          const dir = this.galatheaNPC.flipX ? -1 : 1;
-          const shoe = this.shoes.create(this.galatheaNPC.x + dir * 20, this.galatheaNPC.y - 5, 'shoe').setDepth(14);
+          const dir = this.player.flipX ? -1 : 1;
+          const shoe = this.shoes.create(this.player.x + dir * 20, this.player.y - 5, 'shoe').setDepth(14);
           shoe.body.allowGravity = false;
           shoe.setVelocityX(dir * 450);
           shoe.setAngularVelocity(dir * 720);
           this.time.delayedCall(1400, () => { if (shoe.active) shoe.destroy(); });
         }
 
-        // Bouton C : Flash téléphone de Celès (toujours réutilisable tant que Brutus n'est pas aveuglé)
+        // Bouton C : Flash du téléphone (toujours utilisable tant que Brutus n'est pas aveuglé)
         if (controls.powerJustPressed && this.currentAct === 3 && !this.doorOpen) {
           sfx.flash();
           this.actionAnimLock = true;
-          this.player.anims.play('celes_action', true);
+          this.player.anims.play('galathea_action', true);
           this.time.delayedCall(350, () => { this.actionAnimLock = false; });
 
           this.cameras.main.flash(400, 255, 255, 255);
@@ -1003,7 +977,7 @@
 
             this.startDialogue([
               { speaker: 'CELÈS', portraitFrame: 2, color: '#ff9ebb', text: "Eh tronche de cake ! *FLASH !*" },
-              { speaker: 'TIMIO', portraitFrame: 0, color: '#c4b0ff', text: "« Tronche de cake » ? Tu as quel âge, 50 ans ?! Vite, Galathea a ouvert un passage dans le mur !" },
+              { speaker: 'TIMIO', portraitFrame: 0, color: '#c4b0ff', text: "« Tronche de cake » ? Tu as quel âge, 50 ans ?! Vite, le passage dans le mur s'est ouvert !" },
               { speaker: 'OBJECTIF', portraitFrame: 1, color: '#72efdd', text: "Cours vers la porte lumineuse à droite pour sortir de la grotte !" }
             ]);
           } else if (this.brutusState !== 'stunned_shoe') {

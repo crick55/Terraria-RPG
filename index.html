@@ -80,8 +80,6 @@
     const GAME_WIDTH = 854;
     const GAME_HEIGHT = 480;
 
-    // Ligne de sol remontée à y = 368 (surface) pour dégager totalement la zone des pouces en bas
-    const GROUND_TOP_Y = 384; // Centre de la tuile supérieure (surface = 368)
     const HERO_TARGET_H = 64;
     const BRUTUS_TARGET_H = 86;
     const PORTRAIT_TARGET_H = 60;
@@ -405,7 +403,7 @@
           .setScrollFactor(0)
           .setTileScale(bgScale, bgScale);
 
-        // Cristaux posés sur le sol (surface y = 368 -> cristal centré à y = 352)
+        // Cristaux posés sur le sol (surface y = 368)
         this.crystalHalos = [];
         const crystalPositions = [180, 620, 1480, 1980, 2380, 3260, 4120, 4480, 4920];
         crystalPositions.forEach(x => {
@@ -439,7 +437,7 @@
         this.platforms = this.physics.add.staticGroup();
         this.buildLevelGeometry();
 
-        // Bassins creusés dans la roche (surface eau à y = 380, fond rocheux à y = 448)
+        // Bassins creusés dans la roche
         this.waterZones = [
           new Phaser.Geom.Rectangle(864, 380, 576, 68),
           new Phaser.Geom.Rectangle(3392, 380, 640, 68)
@@ -464,7 +462,7 @@
         this.player.setBounce(0.02);
         this.player.setDepth(10);
 
-        // --- PNJ CELÈS & GALATHEA (posés sur le sol à y = 336) ---
+        // --- PNJ CELÈS & GALATHEA ---
         this.celesNPC = fitSpriteHeight(
           this.physics.add.sprite(2120, 336, 'celes', 0).setImmovable(true).setDepth(10),
           HERO_TARGET_H
@@ -479,18 +477,18 @@
 
         // --- BOSS BRUTUS ---
         this.brutus = fitSpriteHeight(
-          this.physics.add.sprite(2380, 290, 'brutus', 0).setDepth(11),
+          this.physics.add.sprite(2620, 290, 'brutus', 0).setDepth(11),
           BRUTUS_TARGET_H
         );
         this.brutus.setCollideWorldBounds(true);
         this.brutus.setVisible(false);
         this.brutus.body.enable = false;
-        this.brutus.body.setSize(this.brutus.width * 0.5, this.brutus.height * 0.88);
-        this.brutus.body.setOffset(this.brutus.width * 0.25, this.brutus.height * 0.08);
+        this.brutus.body.setSize(this.brutus.width * 0.45, this.brutus.height * 0.86);
+        this.brutus.body.setOffset(this.brutus.width * 0.27, this.brutus.height * 0.10);
         this.brutusState = 'idle';
         this.brutusBlindTimer = 0;
 
-        // --- ARCHE DE SORTIE EN PIERRE RUNIQUE (posée sur le sol y = 368 -> centre y = 308) ---
+        // --- ARCHE DE SORTIE EN PIERRE RUNIQUE ---
         this.secretDoor = this.add.image(5180, 308, 'cave_door_closed').setDepth(8);
         this.doorGlow = this.add.circle(5180, 308, 62, 0x72efdd, 0.22).setDepth(7).setVisible(false);
         this.doorOpen = false;
@@ -530,7 +528,6 @@
       }
 
       buildLevelGeometry() {
-        // Sol ferme remonté (surface y = 368) pour laisser tout le bas de l'écran aux pouces
         const addFloor = (startX, width) => {
           for (let x = startX; x < startX + width; x += 32) {
             this.platforms.create(x + 16, 384, 'rock_top');
@@ -540,7 +537,6 @@
           }
         };
 
-        // Cuvette creusée pour un lac
         const addWaterBasin = (startX, width) => {
           for (let x = startX; x < startX + width; x += 32) {
             this.platforms.create(x + 16, 448, 'rock_deep');
@@ -558,35 +554,37 @@
         // ACTE 1 : TIMIO (0 -> 2240)
         // =====================================================
         addFloor(0, 288);
-        addPlatform(320, 3, 328);
-        addPlatform(448, 3, 280);
+        addPlatform(320, 3, 320);
+        addPlatform(448, 3, 272);
         addFloor(576, 288);
         addWaterBasin(864, 576);
-        addPlatform(992, 3, 312);
-        addPlatform(1216, 3, 280);
+        addPlatform(992, 3, 304);
+        addPlatform(1216, 3, 272);
         addFloor(1440, 800);
-        addPlatform(1664, 4, 316);
-        addPlatform(1856, 3, 272);
+        addPlatform(1664, 4, 304);
+        addPlatform(1856, 3, 264);
 
         // =====================================================
         // ACTE 2 : CELÈS (2240 -> 4352)
+        // Plateformes placées assez haut (y <= 252) pour que Brutus (86px) passe dessous sans jamais se coincer !
         // =====================================================
         addFloor(2240, 640);
-        addPlatform(2464, 4, 316);
-        addPlatform(2688, 3, 272);
-        addPlatform(2928, 4, 324);
+        addPlatform(2464, 4, 252);
+        addPlatform(2688, 3, 224);
+        addPlatform(2928, 4, 316);
         addFloor(3104, 288);
         addWaterBasin(3392, 640);
-        addPlatform(3520, 3, 320);
-        addPlatform(3744, 3, 288);
+        addPlatform(3520, 3, 304);
+        addPlatform(3744, 3, 272);
         addFloor(4032, 320);
 
         // =====================================================
         // ACTE 3 : GALATHEA (4352 -> 5600)
+        // Plateformes hautes (y <= 252) pour laisser le passage libre à Brutus en dessous
         // =====================================================
         addFloor(4352, 1248);
-        addPlatform(4544, 4, 312);
-        addPlatform(4832, 4, 280);
+        addPlatform(4544, 4, 252);
+        addPlatform(4832, 4, 244);
       }
 
       drawAnimatedWater(time) {
@@ -664,7 +662,6 @@
         const uiDepth = 55;
         this.idleBtnAlpha = 0.34;
 
-        // Seulement 4 boutons compacts tout en bas : ◀ ▶ à gauche, A (SAUT) et B (POUVOIR CONTEXTUEL) à droite
         this.touchButtons = [
           { id: 'left', x: 54, y: GAME_HEIGHT - 44, r: 30, hitR: 44, label: '◀', color: 0x3c2a6e, hold: true },
           { id: 'right', x: 132, y: GAME_HEIGHT - 44, r: 30, hitR: 44, label: '▶', color: 0x3c2a6e, hold: true },
@@ -682,7 +679,6 @@
           }).setOrigin(0.5).setScrollFactor(0).setDepth(uiDepth + 1).setAlpha(0.8);
         });
 
-        // Le bouton spécial B est masqué pendant l'Acte 1 (Timio) pour encore plus de visibilité
         this.specialBtn = this.touchButtons.find(b => b.id === 'special');
         this.setSpecialButtonMode('hidden');
 
@@ -923,8 +919,10 @@
         this.player.setVelocity(0, 0);
         this.oxygen = 100;
         if (this.currentAct === 2) {
-          this.brutus.setPosition(this.checkpoint.x - 260, 290);
-          this.brutusState = 'chasing';
+          // Brutus revient de face devant Celès pour lui barrer la route !
+          this.brutus.setPosition(2620, 290);
+          this.brutus.setFlipX(true);
+          this.brutusState = 'frontal_charge';
           this.brutusBlindTimer = 0;
         } else if (this.currentAct === 3) {
           this.brutus.setPosition(4960, 290);
@@ -936,7 +934,7 @@
       }
 
       handleActTriggers() {
-        // --- PASSAGE ACTE 1 (TIMIO) -> ACTE 2 (CELÈS + FLASH B) ---
+        // --- PASSAGE ACTE 1 (TIMIO) -> ACTE 2 (CELÈS + FLASH B DE FACE) ---
         if (this.currentAct === 1 && this.player.x >= 2070) {
           this.currentAct = 2;
           this.activeHeroKey = 'celes';
@@ -949,21 +947,22 @@
           this.setSpecialButtonMode('flash');
           this.heroPortrait.setFrame(2);
           this.heroNameText.setText('CELÈS — Acte 2/3').setColor('#ff9ebb');
-          this.objectiveText.setText('Fuis Brutus ! Bouton B : Flash Téléphone');
+          this.objectiveText.setText('Brutus arrive de face ! Bouton B : FLASH !');
 
-          this.brutus.setPosition(2360, 290);
+          // Brutus est placé DEVANT Celès (à droite, x = 2620) et regarde vers elle
+          this.brutus.setPosition(2620, 290);
+          this.brutus.setFlipX(true);
           this.brutus.setVisible(true);
           this.brutus.body.enable = true;
           this.brutus.anims.play('brutus_idle', true);
           sfx.roar();
 
           this.startDialogue([
-            { speaker: 'CELÈS', portraitFrame: 2, color: '#ff9ebb', text: "Timio, tu m'as retrouvée ! Attends... c'est quoi ces pas lourds derrière nous ?!" },
+            { speaker: 'CELÈS', portraitFrame: 2, color: '#ff9ebb', text: "Timio, tu m'as retrouvée ! Attention, regarde devant nous dans le tunnel !" },
             { speaker: 'BRUTUS', portraitFrame: 3, color: '#ff595e', text: "GROOOAAAAAAH !!" },
-            { speaker: 'CELÈS', portraitFrame: 2, color: '#ff9ebb', text: "Il fonce sur nous ! Je prends la tête : utilise le FLASH (Bouton B) pour l'éblouir si il approche !" }
+            { speaker: 'CELÈS', portraitFrame: 2, color: '#ff9ebb', text: "Il nous barre la route et fonce droit sur nous ! Vite, utilise le FLASH de mon téléphone (Bouton B) pour l'éblouir et lui passer devant !" }
           ], () => {
-            this.brutus.setPosition(1860, 290);
-            this.brutusState = 'chasing';
+            this.brutusState = 'frontal_charge';
             this.cameras.main.shake(260, 0.012);
           });
         }
@@ -1004,7 +1003,7 @@
       handleActions() {
         if (!controls.specialJustPressed) return;
 
-        // --- ACTE 2 : CELÈS UTILISE SON FLASH (BOUTON B) ---
+        // --- ACTE 2 : CELÈS UTILISE SON FLASH (BOUTON B) SUR BRUTUS DE FACE ---
         if (this.currentAct === 2) {
           sfx.flash();
           this.actionAnimLock = true;
@@ -1014,14 +1013,14 @@
           this.cameras.main.flash(350, 255, 255, 255);
 
           const dist = Math.abs(this.player.x - this.brutus.x);
-          if (dist < 550 && (this.brutusState === 'chasing' || this.brutusState === 'blinded_temp')) {
+          if (dist < 460 && (this.brutusState === 'frontal_charge' || this.brutusState === 'blinded_temp')) {
             this.brutusState = 'blinded_temp';
-            this.brutusBlindTimer = 2800;
+            this.brutusBlindTimer = 3200; // Ébloui pendant 3,2 secondes pour laisser le temps de passer !
             this.brutus.setVelocityX(0);
             this.brutus.anims.play('brutus_blind', true);
-            this.objectiveText.setText("Brutus est ébloui ! Fonce vers Galathea !");
+            this.objectiveText.setText("Il est aveuglé ! Passe vite à droite vers Galathea !");
           } else {
-            this.objectiveText.setText("Brutus est encore loin derrière ! Continue à courir !");
+            this.objectiveText.setText("Approche-toi un peu pour le flasher (B) !");
           }
         }
 
@@ -1066,41 +1065,41 @@
       }
 
       onPlayerTouchBrutus() {
-        if (this.brutusState === 'chasing' || this.brutusState === 'arena_approaching') {
+        // Tant que Brutus est aveuglé par le flash de Celès (blinded_temp), on peut lui passer devant sans mourir !
+        if (this.brutusState === 'frontal_charge' || this.brutusState === 'arena_approaching') {
           sfx.roar();
-          this.respawnAtCheckpoint("Brutus t'a rattrapé ! Recommence !");
+          this.respawnAtCheckpoint("Brutus t'a bloqué ! Utilise le FLASH (B) avant qu'il te touche !");
         }
       }
 
       updateBrutus(delta) {
         if (!this.brutus.visible) return;
 
+        // Brutus aveuglé par le flash de Celès
         if (this.brutusState === 'blinded_temp') {
           this.brutus.setVelocityX(0);
           this.brutusBlindTimer -= delta;
           if (this.brutusBlindTimer <= 0) {
-            this.brutusState = 'chasing';
-            this.objectiveText.setText("Il reprend ses esprits ! Cours !");
+            this.brutusState = 'frontal_charge';
+            this.objectiveText.setText("Il recouvre la vue ! Fonce vers Galathea !");
           }
           return;
         }
 
-        if (this.brutusState === 'chasing') {
-          this.brutus.setFlipX(false);
-          this.brutus.setVelocityX(118);
-          this.brutus.anims.play('brutus_charge', true);
-
-          if (this.brutus.body.blocked.down && (this.brutus.body.blocked.right || this.brutus.body.blocked.left)) {
-            this.brutus.setVelocityY(-460);
+        // Acte 2 : Brutus charge de face (vers la gauche) tant qu'il n'est pas dépassé
+        if (this.brutusState === 'frontal_charge') {
+          if (this.brutus.x > 2180) {
+            this.brutus.setFlipX(true);
+            this.brutus.setVelocityX(-95);
+            this.brutus.anims.play('brutus_charge', true);
+          } else {
+            this.brutus.setVelocityX(0);
+            this.brutus.anims.play('brutus_idle', true);
           }
         } else if (this.brutusState === 'arena_approaching') {
           this.brutus.setFlipX(true);
           this.brutus.setVelocityX(-65);
           this.brutus.anims.play('brutus_charge', true);
-
-          if (this.brutus.body.blocked.down && (this.brutus.body.blocked.left || this.brutus.body.blocked.right)) {
-            this.brutus.setVelocityY(-460);
-          }
         }
       }
 

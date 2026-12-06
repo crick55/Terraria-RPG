@@ -444,3 +444,851 @@
           g.fillRect(mx + 55, 0, 18, 480);
         }
         g.generateTexture('bg_mid', 512, 480);
+
+        // --- 8. CHAUSSURE DE GALATHEA (18x10) ---
+        g.clear();
+        g.fillStyle(0xe63946); g.fillRect(2, 3, 14, 6);
+        g.fillStyle(0xff758f); g.fillRect(4, 1, 8, 3);
+        g.fillStyle(0xffffff); g.fillRect(12, 6, 5, 3);
+        g.generateTexture('shoe', 18, 10);
+
+        // --- 9. PARTICULE LUMINEUSE / BULLE (8x8) ---
+        g.clear();
+        g.fillStyle(0x72efdd); g.fillCircle(4, 4, 3);
+        g.fillStyle(0xffffff); g.fillCircle(3, 3, 1);
+        g.generateTexture('sparkle', 8, 8);
+
+        g.destroy();
+      }
+    }
+
+    // =========================================================
+    // SCÈNE 2 : ÉCRAN TITRE STYLE MEGA DRIVE / OCTOPATH
+    // =========================================================
+    class TitleScene extends Phaser.Scene {
+      constructor() { super('TitleScene'); }
+
+      create() {
+        const cx = GAME_WIDTH / 2;
+        const cy = GAME_HEIGHT / 2;
+
+        // Ciel nocturne profond + lune pixel art
+        this.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x090717);
+
+        // Grande lune lumineuse façon image de référence
+        const moonGlow = this.add.circle(GAME_WIDTH - 150, 105, 68, 0x6c63ff, 0.16);
+        const moon = this.add.circle(GAME_WIDTH - 150, 105, 42, 0xc8d8ff);
+        this.add.circle(GAME_WIDTH - 162, 95, 9, 0xa3b8e8, 0.6);
+        this.add.circle(GAME_WIDTH - 138, 118, 6, 0xa3b8e8, 0.5);
+
+        // Étoiles scintillantes
+        for (let i = 0; i < 65; i++) {
+          const st = this.add.rectangle(
+            Phaser.Math.Between(10, GAME_WIDTH - 10),
+            Phaser.Math.Between(10, GAME_HEIGHT - 120),
+            Phaser.Math.Between(2, 3), Phaser.Math.Between(2, 3),
+            Phaser.Math.RND.pick([0xffffff, 0xb8a1ff, 0x72efdd]),
+            Phaser.Math.FloatBetween(0.3, 1)
+          );
+          this.tweens.add({
+            targets: st, alpha: 0.1, duration: Phaser.Math.Between(700, 1900),
+            yoyo: true, repeat: -1
+          });
+        }
+
+        // Sol de pierre en bas de l'écran titre
+        for (let x = 0; x < GAME_WIDTH + 32; x += 32) {
+          this.add.image(x + 16, GAME_HEIGHT - 48, 'rock_top');
+          this.add.image(x + 16, GAME_HEIGHT - 16, 'rock_deep');
+        }
+        this.add.image(110, GAME_HEIGHT - 78, 'crystal').setScale(1.3);
+        this.add.image(GAME_WIDTH - 110, GAME_HEIGHT - 78, 'crystal').setScale(1.3);
+
+        // Les 3 héros posés sur le pont de pierre
+        const gHero = this.add.image(cx - 85, GAME_HEIGHT - 88, 'galathea_0').setScale(1.4);
+        const tHero = this.add.image(cx, GAME_HEIGHT - 88, 'timio_0').setScale(1.45);
+        const cHero = this.add.image(cx + 85, GAME_HEIGHT - 88, 'celes_0').setScale(1.4);
+
+        // Effet magique violet autour des héros
+        const magicAura = this.add.circle(cx, GAME_HEIGHT - 95, 95, 0x9d4edd, 0.15);
+        this.tweens.add({ targets: magicAura, scale: 1.15, alpha: 0.28, duration: 1400, yoyo: true, repeat: -1 });
+
+        // Titre principal avec ombre portée
+        this.add.text(cx, 54, 'LES CHRONIQUES DE TERRARIA', {
+          fontSize: '32px', fontFamily: 'Courier New', fontStyle: 'bold',
+          color: '#d0bfff', stroke: '#190e36', strokeThickness: 7
+        }).setOrigin(0.5);
+
+        this.add.text(cx, 92, 'CHAPITRE 1 — NIVEAU 1.1 : LES CAVERNES DE BRUTUS', {
+          fontSize: '15px', fontFamily: 'Courier New', fontStyle: 'bold',
+          color: '#72efdd', stroke: '#000000', strokeThickness: 4
+        }).setOrigin(0.5);
+
+        // Cadre narratif du Prologue
+        const box = this.add.rectangle(cx, 195, 670, 126, 0x120e29, 0.88).setStrokeStyle(2, 0x7b2cbf);
+        const prologue =
+          "Bretagne, nuit des 17 ans de Timio...\n" +
+          "En lisant à voix haute les runes d'une étrange carte en bois,\n" +
+          "Timio, Galathea et Celès sont arrachés à leur cabane et projetés\n" +
+          "dans les profondeurs obscures d'un monde inconnu.";
+
+        this.add.text(cx, 195, prologue, {
+          fontSize: '14px', fontFamily: 'Courier New', color: '#ede8ff',
+          align: 'center', lineSpacing: 6
+        }).setOrigin(0.5);
+
+        // Bouton Start interactif
+        const startBtn = this.add.rectangle(cx, 305, 290, 50, 0x5a189a)
+          .setStrokeStyle(3, 0xe0aaff)
+          .setInteractive({ useHandCursor: true });
+
+        const startTxt = this.add.text(cx, 305, '▶ LANCER LE CHAPITRE 1', {
+          fontSize: '16px', fontFamily: 'Courier New', fontStyle: 'bold', color: '#ffffff'
+        }).setOrigin(0.5);
+
+        this.tweens.add({
+          targets: [startBtn, startTxt],
+          scaleX: 1.05, scaleY: 1.05, duration: 650, yoyo: true, repeat: -1
+        });
+
+        startBtn.on('pointerdown', () => {
+          sfx.init();
+          sfx.blip();
+          this.scene.start('CaveLevelScene');
+        });
+      }
+    }
+
+    // =========================================================
+    // SCÈNE 3 : NIVEAU 1.1 — LES CAVERNES DE BRUTUS (VERSION 2.0)
+    // =========================================================
+    class CaveLevelScene extends Phaser.Scene {
+      constructor() { super('CaveLevelScene'); }
+
+      create() {
+        this.worldWidth = 4200;
+        this.worldHeight = 480;
+        this.physics.world.setBounds(0, 0, this.worldWidth, this.worldHeight);
+
+        // 1. ARRIÈRE-PLANS EN PARALLAXE (3 COUCHES DE PROFONDEUR)
+        this.bgFar = this.add.tileSprite(0, 0, GAME_WIDTH, GAME_HEIGHT, 'bg_far')
+          .setOrigin(0, 0).setScrollFactor(0);
+        this.bgMid = this.add.tileSprite(0, 0, GAME_WIDTH, GAME_HEIGHT, 'bg_mid')
+          .setOrigin(0, 0).setScrollFactor(0);
+
+        // Cristaux luminescents & halos dans le décor
+        this.crystalHalos = [];
+        for (let x = 140; x < this.worldWidth; x += 260) {
+          const crys = this.add.image(x, 402, 'crystal').setScale(1.35);
+          const halo = this.add.circle(x, 396, 48, 0x52ffe8, 0.14);
+          this.tweens.add({
+            targets: halo, alpha: 0.26, scale: 1.2,
+            duration: Phaser.Math.Between(1100, 1800), yoyo: true, repeat: -1
+          });
+          this.crystalHalos.push({ x, y: 396, radius: 75 });
+        }
+
+        // Particules magiques flottantes (spores de grotte)
+        this.spores = [];
+        for (let i = 0; i < 45; i++) {
+          const sp = this.add.image(
+            Phaser.Math.Between(0, this.worldWidth),
+            Phaser.Math.Between(40, 410),
+            'sparkle'
+          ).setAlpha(Phaser.Math.FloatBetween(0.2, 0.7)).setScale(Phaser.Math.FloatBetween(0.5, 1.1));
+          this.tweens.add({
+            targets: sp,
+            y: sp.y - Phaser.Math.Between(20, 50),
+            alpha: 0.1,
+            duration: Phaser.Math.Between(1800, 3500),
+            yoyo: true, repeat: -1
+          });
+          this.spores.push(sp);
+        }
+
+        // 2. GÉOMÉTRIE DU NIVEAU (PLATEFORMES)
+        this.platforms = this.physics.add.staticGroup();
+        this.buildLevelGeometry();
+
+        // 3. ZONES D'EAU (LAC DE TIMIO & RIVIÈRE DE GALATHEA)
+        this.waterZones = [
+          new Phaser.Geom.Rectangle(640, 330, 560, 150),
+          new Phaser.Geom.Rectangle(2150, 360, 620, 120)
+        ];
+        this.waterGraphics = this.add.graphics().setDepth(15);
+
+        // Groupes dynamiques
+        this.shoes = this.physics.add.group();
+
+        // État du relais d'équipe
+        this.currentAct = 1;
+        this.activeHeroKey = 'timio';
+        this.animTimer = 0;
+        this.animFrame = 0;
+        this.oxygen = 100;
+        this.wasUnderwater = false;
+        this.dialogueActive = false;
+        this.dialogueQueue = [];
+        this.checkpoint = { x: 80, y: 340 };
+
+        // 4. PERSONNAGE JOUEUR
+        this.player = this.physics.add.sprite(80, 340, 'timio_0');
+        this.player.setCollideWorldBounds(true);
+        this.player.setBounce(0.02);
+        this.player.body.setSize(22, 40);
+        this.player.body.setOffset(7, 4);
+        this.player.setDepth(10);
+
+        // 5. COMPAGNONS & BRUTUS
+        this.galatheaNPC = this.physics.add.sprite(1550, 340, 'galathea_0').setImmovable(true).setDepth(10);
+        this.galatheaNPC.body.allowGravity = false;
+
+        this.celesNPC = this.physics.add.sprite(2920, 340, 'celes_0').setImmovable(true).setDepth(10);
+        this.celesNPC.body.allowGravity = false;
+
+        this.brutus = this.physics.add.sprite(1780, 330, 'brutus').setDepth(11);
+        this.brutus.setCollideWorldBounds(true);
+        this.brutus.setVisible(false);
+        this.brutus.body.enable = false;
+        this.brutus.body.setSize(38, 56);
+        this.brutusState = 'idle';
+
+        // Porte secrète luminescente (Acte 3)
+        this.secretDoor = this.add.rectangle(3650, 330, 40, 124, 0x241e42)
+          .setStrokeStyle(3, 0x9d4edd).setDepth(8);
+        this.doorOpen = false;
+
+        // Collisions
+        this.physics.add.collider(this.player, this.platforms);
+        this.physics.add.collider(this.brutus, this.platforms);
+        this.physics.add.overlap(this.shoes, this.brutus, this.onShoeHitBrutus, null, this);
+        this.physics.add.overlap(this.player, this.brutus, this.onPlayerTouchBrutus, null, this);
+
+        // Caméra
+        this.cameras.main.setBounds(0, 0, this.worldWidth, this.worldHeight);
+        this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
+
+        // 6. COUCHE D'OBSCURITÉ & FAISCEAU LAMPE TORCHE (ACTE 1)
+        this.darknessRT = this.add.renderTexture(0, 0, GAME_WIDTH, GAME_HEIGHT)
+          .setOrigin(0, 0).setScrollFactor(0).setDepth(25);
+        this.lightBrush = this.make.graphics({ x: 0, y: 0, add: false });
+
+        // 7. HUD & CONTRÔLES
+        this.createHUD();
+        this.createTouchControls();
+        this.setupKeyboard();
+
+        // Dialogue d'ouverture
+        this.startDialogue([
+          { speaker: 'GALATHEA (au loin)', portrait: 'galathea_0', color: '#72efdd', text: "Mais où sommes-nous ?! Que se passe-t-il ? Est-ce que tout le monde va bien ?" },
+          { speaker: 'CELÈS', portrait: 'celes_0', color: '#ff9ebb', text: "Je ne sais pas, il fait si sombre... Timio ? Tu es là ?" },
+          { speaker: 'TIMIO', portrait: 'timio_0', color: '#c4b0ff', text: "Pas de réseau sur mon téléphone... J'allume la lampe torche. Je dois trouver une sortie !" }
+        ]);
+      }
+
+      buildLevelGeometry() {
+        const addFloor = (startX, width, y = 432) => {
+          for (let x = startX; x < startX + width; x += 32) {
+            this.platforms.create(x + 16, y, 'rock_top');
+            this.platforms.create(x + 16, y + 32, 'rock_deep');
+          }
+        };
+
+        const addPlatform = (startX, count, y) => {
+          for (let i = 0; i < count; i++) {
+            this.platforms.create(startX + i * 32 + 16, y, 'rock_top');
+          }
+        };
+
+        // ACTE 1 : TIMIO (0 -> 1500)
+        addFloor(0, 320);
+        addPlatform(360, 4, 380);
+        addFloor(520, 120);
+        // Lac glacé
+        addFloor(640, 560, 464);
+        addPlatform(820, 3, 350);
+        addFloor(1200, 450);
+
+        // ACTE 2 : GALATHEA & BRUTUS (1500 -> 2900)
+        addFloor(1650, 500);
+        addPlatform(1850, 3, 355);
+        // Rivière souterraine
+        addFloor(2150, 620, 464);
+        addPlatform(2320, 3, 370);
+        addPlatform(2520, 3, 360);
+        addFloor(2770, 300);
+
+        // ACTE 3 : ARÈNE BRUTUS (2900 -> 3900)
+        addFloor(3070, 800);
+        addPlatform(3180, 3, 350);
+      }
+
+      drawAnimatedWater(time) {
+        this.waterGraphics.clear();
+        this.waterZones.forEach(z => {
+          // Masse d'eau translucide
+          this.waterGraphics.fillStyle(0x0077b6, 0.48);
+          this.waterGraphics.fillRect(z.x, z.y, z.width, z.height);
+
+          // Vagues animées en surface
+          this.waterGraphics.fillStyle(0x72efdd, 0.85);
+          for (let wx = z.x; wx < z.x + z.width - 12; wx += 16) {
+            const waveY = z.y + Math.sin(time * 0.005 + wx * 0.05) * 2;
+            this.waterGraphics.fillRect(wx, waveY, 12, 3);
+          }
+        });
+      }
+
+      // =========================================================
+      // INTERFACE HUD & BOÎTE DE DIALOGUE AVEC PORTRAIT
+      // =========================================================
+      createHUD() {
+        this.hudContainer = this.add.container(0, 0).setScrollFactor(0).setDepth(50);
+
+        const panel = this.add.rectangle(165, 36, 300, 52, 0x100c24, 0.88)
+          .setStrokeStyle(2, 0x9d4edd);
+
+        this.heroPortraitFrame = this.add.rectangle(42, 36, 40, 40, 0x1d163d).setStrokeStyle(2, 0x72efdd);
+        this.heroPortrait = this.add.image(42, 36, 'timio_0').setScale(0.8);
+
+        this.heroNameText = this.add.text(72, 16, 'TIMIO — Acte 1/3', {
+          fontSize: '14px', fontFamily: 'Courier New', fontStyle: 'bold', color: '#c4b0ff'
+        });
+
+        this.objectiveText = this.add.text(72, 36, 'Traverse le lac glacé', {
+          fontSize: '12px', fontFamily: 'Courier New', color: '#ffffff'
+        });
+
+        // Jauge d'oxygène
+        this.oxygenBg = this.add.rectangle(GAME_WIDTH / 2, 28, 184, 16, 0x090717, 0.9)
+          .setStrokeStyle(2, 0x72efdd).setVisible(false);
+        this.oxygenBar = this.add.rectangle(GAME_WIDTH / 2 - 88, 28, 176, 10, 0x72efdd)
+          .setOrigin(0, 0.5).setVisible(false);
+        this.oxygenLabel = this.add.text(GAME_WIDTH / 2, 45, 'OXYGÈNE', {
+          fontSize: '11px', fontFamily: 'Courier New', fontStyle: 'bold', color: '#72efdd'
+        }).setOrigin(0.5).setVisible(false);
+
+        this.hudContainer.add([
+          panel, this.heroPortraitFrame, this.heroPortrait,
+          this.heroNameText, this.objectiveText,
+          this.oxygenBg, this.oxygenBar, this.oxygenLabel
+        ]);
+
+        // Boîte de dialogue RPG avec portrait du personnage qui parle
+        this.dialogueBox = this.add.container(GAME_WIDTH / 2, 122).setScrollFactor(0).setDepth(60).setVisible(false);
+        const dBg = this.add.rectangle(0, 0, 740, 96, 0x100c24, 0.96).setStrokeStyle(3, 0x9d4edd);
+        const pBg = this.add.rectangle(-315, 0, 68, 68, 0x1d163d).setStrokeStyle(2, 0x72efdd);
+        this.dPortrait = this.add.image(-315, 0, 'timio_0').setScale(1.3);
+
+        this.dSpeaker = this.add.text(-265, -34, '', {
+          fontSize: '14px', fontFamily: 'Courier New', fontStyle: 'bold', color: '#72efdd'
+        });
+        this.dText = this.add.text(-265, -12, '', {
+          fontSize: '14px', fontFamily: 'Courier New', color: '#ffffff', wordWrap: { width: 605 }
+        });
+        this.dNext = this.add.text(352, 30, '[Tap / A ▶]', {
+          fontSize: '12px', fontFamily: 'Courier New', fontStyle: 'bold', color: '#c4b0ff'
+        }).setOrigin(1, 0.5);
+
+        dBg.setInteractive().on('pointerdown', () => {
+          sfx.init();
+          sfx.blip();
+          this.advanceDialogue();
+        });
+        this.dialogueBox.add([dBg, pBg, this.dPortrait, this.dSpeaker, this.dText, this.dNext]);
+      }
+
+      createTouchControls() {
+        const uiDepth = 55;
+        const alphaBtn = 0.5;
+
+        const makePadBtn = (x, y, r, label, color, onDown, onUp) => {
+          const circle = this.add.circle(x, y, r, color, alphaBtn)
+            .setScrollFactor(0).setDepth(uiDepth)
+            .setStrokeStyle(2, 0xffffff, 0.75)
+            .setInteractive();
+
+          const txt = this.add.text(x, y, label, {
+            fontSize: '16px', fontFamily: 'Courier New', fontStyle: 'bold', color: '#ffffff', align: 'center'
+          }).setOrigin(0.5).setScrollFactor(0).setDepth(uiDepth + 1);
+
+          circle.on('pointerdown', () => {
+            sfx.init();
+            circle.setAlpha(0.9);
+            onDown();
+          });
+          circle.on('pointerup', () => { circle.setAlpha(alphaBtn); if (onUp) onUp(); });
+          circle.on('pointerout', () => { circle.setAlpha(alphaBtn); if (onUp) onUp(); });
+          return { circle, txt };
+        };
+
+        makePadBtn(68, GAME_HEIGHT - 76, 36, '◀', 0x3c2a6e, () => controls.left = true, () => controls.left = false);
+        makePadBtn(156, GAME_HEIGHT - 76, 36, '▶', 0x3c2a6e, () => controls.right = true, () => controls.right = false);
+
+        this.btnJump = makePadBtn(GAME_WIDTH - 200, GAME_HEIGHT - 64, 34, 'A\nSAUT', 0x0077b6, () => {
+          if (this.dialogueActive) { sfx.blip(); this.advanceDialogue(); return; }
+          controls.jumpJustPressed = true;
+        });
+
+        this.btnAction = makePadBtn(GAME_WIDTH - 124, GAME_HEIGHT - 94, 34, 'B\nACT', 0xd62828, () => {
+          if (this.dialogueActive) { sfx.blip(); this.advanceDialogue(); return; }
+          controls.actionJustPressed = true;
+        });
+
+        this.btnPower = makePadBtn(GAME_WIDTH - 52, GAME_HEIGHT - 124, 34, 'C\nFLASH', 0x7b2cbf, () => {
+          if (this.dialogueActive) { sfx.blip(); this.advanceDialogue(); return; }
+          controls.powerJustPressed = true;
+        });
+      }
+
+      setupKeyboard() {
+        this.cursors = this.input.keyboard.createCursorKeys();
+        this.input.keyboard.on('keydown-SPACE', () => {
+          sfx.init();
+          if (this.dialogueActive) { sfx.blip(); this.advanceDialogue(); }
+          else controls.jumpJustPressed = true;
+        });
+        this.input.keyboard.on('keydown-E', () => {
+          sfx.init();
+          if (!this.dialogueActive) controls.actionJustPressed = true;
+        });
+        this.input.keyboard.on('keydown-F', () => {
+          sfx.init();
+          if (!this.dialogueActive) controls.powerJustPressed = true;
+        });
+      }
+
+      // =========================================================
+      // DIALOGUES
+      // =========================================================
+      startDialogue(lines, onComplete) {
+        this.dialogueActive = true;
+        this.dialogueQueue = [...lines];
+        this.onDialogueComplete = onComplete || null;
+        this.player.setVelocityX(0);
+        this.dialogueBox.setVisible(true);
+        this.advanceDialogue();
+      }
+
+      advanceDialogue() {
+        if (this.dialogueQueue.length === 0) {
+          this.dialogueActive = false;
+          this.dialogueBox.setVisible(false);
+          if (this.onDialogueComplete) {
+            const cb = this.onDialogueComplete;
+            this.onDialogueComplete = null;
+            cb();
+          }
+          return;
+        }
+        const current = this.dialogueQueue.shift();
+        this.dSpeaker.setText(current.speaker).setColor(current.color || '#72efdd');
+        this.dText.setText(current.text);
+        if (current.portrait) this.dPortrait.setTexture(current.portrait);
+      }
+
+      // =========================================================
+      // BOUCLE PRINCIPALE
+      // =========================================================
+      update(time, delta) {
+        // Défilement Parallaxe synchronisé avec la caméra
+        const camX = this.cameras.main.scrollX;
+        this.bgFar.tilePositionX = camX * 0.2;
+        this.bgMid.tilePositionX = camX * 0.5;
+
+        this.drawAnimatedWater(time);
+
+        if (this.dialogueActive) {
+          this.updateDarknessMask();
+          this.resetJustPressed();
+          return;
+        }
+
+        const left = controls.left || this.cursors.left.isDown;
+        const right = controls.right || this.cursors.right.isDown;
+
+        // Détection eau + son plouf à l'entrée
+        const isUnderwater = this.waterZones.some(z => z.contains(this.player.x, this.player.y));
+        if (isUnderwater && !this.wasUnderwater) {
+          sfx.splash();
+          this.spawnSplashParticles(this.player.x, this.player.y);
+        }
+        this.wasUnderwater = isUnderwater;
+
+        // Mouvement
+        let isMoving = false;
+        if (isUnderwater) {
+          this.player.body.setGravityY(-620);
+          const swimSpeed = 170;
+          if (left) { this.player.setVelocityX(-swimSpeed); this.player.setFlipX(true); isMoving = true; }
+          else if (right) { this.player.setVelocityX(swimSpeed); this.player.setFlipX(false); isMoving = true; }
+          else { this.player.setVelocityX(this.player.body.velocity.x * 0.9); }
+
+          if (controls.jumpJustPressed) {
+            sfx.swim();
+            this.player.setVelocityY(-215);
+            this.spawnBubble(this.player.x, this.player.y);
+          }
+
+          if (this.activeHeroKey === 'timio') {
+            this.oxygen = Math.max(0, this.oxygen - delta * 0.012);
+            this.updateOxygenUI(true);
+            if (this.oxygen <= 0) {
+              this.respawnAtCheckpoint("L'eau est glacée ! Timio a manqué d'air...");
+            }
+          }
+        } else {
+          this.player.body.setGravityY(0);
+          const runSpeed = this.currentAct === 2 ? 255 : 225;
+          if (left) { this.player.setVelocityX(-runSpeed); this.player.setFlipX(true); isMoving = true; }
+          else if (right) { this.player.setVelocityX(runSpeed); this.player.setFlipX(false); isMoving = true; }
+          else { this.player.setVelocityX(0); }
+
+          if (controls.jumpJustPressed && this.player.body.blocked.down) {
+            sfx.jump();
+            this.player.setVelocityY(-435);
+          }
+
+          if (this.oxygen < 100) {
+            this.oxygen = Math.min(100, this.oxygen + delta * 0.045);
+            this.updateOxygenUI(this.oxygen < 99);
+          } else {
+            this.updateOxygenUI(false);
+          }
+        }
+
+        // Animation de course pixel art (alternance frame 0 / frame 1)
+        if (isMoving) {
+          this.animTimer += delta;
+          if (this.animTimer > 130) {
+            this.animTimer = 0;
+            this.animFrame = this.animFrame === 0 ? 1 : 0;
+            this.player.setTexture(`${this.activeHeroKey}_${this.animFrame}`);
+          }
+        } else {
+          this.animFrame = 0;
+          this.player.setTexture(`${this.activeHeroKey}_0`);
+        }
+
+        // Chute dans un gouffre
+        if (this.player.y > 465 && !isUnderwater) {
+          this.respawnAtCheckpoint("Attention au gouffre !");
+        }
+
+        this.handleActTriggers();
+        this.handleActions();
+        this.updateBrutus();
+        this.updateDarknessMask();
+
+        this.resetJustPressed();
+      }
+
+      resetJustPressed() {
+        controls.jumpJustPressed = false;
+        controls.actionJustPressed = false;
+        controls.powerJustPressed = false;
+      }
+
+      updateOxygenUI(visible) {
+        this.oxygenBg.setVisible(visible);
+        this.oxygenBar.setVisible(visible);
+        this.oxygenLabel.setVisible(visible);
+        if (visible) this.oxygenBar.width = 176 * (this.oxygen / 100);
+      }
+
+      spawnBubble(x, y) {
+        const b = this.add.image(x, y - 10, 'sparkle').setDepth(16);
+        this.tweens.add({
+          targets: b, y: y - 60, alpha: 0, duration: 650,
+          onComplete: () => b.destroy()
+        });
+      }
+
+      spawnSplashParticles(x, y) {
+        for (let i = 0; i < 8; i++) {
+          const p = this.add.image(x, y, 'sparkle').setDepth(16);
+          this.tweens.add({
+            targets: p,
+            x: x + Phaser.Math.Between(-35, 35),
+            y: y - Phaser.Math.Between(15, 45),
+            alpha: 0,
+            duration: 450,
+            onComplete: () => p.destroy()
+          });
+        }
+      }
+
+      respawnAtCheckpoint(msg) {
+        this.cameras.main.shake(220, 0.012);
+        this.player.setPosition(this.checkpoint.x, this.checkpoint.y);
+        this.player.setVelocity(0, 0);
+        this.oxygen = 100;
+        if (this.currentAct === 2) {
+          this.brutus.setPosition(this.checkpoint.x - 165, 330);
+        }
+        this.objectiveText.setText(msg);
+      }
+
+      // =========================================================
+      // RELAIS D'ÉQUIPE (ACTE 1 -> ACTE 2 -> ACTE 3)
+      // =========================================================
+      handleActTriggers() {
+        if (this.currentAct === 1 && this.player.x >= 1490) {
+          this.currentAct = 2;
+          this.activeHeroKey = 'galathea';
+          this.checkpoint = { x: 1560, y: 340 };
+
+          this.galatheaNPC.setVisible(false);
+          this.player.setTexture('galathea_0');
+          this.player.setPosition(1560, 340);
+
+          this.heroPortrait.setTexture('galathea_0');
+          this.heroNameText.setText('GALATHEA — Acte 2/3').setColor('#72efdd');
+          this.objectiveText.setText('Fuis Brutus et traverse la rivière !');
+
+          this.brutus.setPosition(1730, 330);
+          this.brutus.setVisible(true);
+          this.brutus.body.enable = true;
+          sfx.roar();
+
+          this.startDialogue([
+            { speaker: 'GALATHEA', portrait: 'galathea_0', color: '#72efdd', text: "Oh quel bonheur de te retrouver Célestine ! ... Euh bonjour ?!" },
+            { speaker: 'BRUTUS', portrait: 'brutus', color: '#ff595e', text: "GROOOAAAAAAH !!" },
+            { speaker: 'GALATHEA', portrait: 'galathea_0', color: '#72efdd', text: "Au secours !! Il a un gourdin ! Cours vers la rivière !" }
+          ], () => {
+            this.brutus.setPosition(1450, 330);
+            this.brutusState = 'chasing';
+            this.cameras.main.shake(260, 0.012);
+          });
+        }
+
+        if (this.currentAct === 2 && this.player.x >= 2880) {
+          this.currentAct = 3;
+          this.activeHeroKey = 'celes';
+          this.checkpoint = { x: 2940, y: 340 };
+
+          this.celesNPC.setVisible(false);
+          this.player.setTexture('celes_0');
+          this.player.setPosition(2940, 340);
+
+          this.heroPortrait.setTexture('celes_0');
+          this.heroNameText.setText('CELÈS — Acte 3/3').setColor('#ff9ebb');
+          this.objectiveText.setText('1) B: Chaussure  2) C: Flash Téléphone !');
+
+          this.brutus.setPosition(3460, 330);
+          this.brutus.setFlipX(true);
+          this.brutusState = 'arena_approaching';
+
+          this.startDialogue([
+            { speaker: 'CELÈS', portrait: 'celes_0', color: '#ff9ebb', text: "Galathea, attrape ma main ! Voilà, tu es hors de l'eau !" },
+            { speaker: 'GALATHEA', portrait: 'galathea_0', color: '#72efdd', text: "Eh saleté de monstre, tu as abîmé mon brushing ! Prends ma chaussure (Bouton B) !" },
+            { speaker: 'CELÈS', portrait: 'celes_0', color: '#ff9ebb', text: "Et dès qu'il est distrait, je l'aveugle avec le FLASH de mon téléphone (Bouton C) !" }
+          ]);
+        }
+
+        if (this.doorOpen && this.player.x >= 3630) {
+          sfx.victory();
+          this.scene.start('VictoryScene');
+        }
+      }
+
+      // =========================================================
+      // ACTIONS & BOSS PUZZLE BRUTUS
+      // =========================================================
+      handleActions() {
+        if (controls.actionJustPressed && this.currentAct === 3 && !this.doorOpen) {
+          sfx.throwShoe();
+          const dir = this.player.flipX ? -1 : 1;
+          const shoe = this.shoes.create(this.player.x + dir * 20, this.player.y - 5, 'shoe').setDepth(14);
+          shoe.body.allowGravity = false;
+          shoe.setVelocityX(dir * 450);
+          shoe.setAngularVelocity(dir * 720);
+          this.time.delayedCall(1200, () => { if (shoe.active) shoe.destroy(); });
+        }
+
+        if (controls.powerJustPressed && this.currentAct === 3 && !this.doorOpen) {
+          sfx.flash();
+          this.cameras.main.flash(400, 255, 255, 255);
+
+          const dist = Math.abs(this.player.x - this.brutus.x);
+          if (this.brutusState === 'stunned_shoe' && dist < 400) {
+            this.brutusState = 'blinded';
+            this.brutus.setVelocityX(0);
+            this.brutus.setTint(0x777799);
+            this.brutus.setAngle(90);
+            this.brutus.y += 18;
+
+            this.doorOpen = true;
+            this.secretDoor.setFillStyle(0x72efdd, 0.45);
+            this.secretDoor.setStrokeStyle(3, 0xffffff);
+
+            this.startDialogue([
+              { speaker: 'CELÈS', portrait: 'celes_0', color: '#ff9ebb', text: "Eh tronche de cake ! *FLASH !*" },
+              { speaker: 'TIMIO', portrait: 'timio_0', color: '#c4b0ff', text: "« Tronche de cake » ? Tu as quel âge, 50 ans ?! Vite, Galathea a ouvert un passage dans le mur !" },
+              { speaker: 'OBJECTIF', portrait: 'galathea_0', color: '#72efdd', text: "Cours vers la porte lumineuse à droite pour sortir de la grotte !" }
+            ]);
+          } else if (this.brutusState !== 'stunned_shoe') {
+            this.objectiveText.setText("Distrais-le d'abord avec la chaussure (B) !");
+          } else {
+            this.objectiveText.setText("Approche-toi un peu plus de Brutus pour le flasher !");
+          }
+        }
+      }
+
+      onShoeHitBrutus(brutus, shoe) {
+        shoe.destroy();
+        if (this.brutusState === 'arena_approaching') {
+          this.brutusState = 'stunned_shoe';
+          this.brutus.setVelocityX(0);
+          this.brutus.setTint(0xffd166);
+          this.cameras.main.shake(180, 0.01);
+          this.objectiveText.setText("Il rigole ! Utilise le FLASH (Bouton C) maintenant !");
+        }
+      }
+
+      onPlayerTouchBrutus() {
+        if (this.brutusState === 'chasing' || this.brutusState === 'arena_approaching') {
+          sfx.roar();
+          this.respawnAtCheckpoint("Brutus t'a rattrapé ! Cours !");
+        }
+      }
+
+      updateBrutus() {
+        if (!this.brutus.visible) return;
+        if (this.brutusState === 'chasing') {
+          this.brutus.setFlipX(false);
+          this.brutus.setVelocityX(185);
+          if (this.brutus.body.blocked.down && (this.brutus.x > 2120 && this.brutus.x < 2160)) {
+            this.brutus.setVelocityY(-425);
+          }
+        } else if (this.brutusState === 'arena_approaching') {
+          this.brutus.setFlipX(true);
+          this.brutus.setVelocityX(-45);
+        }
+      }
+
+      // =========================================================
+      // OBSCURITÉ RÉELLE + FAISCEAU LAMPE TORCHE (ACTE 1)
+      // =========================================================
+      updateDarknessMask() {
+        this.darknessRT.clear();
+        if (this.currentAct !== 1) return;
+
+        // Remplit l'écran d'une pénombre bleutée profonde
+        this.darknessRT.fill(0x05040d, 0.84);
+
+        const camX = this.cameras.main.scrollX;
+        const screenX = this.player.x - camX;
+        const screenY = this.player.y;
+        const dir = this.player.flipX ? -1 : 1;
+
+        this.lightBrush.clear();
+        // Halo doux autour de Timio
+        this.lightBrush.fillStyle(0xffffff, 1);
+        this.lightBrush.fillCircle(screenX, screenY, 68);
+
+        // Cône de lumière du smartphone
+        this.lightBrush.fillTriangle(
+          screenX + dir * 10, screenY - 4,
+          screenX + dir * 270, screenY - 95,
+          screenX + dir * 270, screenY + 95
+        );
+
+        // Éclairage des cristaux visibles à l'écran
+        this.crystalHalos.forEach(c => {
+          const cx = c.x - camX;
+          if (cx > -100 && cx < GAME_WIDTH + 100) {
+            this.lightBrush.fillCircle(cx, c.y, c.radius);
+          }
+        });
+
+        // Découpe la lumière dans l'obscurité
+        this.darknessRT.erase(this.lightBrush, 0, 0);
+      }
+    }
+
+    // =========================================================
+    // SCÈNE 4 : SORTIE DE LA GROTTE & TRANSITION COCCINELLES
+    // =========================================================
+    class VictoryScene extends Phaser.Scene {
+      constructor() { super('VictoryScene'); }
+
+      create() {
+        const cx = GAME_WIDTH / 2;
+        const cy = GAME_HEIGHT / 2;
+
+        // Ciel féerique de Terraria
+        this.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x1d4e89);
+        this.add.circle(cx, 130, 140, 0x72efdd, 0.18);
+
+        // Sol herbeux/cristallin de Terraria
+        for (let x = 0; x < GAME_WIDTH + 32; x += 32) {
+          this.add.image(x + 16, GAME_HEIGHT - 48, 'rock_top');
+          this.add.image(x + 16, GAME_HEIGHT - 16, 'rock_deep');
+        }
+
+        this.add.image(cx - 85, GAME_HEIGHT - 88, 'galathea_0').setScale(1.45);
+        this.add.image(cx, GAME_HEIGHT - 88, 'timio_0').setScale(1.5);
+        this.add.image(cx + 85, GAME_HEIGHT - 88, 'celes_0').setScale(1.45);
+
+        this.add.text(cx, 58, 'NIVEAU 1.1 TERMINÉ !', {
+          fontSize: '32px', fontFamily: 'Courier New', fontStyle: 'bold',
+          color: '#72efdd', stroke: '#090717', strokeThickness: 7
+        }).setOrigin(0.5);
+
+        const box = this.add.rectangle(cx, 185, 690, 140, 0x100c24, 0.88).setStrokeStyle(2, 0x72efdd);
+        const outroText =
+          "Éblouis par la lumière du jour, Timio, Galathea et Celès découvrent\n" +
+          "les paysages enchanteurs de Terraria... et le vieil Octavius juché sur\n" +
+          "Esibela, sa coccinelle géante !\n\n" +
+          "Mais le rugissement de Brutus résonne déjà derrière eux...\n" +
+          "Prochaine étape : Niveau 1.2 — L'Envol à dos de Coccinelles !";
+
+        this.add.text(cx, 185, outroText, {
+          fontSize: '14px', fontFamily: 'Courier New', color: '#ffffff',
+          align: 'center', lineSpacing: 5
+        }).setOrigin(0.5);
+
+        const replayBtn = this.add.rectangle(cx, 295, 270, 48, 0x5a189a)
+          .setStrokeStyle(3, 0xe0aaff)
+          .setInteractive({ useHandCursor: true });
+
+        this.add.text(cx, 295, '↺ REJOUER LE NIVEAU 1.1', {
+          fontSize: '15px', fontFamily: 'Courier New', fontStyle: 'bold', color: '#ffffff'
+        }).setOrigin(0.5);
+
+        replayBtn.on('pointerdown', () => {
+          sfx.init();
+          sfx.blip();
+          this.scene.start('CaveLevelScene');
+        });
+      }
+    }
+
+    // =========================================================
+    // LANCEMENT DU MOTEUR PHASER
+    // =========================================================
+    const config = {
+      type: Phaser.AUTO,
+      parent: 'game-container',
+      width: GAME_WIDTH,
+      height: GAME_HEIGHT,
+      pixelArt: true,
+      physics: {
+        default: 'arcade',
+        arcade: {
+          gravity: { y: 900 },
+          debug: false
+        }
+      },
+      scale: {
+        mode: Phaser.Scale.FIT,
+        autoCenter: Phaser.Scale.CENTER_BOTH
+      },
+      scene: [BootScene, TitleScene, CaveLevelScene, VictoryScene]
+    };
+
+    new Phaser.Game(config);
+  </script>
+</body>
+</html>

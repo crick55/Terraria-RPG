@@ -1,11 +1,18 @@
-const CACHE_NAME = 'terraria-v1';
-self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(['./', './index.html', './manifest.json'])));
+const CACHE_NAME = 'terraria-rpg-v1';
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(['./', './index.html', './manifest.json']))
+  );
   self.skipWaiting();
 });
-self.addEventListener('activate', (e) => {
-  e.waitUntil(clients.claim());
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(clients.claim());
 });
-self.addEventListener('fetch', (e) => {
-  e.respondWith(fetch(e.request).catch(() => caches.match(e.request)));
+
+self.addEventListener('fetch', (event) => {
+  event.respondWith(
+    fetch(event.request).catch(() => caches.match(event.request))
+  );
 });

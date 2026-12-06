@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
-  <title>Terraria - Chapitre 1 : Les Cavernes de Brutus</title>
+  <title>Les Chroniques de Terraria — Chapitre 1</title>
   <script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
     body {
-      background-color: #09080f;
+      background-color: #06050c;
       color: #fff;
       font-family: 'Courier New', Courier, monospace;
       overflow: hidden;
@@ -25,12 +25,11 @@
       height: 100%;
       position: relative;
     }
-    /* Avertissement mode portrait sur mobile */
     #rotate-warning {
       display: none;
       position: fixed;
       inset: 0;
-      background: #0d0b1a;
+      background: radial-gradient(circle at center, #181336 0%, #07060f 100%);
       z-index: 9999;
       flex-direction: column;
       justify-content: center;
@@ -42,11 +41,11 @@
       #rotate-warning { display: flex; }
     }
     .pixel-box {
-      border: 3px solid #7c5cff;
-      background: rgba(18, 15, 36, 0.92);
-      padding: 18px;
-      border-radius: 6px;
-      box-shadow: 0 0 20px rgba(124, 92, 255, 0.4);
+      border: 3px solid #9d7bff;
+      background: rgba(14, 11, 30, 0.95);
+      padding: 22px;
+      border-radius: 8px;
+      box-shadow: 0 0 28px rgba(157, 123, 255, 0.5);
     }
   </style>
 </head>
@@ -54,8 +53,8 @@
 
   <div id="rotate-warning">
     <div class="pixel-box">
-      <h2 style="color:#a992ff; margin-bottom:10px;">📱 Tourne ton téléphone !</h2>
-      <p>Passe en mode paysage pour jouer façon Mega Drive.</p>
+      <h2 style="color:#c4b0ff; margin-bottom:10px;">📱 Mode Paysage Requis</h2>
+      <p>Tourne ton téléphone à l'horizontale pour lancer l'aventure !</p>
     </div>
   </div>
 
@@ -63,816 +62,385 @@
 
   <script>
     // =========================================================
-    // CONFIGURATION & ÉTAT GLOBAL DU JEU
+    // CONFIGURATION & SYNTHÉTISEUR AUDIO RÉTRO 16-BIT
     // =========================================================
     const GAME_WIDTH = 854;
     const GAME_HEIGHT = 480;
 
-    // État des contrôles tactiles et clavier
     const controls = {
       left: false,
       right: false,
-      up: false,
-      down: false,
       jumpJustPressed: false,
       actionJustPressed: false,
       powerJustPressed: false
     };
 
+    class RetroSFX {
+      constructor() {
+        this.ctx = null;
+      }
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+      }
+      playTone(freq, endFreq, duration, type = 'square', vol = 0.08) {
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, now + duration);
+        gain.gain.setValueAtTime(vol, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + duration);
+      }
+      jump() { this.playTone(190, 440, 0.14, 'square', 0.06); }
+      swim() { this.playTone(140, 260, 0.12, 'sine', 0.08); }
+      splash() { this.playTone(220, 75, 0.25, 'triangle', 0.12); }
+      throwShoe() { this.playTone(520, 240, 0.15, 'square', 0.07); }
+      flash() { this.playTone(880, 1450, 0.22, 'sawtooth', 0.09); }
+      roar() { this.playTone(110, 48, 0.45, 'sawtooth', 0.12); }
+      blip() { this.playTone(620, 680, 0.05, 'sine', 0.05); }
+      victory() {
+        setTimeout(() => this.playTone(440, 440, 0.12, 'square', 0.08), 0);
+        setTimeout(() => this.playTone(554, 554, 0.12, 'square', 0.08), 120);
+        setTimeout(() => this.playTone(659, 659, 0.12, 'square', 0.08), 240);
+        setTimeout(() => this.playTone(880, 880, 0.35, 'square', 0.09), 360);
+      }
+    }
+    const sfx = new RetroSFX();
+
     // =========================================================
-    // SCÈNE 1 : PRÉCHARGEMENT & GÉNÉRATION PIXEL ART
+    // GÉNÉRATEUR DE PIXEL ART HAUTE PRÉCISION (GRILLES DE PIXELS)
+    // =========================================================
+    function drawPixelMatrix(scene, key, palette, rows, scale = 2) {
+      const h = rows.length;
+      const w = rows[0].length;
+      const g = scene.make.graphics({ x: 0, y: 0, add: false });
+      for (let y = 0; y < h; y++) {
+        const row = rows[y];
+        for (let x = 0; x < w; x++) {
+          const ch = row[x];
+          if (ch !== '.' && palette[ch] !== undefined) {
+            g.fillStyle(palette[ch]);
+            g.fillRect(x * scale, y * scale, scale, scale);
+          }
+        }
+      }
+      g.generateTexture(key, w * scale, h * scale);
+      g.destroy();
+    }
+
+    // =========================================================
+    // SCÈNE 1 : PRÉCHARGEMENT & CRÉATION DES ASSETS PIXEL ART
     // =========================================================
     class BootScene extends Phaser.Scene {
       constructor() { super('BootScene'); }
 
       create() {
-        this.generatePixelTextures();
+        this.buildAllPixelAssets();
         this.scene.start('TitleScene');
       }
 
-      generatePixelTextures() {
-        const g = this.make.graphics({ x: 0, y: 0, add: false });
+      buildAllPixelAssets() {
+        // --- 1. TIMIO (2 frames de course/marche, 18x24 pixels x2 = 36x48) ---
+        const palTimio = {
+          H: 0x3b2314, h: 0x5c3822, // Cheveux bruns + reflet
+          S: 0xf5c29b, s: 0xd99b72, // Peau + ombre
+          E: 0x151522, W: 0xffffff, // Yeux
+          J: 0x263859, j: 0x3d5a80, // Sweat à capuche bleu nuit
+          P: 0x1b263b, p: 0x2b3d5c, // Jean
+          B: 0x111118, L: 0x72efdd  // Baskets & Smartphone écran
+        };
 
-        // 1. Tuile de roche (32x32)
-        g.clear();
-        g.fillStyle(0x231f38); g.fillRect(0, 0, 32, 32);
-        g.fillStyle(0x363054); g.fillRect(0, 0, 32, 5);
-        g.fillStyle(0x181529); g.fillRect(4, 10, 10, 8); g.fillRect(18, 18, 11, 10);
-        g.fillStyle(0x4a4273); g.fillRect(2, 2, 8, 2); g.fillRect(18, 1, 10, 2);
-        g.generateTexture('rock', 32, 32);
-
-        // 2. Cristal luminescent décoratif (16x24)
-        g.clear();
-        g.fillStyle(0x52ffe8); g.fillTriangle(8, 0, 2, 16, 14, 16);
-        g.fillStyle(0x1cb5a3); g.fillTriangle(8, 0, 8, 16, 14, 16);
-        g.fillStyle(0x231f38); g.fillRect(2, 16, 12, 8);
-        g.generateTexture('crystal', 16, 24);
-
-        // 3. Sprite TIMIO (28x44) - Sweat sombre, jean bleu, cheveux bruns
-        g.clear();
-        g.fillStyle(0x4a2e1b); g.fillRect(6, 2, 16, 8); // Cheveux
-        g.fillStyle(0xf5c29b); g.fillRect(7, 8, 14, 10); // Visage
-        g.fillStyle(0x111111); g.fillRect(16, 11, 3, 3); // Oeil
-        g.fillStyle(0x2b3a67); g.fillRect(6, 18, 16, 14); // Sweat
-        g.fillStyle(0x88e5ff); g.fillRect(20, 22, 6, 4); // Smartphone lampe
-        g.fillStyle(0x1b263b); g.fillRect(7, 32, 6, 10); g.fillRect(15, 32, 6, 10); // Jambes
-        g.generateTexture('timio', 28, 44);
-
-        // 4. Sprite GALATHEA (28x44) - Cheveux bleus, robe claire
-        g.clear();
-        g.fillStyle(0x2b8cbe); g.fillRect(5, 2, 18, 14); // Cheveux bleus
-        g.fillStyle(0xf5c29b); g.fillRect(8, 8, 12, 10); // Visage
-        g.fillStyle(0x111111); g.fillRect(16, 11, 3, 3); // Oeil
-        g.fillStyle(0xa8dadc); g.fillRect(6, 18, 16, 16); // Robe
-        g.fillStyle(0xf5c29b); g.fillRect(8, 34, 5, 8); g.fillRect(15, 34, 5, 8);
-        g.fillStyle(0xe63946); g.fillRect(7, 41, 7, 3); g.fillRect(14, 41, 7, 3); // Chaussures
-        g.generateTexture('galathea', 28, 44);
-
-        // 5. Sprite CELÈS (28x44) - Cheveux longs châtains (avant bracelet), haut sombre
-        g.clear();
-        g.fillStyle(0x5c3a21); g.fillRect(5, 2, 18, 16); // Cheveux
-        g.fillStyle(0xf7cbb0); g.fillRect(8, 8, 12, 10); // Visage
-        g.fillStyle(0x111111); g.fillRect(16, 11, 3, 3); // Oeil
-        g.fillStyle(0x4a2545); g.fillRect(6, 18, 16, 14); // Veste
-        g.fillStyle(0x88e5ff); g.fillRect(20, 21, 5, 4); // Smartphone
-        g.fillStyle(0x22223b); g.fillRect(8, 32, 5, 11); g.fillRect(15, 32, 5, 11);
-        g.generateTexture('celes', 28, 44);
-
-        // 6. Sprite BRUTUS (54x68) - Armoire à glace avec gourdin
-        g.clear();
-        g.fillStyle(0x5e3023); g.fillRect(12, 4, 30, 14); // Tête/Cheveux
-        g.fillStyle(0xd4a373); g.fillRect(14, 10, 26, 12); // Visage
-        g.fillStyle(0xff0000); g.fillRect(16, 14, 4, 3); // Oeil furieux
-        g.fillStyle(0x8c5e3c); g.fillRect(6, 22, 42, 28); // Torse massif
-        g.fillStyle(0x3d2616); g.fillRect(10, 50, 14, 18); g.fillRect(30, 50, 14, 18); // Jambes
-        g.fillStyle(0x6f4518); g.fillRect(0, 10, 10, 36); // Gourdin
-        g.generateTexture('brutus', 54, 68);
-
-        // 7. Chaussure projectile (14x8)
-        g.clear();
-        g.fillStyle(0xe63946); g.fillRect(0, 2, 14, 6);
-        g.fillStyle(0xffffff); g.fillRect(2, 0, 8, 3);
-        g.generateTexture('shoe', 14, 8);
-
-        // 8. Particule bulle / étincelle (8x8)
-        g.clear();
-        g.fillStyle(0x90e0ef); g.fillCircle(4, 4, 4);
-        g.generateTexture('bubble', 8, 8);
-      }
-    }
-
-    // =========================================================
-    // SCÈNE 2 : ÉCRAN TITRE & PROLOGUE RAPIDE
-    // =========================================================
-    class TitleScene extends Phaser.Scene {
-      constructor() { super('TitleScene'); }
-
-      create() {
-        const cx = GAME_WIDTH / 2;
-        const cy = GAME_HEIGHT / 2;
-
-        // Fond étoilé / mystique
-        this.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x0d0b1e);
-        for (let i = 0; i < 45; i++) {
-          const star = this.add.rectangle(
-            Phaser.Math.Between(0, GAME_WIDTH),
-            Phaser.Math.Between(0, GAME_HEIGHT),
-            2, 2, 0xa992ff, Phaser.Math.FloatBetween(0.2, 0.9)
-          );
-          this.tweens.add({
-            targets: star,
-            alpha: 0.1,
-            duration: Phaser.Math.Between(800, 2000),
-            yoyo: true,
-            repeat: -1
-          });
-        }
-
-        // Aperçu des 3 héros
-        this.add.image(cx - 70, cy - 30, 'galathea').setScale(1.6);
-        this.add.image(cx, cy - 35, 'timio').setScale(1.7);
-        this.add.image(cx + 70, cy - 30, 'celes').setScale(1.6);
-
-        // Titre
-        this.add.text(cx, 65, 'LES CHRONIQUES DE TERRARIA', {
-          fontSize: '30px',
-          fontFamily: 'Courier New',
-          fontStyle: 'bold',
-          color: '#a992ff',
-          stroke: '#000000',
-          strokeThickness: 6
-        }).setOrigin(0.5);
-
-        this.add.text(cx, 102, 'Chapitre 1 — Niveau 1.1 : Les Cavernes de Brutus', {
-          fontSize: '16px',
-          fontFamily: 'Courier New',
-          color: '#52ffe8'
-        }).setOrigin(0.5);
-
-        // Résumé Prologue
-        const prologueText =
-          "Bretagne, nuit d'anniversaire de Timio (17 ans)...\n" +
-          "En lisant à voix haute une étrange carte en bois dans leur cabane,\n" +
-          "Timio, Galathea et Celès basculent dans l'obscurité d'un autre monde.";
-
-        this.add.text(cx, cy + 55, prologueText, {
-          fontSize: '14px',
-          fontFamily: 'Courier New',
-          color: '#d8d4f2',
-          align: 'center',
-          lineSpacing: 6
-        }).setOrigin(0.5);
-
-        // Bouton Démarrer
-        const btn = this.add.rectangle(cx, GAME_HEIGHT - 65, 280, 52, 0x6941ff)
-          .setStrokeStyle(3, 0xffffff)
-          .setInteractive({ useHandCursor: true });
-
-        const btnText = this.add.text(cx, GAME_HEIGHT - 65, '▶ COMMENCER L\'AVENTURE', {
-          fontSize: '16px',
-          fontFamily: 'Courier New',
-          fontStyle: 'bold',
-          color: '#ffffff'
-        }).setOrigin(0.5);
-
-        this.tweens.add({
-          targets: btn,
-          scaleX: 1.04,
-          scaleY: 1.04,
-          duration: 700,
-          yoyo: true,
-          repeat: -1
-        });
-
-        btn.on('pointerdown', () => {
-          this.scene.start('CaveLevelScene');
-        });
-      }
-    }
-
-    // =========================================================
-    // SCÈNE 3 : NIVEAU 1.1 — LES CAVERNES DE BRUTUS
-    // =========================================================
-    class CaveLevelScene extends Phaser.Scene {
-      constructor() { super('CaveLevelScene'); }
-
-      create() {
-        // Dimensions du monde du niveau 1.1 (3 actes en relais)
-        this.worldWidth = 4200;
-        this.worldHeight = 480;
-        this.physics.world.setBounds(0, 0, this.worldWidth, this.worldHeight);
-
-        // Arrière-plan grotte
-        this.add.rectangle(this.worldWidth / 2, this.worldHeight / 2, this.worldWidth, this.worldHeight, 0x110e1f);
-
-        // Décor de fond (stalactites / piliers sombres)
-        for (let x = 100; x < this.worldWidth; x += 180) {
-          this.add.rectangle(x, 240, 42, 480, 0x17132b);
-          if (x % 360 === 100) {
-            this.add.image(x + 60, 405, 'crystal').setScale(1.4);
-          }
-        }
-
-        // Plateformes statiques
-        this.platforms = this.physics.add.staticGroup();
-        this.buildLevelGeometry();
-
-        // Zones d'eau (Lac de Timio & Rivière de Galathea)
-        this.waterZones = [
-          new Phaser.Geom.Rectangle(640, 330, 560, 150),   // Lac glacé (Acte 1 - Timio)
-          new Phaser.Geom.Rectangle(2150, 360, 620, 120)   // Rivière souterraine (Acte 2 - Galathea)
+        const timioIdle = [
+          ".....HHHHHH.......",
+          "....HHhhhhHH......",
+          "...HHhhhhhhHH.....",
+          "...HSSSSSSSSHH....",
+          "...HSSWESSWEsH....",
+          "...HSSSSSSSSsH....",
+          "....sSSSSSSss.....",
+          ".....ssssss.......",
+          "...jjJJJJJJjj.....",
+          "..jjJJJJJJJJjj....",
+          "..jJJJJJJJJJJj....",
+          "..jJJJJJJJJJJjLL..",
+          "..SJJJJJJJJJJSLL..",
+          "..sJJJJJJJJJJs....",
+          "...PPPPPPPPPP.....",
+          "...PPPP..PPPP.....",
+          "...PPP....PPP.....",
+          "...ppp....ppp.....",
+          "...PPP....PPP.....",
+          "..BBBB....BBBB....",
+          "..BBBB....BBBB....",
+          "..................",
+          "..................",
+          ".................."
         ];
-        this.waterGraphics = this.add.graphics();
-        this.drawWater();
 
-        // Groupes dynamiques
-        this.shoes = this.physics.add.group();
+        const timioRun = [
+          ".....HHHHHH.......",
+          "....HHhhhhHH......",
+          "...HHhhhhhhHH.....",
+          "...HSSSSSSSSHH....",
+          "...HSSWESSWEsH....",
+          "...HSSSSSSSSsH....",
+          "....sSSSSSSss.....",
+          ".....ssssss.......",
+          "...jjJJJJJJjj.....",
+          "..jjJJJJJJJJjj....",
+          "..jJJJJJJJJJJjLL..",
+          "..SJJJJJJJJJJSLL..",
+          "..sJJJJJJJJJJs....",
+          "...PPPPPPPPPP.....",
+          "..PPPP....PPPP....",
+          ".PPPP......PPPP...",
+          ".BBBB.......BBBB..",
+          "............BBBB..",
+          "..................",
+          "..................",
+          "..................",
+          "..................",
+          "..................",
+          ".................."
+        ];
 
-        // État du relais d'équipe
-        // Acte 1: 'timio' | Acte 2: 'galathea' | Acte 3: 'celes' (Boss puzzle Brutus)
-        this.currentAct = 1;
-        this.activeHeroKey = 'timio';
-        this.oxygen = 100;
-        this.isUnderwater = false;
-        this.dialogueActive = false;
-        this.dialogueQueue = [];
-        this.checkpoint = { x: 80, y: 340 };
+        drawPixelMatrix(this, 'timio_0', palTimio, timioIdle, 2);
+        drawPixelMatrix(this, 'timio_1', palTimio, timioRun, 2);
 
-        // Personnage joueur principal
-        this.player = this.physics.add.sprite(80, 340, 'timio');
-        this.player.setCollideWorldBounds(true);
-        this.player.setBounce(0.05);
-        this.player.body.setSize(22, 42);
-
-        // PNJ / Compagnons & Brutus
-        this.galatheaNPC = this.physics.add.sprite(1550, 340, 'galathea').setImmovable(true);
-        this.galatheaNPC.body.allowGravity = false;
-
-        this.celesNPC = this.physics.add.sprite(2920, 340, 'celes').setImmovable(true);
-        this.celesNPC.body.allowGravity = false;
-
-        this.brutus = this.physics.add.sprite(1780, 330, 'brutus');
-        this.brutus.setCollideWorldBounds(true);
-        this.brutus.setVisible(false);
-        this.brutus.body.enable = false;
-        this.brutusState = 'idle'; // 'idle' | 'chasing' | 'stunned_shoe' | 'blinded'
-        this.brutusTimer = 0;
-
-        // Porte secrète de fin de niveau
-        this.secretDoor = this.add.rectangle(3650, 330, 36, 120, 0x363054).setStrokeStyle(3, 0x7c5cff);
-        this.doorOpen = false;
-
-        // Collisions
-        this.physics.add.collider(this.player, this.platforms);
-        this.physics.add.collider(this.brutus, this.platforms);
-        this.physics.add.overlap(this.shoes, this.brutus, this.onShoeHitBrutus, null, this);
-        this.physics.add.overlap(this.player, this.brutus, this.onPlayerTouchBrutus, null, this);
-
-        // Caméra
-        this.cameras.main.setBounds(0, 0, this.worldWidth, this.worldHeight);
-        this.cameras.main.startFollow(this.player, true, 0.09, 0.09);
-
-        // Effet d'obscurité + faisceau lampe torche (Acte 1)
-        this.darknessOverlay = this.add.graphics().setDepth(20);
-
-        // Interface HUD & Contrôles tactiles
-        this.createHUD();
-        this.createTouchControls();
-        this.setupKeyboard();
-
-        // Lancement du dialogue d'intro
-        this.startDialogue([
-          { speaker: 'GALATHEA (au loin)', color: '#52ffe8', text: "Mais où sommes-nous ?! Que se passe-t-il ? Est-ce que tout le monde va bien ?" },
-          { speaker: 'CELÈS', color: '#ff9ebb', text: "Je ne sais pas, il fait si sombre... Timio ? Tu es là ?" },
-          { speaker: 'TIMIO', color: '#a992ff', text: "Pas de réseau sur mon téléphone... J'allume la lampe torche. Je dois trouver une sortie !" }
-        ]);
-      }
-
-      buildLevelGeometry() {
-        const addFloor = (startX, width, y = 432) => {
-          for (let x = startX; x < startX + width; x += 32) {
-            this.platforms.create(x + 16, y, 'rock');
-            this.platforms.create(x + 16, y + 32, 'rock');
-          }
+        // --- 2. GALATHEA (Cheveux bleus ondulants, robe claire) ---
+        const palGala = {
+          C: 0x1d70b8, c: 0x4ea8de, // Cheveux bleus + éclats
+          S: 0xf7cbb0, s: 0xdba382,
+          E: 0x151522, W: 0xffffff,
+          R: 0xcaf0f8, r: 0x90e0ef, // Robe légère bleue/blanche
+          G: 0xe63946              // Chaussures rouges
         };
 
-        const addPlatform = (startX, count, y) => {
-          for (let i = 0; i < count; i++) {
-            this.platforms.create(startX + i * 32 + 16, y, 'rock');
-          }
+        const galaIdle = [
+          "....CCCCCCCC......",
+          "...CCccccccCC.....",
+          "..CCccSSSSccCC....",
+          "..CCcSWESSWEcCC...",
+          "..CCcSSSSSSscCC...",
+          "..CCcsSSSSsscCC...",
+          "..CCc.sssss.cCC...",
+          "..CC.rrRRRRrr.CC..",
+          "..C.rrRRRRRRrr.C..",
+          "..C.SRRRRRRRRS.C..",
+          "....sRRRRRRRRs....",
+          "....RRRRRRRRRR....",
+          "...rRRRRRRRRRRr...",
+          "...RRRRRRRRRRRR...",
+          "....sSS....SSs....",
+          "....sSS....SSs....",
+          "....sSS....SSs....",
+          "...GGGG....GGGG...",
+          "...GGGG....GGGG...",
+          "..................",
+          "..................",
+          "..................",
+          "..................",
+          ".................."
+        ];
+
+        const galaRun = [
+          "....CCCCCCCC......",
+          "...CCccccccCC.....",
+          "..CCccSSSSccCC....",
+          "..CCcSWESSWEcCC...",
+          "..CCcSSSSSSscCC...",
+          "..CCcsSSSSsscCC...",
+          "..CCc.sssss.cCC...",
+          "..C.rrRRRRrr.CC...",
+          ".CC.SRRRRRRRS.CC..",
+          ".C..sRRRRRRRRs..C.",
+          "....RRRRRRRRRR....",
+          "...rRRRRRRRRRRr...",
+          "..sSS........SSs..",
+          ".sSS..........SSs.",
+          ".GGGG.........GGGG",
+          "..............GGGG",
+          "..................",
+          "..................",
+          "..................",
+          "..................",
+          "..................",
+          "..................",
+          "..................",
+          ".................."
+        ];
+
+        drawPixelMatrix(this, 'galathea_0', palGala, galaIdle, 2);
+        drawPixelMatrix(this, 'galathea_1', palGala, galaRun, 2);
+
+        // --- 3. CELÈS (Cheveux châtains longs, veste prune, smartphone) ---
+        const palCeles = {
+          M: 0x4a2c18, m: 0x734729,
+          S: 0xf7cbb0, s: 0xdba382,
+          E: 0x151522, W: 0xffffff,
+          V: 0x5a189a, v: 0x7b2cbf, // Veste violette/prune
+          P: 0x1b1b2f, L: 0x72efdd
         };
 
-        // --- ACTE 1 : TIMIO (0 -> 1500) ---
-        addFloor(0, 320);
-        addPlatform(360, 4, 380); // Saut au-dessus d'un gouffre
-        addFloor(520, 120);
-        // Bassin profond du lac glacé (640 -> 1200)
-        addFloor(640, 560, 464);
-        addPlatform(820, 3, 350); // Ilot rocheux pour reprendre son souffle
-        addFloor(1200, 450);
+        const celesIdle = [
+          "....MMMMMMMM......",
+          "...MMmmmmmmMM.....",
+          "..MMmmSSSSmmMM....",
+          "..MMmSWESSWEmMM...",
+          "..MMmSSSSSSsmMM...",
+          "..MMmsSSSSssmMM...",
+          "..MMm.sssss.mMM...",
+          "..MM.vvVVVVvv.MM..",
+          "..M..VVVVVVVV..M..",
+          "..M..SVVVVVVSLL...",
+          ".....sVVVVVVsLL...",
+          ".....PPPPPPPP.....",
+          ".....PPP..PPP.....",
+          ".....PPP..PPP.....",
+          ".....PPP..PPP.....",
+          "....MMMM..MMMM....",
+          "....MMMM..MMMM....",
+          "..................",
+          "..................",
+          "..................",
+          "..................",
+          "..................",
+          "..................",
+          ".................."
+        ];
 
-        // --- ACTE 2 : GALATHEA & BRUTUS (1500 -> 2900) ---
-        addFloor(1650, 500);
-        addPlatform(1850, 3, 355);
-        // Rivière souterraine (2150 -> 2770)
-        addFloor(2150, 620, 464);
-        addPlatform(2320, 3, 370);
-        addPlatform(2520, 3, 360);
-        addFloor(2770, 300);
+        const celesRun = [
+          "....MMMMMMMM......",
+          "...MMmmmmmmMM.....",
+          "..MMmmSSSSmmMM....",
+          "..MMmSWESSWEmMM...",
+          "..MMmSSSSSSsmMM...",
+          "..MMmsSSSSssmMM...",
+          "..MMm.sssss.mMM...",
+          "..M..vvVVVVvv.MM..",
+          ".MM..SVVVVVVSLL...",
+          ".M...sVVVVVVsLL...",
+          ".....PPPPPPPP.....",
+          "....PPP....PPP....",
+          "...PPP......PPP...",
+          "..MMMM.......MMMM.",
+          ".............MMMM.",
+          "..................",
+          "..................",
+          "..................",
+          "..................",
+          "..................",
+          "..................",
+          "..................",
+          "..................",
+          ".................."
+        ];
 
-        // --- ACTE 3 : BOSS PUZZLE BRUTUS & SORTIE (2900 -> 3900) ---
-        addFloor(3070, 800);
-        addPlatform(3180, 3, 350);
-      }
+        drawPixelMatrix(this, 'celes_0', palCeles, celesIdle, 2);
+        drawPixelMatrix(this, 'celes_1', palCeles, celesRun, 2);
 
-      drawWater() {
-        this.waterGraphics.clear();
-        this.waterGraphics.fillStyle(0x1d6fa3, 0.55);
-        this.waterZones.forEach(z => {
-          this.waterGraphics.fillRect(z.x, z.y, z.width, z.height);
-          this.waterGraphics.fillStyle(0x64dfdf, 0.8);
-          this.waterGraphics.fillRect(z.x, z.y, z.width, 4);
-          this.waterGraphics.fillStyle(0x1d6fa3, 0.55);
-        });
-      }
-
-      // =========================================================
-      // HUD & BOUTONS TACTILES MEGA DRIVE
-      // =========================================================
-      createHUD() {
-        this.hudContainer = this.add.container(0, 0).setScrollFactor(0).setDepth(50);
-
-        // Cartouche personnage actif
-        const panel = this.add.rectangle(150, 34, 270, 48, 0x120f24, 0.85)
-          .setStrokeStyle(2, 0x7c5cff);
-
-        this.heroPortrait = this.add.image(42, 34, 'timio').setScale(0.85);
-        this.heroNameText = this.add.text(70, 16, 'TIMIO (Acte 1/3)', {
-          fontSize: '14px', fontFamily: 'Courier New', fontStyle: 'bold', color: '#a992ff'
-        });
-
-        this.objectiveText = this.add.text(70, 35, 'Traverse le lac glacé', {
-          fontSize: '12px', fontFamily: 'Courier New', color: '#ffffff'
-        });
-
-        // Jauge d'oxygène (visible dans l'eau)
-        this.oxygenBg = this.add.rectangle(GAME_WIDTH / 2, 28, 184, 16, 0x000000, 0.8)
-          .setStrokeStyle(2, 0x52ffe8).setVisible(false);
-        this.oxygenBar = this.add.rectangle(GAME_WIDTH / 2 - 88, 28, 176, 10, 0x52ffe8)
-          .setOrigin(0, 0.5).setVisible(false);
-        this.oxygenLabel = this.add.text(GAME_WIDTH / 2, 44, 'AIR', {
-          fontSize: '11px', fontFamily: 'Courier New', color: '#52ffe8'
-        }).setOrigin(0.5).setVisible(false);
-
-        this.hudContainer.add([panel, this.heroPortrait, this.heroNameText, this.objectiveText, this.oxygenBg, this.oxygenBar, this.oxygenLabel]);
-
-        // Boîte de dialogue RPG en bas/haut
-        this.dialogueBox = this.add.container(GAME_WIDTH / 2, 115).setScrollFactor(0).setDepth(60).setVisible(false);
-        const dBg = this.add.rectangle(0, 0, 720, 88, 0x120f24, 0.95).setStrokeStyle(3, 0x7c5cff);
-        this.dSpeaker = this.add.text(-340, -32, '', {
-          fontSize: '14px', fontFamily: 'Courier New', fontStyle: 'bold', color: '#52ffe8'
-        });
-        this.dText = this.add.text(-340, -10, '', {
-          fontSize: '14px', fontFamily: 'Courier New', color: '#ffffff', wordWrap: { width: 680 }
-        });
-        this.dNext = this.add.text(340, 26, '[Tap / A ▶]', {
-          fontSize: '12px', fontFamily: 'Courier New', color: '#a992ff'
-        }).setOrigin(1, 0.5);
-
-        dBg.setInteractive().on('pointerdown', () => this.advanceDialogue());
-        this.dialogueBox.add([dBg, this.dSpeaker, this.dText, this.dNext]);
-      }
-
-      createTouchControls() {
-        const uiDepth = 55;
-        const alphaBtn = 0.45;
-
-        const makePadBtn = (x, y, r, label, color, onDown, onUp) => {
-          const circle = this.add.circle(x, y, r, color, alphaBtn)
-            .setScrollFactor(0).setDepth(uiDepth)
-            .setStrokeStyle(2, 0xffffff, 0.7)
-            .setInteractive();
-
-          const txt = this.add.text(x, y, label, {
-            fontSize: '18px', fontFamily: 'Courier New', fontStyle: 'bold', color: '#ffffff'
-          }).setOrigin(0.5).setScrollFactor(0).setDepth(uiDepth + 1);
-
-          circle.on('pointerdown', () => { circle.setAlpha(0.85); onDown(); });
-          circle.on('pointerup', () => { circle.setAlpha(alphaBtn); if (onUp) onUp(); });
-          circle.on('pointerout', () => { circle.setAlpha(alphaBtn); if (onUp) onUp(); });
-          return { circle, txt };
+        // --- 4. BRUTUS (Armoire à glace 26x32 pixels x2 = 52x64) ---
+        const palBrutus = {
+          H: 0x3d2214, h: 0x5c3621,
+          S: 0xc68b59, s: 0x9c663b,
+          R: 0xff2a2a, W: 0xffffff,
+          T: 0x7f4f24, t: 0x582f0e, // Tunique de peau
+          G: 0x6f4518, g: 0xa47148, I: 0xadb5bd // Gourdin clouté
         };
 
-        // Croix directionnelle gauche
-        makePadBtn(68, GAME_HEIGHT - 78, 34, '◀', 0x3b336b, () => controls.left = true, () => controls.left = false);
-        makePadBtn(152, GAME_HEIGHT - 78, 34, '▶', 0x3b336b, () => controls.right = true, () => controls.right = false);
+        const brutusSprite = [
+          "........HHHHHHHH..........",
+          ".......HHhhhhhhHH.........",
+          "......HHhhhhhhhhHH........",
+          "......HSSSSSSSSSSH........",
+          "......HSSWSSSSWSSH........",
+          "......HSSRSSSSWSSH........",
+          "......HSSSSSSSSssH........",
+          ".....HHsSSSSSSSSsHH.......",
+          "....TTTTTTTTTTTTTTTT......",
+          "...TTttttttttttttttTT.....",
+          "..TTttttttttttttttttTT....",
+          ".SSTttttttttttttttttTSS...",
+          ".SSTttttttttttttttttTSS...",
+          "gG.TttttttttttttttttT.....",
+          "Gg.TttttttttttttttttT.....",
+          "gGITttttttttttttttttT.....",
+          "Gg.TttttttttttttttttT.....",
+          "gG..TTTTTTTTTTTTTTTT......",
+          "Gg...tttttt..tttttt.......",
+          "gG...tttttt..tttttt.......",
+          "Gg...ssssss..ssssss.......",
+          "gG...ssssss..ssssss.......",
+          "....HHHHHH....HHHHHH......",
+          "....HHHHHH....HHHHHH......"
+        ];
+        drawPixelMatrix(this, 'brutus', palBrutus, brutusSprite, 2);
 
-        // 3 Boutons d'action Mega Drive à droite (A = Saut, B = Action/Chaussure, C = Pouvoir/Flash)
-        this.btnJump = makePadBtn(GAME_WIDTH - 195, GAME_HEIGHT - 65, 34, 'A\nSAUT', 0x2b8cbe, () => {
-          if (this.dialogueActive) { this.advanceDialogue(); return; }
-          controls.jumpJustPressed = true;
-        });
+        // --- 5. TUILE ROCHE TEXTURÉE AVEC MOUSSE BLEUTÉE (32x32) ---
+        const g = this.make.graphics({ x: 0, y: 0, add: false });
+        g.clear();
+        g.fillStyle(0x1b1730); g.fillRect(0, 0, 32, 32);
+        // Bordure supérieure mousse luminescente
+        g.fillStyle(0x2b2d5c); g.fillRect(0, 0, 32, 6);
+        g.fillStyle(0x3a86ff); g.fillRect(2, 0, 10, 3); g.fillRect(18, 0, 12, 3);
+        g.fillStyle(0x52ffe8); g.fillRect(4, 0, 4, 2); g.fillRect(22, 0, 5, 2);
+        // Reliefs rocheux internes
+        g.fillStyle(0x120f21); g.fillRect(3, 9, 12, 9); g.fillRect(17, 17, 12, 11);
+        g.fillStyle(0x292347); g.fillRect(4, 10, 10, 2); g.fillRect(18, 18, 10, 2);
+        g.fillStyle(0x0d0a17); g.fillRect(0, 30, 32, 2);
+        g.generateTexture('rock_top', 32, 32);
 
-        this.btnAction = makePadBtn(GAME_WIDTH - 122, GAME_HEIGHT - 95, 34, 'B\nACT', 0xe63946, () => {
-          if (this.dialogueActive) { this.advanceDialogue(); return; }
-          controls.actionJustPressed = true;
-        });
+        // Tuile roche profonde (sans mousse)
+        g.clear();
+        g.fillStyle(0x151226); g.fillRect(0, 0, 32, 32);
+        g.fillStyle(0x0e0b1a); g.fillRect(2, 4, 13, 11); g.fillRect(17, 16, 12, 12);
+        g.fillStyle(0x211c3b); g.fillRect(3, 5, 10, 2); g.fillRect(18, 17, 9, 2);
+        g.generateTexture('rock_deep', 32, 32);
 
-        this.btnPower = makePadBtn(GAME_WIDTH - 52, GAME_HEIGHT - 125, 34, 'C\nFLASH', 0x7c5cff, () => {
-          if (this.dialogueActive) { this.advanceDialogue(); return; }
-          controls.powerJustPressed = true;
-        });
-      }
+        // --- 6. CRISTAL LUMINESCENT (24x32) ---
+        g.clear();
+        g.fillStyle(0x3a86ff, 0.25); g.fillCircle(12, 16, 12);
+        g.fillStyle(0x52ffe8); g.fillTriangle(12, 2, 4, 22, 12, 22);
+        g.fillStyle(0x00bbf9); g.fillTriangle(12, 2, 12, 22, 20, 22);
+        g.fillStyle(0xffffff); g.fillTriangle(12, 5, 9, 16, 12, 16);
+        g.fillStyle(0x1b1730); g.fillRect(3, 22, 18, 10);
+        g.generateTexture('crystal', 24, 32);
 
-      setupKeyboard() {
-        this.cursors = this.input.keyboard.createCursorKeys();
-        this.keyA = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
-        this.keyB = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.E);
-        this.keyC = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.F);
-
-        this.input.keyboard.on('keydown-SPACE', () => {
-          if (this.dialogueActive) this.advanceDialogue();
-          else controls.jumpJustPressed = true;
-        });
-        this.input.keyboard.on('keydown-E', () => {
-          if (!this.dialogueActive) controls.actionJustPressed = true;
-        });
-        this.input.keyboard.on('keydown-F', () => {
-          if (!this.dialogueActive) controls.powerJustPressed = true;
-        });
-      }
-
-      // =========================================================
-      // SYSTÈME DE DIALOGUE
-      // =========================================================
-      startDialogue(lines, onComplete) {
-        this.dialogueActive = true;
-        this.dialogueQueue = [...lines];
-        this.onDialogueComplete = onComplete || null;
-        this.player.setVelocityX(0);
-        this.dialogueBox.setVisible(true);
-        this.advanceDialogue();
-      }
-
-      advanceDialogue() {
-        if (this.dialogueQueue.length === 0) {
-          this.dialogueActive = false;
-          this.dialogueBox.setVisible(false);
-          if (this.onDialogueComplete) {
-            const cb = this.onDialogueComplete;
-            this.onDialogueComplete = null;
-            cb();
-          }
-          return;
+        // --- 7. TEXTURE ARRIÈRE-PLAN PARALLAXE (GROTTE PROFONDE) ---
+        g.clear();
+        g.fillStyle(0x0b0917); g.fillRect(0, 0, 512, 480);
+        // Grandes arches rocheuses lointaines
+        g.fillStyle(0x110e24);
+        for (let i = 0; i < 4; i++) {
+          const bx = i * 128;
+          g.fillRect(bx + 15, 0, 38, 480);
+          g.fillTriangle(bx, 0, bx + 68, 0, bx + 34, 140);
+          g.fillTriangle(bx, 480, bx + 68, 480, bx + 34, 340);
         }
-        const current = this.dialogueQueue.shift();
-        this.dSpeaker.setText(current.speaker).setColor(current.color || '#52ffe8');
-        this.dText.setText(current.text);
-      }
+        // Petits cristaux lointains brillants
+        g.fillStyle(0x3a86ff, 0.5);
+        g.fillRect(90, 120, 4, 8); g.fillRect(240, 90, 4, 10); g.fillRect(410, 150, 5, 9);
+        g.fillStyle(0x9d7bff, 0.5);
+        g.fillRect(150, 210, 4, 8); g.fillRect(330, 190, 4, 8);
+        g.generateTexture('bg_far', 512, 480);
 
-      // =========================================================
-      // BOUCLE PRINCIPALE
-      // =========================================================
-      update(time, delta) {
-        if (this.dialogueActive) {
-          this.updateDarknessEffect();
-          this.resetJustPressed();
-          return;
+        // Couche Parallaxe intermédiaire (stalactites & colonnes)
+        g.clear();
+        g.fillStyle(0x16122e);
+        for (let i = 0; i < 4; i++) {
+          const mx = i * 128;
+          g.fillTriangle(mx + 10, 0, mx + 50, 0, mx + 30, 115);
+          g.fillTriangle(mx + 75, 0, mx + 105, 0, mx + 90, 75);
+          g.fillRect(mx + 55, 0, 18, 480);
         }
-
-        const left = controls.left || this.cursors.left.isDown;
-        const right = controls.right || this.cursors.right.isDown;
-
-        // Vérifier si le joueur est dans une zone d'eau
-        this.isUnderwater = this.waterZones.some(z => z.contains(this.player.x, this.player.y));
-
-        // Physique de mouvement (Terre vs Eau)
-        if (this.isUnderwater) {
-          this.player.body.setGravityY(-620); // Flottabilité dans l'eau
-          const swimSpeed = 165;
-          if (left) { this.player.setVelocityX(-swimSpeed); this.player.setFlipX(true); }
-          else if (right) { this.player.setVelocityX(swimSpeed); this.player.setFlipX(false); }
-          else { this.player.setVelocityX(this.player.body.velocity.x * 0.9); }
-
-          if (controls.jumpJustPressed) {
-            this.player.setVelocityY(-210);
-            this.spawnBubble(this.player.x, this.player.y);
-          }
-
-          // Gestion de l'air pour Timio
-          if (this.activeHeroKey === 'timio') {
-            this.oxygen = Math.max(0, this.oxygen - delta * 0.012);
-            this.updateOxygenUI(true);
-            if (this.oxygen <= 0) {
-              this.respawnAtCheckpoint("L'eau est glacée ! Timio a manqué d'air...");
-            }
-          }
-        } else {
-          this.player.body.setGravityY(0);
-          const runSpeed = this.currentAct === 2 ? 255 : 220; // Galathea court vite devant Brutus !
-          if (left) { this.player.setVelocityX(-runSpeed); this.player.setFlipX(true); }
-          else if (right) { this.player.setVelocityX(runSpeed); this.player.setFlipX(false); }
-          else { this.player.setVelocityX(0); }
-
-          if (controls.jumpJustPressed && this.player.body.blocked.down) {
-            this.player.setVelocityY(-430);
-          }
-
-          if (this.oxygen < 100) {
-            this.oxygen = Math.min(100, this.oxygen + delta * 0.04);
-            this.updateOxygenUI(this.oxygen < 99);
-          } else {
-            this.updateOxygenUI(false);
-          }
-        }
-
-        // Chute dans un gouffre hors eau
-        if (this.player.y > 465 && !this.isUnderwater) {
-          this.respawnAtCheckpoint("Attention au gouffre !");
-        }
-
-        // Actions spécifiques selon l'acte
-        this.handleActTriggers();
-        this.handleActions();
-        this.updateBrutus(delta);
-        this.updateDarknessEffect();
-
-        this.resetJustPressed();
-      }
-
-      resetJustPressed() {
-        controls.jumpJustPressed = false;
-        controls.actionJustPressed = false;
-        controls.powerJustPressed = false;
-      }
-
-      updateOxygenUI(visible) {
-        this.oxygenBg.setVisible(visible);
-        this.oxygenBar.setVisible(visible);
-        this.oxygenLabel.setVisible(visible);
-        if (visible) {
-          this.oxygenBar.width = 176 * (this.oxygen / 100);
-        }
-      }
-
-      spawnBubble(x, y) {
-        const b = this.add.image(x, y - 10, 'bubble');
-        this.tweens.add({
-          targets: b,
-          y: y - 55,
-          alpha: 0,
-          duration: 600,
-          onComplete: () => b.destroy()
-        });
-      }
-
-      respawnAtCheckpoint(msg) {
-        this.cameras.main.shake(200, 0.01);
-        this.player.setPosition(this.checkpoint.x, this.checkpoint.y);
-        this.player.setVelocity(0, 0);
-        this.oxygen = 100;
-        if (this.currentAct === 2) {
-          this.brutus.setPosition(this.checkpoint.x - 160, 330);
-        }
-        this.objectiveText.setText(msg);
-      }
-
-      // =========================================================
-      // TRANSITIONS ENTRE LES 3 ACTES DU NIVEAU 1.1
-      // =========================================================
-      handleActTriggers() {
-        // Passage Acte 1 (Timio) -> Acte 2 (Galathea & Brutus)
-        if (this.currentAct === 1 && this.player.x >= 1490) {
-          this.currentAct = 2;
-          this.activeHeroKey = 'galathea';
-          this.checkpoint = { x: 1560, y: 340 };
-
-          this.galatheaNPC.setVisible(false);
-          this.player.setTexture('galathea');
-          this.player.setPosition(1560, 340);
-
-          this.heroPortrait.setTexture('galathea');
-          this.heroNameText.setText('GALATHEA (Acte 2/3)').setColor('#52ffe8');
-          this.objectiveText.setText('Fuis Brutus et traverse la rivière !');
-
-          // Apparition de Brutus
-          this.brutus.setPosition(1730, 330);
-          this.brutus.setVisible(true);
-          this.brutus.body.enable = true;
-
-          this.startDialogue([
-            { speaker: 'GALATHEA', color: '#52ffe8', text: "Oh quel bonheur de te retrouver Célestine ! ... Euh bonjour ?!" },
-            { speaker: 'BRUTUS', color: '#ff595e', text: "GROOOAAAAAAH !!" },
-            { speaker: 'GALATHEA', color: '#52ffe8', text: "Au secours !! Il a un gourdin ! Cours vers la rivière !" }
-          ], () => {
-            this.brutus.setPosition(1450, 330); // Se place derrière elle pour la poursuite
-            this.brutusState = 'chasing';
-            this.cameras.main.shake(250, 0.01);
-          });
-        }
-
-        // Passage Acte 2 (Galathea) -> Acte 3 (Celès & Boss Puzzle Brutus)
-        if (this.currentAct === 2 && this.player.x >= 2880) {
-          this.currentAct = 3;
-          this.activeHeroKey = 'celes';
-          this.checkpoint = { x: 2940, y: 340 };
-
-          this.celesNPC.setVisible(false);
-          this.player.setTexture('celes');
-          this.player.setPosition(2940, 340);
-
-          this.heroPortrait.setTexture('celes');
-          this.heroNameText.setText('CELÈS & GROUPE (Acte 3/3)').setColor('#ff9ebb');
-          this.objectiveText.setText('1) B: Chaussure  2) C: Flash Téléphone !');
-
-          // Brutus rattrape le groupe dans l'arène finale
-          this.brutus.setPosition(3460, 330);
-          this.brutus.setFlipX(true);
-          this.brutusState = 'arena_approaching';
-
-          this.startDialogue([
-            { speaker: 'CELÈS', color: '#ff9ebb', text: "Galathea, attrape ma main ! Voilà, tu es hors de l'eau !" },
-            { speaker: 'GALATHEA', color: '#52ffe8', text: "Eh saleté de monstre, tu as abîmé mon brushing ! Prends ma chaussure (Bouton B) !" },
-            { speaker: 'CELÈS', color: '#ff9ebb', text: "Et dès qu'il est distrait, je l'aveugle avec le FLASH de mon téléphone (Bouton C) !" }
-          ]);
-        }
-
-        // Passage de la porte secrète une fois ouverte
-        if (this.doorOpen && this.player.x >= 3630) {
-          this.scene.start('VictoryScene');
-        }
-      }
-
-      // =========================================================
-      // ACTIONS & BOSS PUZZLE BRUTUS
-      // =========================================================
-      handleActions() {
-        // Bouton B : Lancer la chaussure de Galathea (Acte 3)
-        if (controls.actionJustPressed && this.currentAct === 3 && !this.doorOpen) {
-          const dir = this.player.flipX ? -1 : 1;
-          const shoe = this.shoes.create(this.player.x + dir * 20, this.player.y - 5, 'shoe');
-          shoe.body.allowGravity = false;
-          shoe.setVelocityX(dir * 420);
-          this.time.delayedCall(1200, () => { if (shoe.active) shoe.destroy(); });
-        }
-
-        // Bouton C : Flash du smartphone de Celès !
-        if (controls.powerJustPressed && this.currentAct === 3 && !this.doorOpen) {
-          // Effet visuel flash blanc sur tout l'écran
-          this.cameras.main.flash(350, 255, 255, 255);
-
-          const dist = Math.abs(this.player.x - this.brutus.x);
-          if (this.brutusState === 'stunned_shoe' && dist < 380) {
-            this.brutusState = 'blinded';
-            this.brutus.setVelocityX(0);
-            this.brutus.setTint(0x888888);
-            this.brutus.setAngle(90);
-            this.brutus.y += 18;
-
-            this.doorOpen = true;
-            this.secretDoor.setFillStyle(0x52ffe8, 0.35);
-
-            this.startDialogue([
-              { speaker: 'CELÈS', color: '#ff9ebb', text: "Eh tronche de cake ! *FLASH !*" },
-              { speaker: 'TIMIO', color: '#a992ff', text: "« Tronche de cake » ? Tu as quel âge, 50 ans ?! Vite, Galathea a activé un passage dans le mur !" },
-              { speaker: 'OBJECTIF', color: '#52ffe8', text: "Cours vers la sortie lumineuse à droite pour quitter la grotte !" }
-            ]);
-          } else if (this.brutusState !== 'stunned_shoe') {
-            this.objectiveText.setText("Distrais-le d'abord avec la chaussure (B) !");
-          } else {
-            this.objectiveText.setText("Approche-toi un peu plus de Brutus pour le flasher !");
-          }
-        }
-      }
-
-      onShoeHitBrutus(brutus, shoe) {
-        shoe.destroy();
-        if (this.brutusState === 'arena_approaching') {
-          this.brutusState = 'stunned_shoe';
-          this.brutus.setVelocityX(0);
-          this.brutus.setTint(0xffd166);
-          this.cameras.main.shake(150, 0.008);
-          this.objectiveText.setText("Il rigole ! Utilise le FLASH (Bouton C) maintenant !");
-        }
-      }
-
-      onPlayerTouchBrutus() {
-        if (this.brutusState === 'chasing' || this.brutusState === 'arena_approaching') {
-          this.respawnAtCheckpoint("Brutus t'a rattrapé ! Cours !");
-        }
-      }
-
-      updateBrutus(delta) {
-        if (!this.brutus.visible) return;
-
-        if (this.brutusState === 'chasing') {
-          // Poursuite dans l'acte 2
-          this.brutus.setFlipX(false);
-          this.brutus.setVelocityX(185);
-          if (this.brutus.body.blocked.down && (this.brutus.x > 2120 && this.brutus.x < 2160)) {
-            this.brutus.setVelocityY(-420);
-          }
-        } else if (this.brutusState === 'arena_approaching') {
-          // Avance lentement vers Celès dans l'acte 3
-          this.brutus.setFlipX(true);
-          this.brutus.setVelocityX(-45);
-        }
-      }
-
-      // =========================================================
-      // EFFET LAMPE TORCHE DU SMARTPHONE (ACTE 1)
-      // =========================================================
-      updateDarknessEffect() {
-        this.darknessOverlay.clear();
-        if (this.currentAct !== 1) return;
-
-        // Obscurité ambiante dans la première partie de la grotte
-        const px = this.player.x;
-        const py = this.player.y;
-        const dir = this.player.flipX ? -1 : 1;
-
-        // Halo de lumière autour du smartphone de Timio
-        this.darknessOverlay.fillStyle(0x88e5ff, 0.12);
-        this.darknessOverlay.fillCircle(px + dir * 25, py, 140);
-        this.darknessOverlay.fillStyle(0xffffff, 0.08);
-        this.darknessOverlay.fillTriangle(
-          px + dir * 12, py - 4,
-          px + dir * 230, py - 75,
-          px + dir * 230, py + 75
-        );
-      }
-    }
-
-    // =========================================================
-    // SCÈNE 4 : FIN DU NIVEAU 1.1 & TRANSITION COCCINELLES
-    // =========================================================
-    class VictoryScene extends Phaser.Scene {
-      constructor() { super('VictoryScene'); }
-
-      create() {
-        const cx = GAME_WIDTH / 2;
-        const cy = GAME_HEIGHT / 2;
-
-        // Ciel féerique de Terraria à la sortie de la grotte
-        this.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x1e6091);
-        this.add.rectangle(cx, GAME_HEIGHT - 60, GAME_WIDTH, 120, 0x2d6a4f);
-
-        this.add.image(cx - 80, cy + 30, 'galathea').setScale(1.6);
-        this.add.image(cx, cy + 25, 'timio').setScale(1.7);
-        this.add.image(cx + 80, cy + 30, 'celes').setScale(1.6);
-
-        this.add.text(cx, 65, 'NIVEAU 1.1 TERMINÉ !', {
-          fontSize: '32px', fontFamily: 'Courier New', fontStyle: 'bold', color: '#52ffe8',
-          stroke: '#000000', strokeThickness: 6
-        }).setOrigin(0.5);
-
-        const outroText =
-          "Éblouis par la lumière du jour, Timio, Galathea et Celès découvrent\n" +
-          "les paysages féeriques de Terraria... et le vieil Octavius accompagné\n" +
-          "d'Esibela, sa coccinelle géante !\n\n" +
-          "Prochain niveau : Niveau 1.2 — L'Envol vers la Cité de Terraria !";
-
-        this.add.text(cx, cy - 55, outroText, {
-          fontSize: '14px', fontFamily: 'Courier New', color: '#ffffff',
-          align: 'center', lineSpacing: 6
-        }).setOrigin(0.5);
-
-        const replayBtn = this.add.rectangle(cx, GAME_HEIGHT - 55, 250, 46, 0x7c5cff)
-          .setStrokeStyle(2, 0xffffff)
-          .setInteractive({ useHandCursor: true });
-
-        this.add.text(cx, GAME_HEIGHT - 55, '↺ REJOUER LE NIVEAU 1.1', {
-          fontSize: '15px', fontFamily: 'Courier New', fontStyle: 'bold', color: '#ffffff'
-        }).setOrigin(0.5);
-
-        replayBtn.on('pointerdown', () => this.scene.start('CaveLevelScene'));
-      }
-    }
-
-    // =========================================================
-    // INITIALISATION PHASER
-    // =========================================================
-    const config = {
-      type: Phaser.AUTO,
-      parent: 'game-container',
-      width: GAME_WIDTH,
-      height: GAME_HEIGHT,
-      pixelArt: true,
-      physics: {
-        default: 'arcade',
-        arcade: {
-          gravity: { y: 900 },
-          debug: false
-        }
-      },
-      scale: {
-        mode: Phaser.Scale.FIT,
-        autoCenter: Phaser.Scale.CENTER_BOTH
-      },
-      scene: [BootScene, TitleScene, CaveLevelScene, VictoryScene]
-    };
-
-    new Phaser.Game(config);
-  </script>
-</body>
-</html>
+        g.generateTexture('bg_mid', 512, 480);

@@ -10,8 +10,8 @@
   "icons": [
     {
       "src": "./images/icones/icon1.jpg",
-      "sizes": "1920x1080 512x512 192x192",
-      "type": "image/jpg",
+      "sizes": "1086x1086",
+      "type": "image/jpeg",
       "purpose": "any"
     }
   ]

@@ -381,7 +381,7 @@
         this.worldHeight = 480;
         this.physics.world.setBounds(0, 0, this.worldWidth, this.worldHeight);
 
-        // --- ARRIÈRE-PLAN PARALLAXE (adapté automatiquement à la hauteur écran) ---
+        // --- ARRIÈRE-PLAN PARALLAXE ---
         const bgTex = this.textures.get('fond_grotte').getSourceImage();
         const bgScale = GAME_HEIGHT / bgTex.height;
         this.bgCave = this.add.tileSprite(0, 0, GAME_WIDTH, GAME_HEIGHT, 'fond_grotte')
@@ -433,6 +433,7 @@
         this.currentAct = 1;
         this.activeHeroKey = 'timio';
         this.actionAnimLock = false;
+        this.galatheaThrowing = false;
         this.oxygen = 100;
         this.wasUnderwater = false;
         this.dialogueActive = false;
@@ -800,6 +801,7 @@
           }
         }
 
+        // Animation de Celès / du héros actif (sans jamais changer de personnage)
         if (!this.actionAnimLock) {
           if (!this.player.body.blocked.down && !isUnderwater) {
             this.player.anims.play(`${this.activeHeroKey}_action`, true);
@@ -807,6 +809,24 @@
             this.player.anims.play(`${this.activeHeroKey}_run`, true);
           } else {
             this.player.anims.play(`${this.activeHeroKey}_idle`, true);
+          }
+        }
+
+        // À l'Acte 3, Galathea suit Celès juste derrière elle sur le même niveau
+        if (this.currentAct === 3 && this.galatheaNPC.visible) {
+          const offset = this.player.flipX ? 45 : -45;
+          const targetX = this.player.x + offset;
+          const dist = Math.abs(targetX - this.galatheaNPC.x);
+          this.galatheaNPC.x = Phaser.Math.Linear(this.galatheaNPC.x, targetX, 0.14);
+          this.galatheaNPC.y = this.player.y;
+          this.galatheaNPC.setFlipX(this.player.flipX);
+
+          if (!this.galatheaThrowing) {
+            if (dist > 4) {
+              this.galatheaNPC.anims.play('galathea_run', true);
+            } else {
+              this.galatheaNPC.anims.play('galathea_idle', true);
+            }
           }
         }
 
@@ -864,6 +884,12 @@
         this.oxygen = 100;
         if (this.currentAct === 2) {
           this.brutus.setPosition(this.checkpoint.x - 165, 330);
+        } else if (this.currentAct === 3) {
+          this.galatheaNPC.setPosition(this.checkpoint.x - 45, this.checkpoint.y);
+          this.brutus.setPosition(3460, 330);
+          this.brutus.setFlipX(true);
+          this.brutus.anims.play('brutus_idle', true);
+          this.brutusState = 'arena_approaching';
         }
         this.objectiveText.setText(msg);
       }
@@ -904,13 +930,19 @@
           this.activeHeroKey = 'celes';
           this.checkpoint = { x: 2940, y: 340 };
 
+          // Joueur bascule sur Celès
           this.celesNPC.setVisible(false);
           this.applyHeroScaleAndHitbox('celes');
           this.player.setPosition(2940, 340);
 
+          // Galathea réapparaît juste derrière Celès sur le sol
+          this.galatheaNPC.setPosition(2895, 384);
+          this.galatheaNPC.setVisible(true);
+          this.galatheaNPC.anims.play('galathea_idle', true);
+
           this.heroPortrait.setFrame(2);
-          this.heroNameText.setText('CELÈS — Acte 3/3').setColor('#ff9ebb');
-          this.objectiveText.setText('1) B: Chaussure  2) C: Flash Téléphone !');
+          this.heroNameText.setText('CELÈS & GALATHEA — Acte 3/3').setColor('#ff9ebb');
+          this.objectiveText.setText('1) B: Chaussure (Galathea)  2) C: Flash (Celès) !');
 
           this.brutus.setPosition(3460, 330);
           this.brutus.setFlipX(true);
@@ -931,20 +963,25 @@
       }
 
       handleActions() {
+        // Bouton B : Galathea lance sa chaussure (disponible tant que la porte n'est pas ouverte)
         if (controls.actionJustPressed && this.currentAct === 3 && !this.doorOpen) {
           sfx.throwShoe();
-          this.actionAnimLock = true;
-          this.player.anims.play('galathea_action', true);
-          this.time.delayedCall(260, () => { this.actionAnimLock = false; });
+          this.galatheaThrowing = true;
+          this.galatheaNPC.anims.play('galathea_action', true);
+          this.time.delayedCall(350, () => {
+            this.galatheaThrowing = false;
+            if (this.galatheaNPC.visible) this.galatheaNPC.anims.play('galathea_idle', true);
+          });
 
-          const dir = this.player.flipX ? -1 : 1;
-          const shoe = this.shoes.create(this.player.x + dir * 20, this.player.y - 5, 'shoe').setDepth(14);
+          const dir = this.galatheaNPC.flipX ? -1 : 1;
+          const shoe = this.shoes.create(this.galatheaNPC.x + dir * 20, this.galatheaNPC.y - 5, 'shoe').setDepth(14);
           shoe.body.allowGravity = false;
           shoe.setVelocityX(dir * 450);
           shoe.setAngularVelocity(dir * 720);
-          this.time.delayedCall(1200, () => { if (shoe.active) shoe.destroy(); });
+          this.time.delayedCall(1400, () => { if (shoe.active) shoe.destroy(); });
         }
 
+        // Bouton C : Flash téléphone de Celès (toujours réutilisable tant que Brutus n'est pas aveuglé)
         if (controls.powerJustPressed && this.currentAct === 3 && !this.doorOpen) {
           sfx.flash();
           this.actionAnimLock = true;
@@ -954,7 +991,7 @@
           this.cameras.main.flash(400, 255, 255, 255);
 
           const dist = Math.abs(this.player.x - this.brutus.x);
-          if (this.brutusState === 'stunned_shoe' && dist < 400) {
+          if (this.brutusState === 'stunned_shoe' && dist < 420) {
             this.brutusState = 'blinded';
             this.brutus.setVelocityX(0);
             this.brutus.clearTint();
@@ -972,19 +1009,19 @@
           } else if (this.brutusState !== 'stunned_shoe') {
             this.objectiveText.setText("Distrais-le d'abord avec la chaussure (B) !");
           } else {
-            this.objectiveText.setText("Approche-toi un peu plus de Brutus pour le flasher !");
+            this.objectiveText.setText("Approche-toi un peu plus de Brutus pour le flasher (C) !");
           }
         }
       }
 
       onShoeHitBrutus(brutus, shoe) {
         shoe.destroy();
-        if (this.brutusState === 'arena_approaching') {
+        if (this.brutusState === 'arena_approaching' || this.brutusState === 'stunned_shoe') {
           this.brutusState = 'stunned_shoe';
           this.brutus.setVelocityX(0);
           this.brutus.anims.play('brutus_stun', true);
           this.cameras.main.shake(180, 0.01);
-          this.objectiveText.setText("Il est sonné ! Utilise le FLASH (Bouton C) maintenant !");
+          this.objectiveText.setText("Il est sonné ! Approche-toi et utilise le FLASH (C) !");
         }
       }
 

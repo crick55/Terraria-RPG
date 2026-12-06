@@ -200,7 +200,7 @@
         g.fillStyle(0x0b0912); g.fillRect(0, 30, 32, 2);
         g.generateTexture('rock_top', 32, 32);
 
-        // Tuile de roche profonde (parois et fond des bassins)
+        // Tuile de roche profonde
         g.clear();
         g.fillStyle(0x161321); g.fillRect(0, 0, 32, 32);
         g.fillStyle(0x0e0c17); g.fillRect(2, 4, 13, 11); g.fillRect(17, 16, 12, 12);
@@ -228,6 +228,49 @@
         g.fillStyle(0x72efdd); g.fillCircle(4, 4, 3);
         g.fillStyle(0xffffff); g.fillCircle(3, 3, 1);
         g.generateTexture('sparkle', 8, 8);
+
+        // --- VRAIE ARCHE DE PIERRE RUNIQUE (FERMÉE : 76x120 px) ---
+        g.clear();
+        // Piliers et voûte en pierre taillée
+        g.fillStyle(0x252038); g.fillRect(4, 24, 68, 96);
+        g.fillStyle(0x252038); g.fillCircle(38, 28, 34);
+        // Contours et relief pierre
+        g.fillStyle(0x3d3561); g.fillRect(4, 24, 12, 96); g.fillRect(60, 24, 12, 96);
+        g.fillStyle(0x120e21); g.fillRect(16, 28, 44, 92);
+        g.fillStyle(0x120e21); g.fillCircle(38, 32, 22);
+        // Grille / Barreaux de pierre scellés
+        g.fillStyle(0x4a426e);
+        g.fillRect(24, 16, 4, 104);
+        g.fillRect(36, 12, 4, 108);
+        g.fillRect(48, 16, 4, 104);
+        g.fillRect(16, 52, 44, 5);
+        g.fillRect(16, 86, 44, 5);
+        // Runes éteintes sur les piliers
+        g.fillStyle(0x6c5ce7);
+        g.fillRect(8, 42, 4, 8); g.fillRect(8, 66, 4, 8); g.fillRect(8, 90, 4, 8);
+        g.fillRect(64, 42, 4, 8); g.fillRect(64, 66, 4, 8); g.fillRect(64, 90, 4, 8);
+        // Serrure runique centrale
+        g.fillStyle(0x5a189a); g.fillCircle(38, 68, 9);
+        g.fillStyle(0x9d4edd); g.fillCircle(38, 68, 5);
+        g.generateTexture('cave_door_closed', 76, 120);
+
+        // --- VRAIE ARCHE DE PIERRE RUNIQUE (OUVERTE SUR LA LUMIÈRE : 76x120 px) ---
+        g.clear();
+        // Piliers et voûte en pierre taillée
+        g.fillStyle(0x2d2747); g.fillRect(4, 24, 68, 96);
+        g.fillStyle(0x2d2747); g.fillCircle(38, 28, 34);
+        g.fillStyle(0x4f457a); g.fillRect(4, 24, 12, 96); g.fillRect(60, 24, 12, 96);
+        // Intérieur ouvert baigné de lumière turquoise/jour
+        g.fillStyle(0x00bbf9); g.fillRect(16, 28, 44, 92);
+        g.fillStyle(0x00bbf9); g.fillCircle(38, 32, 22);
+        g.fillStyle(0x72efdd); g.fillRect(21, 32, 34, 88);
+        g.fillStyle(0x72efdd); g.fillCircle(38, 34, 17);
+        g.fillStyle(0xffffff); g.fillRect(28, 40, 20, 80);
+        // Runes illuminées sur les piliers
+        g.fillStyle(0x72efdd);
+        g.fillRect(8, 42, 4, 8); g.fillRect(8, 66, 4, 8); g.fillRect(8, 90, 4, 8);
+        g.fillRect(64, 42, 4, 8); g.fillRect(64, 66, 4, 8); g.fillRect(64, 90, 4, 8);
+        g.generateTexture('cave_door_open', 76, 120);
 
         g.destroy();
       }
@@ -354,10 +397,10 @@
     }
 
     // =========================================================
-    // SCÈNE 3 : NIVEAU 1.1 — LES CAVERNES DE BRUTUS
+    // SCÈNE 3 : NIVEAU 1.1 — LES CAVERNES DE BRUTUS (5600 px)
     // Acte 1 : Timio (Saut & Eau)
     // Acte 2 : Celès (Fuite + Flash téléphone C)
-    // Acte 3 : Galathea (Lancer de chaussure B)
+    // Acte 3 : Galathea (Lancer de chaussure B + Arche de sortie)
     // =========================================================
     class CaveLevelScene extends Phaser.Scene {
       constructor() { super('CaveLevelScene'); }
@@ -371,7 +414,7 @@
         controls.actionJustPressed = false;
         controls.powerJustPressed = false;
 
-        this.worldWidth = 4200;
+        this.worldWidth = 5600;
         this.worldHeight = 480;
         this.physics.world.setBounds(0, 0, this.worldWidth, this.worldHeight);
 
@@ -383,9 +426,9 @@
           .setScrollFactor(0)
           .setTileScale(bgScale, bgScale);
 
-        // Cristaux posés sur la roche ferme (hors des bassins d'eau)
+        // Cristaux posés sur les berges rocheuses
         this.crystalHalos = [];
-        const crystalPositions = [180, 480, 1280, 1680, 2020, 2820, 3150, 3520];
+        const crystalPositions = [180, 620, 1480, 1980, 2380, 3260, 4120, 4480, 4920];
         crystalPositions.forEach(x => {
           this.add.image(x, 384, 'crystal').setScale(1.3);
           const halo = this.add.circle(x, 378, 48, 0x52ffe8, 0.14);
@@ -398,7 +441,7 @@
 
         // Spores flottantes
         this.spores = [];
-        for (let i = 0; i < 45; i++) {
+        for (let i = 0; i < 60; i++) {
           const sp = this.add.image(
             Phaser.Math.Between(0, this.worldWidth),
             Phaser.Math.Between(40, 380),
@@ -417,11 +460,10 @@
         this.platforms = this.physics.add.staticGroup();
         this.buildLevelGeometry();
 
-        // Bassins creusés dans le sol (surface à y = 412, fond rocheux à y = 464)
-        // L'eau est contenue entre les parois rocheuses sans jamais dépasser au-dessus du sol !
+        // Bassins creusés dans la roche (entre deux berges à y = 412)
         this.waterZones = [
-          new Phaser.Geom.Rectangle(640, 412, 544, 68),
-          new Phaser.Geom.Rectangle(2176, 412, 576, 68)
+          new Phaser.Geom.Rectangle(864, 412, 576, 68),
+          new Phaser.Geom.Rectangle(3392, 412, 640, 68)
         ];
         this.waterGraphics = this.add.graphics().setDepth(15);
 
@@ -443,22 +485,22 @@
         this.player.setBounce(0.02);
         this.player.setDepth(10);
 
-        // --- PNJ CELÈS (fin Acte 1) & GALATHEA (fin Acte 2) ---
+        // --- PNJ CELÈS (fin Acte 1 : x = 2120) & GALATHEA (fin Acte 2 : x = 4220) ---
         this.celesNPC = fitSpriteHeight(
-          this.physics.add.sprite(1520, 368, 'celes', 0).setImmovable(true).setDepth(10),
+          this.physics.add.sprite(2120, 368, 'celes', 0).setImmovable(true).setDepth(10),
           HERO_TARGET_H
         );
         this.celesNPC.body.allowGravity = false;
 
         this.galatheaNPC = fitSpriteHeight(
-          this.physics.add.sprite(2920, 368, 'galathea', 0).setImmovable(true).setDepth(10),
+          this.physics.add.sprite(4220, 368, 'galathea', 0).setImmovable(true).setDepth(10),
           HERO_TARGET_H
         );
         this.galatheaNPC.body.allowGravity = false;
 
         // --- BOSS BRUTUS ---
         this.brutus = fitSpriteHeight(
-          this.physics.add.sprite(1780, 330, 'brutus', 0).setDepth(11),
+          this.physics.add.sprite(2380, 320, 'brutus', 0).setDepth(11),
           BRUTUS_TARGET_H
         );
         this.brutus.setCollideWorldBounds(true);
@@ -469,9 +511,9 @@
         this.brutusState = 'idle';
         this.brutusBlindTimer = 0;
 
-        // Porte secrète de sortie
-        this.secretDoor = this.add.rectangle(3650, 338, 40, 124, 0x241e42)
-          .setStrokeStyle(3, 0x9d4edd).setDepth(8);
+        // --- VRAIE ARCHE DE SORTIE EN PIERRE RUNIQUE (x = 5180, posée sur le sol y = 400) ---
+        this.secretDoor = this.add.image(5180, 340, 'cave_door_closed').setDepth(8);
+        this.doorGlow = this.add.circle(5180, 340, 62, 0x72efdd, 0.22).setDepth(7).setVisible(false);
         this.doorOpen = false;
 
         this.physics.add.collider(this.player, this.platforms);
@@ -509,7 +551,6 @@
       }
 
       buildLevelGeometry() {
-        // Sol ferme (surface supérieure à y = 400, blocs de 32px centrés à y = 416)
         const addFloor = (startX, width) => {
           for (let x = startX; x < startX + width; x += 32) {
             this.platforms.create(x + 16, 416, 'rock_top');
@@ -518,7 +559,6 @@
           }
         };
 
-        // Cuvette creusée pour un lac (fond à y = 464, parois rocheuses à gauche et droite)
         const addWaterBasin = (startX, width) => {
           for (let x = startX; x < startX + width; x += 32) {
             this.platforms.create(x + 16, 480, 'rock_deep');
@@ -531,35 +571,47 @@
           }
         };
 
-        // --- ACTE 1 : TIMIO ---
-        addFloor(0, 320);              // Berge de départ (0 -> 320)
-        addPlatform(352, 4, 360);      // Plateforme suspendue au-dessus d'un petit gouffre
-        addFloor(512, 128);            // Berge avant le premier lac (512 -> 640)
-        addWaterBasin(640, 544);       // Bassin creusé 1 (640 -> 1184)
-        addPlatform(832, 3, 336);      // Îlot suspendu au milieu du lac
-        addFloor(1184, 464);           // Berge de sortie du lac 1 (1184 -> 1648)
+        // =====================================================
+        // ACTE 1 : TIMIO (0 -> 2240) — Parcours de saut & nage
+        // =====================================================
+        addFloor(0, 288);              // Berge de départ
+        addPlatform(320, 3, 360);      // Plateforme 1
+        addPlatform(448, 3, 312);      // Plateforme 2 (en hauteur)
+        addFloor(576, 288);            // Berge intermédiaire (576 -> 864)
+        addWaterBasin(864, 576);       // Bassin glacé 1 (864 -> 1440)
+        addPlatform(992, 3, 344);      // Îlot suspendu 1
+        addPlatform(1216, 3, 312);     // Îlot suspendu 2
+        addFloor(1440, 800);           // Berge de sortie + parcours vers Celès (1440 -> 2240)
+        addPlatform(1664, 4, 348);     // Plateforme bonus avant Celès
+        addPlatform(1856, 3, 304);     // Plateforme haute
 
-        // --- ACTE 2 : CELÈS ---
-        addFloor(1648, 528);           // Berge Acte 2 (1648 -> 2176)
-        addPlatform(1856, 3, 344);     // Plateforme d'esquive
-        addWaterBasin(2176, 576);      // Bassin creusé 2 (2176 -> 2752)
-        addPlatform(2336, 3, 348);     // Îlot 1
-        addPlatform(2528, 3, 340);     // Îlot 2
-        addFloor(2752, 320);           // Berge de sortie du lac 2 (2752 -> 3072)
+        // =====================================================
+        // ACTE 2 : CELÈS (2240 -> 4352) — Course-poursuite & Flash
+        // =====================================================
+        addFloor(2240, 640);           // Berge Acte 2 (2240 -> 2880)
+        addPlatform(2464, 4, 348);     // Plateforme d'esquive 1
+        addPlatform(2688, 3, 304);     // Plateforme haute
+        addPlatform(2928, 4, 356);     // Pont suspendu au-dessus d'un gouffre (2880 -> 3104)
+        addFloor(3104, 288);           // Berge avant lac 2 (3104 -> 3392)
+        addWaterBasin(3392, 640);      // Bassin glacé 2 (3392 -> 4032)
+        addPlatform(3520, 3, 352);     // Îlot 1
+        addPlatform(3744, 3, 320);     // Îlot 2
+        addFloor(4032, 320);           // Berge de sortie du lac 2 (4032 -> 4352)
 
-        // --- ACTE 3 : GALATHEA (ARÈNE DE BRUTUS) ---
-        addFloor(3072, 800);           // Grande arène plate jusqu'à la sortie
-        addPlatform(3184, 3, 336);     // Plateforme haute dans l'arène
+        // =====================================================
+        // ACTE 3 : GALATHEA (4352 -> 5600) — Arène de Brutus & Sortie
+        // =====================================================
+        addFloor(4352, 1248);          // Grande arène + chemin vers l'arche de sortie
+        addPlatform(4544, 4, 344);     // Plateforme tactique gauche
+        addPlatform(4832, 4, 312);     // Plateforme tactique centrale
       }
 
       drawAnimatedWater(time) {
         this.waterGraphics.clear();
         this.waterZones.forEach(z => {
-          // Masse d'eau translucide creusée dans le bassin
           this.waterGraphics.fillStyle(0x0077b6, 0.52);
           this.waterGraphics.fillRect(z.x, z.y, z.width, z.height);
 
-          // Vagues lumineuses en surface (entre les deux berges)
           this.waterGraphics.fillStyle(0x72efdd, 0.85);
           for (let wx = z.x + 2; wx < z.x + z.width - 14; wx += 16) {
             const waveY = z.y + Math.sin(time * 0.005 + wx * 0.05) * 2;
@@ -759,7 +811,6 @@
         const left = controls.left || this.cursors.left.isDown;
         const right = controls.right || this.cursors.right.isDown;
 
-        // Détection de l'immersion dans un des bassins creusés
         const isUnderwater = this.waterZones.some(z => z.contains(this.player.x, this.player.y + 10));
         if (isUnderwater && !this.wasUnderwater) {
           sfx.splash();
@@ -775,10 +826,9 @@
           else if (right) { this.player.setVelocityX(swimSpeed); this.player.setFlipX(false); isMoving = true; }
           else { this.player.setVelocityX(this.player.body.velocity.x * 0.9); }
 
-          // Nage vers le haut (permet aussi de bondir hors de l'eau sur la berge)
           if (controls.jumpJustPressed) {
             sfx.swim();
-            this.player.setVelocityY(-280);
+            this.player.setVelocityY(-285);
             this.spawnBubble(this.player.x, this.player.y);
           }
 
@@ -872,11 +922,12 @@
         this.player.setVelocity(0, 0);
         this.oxygen = 100;
         if (this.currentAct === 2) {
-          this.brutus.setPosition(this.checkpoint.x - 180, 320);
+          // Brutus réapparaît assez loin derrière pour laisser le temps de fuir ou flasher
+          this.brutus.setPosition(this.checkpoint.x - 260, 320);
           this.brutusState = 'chasing';
           this.brutusBlindTimer = 0;
         } else if (this.currentAct === 3) {
-          this.brutus.setPosition(3520, 320);
+          this.brutus.setPosition(4960, 320);
           this.brutus.setFlipX(true);
           this.brutus.anims.play('brutus_idle', true);
           this.brutusState = 'arena_approaching';
@@ -886,20 +937,20 @@
 
       handleActTriggers() {
         // --- PASSAGE ACTE 1 (TIMIO) -> ACTE 2 (CELÈS + FLASH C) ---
-        if (this.currentAct === 1 && this.player.x >= 1470) {
+        if (this.currentAct === 1 && this.player.x >= 2070) {
           this.currentAct = 2;
           this.activeHeroKey = 'celes';
-          this.checkpoint = { x: 1540, y: 340 };
+          this.checkpoint = { x: 2150, y: 340 };
 
           this.celesNPC.setVisible(false);
           this.applyHeroScaleAndHitbox('celes');
-          this.player.setPosition(1540, 340);
+          this.player.setPosition(2150, 340);
 
           this.heroPortrait.setFrame(2);
           this.heroNameText.setText('CELÈS — Acte 2/3').setColor('#ff9ebb');
           this.objectiveText.setText('Fuis Brutus ! Bouton C : Flash Téléphone');
 
-          this.brutus.setPosition(1730, 320);
+          this.brutus.setPosition(2360, 320);
           this.brutus.setVisible(true);
           this.brutus.body.enable = true;
           this.brutus.anims.play('brutus_idle', true);
@@ -908,29 +959,30 @@
           this.startDialogue([
             { speaker: 'CELÈS', portraitFrame: 2, color: '#ff9ebb', text: "Timio, tu m'as retrouvée ! Attends... c'est quoi ces pas lourds derrière nous ?!" },
             { speaker: 'BRUTUS', portraitFrame: 3, color: '#ff595e', text: "GROOOAAAAAAH !!" },
-            { speaker: 'CELÈS', portraitFrame: 2, color: '#ff9ebb', text: "Il fonce sur nous ! Je prends la tête : utilise le FLASH (Bouton C) pour l'éblouir si il approche trop !" }
+            { speaker: 'CELÈS', portraitFrame: 2, color: '#ff9ebb', text: "Il fonce sur nous ! Je prends la tête : utilise le FLASH (Bouton C) pour l'éblouir si il approche !" }
           ], () => {
-            this.brutus.setPosition(1360, 320);
+            // Démarre à bonne distance derrière Celès (x = 1860) pour laisser tout le temps de tester le Flash
+            this.brutus.setPosition(1860, 320);
             this.brutusState = 'chasing';
             this.cameras.main.shake(260, 0.012);
           });
         }
 
         // --- PASSAGE ACTE 2 (CELÈS) -> ACTE 3 (GALATHEA + CHAUSSURE B) ---
-        if (this.currentAct === 2 && this.player.x >= 2880) {
+        if (this.currentAct === 2 && this.player.x >= 4170) {
           this.currentAct = 3;
           this.activeHeroKey = 'galathea';
-          this.checkpoint = { x: 2940, y: 340 };
+          this.checkpoint = { x: 4250, y: 340 };
 
           this.galatheaNPC.setVisible(false);
           this.applyHeroScaleAndHitbox('galathea');
-          this.player.setPosition(2940, 340);
+          this.player.setPosition(4250, 340);
 
           this.heroPortrait.setFrame(1);
           this.heroNameText.setText('GALATHEA — Acte 3/3').setColor('#72efdd');
           this.objectiveText.setText('Bouton B : Lance ta chaussure sur Brutus !');
 
-          this.brutus.setPosition(3520, 320);
+          this.brutus.setPosition(4960, 320);
           this.brutus.setFlipX(true);
           this.brutus.anims.play('brutus_idle', true);
           this.brutusState = 'arena_approaching';
@@ -942,7 +994,8 @@
           ]);
         }
 
-        if (this.doorOpen && this.player.x >= 3630) {
+        // Passage de l'arche de sortie ouverte
+        if (this.doorOpen && this.player.x >= 5155) {
           sfx.victory();
           this.scene.start('VictoryScene');
         }
@@ -959,14 +1012,15 @@
           this.cameras.main.flash(350, 255, 255, 255);
 
           const dist = Math.abs(this.player.x - this.brutus.x);
-          if (dist < 380 && this.brutusState === 'chasing') {
+          // Portée élargie à 550 px pour être facile et agréable à déclencher
+          if (dist < 550 && (this.brutusState === 'chasing' || this.brutusState === 'blinded_temp')) {
             this.brutusState = 'blinded_temp';
-            this.brutusBlindTimer = 2400; // Brutus est aveuglé pendant 2,4 secondes
+            this.brutusBlindTimer = 2800; // Ébloui pendant 2,8 secondes
             this.brutus.setVelocityX(0);
             this.brutus.anims.play('brutus_blind', true);
             this.objectiveText.setText("Brutus est ébloui ! Fonce vers Galathea !");
           } else {
-            this.objectiveText.setText("Attends que Brutus soit plus proche pour le flasher !");
+            this.objectiveText.setText("Brutus est encore loin derrière ! Continue à courir !");
           }
         }
 
@@ -980,9 +1034,9 @@
           const dir = this.player.flipX ? -1 : 1;
           const shoe = this.shoes.create(this.player.x + dir * 20, this.player.y - 5, 'shoe').setDepth(14);
           shoe.body.allowGravity = false;
-          shoe.setVelocityX(dir * 460);
+          shoe.setVelocityX(dir * 480);
           shoe.setAngularVelocity(dir * 720);
-          this.time.delayedCall(1400, () => { if (shoe.active) shoe.destroy(); });
+          this.time.delayedCall(1500, () => { if (shoe.active) shoe.destroy(); });
         }
       }
 
@@ -994,15 +1048,19 @@
           this.brutus.anims.play('brutus_stun', true);
           this.cameras.main.shake(220, 0.014);
 
-          // La chaussure assomme Brutus et ouvre le passage secret
+          // L'arche de pierre runique s'ouvre sur la lumière du jour
           this.doorOpen = true;
-          this.secretDoor.setFillStyle(0x72efdd, 0.45);
-          this.secretDoor.setStrokeStyle(3, 0xffffff);
+          this.secretDoor.setTexture('cave_door_open');
+          this.doorGlow.setVisible(true);
+          this.tweens.add({
+            targets: this.doorGlow, scale: 1.25, alpha: 0.42,
+            duration: 800, yoyo: true, repeat: -1
+          });
 
           this.startDialogue([
             { speaker: 'BRUTUS', portraitFrame: 3, color: '#ff595e', text: "AÏE !! Qu'est-ce que c'est que ce projectile infernal ?!" },
-            { speaker: 'GALATHEA', portraitFrame: 1, color: '#72efdd', text: "Et voilà ! Le passage dans la paroi vient de s'ouvrir ! Vite, sortons d'ici !" },
-            { speaker: 'OBJECTIF', portraitFrame: 0, color: '#c4b0ff', text: "Cours vers la porte lumineuse à droite pour sortir de la grotte !" }
+            { speaker: 'GALATHEA', portraitFrame: 1, color: '#72efdd', text: "Et voilà ! L'arche de pierre vient de s'ouvrir ! Vite, sortons d'ici !" },
+            { speaker: 'OBJECTIF', portraitFrame: 0, color: '#c4b0ff', text: "Cours vers l'arche lumineuse à droite pour sortir de la grotte !" }
           ]);
         }
       }
@@ -1017,7 +1075,6 @@
       updateBrutus(delta) {
         if (!this.brutus.visible) return;
 
-        // Gestion de l'éblouissement temporaire par le flash de Celès (Acte 2)
         if (this.brutusState === 'blinded_temp') {
           this.brutus.setVelocityX(0);
           this.brutusBlindTimer -= delta;
@@ -1030,10 +1087,10 @@
 
         if (this.brutusState === 'chasing') {
           this.brutus.setFlipX(false);
-          this.brutus.setVelocityX(175);
+          // Vitesse équilibrée (118 px/s contre 250 px/s pour Celès)
+          this.brutus.setVelocityX(118);
           this.brutus.anims.play('brutus_charge', true);
 
-          // Anti-blocage : si Brutus rencontre une paroi ou le bord d'un bassin, il saute par-dessus !
           if (this.brutus.body.blocked.down && (this.brutus.body.blocked.right || this.brutus.body.blocked.left)) {
             this.brutus.setVelocityY(-460);
           }

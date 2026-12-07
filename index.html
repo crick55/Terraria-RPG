@@ -835,7 +835,7 @@
           }
         }
 
-        this.ladderZone = new Phaser.Geom.Rectangle(6150, wallTopY - 36, 84, 184);
+        this.ladderZone = new Phaser.Geom.Rectangle(6145, wallTopY - 44, 92, 196);
         for (let y = wallTopY; y < FLOOR_Y; y += 32) {
           this.add.image(6190, y + 16, 'ladder_step').setDepth(9);
         }
@@ -1167,7 +1167,7 @@
         const pad = this.input.gamepad.pad1;
         if (!pad) return;
 
-        const deadzone = 0.25;
+        const deadzone = 0.32;
         const axisX = pad.axes.length > 0 ? pad.axes[0].getValue() : 0;
         const axisY = pad.axes.length > 1 ? pad.axes[1].getValue() : 0;
 
@@ -1283,7 +1283,7 @@
         const upHeld = controls.up || this.cursors.up.isDown;
         const downHeld = controls.down || this.cursors.down.isDown;
 
-        const onLadder = this.ladderZone && this.ladderZone.contains(this.player.x, this.player.y + 8);
+        const onLadder = this.ladderZone && this.ladderZone.contains(this.player.x, this.player.y + 10);
         if (onLadder && this.climbCooldown <= 0 && (upHeld || downHeld || controls.jumpJustPressed)) {
           this.isClimbing = true;
         } else if (!onLadder) {
@@ -1302,24 +1302,31 @@
         if (this.isClimbing) {
           this.player.body.setGravityY(-900);
           this.player.setVelocityX(0);
+          this.player.setFlipX(false);
 
           if (upHeld || controls.jumpJustPressed) {
-            this.player.setVelocityY(-170);
+            this.player.setVelocityY(-185);
             isMoving = true;
             if (Math.random() < 0.14) sfx.climb();
           } else if (downHeld) {
-            this.player.setVelocityY(170);
+            this.player.setVelocityY(185);
             isMoving = true;
           } else {
             this.player.setVelocityY(0);
           }
 
-          if (this.player.y <= FLOOR_Y - 144 || (right && this.player.y <= FLOOR_Y - 120)) {
+          if (this.player.y <= FLOOR_Y - 126) {
             this.isClimbing = false;
-            this.climbCooldown = 350;
+            this.climbCooldown = 400;
             this.player.body.setGravityY(0);
-            this.player.setPosition(6240, FLOOR_Y - 160);
+            this.player.setPosition(6240, FLOOR_Y - 164);
             this.player.setVelocity(0, 0);
+            isMoving = false;
+          } else if (left && this.player.body.blocked.down) {
+            this.isClimbing = false;
+            this.climbCooldown = 300;
+            this.player.body.setGravityY(0);
+            this.player.setVelocityY(0);
           }
         } else if (isUnderwater) {
           this.player.body.setGravityY(-650);
@@ -1361,7 +1368,7 @@
 
         if (!this.actionAnimLock) {
           if (this.isClimbing) {
-            this.player.anims.play(`${this.activeHeroKey}_run`, true);
+            this.player.anims.play(isMoving ? `${this.activeHeroKey}_run` : `${this.activeHeroKey}_idle`, true);
           } else if (!this.player.body.blocked.down && !isUnderwater) {
             this.player.anims.play(`${this.activeHeroKey}_action`, true);
           } else if (isMoving) {

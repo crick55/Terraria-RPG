@@ -95,9 +95,9 @@
         ('ontouchstart' in window) ||
         (navigator.maxTouchPoints && navigator.maxTouchPoints > 0)
       );
-      const smallViewport = Math.min(window.innerWidth || 0, window.innerHeight || 0) <= 650;
-      const mobileUA = /Android|iPhone|iPad|iPod|Mobile|Tablet/i.test(navigator.userAgent || '');
-      return !!(mobileUA || (hasTouch && smallViewport));
+      const mobileUA = /Android|iPhone|iPad|iPod|Mobile|Tablet|Silk|Kindle|BlackBerry|Opera Mini/i.test(navigator.userAgent || '');
+      const coarsePointer = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+      return !!(hasTouch || mobileUA || coarsePointer);
     }
 
     function makeSharpText(scene, x, y, text, style = {}) {
@@ -625,11 +625,7 @@
 
         enterBtn.on('pointerdown', goCave);
         this.input.keyboard.once('keydown-ENTER', goCave);
-        this.input.keyboard.once('keydown-SPACE', goToMenuSafe);
-
-        function goToMenuSafe() {
-          goCave();
-        }
+        this.input.keyboard.once('keydown-SPACE', goCave);
 
         menuBtn.on('pointerdown', () => {
           if (this.isEnteringCave) return;
@@ -838,18 +834,19 @@
         const cx = GAME_WIDTH / 2;
         const cy = GAME_HEIGHT / 2;
 
-        const pauseBtn = this.add.rectangle(GAME_WIDTH - 52, 82, 92, 32, 0x18122e, 0.94)
-          .setStrokeStyle(2, 0xc4b0ff)
+        const pauseBtn = this.add.rectangle(GAME_WIDTH - 54, 34, 96, 36, 0x241748, 0.96)
+          .setStrokeStyle(2.5, 0xe9d5ff)
           .setScrollFactor(0)
-          .setDepth(56)
+          .setDepth(65)
           .setInteractive({ useHandCursor: true });
 
-        makeSharpText(this, GAME_WIDTH - 52, 82, '❚❚ PAUSE', {
+        makeSharpText(this, GAME_WIDTH - 54, 34, '❚❚ PAUSE', {
           fontSize: '13px', fontStyle: 'bold', color: '#ffffff',
           stroke: '#06050c', strokeThickness: 2.5
-        }).setOrigin(0.5).setScrollFactor(0).setDepth(57);
+        }).setOrigin(0.5).setScrollFactor(0).setDepth(66);
 
-        pauseBtn.on('pointerdown', () => {
+        pauseBtn.on('pointerdown', (pointer, localX, localY, event) => {
+          if (event) event.stopPropagation();
           sfx.init();
           sfx.blip();
           this.togglePause();
@@ -857,12 +854,10 @@
 
         this.pauseModal = this.add.container(0, 0)
           .setScrollFactor(0)
-          .setDepth(80)
+          .setDepth(90)
           .setVisible(false);
 
-        const backdrop = this.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x05040c, 0.78)
-          .setInteractive();
-
+        const backdrop = this.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x05040c, 0.82);
         const box = this.add.rectangle(cx, cy, 380, 296, 0x100b26, 0.98)
           .setStrokeStyle(3, 0x9d4edd);
 
@@ -872,14 +867,15 @@
         }).setOrigin(0.5);
 
         const makeModalButton = (y, label, fillColor, borderColor, onClick) => {
-          const btn = this.add.rectangle(cx, y, 310, 42, fillColor, 0.96)
+          const btn = this.add.rectangle(cx, y, 310, 42, fillColor, 0.98)
             .setStrokeStyle(2, borderColor)
             .setInteractive({ useHandCursor: true });
           const txt = makeSharpText(this, cx, y, label, {
             fontSize: '15px', fontStyle: 'bold', color: '#ffffff',
             stroke: '#06050c', strokeThickness: 2.5
           }).setOrigin(0.5);
-          btn.on('pointerdown', () => {
+          btn.on('pointerdown', (pointer, localX, localY, event) => {
+            if (event) event.stopPropagation();
             sfx.init();
             sfx.blip();
             onClick();
@@ -1083,29 +1079,29 @@
       createHUD() {
         this.hudContainer = this.add.container(0, 0).setScrollFactor(0).setDepth(50);
 
-        const panel = this.add.rectangle(262, 38, 500, 62, 0x100c24, 0.95)
+        const panel = this.add.rectangle(242, 36, 460, 58, 0x100c24, 0.95)
           .setStrokeStyle(2, 0x9d4edd);
 
-        this.heroPortraitFrame = this.add.rectangle(42, 38, 44, 44, 0x1d163d).setStrokeStyle(2, 0x72efdd);
-        this.heroPortrait = fitSpriteHeight(this.add.sprite(42, 38, 'portraits', 0), HUD_PORTRAIT_TARGET_H);
+        this.heroPortraitFrame = this.add.rectangle(38, 36, 42, 42, 0x1d163d).setStrokeStyle(2, 0x72efdd);
+        this.heroPortrait = fitSpriteHeight(this.add.sprite(38, 36, 'portraits', 0), HUD_PORTRAIT_TARGET_H);
 
-        this.heroNameText = makeSharpText(this, 72, 13, 'TIMIO — Ch.1 Niv.1', {
-          fontSize: '15px', fontStyle: 'bold', color: '#c4b0ff',
+        this.heroNameText = makeSharpText(this, 66, 12, 'TIMIO — Ch.1 Niv.1', {
+          fontSize: '14px', fontStyle: 'bold', color: '#c4b0ff',
           stroke: '#06050c', strokeThickness: 2.5
         });
 
-        const jumpKey = this.isMobile ? 'SAUTER' : 'ESPACE / ×';
-        this.objectiveText = makeSharpText(this, 72, 36, `Saute (${jumpKey}) et traverse le lac`, {
-          fontSize: '14px', fontStyle: 'bold', color: '#ffffff',
-          stroke: '#06050c', strokeThickness: 2.5, wordWrap: { width: 425 }
+        const jumpKey = this.isMobile ? 'SAUT' : 'ESPACE / ×';
+        this.objectiveText = makeSharpText(this, 66, 33, `Saute (${jumpKey}) et traverse le lac`, {
+          fontSize: '13.5px', fontStyle: 'bold', color: '#ffffff',
+          stroke: '#06050c', strokeThickness: 2.5, wordWrap: { width: 395 }
         });
 
-        this.oxygenBg = this.add.rectangle(GAME_WIDTH - 120, 28, 190, 18, 0x090717, 0.95)
+        this.oxygenBg = this.add.rectangle(GAME_WIDTH - 225, 26, 150, 16, 0x090717, 0.95)
           .setStrokeStyle(2, 0x72efdd).setVisible(false);
-        this.oxygenBar = this.add.rectangle(GAME_WIDTH - 211, 28, 182, 12, 0x72efdd)
+        this.oxygenBar = this.add.rectangle(GAME_WIDTH - 298, 26, 144, 10, 0x72efdd)
           .setOrigin(0, 0.5).setVisible(false);
-        this.oxygenLabel = makeSharpText(this, GAME_WIDTH - 120, 49, 'OXYGÈNE', {
-          fontSize: '13px', fontStyle: 'bold', color: '#72efdd',
+        this.oxygenLabel = makeSharpText(this, GAME_WIDTH - 225, 45, 'OXYGÈNE', {
+          fontSize: '12px', fontStyle: 'bold', color: '#72efdd',
           stroke: '#06050c', strokeThickness: 2.5
         }).setOrigin(0.5).setVisible(false);
 
@@ -1170,7 +1166,7 @@
 
       createPlatformControls() {
         const uiDepth = 55;
-        this.idleBtnAlpha = 0.48;
+        this.idleBtnAlpha = 0.62;
         this.touchButtons = [];
 
         if (!this.isMobile) {
@@ -1185,21 +1181,21 @@
         }
 
         this.touchButtons = [
-          { id: 'left', x: 52, y: GAME_HEIGHT - 48, r: 30, hitR: 44, label: '◀', color: 0x3c2a6e, hold: true },
-          { id: 'right', x: 126, y: GAME_HEIGHT - 48, r: 30, hitR: 44, label: '▶', color: 0x3c2a6e, hold: true },
-          { id: 'up', x: 202, y: GAME_HEIGHT - 84, r: 26, hitR: 40, label: '▲', color: 0x2b5876, hold: true },
-          { id: 'down', x: 202, y: GAME_HEIGHT - 32, r: 26, hitR: 40, label: '▼', color: 0x2b5876, hold: true },
-          { id: 'jump', x: GAME_WIDTH - 154, y: GAME_HEIGHT - 48, r: 34, hitR: 48, label: 'SAUT', color: 0x0077b6, hold: false },
-          { id: 'action', x: GAME_WIDTH - 58, y: GAME_HEIGHT - 56, r: 34, hitR: 48, label: 'ACTION', color: 0x7b2cbf, hold: false }
+          { id: 'left', x: 52, y: GAME_HEIGHT - 48, r: 30, hitR: 46, label: '◀', color: 0x3c2a6e, hold: true },
+          { id: 'right', x: 126, y: GAME_HEIGHT - 48, r: 30, hitR: 46, label: '▶', color: 0x3c2a6e, hold: true },
+          { id: 'up', x: 202, y: GAME_HEIGHT - 84, r: 26, hitR: 42, label: '▲', color: 0x2b5876, hold: true },
+          { id: 'down', x: 202, y: GAME_HEIGHT - 32, r: 26, hitR: 42, label: '▼', color: 0x2b5876, hold: true },
+          { id: 'jump', x: GAME_WIDTH - 154, y: GAME_HEIGHT - 48, r: 34, hitR: 50, label: 'SAUT', color: 0x0077b6, hold: false },
+          { id: 'action', x: GAME_WIDTH - 58, y: GAME_HEIGHT - 56, r: 34, hitR: 50, label: 'ACTION', color: 0x7b2cbf, hold: false }
         ];
 
         this.touchButtons.forEach(btn => {
           btn.circle = this.add.circle(btn.x, btn.y, btn.r, btn.color, this.idleBtnAlpha)
             .setScrollFactor(0).setDepth(uiDepth)
-            .setStrokeStyle(2.5, 0xffffff, 0.8);
+            .setStrokeStyle(2.5, 0xffffff, 0.85);
 
           btn.txt = makeSharpText(this, btn.x, btn.y, btn.label, {
-            fontSize: btn.label.length > 3 ? '13px' : '18px',
+            fontSize: btn.label.length > 3 ? '12.5px' : '18px',
             fontStyle: 'bold',
             color: '#ffffff',
             stroke: '#06050c',
@@ -1229,7 +1225,7 @@
             if (!btn.hold && btn.circle.visible) {
               const dist = Phaser.Math.Distance.Between(pointer.x, pointer.y, btn.x, btn.y);
               if (dist <= btn.hitR) {
-                btn.circle.setAlpha(0.9);
+                btn.circle.setAlpha(0.95);
                 this.time.delayedCall(120, () => btn.circle.setAlpha(this.idleBtnAlpha));
                 if (btn.id === 'jump') controls.jumpJustPressed = true;
                 if (btn.id === 'action') controls.actionJustPressed = true;
@@ -1263,7 +1259,7 @@
         this.touchButtons.forEach(btn => {
           if (!btn.hold) return;
           const isPressed = pointers.some(p => Phaser.Math.Distance.Between(p.x, p.y, btn.x, btn.y) <= btn.hitR);
-          btn.circle.setAlpha(isPressed ? 0.9 : this.idleBtnAlpha);
+          btn.circle.setAlpha(isPressed ? 0.95 : this.idleBtnAlpha);
           if (btn.id === 'left' && isPressed) leftHeld = true;
           if (btn.id === 'right' && isPressed) rightHeld = true;
           if (btn.id === 'up' && isPressed) upHeld = true;
@@ -1554,7 +1550,7 @@
         this.oxygenBg.setVisible(visible);
         this.oxygenBar.setVisible(visible);
         this.oxygenLabel.setVisible(visible);
-        if (visible) this.oxygenBar.width = 182 * (this.oxygen / 100);
+        if (visible) this.oxygenBar.width = 144 * (this.oxygen / 100);
       }
 
       spawnBubble(x, y) {

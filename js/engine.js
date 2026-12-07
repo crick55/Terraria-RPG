@@ -630,17 +630,14 @@ class TitleScene extends Phaser.Scene {
     this.menuNav = new GamepadMenuNavigator(this, [
       { rect: startBtn, text: startTxt, onActivate: goToMenu }
     ]);
-  }
 
-  shutdown() {
-    this.isNavigating = true;
-    if (this.menuNav) {
-      this.menuNav.destroy();
-      this.menuNav = null;
-    }
-    if (this.input && this.input.keyboard) {
-      this.input.keyboard.removeAllListeners();
-    }
+    this.events.once('shutdown', () => {
+      this.isNavigating = true;
+      if (this.menuNav) {
+        this.menuNav.destroy();
+        this.menuNav = null;
+      }
+    });
   }
 
   update() {
@@ -771,17 +768,14 @@ class MenuScene extends Phaser.Scene {
       initialIndex: 0,
       onBack: goBackTitle
     });
-  }
 
-  shutdown() {
-    this.isLaunching = true;
-    if (this.menuNav) {
-      this.menuNav.destroy();
-      this.menuNav = null;
-    }
-    if (this.input && this.input.keyboard) {
-      this.input.keyboard.removeAllListeners();
-    }
+    this.events.once('shutdown', () => {
+      this.isLaunching = true;
+      if (this.menuNav) {
+        this.menuNav.destroy();
+        this.menuNav = null;
+      }
+    });
   }
 
   update() {
@@ -888,17 +882,14 @@ class IntroScene extends Phaser.Scene {
       initialIndex: 1,
       onBack: goMenu
     });
-  }
 
-  shutdown() {
-    this.isEnteringLevel = true;
-    if (this.menuNav) {
-      this.menuNav.destroy();
-      this.menuNav = null;
-    }
-    if (this.input && this.input.keyboard) {
-      this.input.keyboard.removeAllListeners();
-    }
+    this.events.once('shutdown', () => {
+      this.isEnteringLevel = true;
+      if (this.menuNav) {
+        this.menuNav.destroy();
+        this.menuNav = null;
+      }
+    });
   }
 
   update() {
@@ -1019,6 +1010,19 @@ class LevelPlayScene extends Phaser.Scene {
       this.createPauseButtonAndModal();
       this.createPlatformControls();
       this.setupKeyboard();
+
+      this.events.once('shutdown', () => {
+        this.isLeavingScene = true;
+        this.isPaused = false;
+        if (this.pauseNav) {
+          this.pauseNav.destroy();
+          this.pauseNav = null;
+        }
+        if (this.gameOverNav) {
+          this.gameOverNav.destroy();
+          this.gameOverNav = null;
+        }
+      });
 
       if (typeof cfg.onStart === 'function') {
         cfg.onStart(this);
@@ -1882,22 +1886,6 @@ class LevelPlayScene extends Phaser.Scene {
     }
   }
 
-  shutdown() {
-    this.isLeavingScene = true;
-    this.isPaused = false;
-    if (this.pauseNav) {
-      this.pauseNav.destroy();
-      this.pauseNav = null;
-    }
-    if (this.gameOverNav) {
-      this.gameOverNav.destroy();
-      this.gameOverNav = null;
-    }
-    if (this.input && this.input.keyboard) {
-      this.input.keyboard.removeAllListeners();
-    }
-  }
-
   update(time, delta) {
     this.pollHeldTouchButtons();
     this.pollGamepad();
@@ -2197,17 +2185,14 @@ class VictoryScene extends Phaser.Scene {
     this.menuNav = new GamepadMenuNavigator(this, [
       { rect: replayBtn, text: replayTxt, onActivate: restart }
     ]);
-  }
 
-  shutdown() {
-    this.isRestarting = true;
-    if (this.menuNav) {
-      this.menuNav.destroy();
-      this.menuNav = null;
-    }
-    if (this.input && this.input.keyboard) {
-      this.input.keyboard.removeAllListeners();
-    }
+    this.events.once('shutdown', () => {
+      this.isRestarting = true;
+      if (this.menuNav) {
+        this.menuNav.destroy();
+        this.menuNav = null;
+      }
+    });
   }
 
   update() {

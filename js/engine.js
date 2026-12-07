@@ -388,13 +388,9 @@ class BootScene extends Phaser.Scene {
   }
 
  create() {
-    // Contournement du bug Phaser 3.80.1 (GamepadPlugin.stopListeners -> this.target undefined)
     if (Phaser.Input && Phaser.Input.Gamepad && Phaser.Input.Gamepad.GamepadPlugin) {
-      const origStop = Phaser.Input.Gamepad.GamepadPlugin.prototype.stopListeners;
-      Phaser.Input.Gamepad.GamepadPlugin.prototype.stopListeners = function () {
-        if (!this.target) return;
-        return origStop.call(this);
-      };
+      Phaser.Input.Gamepad.GamepadPlugin.prototype.stopListeners = function () {};
+      Phaser.Input.Gamepad.GamepadPlugin.prototype.startListeners = function () {};
     }
 
     this.sliceSheetInFour('timio_raw', 'timio');

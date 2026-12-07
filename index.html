@@ -223,7 +223,6 @@
         g.fillStyle(0x252038); g.fillRect(3, 5, 10, 2); g.fillRect(18, 17, 9, 2);
         g.generateTexture('rock_deep', 32, 32);
 
-        // Mur de fond runique (derrière l'arche et sur le mur d'escalade)
         g.clear();
         g.fillStyle(0x1a152b); g.fillRect(0, 0, 32, 32);
         g.fillStyle(0x2a2242); g.fillRect(2, 2, 13, 12); g.fillRect(17, 2, 13, 12);
@@ -232,7 +231,6 @@
         g.fillStyle(0x4a3b78, 0.45); g.fillRect(4, 4, 9, 2); g.fillRect(19, 19, 9, 2);
         g.generateTexture('rune_wall', 32, 32);
 
-        // Échelle en bois / métal (32x32)
         g.clear();
         g.fillStyle(0x8d5b34);
         g.fillRect(5, 0, 4, 32);
@@ -243,7 +241,6 @@
         g.fillRect(9, 26, 14, 4);
         g.generateTexture('ladder_step', 32, 32);
 
-        // Bouton / interrupteur runique (OFF et ON)
         g.clear();
         g.fillStyle(0x252038); g.fillRect(0, 0, 28, 28);
         g.fillStyle(0x5a4e7c); g.fillRect(3, 3, 22, 22);
@@ -257,7 +254,6 @@
         g.fillStyle(0xffffff); g.fillCircle(14, 14, 4);
         g.generateTexture('switch_on', 28, 28);
 
-        // Lanterne murale (apparait dès l'Acte 2 avec Celès)
         g.clear();
         g.fillStyle(0x2d2438); g.fillRect(6, 0, 12, 4);
         g.fillStyle(0xffbe0b); g.fillRect(4, 4, 16, 16);
@@ -283,7 +279,6 @@
         g.fillStyle(0xffffff); g.fillCircle(3, 3, 1);
         g.generateTexture('sparkle', 8, 8);
 
-        // Arche de porte runique fermée
         g.clear();
         g.fillStyle(0x252038); g.fillRect(4, 24, 68, 96);
         g.fillStyle(0x252038); g.fillCircle(38, 28, 34);
@@ -303,7 +298,6 @@
         g.fillStyle(0x9d4edd); g.fillCircle(38, 68, 5);
         g.generateTexture('cave_door_closed', 76, 120);
 
-        // Arche de porte runique ouverte
         g.clear();
         g.fillStyle(0x2d2747); g.fillRect(4, 24, 68, 96);
         g.fillStyle(0x2d2747); g.fillCircle(38, 28, 34);
@@ -466,8 +460,6 @@
           .setScrollFactor(0)
           .setTileScale(bgScale, bgScale);
 
-        // Pas de lampiote au sol au début : Timio utilise uniquement son téléphone.
-        // Les lanternes de zone apparaissent à partir de l'Acte 2 (Celès) pour expliquer l'éclairage.
         this.act2Lanterns = [];
         const lanternXs = [2150, 2650, 3250, 3850, 4550, 5450, 6250];
         lanternXs.forEach(x => {
@@ -493,13 +485,11 @@
           this.spores.push(sp);
         }
 
-        // Mur haut d'escalade + échelle + bouton d'ouverture + arche de sortie à la fin du niveau
         this.buildClimbWallAndExit();
 
         this.platforms = this.physics.add.staticGroup();
         this.buildLevelGeometry();
 
-        // Bassins d'eau profonds (inclut un bassin de nage supplémentaire dans la suite du niveau)
         this.waterZones = [
           new Phaser.Geom.Rectangle(864, FLOOR_Y - 4, 576, 108),
           new Phaser.Geom.Rectangle(3392, FLOOR_Y - 4, 640, 108),
@@ -562,7 +552,6 @@
         this.cameras.main.setBounds(0, 0, this.worldWidth, this.worldHeight);
         this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
 
-        // Masque d'obscurité de l'Acte 1 (éclairage uniquement par le téléphone de Timio)
         this.darknessRT = this.add.renderTexture(0, 0, GAME_WIDTH, GAME_HEIGHT)
           .setOrigin(0, 0).setScrollFactor(0).setDepth(25);
         this.lightBrush = this.make.graphics({ x: 0, y: 0, add: false });
@@ -575,13 +564,11 @@
         this.startDialogue([
           { speaker: 'GALATHEA (au loin)', portraitFrame: 1, color: '#72efdd', text: "Mais où sommes-nous ?! Que se passe-t-il ? Est-ce que tout le monde va bien ?" },
           { speaker: 'CELÈS', portraitFrame: 2, color: '#ff9ebb', text: "Je ne sais pas, il fait si sombre... Timio ? Tu es là ?" },
-          { speaker: 'TIMIO', portraitFrame: 0, color: '#c4b0ff', text: `Pas de réseau... J'éclaire avec mon téléphone ! Je dois sauter (${jumpHint}) et nager jusqu'à Celès.` }
+          { speaker: 'TIMIO', portraitFrame: 0, color: '#c4b0ff', text: `Pas de réseau... J'éclaire avec mon téléphone ! Je dois sauter (${jumpHint}) et nager pour retrouver Celès.` }
         ]);
       }
 
       buildClimbWallAndExit() {
-        // Section finale : mur haut d'escalade (x: 6176 -> 6304), terrasse supérieure à FLOOR_Y - 128,
-        // échelle à x = 6192, bouton à x = 6260 (sur la terrasse supérieure), et arche de sortie à x = 6560.
         const wallTopY = FLOOR_Y - 128;
 
         for (let x = 6176; x < 6304; x += 32) {
@@ -590,13 +577,11 @@
           }
         }
 
-        // Échelle le long du mur haut (de FLOOR_Y jusqu'à wallTopY)
         this.ladderZone = new Phaser.Geom.Rectangle(6164, wallTopY - 24, 52, 160);
         for (let y = wallTopY; y < FLOOR_Y; y += 32) {
           this.add.image(6190, y + 16, 'ladder_step').setDepth(9);
         }
 
-        // Bouton d'ouverture sur la terrasse en haut du mur
         const switchX = 6260;
         const switchY = wallTopY - 16;
         this.doorSwitch = this.add.image(switchX, switchY, 'switch_off').setDepth(10);
@@ -623,7 +608,6 @@
           }
         });
 
-        // Mur de fond runique derrière l'arche de sortie à x = 6560
         for (let x = 6464; x < 6656; x += 32) {
           for (let y = 16; y < FLOOR_Y - 16; y += 32) {
             this.add.image(x + 16, y + 16, 'rune_wall').setDepth(5);
@@ -697,14 +681,11 @@
         addFloor(4352, 1088);
         addPlatform(4544, 4, FLOOR_Y - 96);
         addPlatform(4832, 4, FLOOR_Y - 104);
-        // Sauts supplémentaires après Brutus
         addPlatform(5152, 3, FLOOR_Y - 78);
         addPlatform(5280, 3, FLOOR_Y - 112);
-        // Bassin d'eau supplémentaire pour nager
         addWaterBasin(5440, 544);
         addPlatform(5568, 3, FLOOR_Y - 82);
         addPlatform(5760, 3, FLOOR_Y - 108);
-        // Sol final + terrasse supérieure en haut du mur d'escalade (x: 6176 -> 6304, y: FLOOR_Y - 128)
         addFloor(5984, 816);
         addPlatform(6176, 4, FLOOR_Y - 128);
       }
@@ -903,6 +884,12 @@
         this.onDialogueComplete = onComplete || null;
         this.player.setVelocityX(0);
         this.player.anims.play(`${this.activeHeroKey}_idle`, true);
+        if (this.brutus && this.brutus.visible) {
+          this.brutus.setVelocityX(0);
+          if (this.brutusState === 'pursuit') {
+            this.brutus.anims.play('brutus_idle', true);
+          }
+        }
         this.dialogueBox.setVisible(true);
         this.advanceDialogue();
       }
@@ -935,6 +922,7 @@
         this.drawAnimatedWater(time);
 
         if (this.dialogueActive) {
+          this.updateBrutus(delta);
           this.updateDarknessMask();
           this.resetJustPressed();
           return;
@@ -978,7 +966,6 @@
             this.player.setVelocityY(0);
           }
 
-          // En haut de l'échelle, avance à droite pour monter sur la terrasse
           if (right && this.player.y <= FLOOR_Y - 120) {
             this.isClimbing = false;
             this.climbCooldown = 300;
@@ -1107,7 +1094,6 @@
       handleActTriggers() {
         const actionKeyLabel = this.isDesktop ? 'Touche E' : 'Bouton ACTION';
 
-        // --- PASSAGE ACTE 1 (TIMIO) -> ACTE 2 (CELÈS + LANTERNES + FLASH) ---
         if (this.currentAct === 1 && this.player.x >= 2070) {
           this.currentAct = 2;
           this.activeHeroKey = 'celes';
@@ -1117,7 +1103,6 @@
           this.applyHeroScaleAndHitbox('celes');
           this.player.setPosition(2150, FLOOR_Y - 60);
 
-          // Activation des lanternes murales à partir de l'Acte 2 pour justifier l'éclairage
           this.act2Lanterns.forEach(item => {
             item.lantern.setVisible(true);
             item.glow.setVisible(true);
@@ -1132,7 +1117,7 @@
           this.brutus.setFlipX(true);
           this.brutus.setVisible(true);
           this.brutus.body.enable = true;
-          this.brutus.anims.play('brutus_charge', true);
+          this.brutus.anims.play('brutus_idle', true);
           sfx.roar();
 
           this.startDialogue([
@@ -1145,7 +1130,6 @@
           });
         }
 
-        // --- PASSAGE ACTE 2 (CELÈS) -> ACTE 3 (GALATHEA + ACTION) ---
         if (this.currentAct === 2 && this.player.x >= 4170) {
           this.currentAct = 3;
           this.activeHeroKey = 'galathea';
@@ -1162,7 +1146,7 @@
 
           this.brutus.setPosition(4960, FLOOR_Y - 50);
           this.brutus.setFlipX(true);
-          this.brutus.anims.play('brutus_charge', true);
+          this.brutus.anims.play('brutus_idle', true);
           this.brutusState = 'pursuit';
           this.brutusBlindTimer = 0;
 
@@ -1183,7 +1167,6 @@
 
         const actionKeyLabel = this.isDesktop ? 'E' : 'ACTION';
 
-        // 1. Bouton / interrupteur à proximité
         const nearbyObj = this.interactables.find(obj =>
           Phaser.Math.Distance.Between(this.player.x, this.player.y, obj.x, obj.y) < 70
         );
@@ -1192,7 +1175,6 @@
           return;
         }
 
-        // 2. Acte 2 (Celès) : Flash
         if (this.currentAct === 2) {
           sfx.flash();
           this.actionAnimLock = true;
@@ -1214,7 +1196,6 @@
           return;
         }
 
-        // 3. Acte 3 (Galathea) : Lancer de chaussure tant que Brutus n'est pas étourdi
         if (this.currentAct === 3 && this.brutusState !== 'stunned_shoe') {
           sfx.throwShoe();
           this.actionAnimLock = true;
@@ -1265,6 +1246,12 @@
       updateBrutus(delta) {
         if (!this.brutus.visible) return;
 
+        // Brutus ne bouge pas tant qu'une boîte de dialogue est ouverte
+        if (this.dialogueActive) {
+          this.brutus.setVelocityX(0);
+          return;
+        }
+
         if (this.brutusState === 'stunned_shoe') {
           this.brutus.setVelocityX(0);
           return;
@@ -1311,7 +1298,6 @@
         const screenY = this.player.y;
         const dir = this.player.flipX ? -1 : 1;
 
-        // Uniquement la lumière du téléphone de Timio dans l'Acte 1 (aucune lampiote au sol)
         this.lightBrush.clear();
         this.lightBrush.fillStyle(0xffffff, 1);
         this.lightBrush.fillCircle(screenX, screenY, 54);

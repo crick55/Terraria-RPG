@@ -580,41 +580,41 @@
           color: '#72efdd', stroke: '#070510', strokeThickness: 5
         }).setOrigin(0.5);
 
-        this.add.rectangle(cx, 198, 770, 232, 0x0d091f, 0.92)
+        this.add.rectangle(cx, 202, 780, 244, 0x0d091f, 0.93)
           .setStrokeStyle(2, 0x9d4edd);
 
         if (this.textures.exists('portraits')) {
-          fitSpriteHeight(this.add.sprite(cx - 295, 135, 'portraits', 0), PORTRAIT_TARGET_H);
-          fitSpriteHeight(this.add.sprite(cx - 295, 202, 'portraits', 2), PORTRAIT_TARGET_H);
-          fitSpriteHeight(this.add.sprite(cx - 295, 268, 'portraits', 1), PORTRAIT_TARGET_H);
+          fitSpriteHeight(this.add.sprite(cx - 305, 134, 'portraits', 0), PORTRAIT_TARGET_H);
+          fitSpriteHeight(this.add.sprite(cx - 305, 202, 'portraits', 2), PORTRAIT_TARGET_H);
+          fitSpriteHeight(this.add.sprite(cx - 305, 270, 'portraits', 1), PORTRAIT_TARGET_H);
         }
 
         const storyLines =
-          "🎂 C'était censé être une soirée tranquille pour l'anniversaire de Timio,\n" +
-          "entouré de Célès et Galathée...\n\n" +
-          "🏚️ Soudain, un grondement fait trembler la terre et la cabane s'effondre !\n" +
-          "Le plancher cède sous leurs pieds et tous trois basculent dans une\n" +
-          "immense grotte souterraine inconnue : Terraria.";
+          "Pour l'anniversaire de Timio, ses deux meilleures amies aménagent la cabane\n" +
+          "en bois douillette au fond de son jardin avec des objets qu'elles ont\n" +
+          "dénichés spécialement pour lui. Il y trouve une carte en bois aux drôles\n" +
+          "de runes, la lit sans effet. Le trio s'endort dans la cabane... Mais celle-ci\n" +
+          "s'effondre dans la nuit et nos amis se réveillent bien loin de là.";
 
-        makeSharpText(this, cx - 235, 198, storyLines, {
+        makeSharpText(this, cx - 245, 202, storyLines, {
           fontSize: '15px', fontStyle: 'bold', color: '#ffffff',
-          lineSpacing: 5, wordWrap: { width: 575 }
+          lineSpacing: 5, wordWrap: { width: 595 }
         }).setOrigin(0, 0.5);
 
-        const enterBtn = this.add.rectangle(cx + 125, 384, 340, 54, 0x6a1b9a, 0.96)
+        const enterBtn = this.add.rectangle(cx + 125, 388, 340, 54, 0x6a1b9a, 0.96)
           .setStrokeStyle(3, 0xe9d5ff)
           .setInteractive({ useHandCursor: true });
 
-        makeSharpText(this, cx + 125, 384, '▶ ENTRER DANS LA GROTTE', {
+        makeSharpText(this, cx + 125, 388, '▶ ENTRER DANS LA GROTTE', {
           fontSize: '17px', fontStyle: 'bold', color: '#ffffff',
           stroke: '#120524', strokeThickness: 3
         }).setOrigin(0.5);
 
-        const menuBtn = this.add.rectangle(cx - 205, 384, 230, 54, 0x18122e, 0.92)
+        const menuBtn = this.add.rectangle(cx - 205, 388, 230, 54, 0x18122e, 0.92)
           .setStrokeStyle(2, 0x8b6fd6)
           .setInteractive({ useHandCursor: true });
 
-        makeSharpText(this, cx - 205, 384, '◀ MENU', {
+        makeSharpText(this, cx - 205, 388, '◀ MENU', {
           fontSize: '16px', fontStyle: 'bold', color: '#e6dcff'
         }).setOrigin(0.5);
 
@@ -1180,7 +1180,6 @@
         if (axisY < -deadzone || pad.up) controls.up = true;
         if (axisY > deadzone || pad.down) controls.down = true;
 
-        // DualSense : pad.A = Croix (×), pad.X = Carré (□), pad.B = Rond (○), pad.Y = Triangle (△)
         if (pad.A && !this.prevPadA) {
           sfx.init();
           if (this.dialogueActive) { sfx.blip(); this.advanceDialogue(); }

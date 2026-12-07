@@ -387,7 +387,16 @@ class BootScene extends Phaser.Scene {
     this.load.image('portraits_raw', './images/jeu/dialogue_sheet.png');
   }
 
-  create() {
+ create() {
+    // Contournement du bug Phaser 3.80.1 (GamepadPlugin.stopListeners -> this.target undefined)
+    if (Phaser.Input && Phaser.Input.Gamepad && Phaser.Input.Gamepad.GamepadPlugin) {
+      const origStop = Phaser.Input.Gamepad.GamepadPlugin.prototype.stopListeners;
+      Phaser.Input.Gamepad.GamepadPlugin.prototype.stopListeners = function () {
+        if (!this.target) return;
+        return origStop.call(this);
+      };
+    }
+
     this.sliceSheetInFour('timio_raw', 'timio');
     this.sliceSheetInFour('galathea_raw', 'galathea');
     this.sliceSheetInFour('celes_raw', 'celes');

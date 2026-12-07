@@ -360,7 +360,6 @@
 
         this.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x0b081a);
 
-        // Image de fond Icon.jpg bien visible (voile très léger uniquement sous les zones de texte)
         if (this.textures.exists('title_bg')) {
           const bgImg = this.add.image(cx, cy, 'title_bg');
           if (bgImg.width > 0 && bgImg.height > 0) {
@@ -370,7 +369,6 @@
           }
         }
 
-        // Bandeau titre supérieur discret
         this.add.rectangle(cx, 54, 660, 64, 0x0b0718, 0.62)
           .setStrokeStyle(1.5, 0xc084fc, 0.75);
 
@@ -384,17 +382,15 @@
           color: '#72efdd', stroke: '#070510', strokeThickness: 3
         }).setOrigin(0.5);
 
-        // Encadré narratif semi-transparent laissant respirer l'image
-        this.add.rectangle(cx, 204, 746, 166, 0x0c081c, 0.72)
+        this.add.rectangle(cx, 204, 754, 138, 0x0c081c, 0.72)
           .setStrokeStyle(1.5, 0xa855f7, 0.85);
 
         const storyText =
-          "Pour l'anniversaire de Timio, ses deux meilleures amies lui ont préparé\n" +
-          "une belle surprise : aménager douillettement la cabane en bois tout au\n" +
-          "fond de son jardin. Le soir venu, dans un coffre oublié, Timio déniche\n" +
-          "une étrange carte en bois couverte de runes. Il lit les inscriptions à\n" +
-          "voix haute... rien ne se passe. Mais au cœur de la nuit, la cabane cède\n" +
-          "et s'effondre au sol — et nos trois amis ouvrent les yeux bien loin du jardin.";
+          "Pour l'anniversaire de Timio, ses deux meilleures amies aménagent la cabane\n" +
+          "en bois douillette au fond de son jardin avec des objets qu'elles ont dénichés\n" +
+          "spécialement pour lui. Il y trouve une carte en bois aux drôles de runes,\n" +
+          "la lit sans effet. Le trio s'endort dans la cabane... Mais celle-ci s'effondre\n" +
+          "dans la nuit et nos amis se réveillent bien loin de là.";
 
         makeSharpText(this, cx, 204, storyText, {
           fontSize: '13px', color: '#ffffff',
@@ -402,7 +398,6 @@
           align: 'center', lineSpacing: 5
         }).setOrigin(0.5);
 
-        // Bouton de lancement
         const startBtn = this.add.rectangle(cx, 356, 304, 52, 0x6a1b9a, 0.92)
           .setStrokeStyle(2.5, 0xe9d5ff)
           .setInteractive({ useHandCursor: true });

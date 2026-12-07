@@ -118,6 +118,15 @@ class RetroSFX {
   throwShoe() { this.playTone(520, 240, 0.15, 'square', 0.07); }
   flash() { this.playTone(880, 1450, 0.22, 'sawtooth', 0.09); }
   roar() { this.playTone(110, 48, 0.45, 'sawtooth', 0.12); }
+  hurt() {
+    this.playTone(320, 140, 0.16, 'sawtooth', 0.09);
+    setTimeout(() => this.playTone(210, 90, 0.22, 'sawtooth', 0.09), 110);
+  }
+  gameOver() {
+    setTimeout(() => this.playTone(330, 290, 0.18, 'sawtooth', 0.09), 0);
+    setTimeout(() => this.playTone(277, 240, 0.18, 'sawtooth', 0.09), 180);
+    setTimeout(() => this.playTone(220, 110, 0.45, 'sawtooth', 0.10), 360);
+  }
   blip() { this.playTone(620, 680, 0.05, 'sine', 0.05); }
   locked() { this.playTone(150, 110, 0.14, 'sawtooth', 0.06); }
   victory() {
@@ -250,6 +259,47 @@ class BootScene extends Phaser.Scene {
     g.fillStyle(0x72efdd); g.fillCircle(4, 4, 3);
     g.fillStyle(0xffffff); g.fillCircle(3, 3, 1);
     g.generateTexture('sparkle', 8, 8);
+
+    // Textures des cœurs de vie (pixel art 26x24)
+    const drawPixelHeart = (fillMain, fillHighlight, strokeColor) => {
+      g.clear();
+      const rows = [
+        '..XXXX...XXXX..',
+        '.XXXXXX.XXXXXX.',
+        'XXXXXXXXXXXXXXX',
+        'XXXXXXXXXXXXXXX',
+        'XXXXXXXXXXXXXXX',
+        '.XXXXXXXXXXXXX.',
+        '..XXXXXXXXXXX..',
+        '...XXXXXXXXX...',
+        '....XXXXXXX....',
+        '.....XXXXX.....',
+        '......XXX......',
+        '.......X.......'
+      ];
+      const px = 2;
+      rows.forEach((row, ry) => {
+        for (let rx = 0; rx < row.length; rx++) {
+          if (row[rx] === 'X') {
+            g.fillStyle(strokeColor, 1);
+            g.fillRect(rx * px, ry * px + 1, px + 1, px + 1);
+            g.fillStyle(fillMain, 1);
+            g.fillRect(rx * px + 1, ry * px + 1, px, px);
+          }
+        }
+      });
+      if (fillHighlight) {
+        g.fillStyle(fillHighlight, 1);
+        g.fillRect(5, 5, 4, 2);
+        g.fillRect(5, 7, 2, 2);
+      }
+    };
+
+    drawPixelHeart(0xff3b5c, 0xff9ebb, 0x1a0612);
+    g.generateTexture('heart_full', 32, 26);
+
+    drawPixelHeart(0x281e42, null, 0x120d21);
+    g.generateTexture('heart_empty', 32, 26);
 
     g.clear();
     g.fillStyle(0x2c2442); g.fillRect(6, 26, 68, 94);
@@ -593,7 +643,11 @@ class LevelPlayScene extends Phaser.Scene {
 
       this.isPaused = false;
       this.isLeavingScene = false;
+      this.isGameOver = false;
+      this.invulnerableUntil = 0;
       this.actionAnimLock = false;
+      this.maxLives = this.levelConfig.maxLives || 3;
+      this.lives = this.maxLives;
       this.oxygen = 100;
       this.wasUnderwater = false;
       this.isClimbing = false;
@@ -705,6 +759,7 @@ class LevelPlayScene extends Phaser.Scene {
     }).setOrigin(0.5).setScrollFactor(0).setDepth(111);
 
     this.pauseBtn.on('pointerup', () => {
+      if (this.isGameOver) return;
       sfx.init();
       sfx.blip();
       this.togglePause();
@@ -764,7 +819,7 @@ class LevelPlayScene extends Phaser.Scene {
 
     makeModalButton(cy - 2, '⚑ CHECKPOINT', 0x14365d, 0x72efdd, () => {
       this.setPaused(false);
-      this.respawnAtCheckpoint('Retour au checkpoint !');
+      this.respawnAtCheckpoint('Retour au checkpoint !', false);
     });
 
     makeModalButton(cy + 50, '↺ REDÉMARRER LE NIVEAU', 0x5a189a, 0xe0aaff, () => {
@@ -808,6 +863,7 @@ class LevelPlayScene extends Phaser.Scene {
   }
 
   togglePause() {
+    if (this.isGameOver) return;
     this.setPaused(!this.isPaused);
   }
 
@@ -854,23 +910,37 @@ class LevelPlayScene extends Phaser.Scene {
       stroke: '#06050c', strokeThickness: 2.5, wordWrap: { width: 395 }
     });
 
-    this.oxygenBg = this.add.rectangle(GAME_WIDTH - 225, 26, 150, 16, 0x090717, 0.95)
+    // Cadre des 3 cœurs de vie entre le panneau personnage et le bouton PAUSE
+    const livesCenterX = 608;
+    const livesBg = this.add.rectangle(livesCenterX, 34, 146, 40, 0x100c24, 0.95)
+      .setStrokeStyle(2, 0x9d4edd);
+
+    this.heartSprites = [];
+    for (let i = 0; i < this.maxLives; i++) {
+      const hx = livesCenterX - 40 + i * 40;
+      const heart = this.add.image(hx, 34, 'heart_full');
+      this.heartSprites.push(heart);
+    }
+
+    // Jauge d'oxygène placée juste sous les 3 cœurs quand le héros nage
+    this.oxygenBg = this.add.rectangle(livesCenterX, 66, 146, 14, 0x090717, 0.95)
       .setStrokeStyle(2, 0x72efdd).setVisible(false);
-    this.oxygenBar = this.add.rectangle(GAME_WIDTH - 298, 26, 144, 10, 0x72efdd)
+    this.oxygenBar = this.add.rectangle(livesCenterX - 70, 66, 140, 8, 0x72efdd)
       .setOrigin(0, 0.5).setVisible(false);
-    this.oxygenLabel = makeSharpText(this, GAME_WIDTH - 225, 45, 'OXYGÈNE', {
-      fontSize: '12px', fontStyle: 'bold', color: '#72efdd',
+    this.oxygenLabel = makeSharpText(this, livesCenterX, 82, 'OXYGÈNE', {
+      fontSize: '11px', fontStyle: 'bold', color: '#72efdd',
       stroke: '#06050c', strokeThickness: 2.5
     }).setOrigin(0.5).setVisible(false);
 
     this.hudContainer.add([
       panel, this.heroPortraitFrame, this.heroPortrait,
       this.heroNameText, this.objectiveText,
+      livesBg, ...this.heartSprites,
       this.oxygenBg, this.oxygenBar, this.oxygenLabel
     ]);
 
     const nextHint = this.isMobile ? '[Touchez ▶]' : '[Clic / ESPACE / × ▶]';
-    this.dialogueBox = this.add.container(GAME_WIDTH / 2, 128).setScrollFactor(0).setDepth(60).setVisible(false);
+    this.dialogueBox = this.add.container(GAME_WIDTH / 2, 146).setScrollFactor(0).setDepth(60).setVisible(false);
     const dBg = this.add.rectangle(0, 0, 790, 114, 0x0d091f, 0.98).setStrokeStyle(2.5, 0x9d4edd);
     const pBg = this.add.rectangle(-342, 0, 72, 72, 0x1d163d).setStrokeStyle(2, 0x72efdd);
     this.dPortrait = fitSpriteHeight(this.add.sprite(-342, 0, 'portraits', 0), PORTRAIT_TARGET_H);
@@ -891,12 +961,75 @@ class LevelPlayScene extends Phaser.Scene {
     }).setOrigin(1, 0.5);
 
     dBg.setInteractive().on('pointerup', () => {
-      if (this.isPaused) return;
+      if (this.isPaused || this.isGameOver) return;
       sfx.init();
       sfx.blip();
       this.advanceDialogue();
     });
     this.dialogueBox.add([dBg, pBg, this.dPortrait, this.dSpeaker, this.dText, this.dNext]);
+  }
+
+  updateHeartsUI(lostIndex = -1) {
+    if (!this.heartSprites) return;
+    this.heartSprites.forEach((heart, idx) => {
+      const alive = idx < this.lives;
+      heart.setTexture(alive ? 'heart_full' : 'heart_empty');
+      if (idx === lostIndex) {
+        this.tweens.add({
+          targets: heart,
+          scaleX: 1.35,
+          scaleY: 1.35,
+          duration: 130,
+          yoyo: true
+        });
+      }
+    });
+  }
+
+  triggerLevelGameOver() {
+    if (this.isGameOver) return;
+    this.isGameOver = true;
+    this.isClimbing = false;
+    this.dialogueActive = false;
+    if (this.dialogueBox) this.dialogueBox.setVisible(false);
+
+    this.resetJoystick();
+    controls.left = false;
+    controls.right = false;
+    controls.up = false;
+    controls.down = false;
+
+    sfx.gameOver();
+    this.cameras.main.shake(360, 0.018);
+    this.physics.world.pause();
+    this.anims.pauseAll();
+
+    const cx = GAME_WIDTH / 2;
+    const cy = GAME_HEIGHT / 2;
+
+    this.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x05040c, 0.84)
+      .setScrollFactor(0).setDepth(130);
+
+    this.add.rectangle(cx, cy, 460, 164, 0x160924, 0.98)
+      .setStrokeStyle(3, 0xff3b5c)
+      .setScrollFactor(0).setDepth(131);
+
+    makeSharpText(this, cx, cy - 32, 'PLUS DE VIES !', {
+      fontSize: '26px', fontStyle: 'bold', color: '#ff595e',
+      stroke: '#06050c', strokeThickness: 4
+    }).setOrigin(0.5).setScrollFactor(0).setDepth(132);
+
+    makeSharpText(this, cx, cy + 18, 'Tu as perdu tes 3 cœurs...\nRecommencement du niveau depuis le début !', {
+      fontSize: '15px', fontStyle: 'bold', color: '#ffffff',
+      align: 'center', lineSpacing: 5,
+      stroke: '#06050c', strokeThickness: 2.5
+    }).setOrigin(0.5).setScrollFactor(0).setDepth(132);
+
+    this.time.delayedCall(2200, () => {
+      if (this.isLeavingScene) return;
+      this.isLeavingScene = true;
+      this.scene.restart({ levelId: this.levelId });
+    });
   }
 
   showBanterBanner(speaker, portraitFrame, color, text, duration = 2600) {
@@ -976,12 +1109,12 @@ class LevelPlayScene extends Phaser.Scene {
     this.setActionButtonVisible(!!this.levelConfig.showActionOnStart);
 
     this.input.on('pointerdown', (pointer) => {
-      if (this.isPaused) return;
+      if (this.isPaused || this.isGameOver) return;
       sfx.init();
 
       if (this.dialogueActive) {
         const hitAction = this.actionButtons.some(b => b.circle.visible && Phaser.Math.Distance.Between(pointer.x, pointer.y, b.x, b.y) <= b.hitR);
-        const hitBox = Math.abs(pointer.x - GAME_WIDTH / 2) < 400 && Math.abs(pointer.y - 128) < 62;
+        const hitBox = Math.abs(pointer.x - GAME_WIDTH / 2) < 400 && Math.abs(pointer.y - 146) < 62;
         if (hitAction || hitBox) {
           sfx.blip();
           this.advanceDialogue();
@@ -1059,7 +1192,7 @@ class LevelPlayScene extends Phaser.Scene {
       controls.down = false;
       return;
     }
-    if (this.isPaused) {
+    if (this.isPaused || this.isGameOver) {
       this.resetJoystick();
       controls.left = false;
       controls.right = false;
@@ -1114,7 +1247,7 @@ class LevelPlayScene extends Phaser.Scene {
     }
     this.prevPadStart = startDown;
 
-    if (this.isPaused) return;
+    if (this.isPaused || this.isGameOver) return;
 
     const deadzone = 0.32;
     const axisX = (pad.axes && pad.axes.length > 0) ? pad.axes[0].getValue() : 0;
@@ -1169,21 +1302,21 @@ class LevelPlayScene extends Phaser.Scene {
     });
 
     this.input.keyboard.on('keydown-SPACE', () => {
-      if (this.isPaused) return;
+      if (this.isPaused || this.isGameOver) return;
       sfx.init();
       if (this.dialogueActive) { sfx.blip(); this.advanceDialogue(); }
       else controls.jumpJustPressed = true;
     });
 
     this.input.keyboard.on('keydown-E', () => {
-      if (this.isPaused) return;
+      if (this.isPaused || this.isGameOver) return;
       sfx.init();
       if (this.dialogueActive) { sfx.blip(); this.advanceDialogue(); }
       else controls.actionJustPressed = true;
     });
 
     this.input.keyboard.on('keydown-F', () => {
-      if (this.isPaused) return;
+      if (this.isPaused || this.isGameOver) return;
       sfx.init();
       if (!this.dialogueActive) controls.ultimateJustPressed = true;
     });
@@ -1226,7 +1359,32 @@ class LevelPlayScene extends Phaser.Scene {
     }
   }
 
-  respawnAtCheckpoint(msg) {
+  respawnAtCheckpoint(msg, loseLife = true) {
+    if (this.isGameOver) return;
+
+    if (loseLife) {
+      if (this.time.now < this.invulnerableUntil) return;
+      this.invulnerableUntil = this.time.now + 900;
+
+      this.lives = Math.max(0, this.lives - 1);
+      this.updateHeartsUI(this.lives);
+
+      if (this.lives <= 0) {
+        this.triggerLevelGameOver();
+        return;
+      }
+
+      sfx.hurt();
+      this.tweens.add({
+        targets: this.player,
+        alpha: 0.35,
+        duration: 90,
+        yoyo: true,
+        repeat: 4,
+        onComplete: () => { if (this.player) this.player.setAlpha(1); }
+      });
+    }
+
     this.isClimbing = false;
     this.cameras.main.shake(220, 0.012);
     this.player.setPosition(this.checkpoint.x, this.checkpoint.y);
@@ -1235,15 +1393,15 @@ class LevelPlayScene extends Phaser.Scene {
     if (typeof this.levelConfig.onRespawn === 'function') {
       this.levelConfig.onRespawn(this, msg);
     }
-    this.objectiveText.setText(msg);
+    const livesTag = loseLife ? ` (${this.lives} ${this.lives > 1 ? 'vies' : 'vie'})` : '';
+    this.objectiveText.setText(`${msg}${livesTag}`);
   }
 
   update(time, delta) {
-    // 1. Remise à zéro tactile puis lecture manette par-dessus
     this.pollHeldTouchButtons();
     this.pollGamepad();
 
-    if (this.isPaused) {
+    if (this.isPaused || this.isGameOver) {
       this.resetJustPressed();
       return;
     }
@@ -1406,7 +1564,7 @@ class LevelPlayScene extends Phaser.Scene {
     this.oxygenBg.setVisible(visible);
     this.oxygenBar.setVisible(visible);
     this.oxygenLabel.setVisible(visible);
-    if (visible) this.oxygenBar.width = 144 * (this.oxygen / 100);
+    if (visible) this.oxygenBar.width = 140 * (this.oxygen / 100);
   }
 
   spawnBubble(x, y) {

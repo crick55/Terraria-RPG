@@ -173,6 +173,7 @@
           fontSize: '15px', color: '#c4b0ff'
         }).setOrigin(0.5);
 
+        this.load.image('title_bg', './images/icones/Icon.jpg');
         this.load.image('fond_grotte', './images/jeu/fondgrotte.jpg');
         this.load.image('grotte_tiles', './images/jeu/grotte_sheet.png');
 
@@ -336,7 +337,7 @@
     }
 
     // =========================================================
-    // SCÈNE 2 : ÉCRAN TITRE
+    // SCÈNE 2 : ÉCRAN TITRE REFAIT AVEC ./images/icones/Icon.jpg
     // =========================================================
     class TitleScene extends Phaser.Scene {
       constructor() { super('TitleScene'); }
@@ -347,75 +348,63 @@
         const cx = GAME_WIDTH / 2;
         const cy = GAME_HEIGHT / 2;
 
-        this.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x090717);
+        this.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x0b081a);
 
-        this.add.circle(GAME_WIDTH - 150, 105, 68, 0x6c63ff, 0.16);
-        this.add.circle(GAME_WIDTH - 150, 105, 42, 0xc8d8ff);
-        this.add.circle(GAME_WIDTH - 162, 95, 9, 0xa3b8e8, 0.6);
-        this.add.circle(GAME_WIDTH - 138, 118, 6, 0xa3b8e8, 0.5);
-
-        for (let i = 0; i < 65; i++) {
-          const st = this.add.rectangle(
-            Phaser.Math.Between(10, GAME_WIDTH - 10),
-            Phaser.Math.Between(10, GAME_HEIGHT - 120),
-            Phaser.Math.Between(2, 3), Phaser.Math.Between(2, 3),
-            Phaser.Math.RND.pick([0xffffff, 0xb8a1ff, 0x72efdd]),
-            Phaser.Math.FloatBetween(0.3, 1)
-          );
-          this.tweens.add({
-            targets: st, alpha: 0.1, duration: Phaser.Math.Between(700, 1900),
-            yoyo: true, repeat: -1
-          });
+        // Image de fond Icon.jpg couvrant tout l'écran avec léger voile sombre pour la lisibilité
+        if (this.textures.exists('title_bg')) {
+          const bgImg = this.add.image(cx, cy, 'title_bg');
+          const scaleX = GAME_WIDTH / bgImg.width;
+          const scaleY = GAME_HEIGHT / bgImg.height;
+          bgImg.setScale(Math.max(scaleX, scaleY));
         }
+        this.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x090616, 0.52);
 
-        for (let x = 0; x < GAME_WIDTH + 32; x += 32) {
-          this.add.image(x + 16, GAME_HEIGHT - 48, 'rock_top');
-          this.add.image(x + 16, GAME_HEIGHT - 16, 'rock_deep');
-        }
-        this.add.image(110, GAME_HEIGHT - 78, 'crystal').setScale(1.3);
-        this.add.image(GAME_WIDTH - 110, GAME_HEIGHT - 78, 'crystal').setScale(1.3);
-
-        fitSpriteHeight(this.add.sprite(cx - 90, GAME_HEIGHT - 102, 'galathea', 0), 76);
-        fitSpriteHeight(this.add.sprite(cx, GAME_HEIGHT - 104, 'timio', 0), 80);
-        fitSpriteHeight(this.add.sprite(cx + 90, GAME_HEIGHT - 102, 'celes', 0), 76);
-
-        const magicAura = this.add.circle(cx, GAME_HEIGHT - 105, 95, 0x9d4edd, 0.15);
-        this.tweens.add({ targets: magicAura, scale: 1.15, alpha: 0.28, duration: 1400, yoyo: true, repeat: -1 });
-
-        makeSharpText(this, cx, 54, 'LES CHRONIQUES DE TERRARIA', {
-          fontSize: '32px', fontStyle: 'bold',
-          color: '#d0bfff', stroke: '#190e36', strokeThickness: 6
+        // Titre et sous-titre
+        makeSharpText(this, cx, 46, 'LES CHRONIQUES DE TERRARIA', {
+          fontSize: '30px', fontStyle: 'bold',
+          color: '#f3e8ff', stroke: '#16092e', strokeThickness: 6
         }).setOrigin(0.5);
 
-        makeSharpText(this, cx, 92, 'CHAPITRE 1 — NIVEAU 1.1 : LES CAVERNES DE BRUTUS', {
-          fontSize: '15px', fontStyle: 'bold',
-          color: '#72efdd', stroke: '#000000', strokeThickness: 3
+        makeSharpText(this, cx, 82, 'CHAPITRE 1 — NIVEAU 1.1 : LES CAVERNES DE BRUTUS', {
+          fontSize: '14px', fontStyle: 'bold',
+          color: '#72efdd', stroke: '#090616', strokeThickness: 3
         }).setOrigin(0.5);
 
-        this.add.rectangle(cx, 195, 670, 126, 0x120e29, 0.88).setStrokeStyle(2, 0x7b2cbf);
-        const prologue =
-          "Bretagne, nuit des 17 ans de Timio...\n" +
-          "En lisant à voix haute les runes d'une étrange carte en bois,\n" +
-          "Timio, Galathea et Celès sont arrachés à leur cabane et projetés\n" +
-          "dans les profondeurs obscures d'un monde inconnu.";
+        // Carte récit élégante
+        this.add.rectangle(cx, 206, 740, 168, 0x120d26, 0.84)
+          .setStrokeStyle(2, 0xb57edc);
 
-        makeSharpText(this, cx, 195, prologue, {
-          fontSize: '14px', color: '#ede8ff',
-          align: 'center', lineSpacing: 6
+        const storyText =
+          "Pour l'anniversaire de Timio, ses deux meilleures amies lui ont préparé\n" +
+          "une surprise : aménager douillettement la cabane en bois au fond du jardin.\n" +
+          "Le soir, dans un coffre de la cabane, Timio découvre une carte en bois aux\n" +
+          "drôles d'inscriptions qu'il lit... sans que rien ne se produise.\n" +
+          "Ils y dorment la nuit, mais la cabane cède et s'écrase au sol — et\n" +
+          "pourtant, nos amis se réveillent bien loin du jardin de Timio...";
+
+        makeSharpText(this, cx, 206, storyText, {
+          fontSize: '13.5px', color: '#fbf9ff',
+          align: 'center', lineSpacing: 5
         }).setOrigin(0.5);
 
-        const startBtn = this.add.rectangle(cx, 305, 310, 56, 0x5a189a)
+        // Bouton de démarrage
+        const startBtn = this.add.rectangle(cx, 354, 300, 52, 0x6a1b9a)
           .setStrokeStyle(3, 0xe0aaff)
           .setInteractive({ useHandCursor: true });
 
-        const startTxt = makeSharpText(this, cx, 305, '▶ LANCER LE CHAPITRE 1', {
-          fontSize: '16px', fontStyle: 'bold', color: '#ffffff'
+        const startTxt = makeSharpText(this, cx, 354, '▶ LANCER LE CHAPITRE 1', {
+          fontSize: '15px', fontStyle: 'bold', color: '#ffffff'
         }).setOrigin(0.5);
 
         this.tweens.add({
           targets: [startBtn, startTxt],
-          scaleX: 1.05, scaleY: 1.05, duration: 650, yoyo: true, repeat: -1
+          scaleX: 1.04, scaleY: 1.04, duration: 750, yoyo: true, repeat: -1
         });
+
+        // Trio des personnages en bas à gauche et à droite pour garder une composition équilibrée
+        fitSpriteHeight(this.add.sprite(95, GAME_HEIGHT - 56, 'galathea', 0), 64);
+        fitSpriteHeight(this.add.sprite(155, GAME_HEIGHT - 58, 'timio', 0), 68);
+        fitSpriteHeight(this.add.sprite(GAME_WIDTH - 105, GAME_HEIGHT - 56, 'celes', 0), 64);
 
         const launchGame = () => {
           sfx.init();
@@ -425,7 +414,7 @@
 
         startBtn.on('pointerdown', launchGame);
         this.input.on('pointerdown', (pointer) => {
-          if (Math.abs(pointer.x - cx) < 165 && Math.abs(pointer.y - 305) < 35) {
+          if (Math.abs(pointer.x - cx) < 160 && Math.abs(pointer.y - 354) < 34) {
             launchGame();
           }
         });
@@ -569,19 +558,22 @@
       }
 
       buildClimbWallAndExit() {
+        // Mur décoratif d'arrière-plan + échelle de x=6190 (du sol FLOOR_Y jusqu'à FLOOR_Y - 128)
         const wallTopY = FLOOR_Y - 128;
 
-        for (let x = 6176; x < 6304; x += 32) {
+        for (let x = 6208; x < 6304; x += 32) {
           for (let y = wallTopY; y < FLOOR_Y; y += 32) {
             this.add.image(x + 16, y + 16, 'rune_wall').setDepth(5);
           }
         }
 
-        this.ladderZone = new Phaser.Geom.Rectangle(6164, wallTopY - 24, 52, 160);
+        // Zone d'échelle large pour monter sans se coincer
+        this.ladderZone = new Phaser.Geom.Rectangle(6156, wallTopY - 36, 72, 176);
         for (let y = wallTopY; y < FLOOR_Y; y += 32) {
           this.add.image(6190, y + 16, 'ladder_step').setDepth(9);
         }
 
+        // Bouton / interrupteur sur le haut du mur (x = 6260)
         const switchX = 6260;
         const switchY = wallTopY - 16;
         this.doorSwitch = this.add.image(switchX, switchY, 'switch_off').setDepth(10);
@@ -608,6 +600,7 @@
           }
         });
 
+        // Mur de fond runique derrière l'arche de sortie à x = 6560
         for (let x = 6464; x < 6656; x += 32) {
           for (let y = 16; y < FLOOR_Y - 16; y += 32) {
             this.add.image(x + 16, y + 16, 'rune_wall').setDepth(5);
@@ -687,7 +680,8 @@
         addPlatform(5568, 3, FLOOR_Y - 82);
         addPlatform(5760, 3, FLOOR_Y - 108);
         addFloor(5984, 816);
-        addPlatform(6176, 4, FLOOR_Y - 128);
+        // Rebord supérieur du mur (démarre à x=6240 pour ne jamais bloquer la montée à l'échelle à x=6190)
+        addPlatform(6240, 3, FLOOR_Y - 128);
       }
 
       drawAnimatedWater(time) {
@@ -956,22 +950,23 @@
           this.player.setVelocityX(0);
 
           if (upHeld || controls.jumpJustPressed) {
-            this.player.setVelocityY(-150);
+            this.player.setVelocityY(-165);
             isMoving = true;
             if (Math.random() < 0.14) sfx.climb();
           } else if (downHeld) {
-            this.player.setVelocityY(150);
+            this.player.setVelocityY(165);
             isMoving = true;
           } else {
             this.player.setVelocityY(0);
           }
 
-          if (right && this.player.y <= FLOOR_Y - 120) {
+          // Dépose proprement le héros sur la terrasse dès qu'il atteint le haut de l'échelle
+          if (this.player.y <= FLOOR_Y - 148 || (right && this.player.y <= FLOOR_Y - 122)) {
             this.isClimbing = false;
-            this.climbCooldown = 300;
+            this.climbCooldown = 350;
             this.player.body.setGravityY(0);
-            this.player.setPosition(6225, FLOOR_Y - 165);
-            this.player.setVelocity(120, -40);
+            this.player.setPosition(6248, FLOOR_Y - 172);
+            this.player.setVelocity(0, 0);
           }
         } else if (isUnderwater) {
           this.player.body.setGravityY(-650);
@@ -1168,7 +1163,7 @@
         const actionKeyLabel = this.isDesktop ? 'E' : 'ACTION';
 
         const nearbyObj = this.interactables.find(obj =>
-          Phaser.Math.Distance.Between(this.player.x, this.player.y, obj.x, obj.y) < 70
+          Phaser.Math.Distance.Between(this.player.x, this.player.y, obj.x, obj.y) < 85
         );
         if (nearbyObj && typeof nearbyObj.onInteract === 'function') {
           nearbyObj.onInteract();
@@ -1246,7 +1241,6 @@
       updateBrutus(delta) {
         if (!this.brutus.visible) return;
 
-        // Brutus ne bouge pas tant qu'une boîte de dialogue est ouverte
         if (this.dialogueActive) {
           this.brutus.setVelocityX(0);
           return;

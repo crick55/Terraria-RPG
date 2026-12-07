@@ -258,7 +258,8 @@ class GamepadMenuNavigator {
       if (currentItem && typeof currentItem.onActivate === 'function') {
         this.enabled = false;
         this.prevConfirm = true;
-        this.scene.time.delayedCall(10, () => {
+        this.confirmReleasedOnce = false;
+        requestAnimationFrame(() => {
           currentItem.onActivate();
         });
         return;
@@ -266,7 +267,8 @@ class GamepadMenuNavigator {
     } else if (backHeld && !this.prevBack && this.backReleasedOnce && typeof this.onBack === 'function') {
       this.enabled = false;
       this.prevBack = true;
-      this.scene.time.delayedCall(10, () => {
+      this.backReleasedOnce = false;
+      requestAnimationFrame(() => {
         this.onBack();
       });
       return;
@@ -1113,7 +1115,7 @@ class LevelPlayScene extends Phaser.Scene {
       this.isLeavingScene = true;
       this.isPaused = false;
       this.anims.resumeAll();
-      this.time.delayedCall(15, () => {
+      requestAnimationFrame(() => {
         this.scene.restart({ levelId: this.levelId });
       });
     });
@@ -1123,7 +1125,7 @@ class LevelPlayScene extends Phaser.Scene {
       this.isLeavingScene = true;
       this.isPaused = false;
       this.anims.resumeAll();
-      this.time.delayedCall(15, () => {
+      requestAnimationFrame(() => {
         this.scene.start('MenuScene');
       });
     });
@@ -1364,7 +1366,7 @@ class LevelPlayScene extends Phaser.Scene {
       sfx.init();
       sfx.blip();
       this.anims.resumeAll();
-      this.time.delayedCall(15, () => {
+      requestAnimationFrame(() => {
         this.scene.restart({ levelId: this.levelId });
       });
     };
@@ -1828,6 +1830,22 @@ class LevelPlayScene extends Phaser.Scene {
     this.dText.setText(current.text);
     if (current.portraitFrame !== undefined) {
       this.dPortrait.setFrame(current.portraitFrame);
+    }
+  }
+
+  shutdown() {
+    this.isLeavingScene = true;
+    this.isPaused = false;
+    if (this.pauseNav) {
+      this.pauseNav.destroy();
+      this.pauseNav = null;
+    }
+    if (this.gameOverNav) {
+      this.gameOverNav.destroy();
+      this.gameOverNav = null;
+    }
+    if (this.input && this.input.keyboard) {
+      this.input.keyboard.removeAllListeners();
     }
   }
 

@@ -1742,7 +1742,7 @@ class LevelPlayScene extends Phaser.Scene {
         else if (Math.abs(pov - 0.143) < 0.15) povDown = true;
         else if (Math.abs(pov - 0.428) < 0.15) { povDown = true; povLeft = true; }
         else if (Math.abs(pov - 0.714) < 0.15) povLeft = true;
-        else if (Math.abs(pov - 1.0)) < 0.15) { povUp = true; povLeft = true; }
+        else if (Math.abs(pov - 1.0) < 0.15) { povUp = true; povLeft = true; }
       }
     }
 

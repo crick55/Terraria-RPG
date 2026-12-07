@@ -67,21 +67,238 @@ function drawCaveBackdrop(scene, cx, cy, overlayAlpha = 0.35) {
   }
 }
 
-// Utilitaire global pour lire les boutons de validation de la DualSense sur les menus/écrans fixes
-function isGamepadConfirmPressed() {
-  if (!navigator || typeof navigator.getGamepads !== 'function') return false;
+// =========================================================
+// LECTURE UNIFIÉE DE LA MANETTE (DUALSENSE / STANDARD)
+// =========================================================
+function readGamepadSnapshot() {
+  const state = {
+    connected: false,
+    left: false,
+    right: false,
+    up: false,
+    down: false,
+    confirm: false, // ×, □, △, Options
+    back: false     // ○
+  };
+
+  if (!navigator || typeof navigator.getGamepads !== 'function') return state;
   const list = navigator.getGamepads();
-  if (!list) return false;
+  if (!list) return state;
+
+  let pad = null;
   for (let i = 0; i < list.length; i++) {
     const gp = list[i];
-    if (!gp || !gp.connected || !gp.buttons || gp.buttons.length < 10) continue;
-    const check = (idx) => {
-      const b = gp.buttons[idx];
-      return !!(b && (b.pressed || b.value > 0.5));
-    };
-    if (check(0) || check(1) || check(2) || check(3) || check(9)) return true;
+    if (!gp || !gp.connected) continue;
+    if (gp.buttons && gp.buttons.length >= 10) { pad = gp; break; }
+    if (!pad) pad = gp;
   }
-  return false;
+  if (!pad) return state;
+
+  state.connected = true;
+  const isBtn = (idx) => {
+    const b = pad.buttons && pad.buttons[idx];
+    return !!(b && (b.pressed || b.value > 0.5));
+  };
+
+  const deadzone = 0.35;
+  const axes = pad.axes || [];
+  const axisX = axes.length > 0 ? axes[0] : 0;
+  const axisY = axes.length > 1 ? axes[1] : 0;
+
+  let povLeft = false;
+  let povRight = false;
+  let povUp = false;
+  let povDown = false;
+  if (axes.length > 9) {
+    const pov = axes[9];
+    if (pov >= -1.05 && pov <= 1.05) {
+      if (Math.abs(pov - (-1.0)) < 0.15) povUp = true;
+      else if (Math.abs(pov - (-0.714)) < 0.15) { povUp = true; povRight = true; }
+      else if (Math.abs(pov - (-0.428)) < 0.15) povRight = true;
+      else if (Math.abs(pov - (-0.143)) < 0.15) { povDown = true; povRight = true; }
+      else if (Math.abs(pov - 0.143) < 0.15) povDown = true;
+      else if (Math.abs(pov - 0.428) < 0.15) { povDown = true; povLeft = true; }
+      else if (Math.abs(pov - 0.714) < 0.15) povLeft = true;
+      else if (Math.abs(pov - 1.0) < 0.15) { povUp = true; povLeft = true; }
+    }
+  }
+
+  state.left = axisX < -deadzone || isBtn(14) || povLeft;
+  state.right = axisX > deadzone || isBtn(15) || povRight;
+  state.up = axisY < -deadzone || isBtn(12) || povUp;
+  state.down = axisY > deadzone || isBtn(13) || povDown;
+
+  state.confirm = isBtn(0) || isBtn(2) || isBtn(3) || isBtn(9);
+  state.back = isBtn(1);
+  return state;
+}
+
+// =========================================================
+// GESTIONNAIRE DE FOCUS & SURBRILLANCE PULSANTE POUR MENUS
+// =========================================================
+class GamepadMenuNavigator {
+  constructor(scene, items, options = {}) {
+    this.scene = scene;
+    this.items = items || [];
+    this.axis = options.axis || 'vertical'; // 'vertical' ou 'horizontal'
+    this.onBack = options.onBack || null;
+    this.selectedIndex = Math.max(0, Math.min(options.initialIndex || 0, this.items.length - 1));
+    this.enabled = true;
+
+    this.prevPrev = false;
+    this.prevNext = false;
+    this.prevConfirm = false;
+    this.prevBack = false;
+    this.confirmReleasedOnce = false;
+    this.backReleasedOnce = false;
+    this.pulseTween = null;
+
+    this.items.forEach((item, idx) => {
+      if (!item || !item.rect) return;
+      item.defaultStrokeWidth = item.defaultStrokeWidth || item.rect.lineWidth || 2;
+      item.defaultStrokeColor = item.defaultStrokeColor !== undefined ? item.defaultStrokeColor : item.rect.strokeColor;
+      item.defaultFillColor = item.defaultFillColor !== undefined ? item.defaultFillColor : item.rect.fillColor;
+
+      // Crée un cadre de surbrillance dédié juste au-dessus du bouton
+      const glowW = item.rect.width + 8;
+      const glowH = item.rect.height + 8;
+      item.focusRing = scene.add.rectangle(item.rect.x, item.rect.y, glowW, glowH)
+        .setStrokeStyle(3, 0xffe66d, 1)
+        .setFillStyle(0xffffff, 0.06)
+        .setScrollFactor(item.rect.scrollFactorX, item.rect.scrollFactorY)
+        .setDepth((item.rect.depth || 1) + 2)
+        .setVisible(false);
+
+      item.rect.on('pointerover', () => {
+        if (!this.enabled) return;
+        if (this.selectedIndex !== idx) {
+          this.select(idx, true);
+        }
+      });
+    });
+
+    this.applyFocusVisuals(false);
+  }
+
+  setVisible(visible) {
+    this.items.forEach((item, idx) => {
+      if (item.focusRing) {
+        item.focusRing.setVisible(visible && idx === this.selectedIndex);
+      }
+    });
+  }
+
+  resetInputLatch() {
+    this.confirmReleasedOnce = false;
+    this.backReleasedOnce = false;
+    this.prevPrev = true;
+    this.prevNext = true;
+  }
+
+  select(index, playSound = true) {
+    if (!this.items.length) return;
+    const len = this.items.length;
+    this.selectedIndex = ((index % len) + len) % len;
+    if (playSound) {
+      sfx.init();
+      sfx.blip();
+    }
+    this.applyFocusVisuals(true);
+  }
+
+  applyFocusVisuals(withScaleBounce = false) {
+    if (this.pulseTween) {
+      this.pulseTween.stop();
+      this.pulseTween = null;
+    }
+
+    this.items.forEach((item, idx) => {
+      if (!item || !item.rect) return;
+      const isSelected = idx === this.selectedIndex;
+
+      if (isSelected) {
+        item.rect.setStrokeStyle(3, 0x72efdd, 1);
+        if (item.focusRing) {
+          item.focusRing.setVisible(item.rect.visible);
+          item.focusRing.setAlpha(0.95);
+          item.focusRing.setScale(1);
+
+          this.pulseTween = this.scene.tweens.add({
+            targets: item.focusRing,
+            alpha: { from: 0.95, to: 0.30 },
+            scaleX: { from: 1.0, to: 1.025 },
+            scaleY: { from: 1.0, to: 1.06 },
+            duration: 620,
+            ease: 'Sine.easeInOut',
+            yoyo: true,
+            repeat: -1
+          });
+        }
+        if (withScaleBounce) {
+          this.scene.tweens.add({
+            targets: item.text ? [item.rect, item.text] : [item.rect],
+            scaleX: 1.03,
+            scaleY: 1.03,
+            duration: 90,
+            yoyo: true
+          });
+        }
+      } else {
+        item.rect.setStrokeStyle(item.defaultStrokeWidth, item.defaultStrokeColor, 1);
+        item.rect.setScale(1);
+        if (item.text) item.text.setScale(1);
+        if (item.focusRing) item.focusRing.setVisible(false);
+      }
+    });
+  }
+
+  update(kbState = {}) {
+    if (!this.enabled || !this.items.length) return;
+
+    const pad = readGamepadSnapshot();
+    const prevHeld = this.axis === 'horizontal'
+      ? (pad.left || !!kbState.left)
+      : (pad.up || !!kbState.up);
+    const nextHeld = this.axis === 'horizontal'
+      ? (pad.right || !!kbState.right)
+      : (pad.down || !!kbState.down);
+
+    const confirmHeld = pad.confirm || !!kbState.confirm;
+    const backHeld = pad.back || !!kbState.back;
+
+    if (!confirmHeld) this.confirmReleasedOnce = true;
+    if (!backHeld) this.backReleasedOnce = true;
+
+    if (prevHeld && !this.prevPrev && this.items.length > 1) {
+      this.select(this.selectedIndex - 1, true);
+    } else if (nextHeld && !this.prevNext && this.items.length > 1) {
+      this.select(this.selectedIndex + 1, true);
+    }
+
+    if (confirmHeld && !this.prevConfirm && this.confirmReleasedOnce) {
+      const current = this.items[this.selectedIndex];
+      if (current && typeof current.onActivate === 'function') {
+        current.onActivate();
+      }
+    } else if (backHeld && !this.prevBack && this.backReleasedOnce && typeof this.onBack === 'function') {
+      this.onBack();
+    }
+
+    this.prevPrev = prevHeld;
+    this.prevNext = nextHeld;
+    this.prevConfirm = confirmHeld;
+    this.prevBack = backHeld;
+  }
+
+  destroy() {
+    if (this.pulseTween) {
+      this.pulseTween.stop();
+      this.pulseTween = null;
+    }
+    this.items.forEach(item => {
+      if (item && item.focusRing) item.focusRing.destroy();
+    });
+  }
 }
 
 const controls = {
@@ -371,7 +588,6 @@ class TitleScene extends Phaser.Scene {
   create() {
     this.input.addPointer(2);
     this.isNavigating = false;
-    this.padReleasedOnce = false;
 
     const cx = GAME_WIDTH / 2;
     const cy = GAME_HEIGHT / 2;
@@ -400,7 +616,7 @@ class TitleScene extends Phaser.Scene {
       color: '#72efdd', stroke: '#070510', strokeThickness: 4
     }).setOrigin(0.5);
 
-    this.startBtn = this.add.rectangle(cx, 376, 280, 58, 0x6a1b9a, 0.96)
+    const startBtn = this.add.rectangle(cx, 376, 280, 58, 0x6a1b9a, 0.96)
       .setStrokeStyle(3, 0xe9d5ff)
       .setInteractive({ useHandCursor: true });
 
@@ -409,32 +625,27 @@ class TitleScene extends Phaser.Scene {
       stroke: '#160629', strokeThickness: 3
     }).setOrigin(0.5);
 
-    this.tweens.add({
-      targets: [this.startBtn, startTxt],
-      scaleX: 1.04, scaleY: 1.04, duration: 750, yoyo: true, repeat: -1
-    });
-
-    this.goToMenu = () => {
+    const goToMenu = () => {
       if (this.isNavigating) return;
       this.isNavigating = true;
-      this.startBtn.disableInteractive();
+      startBtn.disableInteractive();
       sfx.init();
       sfx.blip();
       this.scene.start('MenuScene');
     };
 
-    this.startBtn.on('pointerup', this.goToMenu);
-    this.input.keyboard.once('keydown-ENTER', this.goToMenu);
-    this.input.keyboard.once('keydown-SPACE', this.goToMenu);
+    startBtn.on('pointerup', goToMenu);
+    this.input.keyboard.once('keydown-ENTER', goToMenu);
+    this.input.keyboard.once('keydown-SPACE', goToMenu);
+
+    this.menuNav = new GamepadMenuNavigator(this, [
+      { rect: startBtn, text: startTxt, onActivate: goToMenu }
+    ]);
   }
 
   update() {
-    if (this.isNavigating) return;
-    const pressed = isGamepadConfirmPressed();
-    if (!pressed) {
-      this.padReleasedOnce = true;
-    } else if (this.padReleasedOnce) {
-      this.goToMenu();
+    if (this.menuNav && !this.isNavigating) {
+      this.menuNav.update();
     }
   }
 }
@@ -448,7 +659,7 @@ class MenuScene extends Phaser.Scene {
   create() {
     this.input.addPointer(2);
     this.isLaunching = false;
-    this.padReleasedOnce = false;
+    this.cursors = this.input.keyboard.createCursorKeys();
 
     const cx = GAME_WIDTH / 2;
     const cy = GAME_HEIGHT / 2;
@@ -469,11 +680,6 @@ class MenuScene extends Phaser.Scene {
       stroke: '#140626', strokeThickness: 3
     }).setOrigin(0.5);
 
-    this.tweens.add({
-      targets: [playBtn, playTxt],
-      scaleX: 1.03, scaleY: 1.03, duration: 800, yoyo: true, repeat: -1
-    });
-
     this.add.rectangle(cx, 272, 740, 220, 0x0d091f, 0.86)
       .setStrokeStyle(2, 0x9d4edd, 0.9);
 
@@ -484,6 +690,22 @@ class MenuScene extends Phaser.Scene {
 
     const orderedLevels = Object.values(TERRARIA_LEVELS).sort((a, b) => (a.order || 99) - (b.order || 99));
 
+    const launchFirstLevel = () => {
+      if (this.isLaunching) return;
+      const firstUnlocked = orderedLevels.find(l => l.unlocked);
+      if (!firstUnlocked) return;
+      this.isLaunching = true;
+      sfx.init();
+      sfx.blip();
+      this.scene.start('IntroScene', { levelId: firstUnlocked.id });
+    };
+
+    playBtn.on('pointerup', launchFirstLevel);
+
+    const navItems = [
+      { rect: playBtn, text: playTxt, onActivate: launchFirstLevel }
+    ];
+
     orderedLevels.forEach((lvl, idx) => {
       const rowY = 224 + idx * 48;
       if (lvl.unlocked) {
@@ -491,7 +713,7 @@ class MenuScene extends Phaser.Scene {
           .setStrokeStyle(2, 0xc4b0ff)
           .setInteractive({ useHandCursor: true });
 
-        makeSharpText(this, cx - 320, rowY, `▶ ${lvl.menuLabel}`, {
+        const lvlLabelTxt = makeSharpText(this, cx - 320, rowY, `▶ ${lvl.menuLabel}`, {
           fontSize: '16px', fontStyle: 'bold', color: '#ffffff'
         }).setOrigin(0, 0.5);
 
@@ -499,14 +721,17 @@ class MenuScene extends Phaser.Scene {
           fontSize: '15px', fontStyle: 'bold', color: '#72efdd'
         }).setOrigin(1, 0.5);
 
-        lvlBtn.on('pointerup', () => {
+        const openThisLevel = () => {
           if (this.isLaunching) return;
           this.isLaunching = true;
           lvlBtn.disableInteractive();
           sfx.init();
           sfx.blip();
           this.scene.start('IntroScene', { levelId: lvl.id });
-        });
+        };
+
+        lvlBtn.on('pointerup', openThisLevel);
+        navItems.push({ rect: lvlBtn, text: lvlLabelTxt, onActivate: openThisLevel });
       } else {
         this.add.rectangle(cx, rowY, 680, 38, 0x120e24, 0.72)
           .setStrokeStyle(1.5, 0x4a3b78, 0.6);
@@ -525,40 +750,41 @@ class MenuScene extends Phaser.Scene {
       .setStrokeStyle(1.5, 0x8b6fd6)
       .setInteractive({ useHandCursor: true });
 
-    makeSharpText(this, cx, 424, '◀ PAGE DE GARDE', {
+    const backTxt = makeSharpText(this, cx, 424, '◀ PAGE DE GARDE', {
       fontSize: '14px', fontStyle: 'bold', color: '#ffffff'
     }).setOrigin(0.5);
 
-    this.launchFirstLevel = () => {
-      if (this.isLaunching) return;
-      const firstUnlocked = orderedLevels.find(l => l.unlocked);
-      if (!firstUnlocked) return;
-      this.isLaunching = true;
-      playBtn.disableInteractive();
-      sfx.init();
-      sfx.blip();
-      this.scene.start('IntroScene', { levelId: firstUnlocked.id });
-    };
-
-    playBtn.on('pointerup', this.launchFirstLevel);
-
-    backBtn.on('pointerup', () => {
+    const goBackTitle = () => {
       if (this.isLaunching) return;
       this.isLaunching = true;
       backBtn.disableInteractive();
       sfx.init();
       sfx.blip();
       this.scene.start('TitleScene');
+    };
+
+    backBtn.on('pointerup', goBackTitle);
+    navItems.push({ rect: backBtn, text: backTxt, onActivate: goBackTitle });
+
+    makeSharpText(this, cx, 464, '🎮 Stick / Croix : Naviguer   |   × : Valider   |   ○ : Retour', {
+      fontSize: '11.5px', fontStyle: 'bold', color: '#c4b0ff',
+      stroke: '#06050c', strokeThickness: 2.5
+    }).setOrigin(0.5);
+
+    this.menuNav = new GamepadMenuNavigator(this, navItems, {
+      axis: 'vertical',
+      initialIndex: 0,
+      onBack: goBackTitle
     });
   }
 
   update() {
-    if (this.isLaunching) return;
-    const pressed = isGamepadConfirmPressed();
-    if (!pressed) {
-      this.padReleasedOnce = true;
-    } else if (this.padReleasedOnce) {
-      this.launchFirstLevel();
+    if (this.menuNav && !this.isLaunching) {
+      this.menuNav.update({
+        up: this.cursors.up.isDown,
+        down: this.cursors.down.isDown,
+        confirm: this.cursors.space.isDown
+      });
     }
   }
 }
@@ -576,7 +802,7 @@ class IntroScene extends Phaser.Scene {
   create() {
     this.input.addPointer(2);
     this.isEnteringLevel = false;
-    this.padReleasedOnce = false;
+    this.cursors = this.input.keyboard.createCursorKeys();
 
     const lvl = getLevelConfig(this.levelId);
     const intro = lvl.intro || {
@@ -609,24 +835,33 @@ class IntroScene extends Phaser.Scene {
       lineSpacing: 7, wordWrap: { width: 615 }
     }).setOrigin(0, 0.5);
 
-    const enterBtn = this.add.rectangle(cx + 125, 392, 340, 52, 0x6a1b9a, 0.96)
-      .setStrokeStyle(3, 0xe9d5ff)
-      .setInteractive({ useHandCursor: true });
-
-    makeSharpText(this, cx + 125, 392, intro.enterLabel || '▶ ENTRER', {
-      fontSize: '17px', fontStyle: 'bold', color: '#ffffff',
-      stroke: '#120524', strokeThickness: 3
-    }).setOrigin(0.5);
-
     const menuBtn = this.add.rectangle(cx - 205, 392, 230, 52, 0x18122e, 0.92)
       .setStrokeStyle(2, 0x8b6fd6)
       .setInteractive({ useHandCursor: true });
 
-    makeSharpText(this, cx - 205, 392, '◀ MENU', {
+    const menuTxt = makeSharpText(this, cx - 205, 392, '◀ MENU', {
       fontSize: '16px', fontStyle: 'bold', color: '#e6dcff'
     }).setOrigin(0.5);
 
-    this.goLevel = () => {
+    const enterBtn = this.add.rectangle(cx + 125, 392, 340, 52, 0x6a1b9a, 0.96)
+      .setStrokeStyle(3, 0xe9d5ff)
+      .setInteractive({ useHandCursor: true });
+
+    const enterTxt = makeSharpText(this, cx + 125, 392, intro.enterLabel || '▶ ENTRER', {
+      fontSize: '17px', fontStyle: 'bold', color: '#ffffff',
+      stroke: '#120524', strokeThickness: 3
+    }).setOrigin(0.5);
+
+    const goMenu = () => {
+      if (this.isEnteringLevel) return;
+      this.isEnteringLevel = true;
+      menuBtn.disableInteractive();
+      sfx.init();
+      sfx.blip();
+      this.scene.start('MenuScene');
+    };
+
+    const goLevel = () => {
       if (this.isEnteringLevel) return;
       this.isEnteringLevel = true;
       enterBtn.disableInteractive();
@@ -635,27 +870,27 @@ class IntroScene extends Phaser.Scene {
       this.scene.start('LevelPlayScene', { levelId: lvl.id });
     };
 
-    enterBtn.on('pointerup', this.goLevel);
-    this.input.keyboard.once('keydown-ENTER', this.goLevel);
-    this.input.keyboard.once('keydown-SPACE', this.goLevel);
+    menuBtn.on('pointerup', goMenu);
+    enterBtn.on('pointerup', goLevel);
+    this.input.keyboard.once('keydown-ENTER', goLevel);
 
-    menuBtn.on('pointerup', () => {
-      if (this.isEnteringLevel) return;
-      this.isEnteringLevel = true;
-      menuBtn.disableInteractive();
-      sfx.init();
-      sfx.blip();
-      this.scene.start('MenuScene');
+    this.menuNav = new GamepadMenuNavigator(this, [
+      { rect: menuBtn, text: menuTxt, onActivate: goMenu },
+      { rect: enterBtn, text: enterTxt, onActivate: goLevel }
+    ], {
+      axis: 'horizontal',
+      initialIndex: 1, // "ENTRER DANS LA GROTTE" sélectionné par défaut
+      onBack: goMenu
     });
   }
 
   update() {
-    if (this.isEnteringLevel) return;
-    const pressed = isGamepadConfirmPressed();
-    if (!pressed) {
-      this.padReleasedOnce = true;
-    } else if (this.padReleasedOnce) {
-      this.goLevel();
+    if (this.menuNav && !this.isEnteringLevel) {
+      this.menuNav.update({
+        left: this.cursors.left.isDown,
+        right: this.cursors.right.isDown,
+        confirm: this.cursors.space.isDown
+      });
     }
   }
 }
@@ -694,7 +929,6 @@ class LevelPlayScene extends Phaser.Scene {
       this.isPaused = false;
       this.isLeavingScene = false;
       this.isGameOver = false;
-      this.onGameOverConfirm = null;
       this.invulnerableUntil = 0;
       this.actionAnimLock = false;
       this.maxLives = this.levelConfig.maxLives || 3;
@@ -780,7 +1014,6 @@ class LevelPlayScene extends Phaser.Scene {
     }
   }
 
-  // Vérifie s'il existe une plateforme solide sous le point (x, probeY) — sert aux ennemis pour éviter les gouffres
   hasGroundAt(x, probeY) {
     if (!this.platforms) return false;
     const children = this.platforms.getChildren();
@@ -850,6 +1083,7 @@ class LevelPlayScene extends Phaser.Scene {
     }).setOrigin(0.5).setScrollFactor(0).setDepth(122).setVisible(false);
 
     this.pauseModalElements = [this.pauseBackdrop, this.pauseBox, this.pauseTitle];
+    const pauseNavItems = [];
 
     const makeModalButton = (y, label, fillColor, borderColor, onClick) => {
       const btnW = 310;
@@ -870,14 +1104,23 @@ class LevelPlayScene extends Phaser.Scene {
         stroke: '#06050c', strokeThickness: 2.5
       }).setOrigin(0.5).setScrollFactor(0).setDepth(124).setVisible(false);
 
-      btn.on('pointerup', () => {
+      const trigger = () => {
         if (!this.isPaused) return;
         sfx.init();
         sfx.blip();
         onClick();
-      });
+      };
+
+      btn.on('pointerup', trigger);
 
       this.pauseModalElements.push(btn, txt);
+      pauseNavItems.push({
+        rect: btn,
+        text: txt,
+        defaultStrokeWidth: 2,
+        defaultStrokeColor: borderColor,
+        onActivate: trigger
+      });
       return btn;
     };
 
@@ -903,6 +1146,20 @@ class LevelPlayScene extends Phaser.Scene {
       this.setPaused(false);
       this.scene.start('MenuScene');
     });
+
+    this.pauseNav = new GamepadMenuNavigator(this, pauseNavItems, {
+      axis: 'vertical',
+      initialIndex: 0,
+      onBack: () => {
+        if (this.isPaused) {
+          sfx.init();
+          sfx.blip();
+          this.setPaused(false);
+        }
+      }
+    });
+    this.pauseNav.enabled = false;
+    this.pauseNav.setVisible(false);
   }
 
   setPaused(paused) {
@@ -919,6 +1176,16 @@ class LevelPlayScene extends Phaser.Scene {
 
     if (this.pauseModalElements) {
       this.pauseModalElements.forEach(el => el.setVisible(paused));
+    }
+
+    if (this.pauseNav) {
+      this.pauseNav.enabled = paused;
+      if (paused) {
+        this.pauseNav.selectedIndex = 0;
+        this.pauseNav.resetInputLatch();
+        this.pauseNav.applyFocusVisuals(false);
+      }
+      this.pauseNav.setVisible(paused);
     }
 
     if (paused) {
@@ -1104,18 +1371,14 @@ class LevelPlayScene extends Phaser.Scene {
       restartBtn.input.cursor = 'pointer';
     }
 
-    makeSharpText(this, cx, btnY, '↺ RECOMMENCER LE NIVEAU', {
+    const restartTxt = makeSharpText(this, cx, btnY, '↺ RECOMMENCER LE NIVEAU', {
       fontSize: '16px', fontStyle: 'bold', color: '#ffffff',
       stroke: '#120524', strokeThickness: 3
     }).setOrigin(0.5).setScrollFactor(0).setDepth(134);
 
-    // On exige que les boutons de la manette soient d'abord relâchés pour éviter un redémarrage accidentel au moment de la chute
-    let buttonsReleasedOnce = false;
-
     const confirmRestart = () => {
       if (this.isLeavingScene) return;
       this.isLeavingScene = true;
-      this.onGameOverConfirm = null;
       restartBtn.disableInteractive();
       sfx.init();
       sfx.blip();
@@ -1126,15 +1389,10 @@ class LevelPlayScene extends Phaser.Scene {
     this.input.keyboard.once('keydown-ENTER', confirmRestart);
     this.input.keyboard.once('keydown-SPACE', confirmRestart);
 
-    this.onGameOverConfirm = (anyConfirmBtnDown) => {
-      if (!anyConfirmBtnDown) {
-        buttonsReleasedOnce = true;
-        return;
-      }
-      if (buttonsReleasedOnce) {
-        confirmRestart();
-      }
-    };
+    this.gameOverNav = new GamepadMenuNavigator(this, [
+      { rect: restartBtn, text: restartTxt, onActivate: confirmRestart }
+    ]);
+    this.gameOverNav.resetInputLatch();
   }
 
   goToCheckpoint(msg) {
@@ -1438,12 +1696,9 @@ class LevelPlayScene extends Phaser.Scene {
     const actionDown = isBtnDown(2) || isBtnDown(1);
     const ultDown = isBtnDown(3);
 
-    // Écran "PLUS DE VIES !" : valide avec ×, ○, □, △ ou Options dès qu'il y a eu relâchement
+    // Délègue les entrées manette au menu Game Over ou Pause quand ils sont ouverts
     if (this.isGameOver) {
-      const anyConfirmBtnDown = jumpDown || actionDown || ultDown || startDown;
-      if (typeof this.onGameOverConfirm === 'function') {
-        this.onGameOverConfirm(anyConfirmBtnDown);
-      }
+      if (this.gameOverNav) this.gameOverNav.update();
       this.prevPadA = jumpDown;
       this.prevPadX = actionDown;
       this.prevPadY = ultDown;
@@ -1457,6 +1712,13 @@ class LevelPlayScene extends Phaser.Scene {
     }
 
     if (this.isPaused) {
+      if (this.pauseNav) {
+        this.pauseNav.update({
+          up: this.cursors && this.cursors.up.isDown,
+          down: this.cursors && this.cursors.down.isDown,
+          confirm: this.cursors && this.cursors.space.isDown
+        });
+      }
       this.prevPadA = jumpDown;
       this.prevPadX = actionDown;
       this.prevPadY = ultDown;
@@ -1630,7 +1892,6 @@ class LevelPlayScene extends Phaser.Scene {
     }
     this.wasUnderwater = isUnderwater;
 
-    // Mémorise en continu la dernière position sûre hors de l'eau et hors des gouffres
     if (!isUnderwater && !this.isClimbing && this.player.body.blocked.down && this.player.y <= this.floorY - 12) {
       this.lastSafePosition = { x: this.player.x, y: this.player.y };
     }
@@ -1716,7 +1977,6 @@ class LevelPlayScene extends Phaser.Scene {
       }
     }
 
-    // Chute dans un trou/gouffre (dès que les pieds passent sous le niveau du sol hors eau)
     if (this.player.y > this.floorY + 26 && !isUnderwater && !this.isClimbing) {
       this.respawnAtCheckpoint("Attention au gouffre !", { repositionSafe: true });
     }
@@ -1826,7 +2086,7 @@ class VictoryScene extends Phaser.Scene {
   create() {
     this.input.addPointer(2);
     this.isRestarting = false;
-    this.padReleasedOnce = false;
+    this.cursors = this.input.keyboard.createCursorKeys();
 
     const lvl = getLevelConfig(this.levelId);
     const victoryCfg = lvl.victory || {
@@ -1866,12 +2126,12 @@ class VictoryScene extends Phaser.Scene {
       .setStrokeStyle(3, 0xe0aaff)
       .setInteractive({ useHandCursor: true });
 
-    makeSharpText(this, cx, 304, victoryCfg.replayLabel || '↺ REJOUER', {
+    const replayTxt = makeSharpText(this, cx, 304, victoryCfg.replayLabel || '↺ REJOUER', {
       fontSize: '17px', fontStyle: 'bold', color: '#ffffff',
       stroke: '#120524', strokeThickness: 3
     }).setOrigin(0.5);
 
-    this.restart = () => {
+    const restart = () => {
       if (this.isRestarting) return;
       this.isRestarting = true;
       sfx.init();
@@ -1879,19 +2139,21 @@ class VictoryScene extends Phaser.Scene {
       this.scene.start('IntroScene', { levelId: lvl.id });
     };
 
-    replayBtn.on('pointerup', this.restart);
+    replayBtn.on('pointerup', restart);
     this.input.on('pointerdown', (pointer) => {
-      if (Math.abs(pointer.x - cx) < 165 && Math.abs(pointer.y - 304) < 36) this.restart();
+      if (Math.abs(pointer.x - cx) < 165 && Math.abs(pointer.y - 304) < 36) restart();
     });
+
+    this.menuNav = new GamepadMenuNavigator(this, [
+      { rect: replayBtn, text: replayTxt, onActivate: restart }
+    ]);
   }
 
   update() {
-    if (this.isRestarting) return;
-    const pressed = isGamepadConfirmPressed();
-    if (!pressed) {
-      this.padReleasedOnce = true;
-    } else if (this.padReleasedOnce) {
-      this.restart();
+    if (this.menuNav && !this.isRestarting) {
+      this.menuNav.update({
+        confirm: this.cursors.space.isDown
+      });
     }
   }
 }

@@ -291,11 +291,12 @@
         g.fillStyle(0xffffff); g.fillCircle(18, 7, 2);
         g.generateTexture('switch_on', 28, 28);
 
+        // Petite luciole lumineuse
         g.clear();
-        g.fillStyle(0x2d2438); g.fillRect(6, 0, 12, 4);
-        g.fillStyle(0xffbe0b); g.fillRect(4, 4, 16, 16);
-        g.fillStyle(0xfff3b0); g.fillRect(7, 7, 10, 10);
-        g.generateTexture('wall_lantern', 24, 22);
+        g.fillStyle(0xfff3b0, 0.35); g.fillCircle(5, 5, 4);
+        g.fillStyle(0xffe66d, 1); g.fillCircle(5, 5, 2);
+        g.fillStyle(0xffffff, 1); g.fillCircle(5, 5, 1);
+        g.generateTexture('firefly', 10, 10);
 
         g.clear();
         g.fillStyle(0x3a86ff, 0.25); g.fillCircle(12, 16, 12);
@@ -587,13 +588,38 @@
               .setScrollFactor(0);
           }
 
-          this.act2Lanterns = [];
-          const lanternXs = [2150, 2650, 3250, 3850, 4550, 5450, 6120];
-          lanternXs.forEach(x => {
-            const lantern = this.add.image(x, FLOOR_Y - 128, 'wall_lantern').setDepth(6).setVisible(false);
-            const glow = this.add.circle(x, FLOOR_Y - 122, 68, 0xffbe0b, 0.14).setDepth(5).setVisible(false);
-            this.act2Lanterns.push({ lantern, glow });
-          });
+          // Petites lucioles flottantes en haut de la galerie (Acte 2+)
+          this.act2Fireflies = [];
+          for (let i = 0; i < 42; i++) {
+            const fx = Phaser.Math.Between(2080, 6450);
+            const fy = Phaser.Math.Between(65, FLOOR_Y - 110);
+            const bug = this.add.image(fx, fy, 'firefly')
+              .setDepth(6)
+              .setScale(Phaser.Math.FloatBetween(0.65, 1.0))
+              .setAlpha(0)
+              .setVisible(false);
+
+            const driftTween = this.tweens.add({
+              targets: bug,
+              x: fx + Phaser.Math.Between(-24, 24),
+              y: fy + Phaser.Math.Between(-16, 16),
+              duration: Phaser.Math.Between(1600, 3200),
+              yoyo: true,
+              repeat: -1,
+              paused: true
+            });
+
+            const blinkTween = this.tweens.add({
+              targets: bug,
+              alpha: { from: 0.25, to: 0.95 },
+              duration: Phaser.Math.Between(700, 1500),
+              yoyo: true,
+              repeat: -1,
+              paused: true
+            });
+
+            this.act2Fireflies.push({ bug, driftTween, blinkTween });
+          }
 
           this.spores = [];
           for (let i = 0; i < 65; i++) {
@@ -703,7 +729,6 @@
       buildClimbWallAndExit() {
         const wallTopY = FLOOR_Y - 128;
 
-        // Pilier de pierre propre avec bord supérieur en roche et échelle
         for (let x = 6208; x < 6272; x += 32) {
           this.platforms.create(x + 16, wallTopY + 16, 'rock_top');
           for (let y = wallTopY + 32; y < FLOOR_Y; y += 32) {
@@ -716,7 +741,6 @@
           this.add.image(6190, y + 16, 'ladder_step').setDepth(9);
         }
 
-        // Levier posé proprement sur le haut du pilier
         const switchX = 6240;
         const switchY = wallTopY - 14;
         this.doorSwitch = this.add.image(switchX, switchY, 'switch_off').setDepth(10);
@@ -743,7 +767,6 @@
           }
         });
 
-        // Bande rocheuse haute discrète au plafond + arche de sortie posée sur le sol
         for (let x = 6464; x < 6656; x += 32) {
           this.add.image(x + 16, 16, 'rock_top').setDepth(6);
           this.add.image(x + 16, 48, 'rune_wall').setDepth(5).setAlpha(0.55);
@@ -1236,9 +1259,10 @@
           this.applyHeroScaleAndHitbox('celes');
           this.player.setPosition(2150, FLOOR_Y - 60);
 
-          this.act2Lanterns.forEach(item => {
-            item.lantern.setVisible(true);
-            item.glow.setVisible(true);
+          this.act2Fireflies.forEach(item => {
+            item.bug.setVisible(true);
+            item.driftTween.resume();
+            item.blinkTween.resume();
           });
 
           this.setActionButtonVisible(true);
@@ -1254,7 +1278,7 @@
           sfx.roar();
 
           this.startDialogue([
-            { speaker: 'CELÈS', portraitFrame: 2, color: '#ff9ebb', text: "Timio, tu m'as retrouvée ! Regarde, des lanternes éclairent cette galerie, mais Brutus arrive !" },
+            { speaker: 'CELÈS', portraitFrame: 2, color: '#ff9ebb', text: "Timio, tu m'as retrouvée ! Regarde ces petites lucioles qui dansent en haut, elles éclairent un peu la galerie... mais Brutus arrive !" },
             { speaker: 'BRUTUS', portraitFrame: 3, color: '#ff595e', text: "GROOOAAAAAAH !!" },
             { speaker: 'CELÈS', portraitFrame: 2, color: '#ff9ebb', text: `Il nous suit partout ! Utilise le FLASH (${actionKeyLabel}) pour l'aveugler et passe au-dessus ou devant lui !` }
           ], () => {

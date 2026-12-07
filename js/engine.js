@@ -260,7 +260,7 @@ class BootScene extends Phaser.Scene {
     g.fillStyle(0xffffff); g.fillCircle(3, 3, 1);
     g.generateTexture('sparkle', 8, 8);
 
-    // Textures des cœurs de vie (pixel art 26x24)
+    // Textures des cœurs de vie (pixel art 32x26)
     const drawPixelHeart = (fillMain, fillHighlight, strokeColor) => {
       g.clear();
       const rows = [
@@ -663,7 +663,10 @@ class LevelPlayScene extends Phaser.Scene {
       this.floorY = cfg.floorY || FLOOR_Y;
       this.currentAct = 1;
       this.activeHeroKey = cfg.initialHero || 'timio';
-      this.checkpoint = { ...(cfg.checkpoint || { x: 80, y: this.floorY - 60 }) };
+
+      const initialSpawn = cfg.spawn || { x: 80, y: this.floorY - 60 };
+      this.checkpoint = { ...(cfg.checkpoint || initialSpawn) };
+      this.lastSafePosition = { x: initialSpawn.x, y: initialSpawn.y };
 
       this.physics.world.setBounds(0, 0, this.worldWidth, this.worldHeight);
 
@@ -691,8 +694,7 @@ class LevelPlayScene extends Phaser.Scene {
         cfg.buildLevel(this);
       }
 
-      const spawn = cfg.spawn || { x: 80, y: this.floorY - 60 };
-      this.player = this.physics.add.sprite(spawn.x, spawn.y, this.activeHeroKey, 0);
+      this.player = this.physics.add.sprite(initialSpawn.x, initialSpawn.y, this.activeHeroKey, 0);
       this.applyHeroScaleAndHitbox(this.activeHeroKey);
       this.player.setCollideWorldBounds(true);
       this.player.setBounce(0.02);
@@ -819,7 +821,7 @@ class LevelPlayScene extends Phaser.Scene {
 
     makeModalButton(cy - 2, '⚑ CHECKPOINT', 0x14365d, 0x72efdd, () => {
       this.setPaused(false);
-      this.respawnAtCheckpoint('Retour au checkpoint !', false);
+      this.goToCheckpoint('Retour au checkpoint !');
     });
 
     makeModalButton(cy + 50, '↺ REDÉMARRER LE NIVEAU', 0x5a189a, 0xe0aaff, () => {
@@ -1030,6 +1032,77 @@ class LevelPlayScene extends Phaser.Scene {
       this.isLeavingScene = true;
       this.scene.restart({ levelId: this.levelId });
     });
+  }
+
+  // Utilisé uniquement par le bouton "Checkpoint" du menu Pause
+  goToCheckpoint(msg) {
+    if (this.isGameOver) return;
+    this.isClimbing = false;
+    this.cameras.main.shake(180, 0.008);
+    this.player.setPosition(this.checkpoint.x, this.checkpoint.y);
+    this.player.setVelocity(0, 0);
+    this.lastSafePosition = { x: this.checkpoint.x, y: this.checkpoint.y };
+    this.oxygen = 100;
+    if (typeof this.levelConfig.onRespawn === 'function') {
+      this.levelConfig.onRespawn(this, msg);
+    }
+    this.objectiveText.setText(msg);
+  }
+
+  // Perte de 1 cœur en jeu :
+  // - Sur un coup ennemi : reste sur place avec recul + invulnérabilité temporaire
+  // - Sur une noyade ou chute : repart juste avant l'obstacle (lastSafePosition)
+  respawnAtCheckpoint(msg, options = {}) {
+    if (this.isGameOver) return;
+
+    const cfgOpts = typeof options === 'boolean' ? {} : (options || {});
+    const isHazardReset = !!cfgOpts.repositionSafe;
+
+    // Évite la double perte de cœur pendant la fenêtre d'invulnérabilité (sauf chute/noyade)
+    if (!isHazardReset && this.time.now < this.invulnerableUntil) return;
+    this.invulnerableUntil = this.time.now + 1800;
+
+    this.lives = Math.max(0, this.lives - 1);
+    this.updateHeartsUI(this.lives);
+
+    if (this.lives <= 0) {
+      this.triggerLevelGameOver();
+      return;
+    }
+
+    sfx.hurt();
+    this.cameras.main.shake(220, 0.012);
+
+    // Clignotement pendant les 1,8 s d'invulnérabilité
+    this.tweens.killTweensOf(this.player);
+    this.player.setAlpha(1);
+    this.tweens.add({
+      targets: this.player,
+      alpha: 0.3,
+      duration: 100,
+      yoyo: true,
+      repeat: 8,
+      onComplete: () => { if (this.player) this.player.setAlpha(1); }
+    });
+
+    if (isHazardReset) {
+      // Noyade ou gouffre : on repose le héros sur la dernière terre ferme avant l'obstacle
+      this.isClimbing = false;
+      this.player.body.setGravityY(0);
+      const safeX = (this.lastSafePosition && this.lastSafePosition.x) || this.checkpoint.x;
+      const safeY = (this.lastSafePosition && this.lastSafePosition.y) || this.checkpoint.y;
+      this.player.setPosition(safeX, safeY - 6);
+      this.player.setVelocity(0, 0);
+      this.oxygen = 100;
+      this.updateOxygenUI(false);
+    } else {
+      // Coup reçu : on reste exactement au même endroit avec un petit recul
+      const knockDir = this.player.flipX ? 1 : -1;
+      this.player.setVelocity(knockDir * 170, -190);
+    }
+
+    const livesTag = ` (${this.lives} ${this.lives > 1 ? 'vies' : 'vie'})`;
+    this.objectiveText.setText(`${msg}${livesTag}`);
   }
 
   showBanterBanner(speaker, portraitFrame, color, text, duration = 2600) {
@@ -1359,44 +1432,6 @@ class LevelPlayScene extends Phaser.Scene {
     }
   }
 
-  respawnAtCheckpoint(msg, loseLife = true) {
-    if (this.isGameOver) return;
-
-    if (loseLife) {
-      if (this.time.now < this.invulnerableUntil) return;
-      this.invulnerableUntil = this.time.now + 900;
-
-      this.lives = Math.max(0, this.lives - 1);
-      this.updateHeartsUI(this.lives);
-
-      if (this.lives <= 0) {
-        this.triggerLevelGameOver();
-        return;
-      }
-
-      sfx.hurt();
-      this.tweens.add({
-        targets: this.player,
-        alpha: 0.35,
-        duration: 90,
-        yoyo: true,
-        repeat: 4,
-        onComplete: () => { if (this.player) this.player.setAlpha(1); }
-      });
-    }
-
-    this.isClimbing = false;
-    this.cameras.main.shake(220, 0.012);
-    this.player.setPosition(this.checkpoint.x, this.checkpoint.y);
-    this.player.setVelocity(0, 0);
-    this.oxygen = 100;
-    if (typeof this.levelConfig.onRespawn === 'function') {
-      this.levelConfig.onRespawn(this, msg);
-    }
-    const livesTag = loseLife ? ` (${this.lives} ${this.lives > 1 ? 'vies' : 'vie'})` : '';
-    this.objectiveText.setText(`${msg}${livesTag}`);
-  }
-
   update(time, delta) {
     this.pollHeldTouchButtons();
     this.pollGamepad();
@@ -1440,6 +1475,11 @@ class LevelPlayScene extends Phaser.Scene {
       this.spawnSplashParticles(this.player.x, this.floorY - 4);
     }
     this.wasUnderwater = isUnderwater;
+
+    // Mémorise en continu la dernière position sûre hors de l'eau (terre ferme ou plateforme)
+    if (!isUnderwater && !this.isClimbing && this.player.body.blocked.down && this.player.y <= this.floorY + 8) {
+      this.lastSafePosition = { x: this.player.x, y: this.player.y };
+    }
 
     let isMoving = false;
 
@@ -1488,7 +1528,7 @@ class LevelPlayScene extends Phaser.Scene {
       this.oxygen = Math.max(0, this.oxygen - delta * 0.014);
       this.updateOxygenUI(true);
       if (this.oxygen <= 0) {
-        this.respawnAtCheckpoint("L'eau est glacée ! Tu as manqué d'air...");
+        this.respawnAtCheckpoint("L'eau est glacée ! Tu as manqué d'air...", { repositionSafe: true });
       }
     } else {
       this.player.body.setGravityY(0);
@@ -1523,7 +1563,7 @@ class LevelPlayScene extends Phaser.Scene {
     }
 
     if (this.player.y > 465 && !isUnderwater) {
-      this.respawnAtCheckpoint("Attention au gouffre !");
+      this.respawnAtCheckpoint("Attention au gouffre !", { repositionSafe: true });
     }
 
     if (typeof this.levelConfig.onUpdate === 'function') {

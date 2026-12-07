@@ -625,7 +625,11 @@
 
         enterBtn.on('pointerdown', goCave);
         this.input.keyboard.once('keydown-ENTER', goCave);
-        this.input.keyboard.once('keydown-SPACE', goCave);
+        this.input.keyboard.once('keydown-SPACE', goToMenuSafe);
+
+        function goToMenuSafe() {
+          goCave();
+        }
 
         menuBtn.on('pointerdown', () => {
           if (this.isEnteringCave) return;
@@ -662,6 +666,10 @@
           this.prevPadX = false;
           this.prevPadB = false;
           this.prevPadY = false;
+          this.prevPadStart = false;
+
+          this.isPaused = false;
+          this.isLeavingScene = false;
 
           if (this.input.gamepad) {
             this.input.gamepad.on('connected', (pad) => {
@@ -808,6 +816,7 @@
           this.lightBrush = this.make.graphics({ x: 0, y: 0, add: false });
 
           this.createHUD();
+          this.createPauseButtonAndModal();
           this.createPlatformControls();
           this.setupKeyboard();
 
@@ -823,6 +832,116 @@
             fontSize: '16px', color: '#ff6b6b', backgroundColor: '#12091f', padding: { x: 14, y: 14 }
           }).setOrigin(0.5).setScrollFactor(0).setDepth(100);
         }
+      }
+
+      createPauseButtonAndModal() {
+        const cx = GAME_WIDTH / 2;
+        const cy = GAME_HEIGHT / 2;
+
+        const pauseBtn = this.add.rectangle(GAME_WIDTH - 52, 82, 92, 32, 0x18122e, 0.94)
+          .setStrokeStyle(2, 0xc4b0ff)
+          .setScrollFactor(0)
+          .setDepth(56)
+          .setInteractive({ useHandCursor: true });
+
+        makeSharpText(this, GAME_WIDTH - 52, 82, '❚❚ PAUSE', {
+          fontSize: '13px', fontStyle: 'bold', color: '#ffffff',
+          stroke: '#06050c', strokeThickness: 2.5
+        }).setOrigin(0.5).setScrollFactor(0).setDepth(57);
+
+        pauseBtn.on('pointerdown', () => {
+          sfx.init();
+          sfx.blip();
+          this.togglePause();
+        });
+
+        this.pauseModal = this.add.container(0, 0)
+          .setScrollFactor(0)
+          .setDepth(80)
+          .setVisible(false);
+
+        const backdrop = this.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x05040c, 0.78)
+          .setInteractive();
+
+        const box = this.add.rectangle(cx, cy, 380, 296, 0x100b26, 0.98)
+          .setStrokeStyle(3, 0x9d4edd);
+
+        const title = makeSharpText(this, cx, cy - 112, 'JEU EN PAUSE', {
+          fontSize: '21px', fontStyle: 'bold', color: '#72efdd',
+          stroke: '#06050c', strokeThickness: 3.5
+        }).setOrigin(0.5);
+
+        const makeModalButton = (y, label, fillColor, borderColor, onClick) => {
+          const btn = this.add.rectangle(cx, y, 310, 42, fillColor, 0.96)
+            .setStrokeStyle(2, borderColor)
+            .setInteractive({ useHandCursor: true });
+          const txt = makeSharpText(this, cx, y, label, {
+            fontSize: '15px', fontStyle: 'bold', color: '#ffffff',
+            stroke: '#06050c', strokeThickness: 2.5
+          }).setOrigin(0.5);
+          btn.on('pointerdown', () => {
+            sfx.init();
+            sfx.blip();
+            onClick();
+          });
+          this.pauseModal.add([btn, txt]);
+          return btn;
+        };
+
+        this.pauseModal.add([backdrop, box, title]);
+
+        makeModalButton(cy - 54, '▶ REPRENDRE', 0x2d1b69, 0xe9d5ff, () => {
+          this.setPaused(false);
+        });
+
+        makeModalButton(cy - 2, '⚑ CHECKPOINT', 0x14365d, 0x72efdd, () => {
+          this.setPaused(false);
+          this.respawnAtCheckpoint('Retour au checkpoint !');
+        });
+
+        makeModalButton(cy + 50, '↺ REDÉMARRER LE NIVEAU', 0x5a189a, 0xe0aaff, () => {
+          if (this.isLeavingScene) return;
+          this.isLeavingScene = true;
+          this.setPaused(false);
+          this.scene.restart();
+        });
+
+        makeModalButton(cy + 102, '✕ QUITTER', 0x4a1525, 0xff758f, () => {
+          if (this.isLeavingScene) return;
+          this.isLeavingScene = true;
+          this.setPaused(false);
+          this.scene.start('MenuScene');
+        });
+      }
+
+      setPaused(paused) {
+        if (this.isPaused === paused) return;
+        this.isPaused = paused;
+        controls.left = false;
+        controls.right = false;
+        controls.up = false;
+        controls.down = false;
+        controls.jumpJustPressed = false;
+        controls.actionJustPressed = false;
+        controls.ultimateJustPressed = false;
+
+        if (this.pauseModal) {
+          this.pauseModal.setVisible(paused);
+        }
+
+        if (paused) {
+          this.physics.world.pause();
+          this.anims.pauseAll();
+          this.tweens.pauseAll();
+        } else {
+          this.physics.world.resume();
+          this.anims.resumeAll();
+          this.tweens.resumeAll();
+        }
+      }
+
+      togglePause() {
+        this.setPaused(!this.isPaused);
       }
 
       buildClimbWallAndExit() {
@@ -1018,6 +1137,7 @@
         }).setOrigin(1, 0.5);
 
         dBg.setInteractive().on('pointerdown', () => {
+          if (this.isPaused) return;
           sfx.init();
           sfx.blip();
           this.advanceDialogue();
@@ -1054,12 +1174,12 @@
         this.touchButtons = [];
 
         if (!this.isMobile) {
-          this.add.rectangle(GAME_WIDTH - 245, GAME_HEIGHT - 22, 470, 28, 0x090717, 0.85)
+          this.add.rectangle(GAME_WIDTH - 255, GAME_HEIGHT - 22, 490, 28, 0x090717, 0.85)
             .setStrokeStyle(1.5, 0x7b2cbf, 0.85)
             .setScrollFactor(0).setDepth(uiDepth);
 
-          makeSharpText(this, GAME_WIDTH - 245, GAME_HEIGHT - 22, '◀ ▶ / Stick | ESPACE / × Saut | E / □ Action | △ Ultime', {
-            fontSize: '12.5px', fontStyle: 'bold', color: '#ffffff'
+          makeSharpText(this, GAME_WIDTH - 255, GAME_HEIGHT - 22, '◀ ▶ / Stick | × Saut | □ Action | △ Ultime | ÉCHAP Pause', {
+            fontSize: '12px', fontStyle: 'bold', color: '#ffffff'
           }).setOrigin(0.5).setScrollFactor(0).setDepth(uiDepth + 1);
           return;
         }
@@ -1092,6 +1212,7 @@
         this.setActionButtonVisible(false);
 
         this.input.on('pointerdown', (pointer) => {
+          if (this.isPaused) return;
           sfx.init();
 
           if (this.dialogueActive) {
@@ -1161,11 +1282,22 @@
           this.prevPadX = false;
           this.prevPadB = false;
           this.prevPadY = false;
+          this.prevPadStart = false;
           return;
         }
 
         const pad = this.input.gamepad.pad1;
         if (!pad) return;
+
+        const startDown = !!(pad.buttons[9] && pad.buttons[9].pressed);
+        if (startDown && !this.prevPadStart) {
+          sfx.init();
+          sfx.blip();
+          this.togglePause();
+        }
+        this.prevPadStart = startDown;
+
+        if (this.isPaused) return;
 
         const deadzone = 0.32;
         const axisX = pad.axes.length > 0 ? pad.axes[0].getValue() : 0;
@@ -1202,19 +1334,34 @@
       setupKeyboard() {
         this.cursors = this.input.keyboard.createCursorKeys();
 
+        this.input.keyboard.on('keydown-ESC', () => {
+          sfx.init();
+          sfx.blip();
+          this.togglePause();
+        });
+
+        this.input.keyboard.on('keydown-P', () => {
+          sfx.init();
+          sfx.blip();
+          this.togglePause();
+        });
+
         this.input.keyboard.on('keydown-SPACE', () => {
+          if (this.isPaused) return;
           sfx.init();
           if (this.dialogueActive) { sfx.blip(); this.advanceDialogue(); }
           else controls.jumpJustPressed = true;
         });
 
         this.input.keyboard.on('keydown-E', () => {
+          if (this.isPaused) return;
           sfx.init();
           if (this.dialogueActive) { sfx.blip(); this.advanceDialogue(); }
           else controls.actionJustPressed = true;
         });
 
         this.input.keyboard.on('keydown-F', () => {
+          if (this.isPaused) return;
           sfx.init();
           if (!this.dialogueActive) controls.ultimateJustPressed = true;
         });
@@ -1261,8 +1408,14 @@
       }
 
       update(time, delta) {
-        this.pollHeldTouchButtons();
         this.pollGamepad();
+
+        if (this.isPaused) {
+          this.resetJustPressed();
+          return;
+        }
+
+        this.pollHeldTouchButtons();
 
         const camX = this.cameras.main.scrollX;
         if (this.bgCave) this.bgCave.tilePositionX = camX * 0.35;

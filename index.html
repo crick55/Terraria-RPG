@@ -238,50 +238,57 @@
       buildProceduralDetails() {
         const g = this.make.graphics({ x: 0, y: 0, add: false });
 
+        // Roche supérieure (sol et plateformes)
         g.clear();
-        g.fillStyle(0x1f1b2e); g.fillRect(0, 0, 32, 32);
-        g.fillStyle(0x5a3e8c); g.fillRect(0, 0, 32, 6);
-        g.fillStyle(0x8359c9); g.fillRect(2, 0, 11, 3); g.fillRect(17, 0, 13, 3);
-        g.fillStyle(0x14111f); g.fillRect(3, 9, 12, 9); g.fillRect(17, 17, 12, 11);
-        g.fillStyle(0x322b4a); g.fillRect(4, 10, 10, 2); g.fillRect(18, 18, 10, 2);
+        g.fillStyle(0x231d36); g.fillRect(0, 0, 32, 32);
+        g.fillStyle(0x6b4aa8); g.fillRect(0, 0, 32, 5);
+        g.fillStyle(0x956ce0); g.fillRect(3, 0, 10, 2); g.fillRect(18, 0, 11, 2);
+        g.fillStyle(0x161224); g.fillRect(3, 8, 12, 9); g.fillRect(17, 17, 12, 10);
+        g.fillStyle(0x372f52); g.fillRect(4, 9, 10, 2); g.fillRect(18, 18, 10, 2);
         g.fillStyle(0x0b0912); g.fillRect(0, 30, 32, 2);
         g.generateTexture('rock_top', 32, 32);
 
+        // Roche profonde
         g.clear();
-        g.fillStyle(0x161321); g.fillRect(0, 0, 32, 32);
-        g.fillStyle(0x0e0c17); g.fillRect(2, 4, 13, 11); g.fillRect(17, 16, 12, 12);
-        g.fillStyle(0x252038); g.fillRect(3, 5, 10, 2); g.fillRect(18, 17, 9, 2);
+        g.fillStyle(0x171324); g.fillRect(0, 0, 32, 32);
+        g.fillStyle(0x100d1a); g.fillRect(2, 4, 13, 11); g.fillRect(17, 16, 12, 12);
+        g.fillStyle(0x28223d); g.fillRect(3, 5, 10, 2); g.fillRect(18, 17, 9, 2);
         g.generateTexture('rock_deep', 32, 32);
 
+        // Paroi de pierre sculptée plus organique (moins quadrillée)
         g.clear();
-        g.fillStyle(0x1a152b); g.fillRect(0, 0, 32, 32);
-        g.fillStyle(0x2a2242); g.fillRect(2, 2, 13, 12); g.fillRect(17, 2, 13, 12);
-        g.fillRect(2, 17, 13, 13); g.fillRect(17, 17, 13, 13);
-        g.fillStyle(0x0e0b1a); g.fillRect(0, 15, 32, 2); g.fillRect(15, 0, 2, 32);
-        g.fillStyle(0x4a3b78, 0.45); g.fillRect(4, 4, 9, 2); g.fillRect(19, 19, 9, 2);
+        g.fillStyle(0x1a1529, 0.85); g.fillRect(0, 0, 32, 32);
+        g.fillStyle(0x27203d, 0.8); g.fillRect(2, 3, 14, 11); g.fillRect(16, 15, 13, 12);
+        g.fillStyle(0x120e1d, 0.75); g.fillRect(18, 4, 10, 8); g.fillRect(4, 18, 10, 10);
+        g.fillStyle(0x493875, 0.35); g.fillRect(4, 4, 9, 2); g.fillRect(18, 17, 8, 2);
         g.generateTexture('rune_wall', 32, 32);
 
+        // Échelle en bois
         g.clear();
-        g.fillStyle(0x8d5b34);
-        g.fillRect(5, 0, 4, 32);
-        g.fillRect(23, 0, 4, 32);
-        g.fillStyle(0xc48a54);
-        g.fillRect(9, 4, 14, 4);
-        g.fillRect(9, 15, 14, 4);
-        g.fillRect(9, 26, 14, 4);
+        g.fillStyle(0x7c4d2b);
+        g.fillRect(6, 0, 3, 32);
+        g.fillRect(23, 0, 3, 32);
+        g.fillStyle(0xb87d4b);
+        g.fillRect(9, 5, 14, 3);
+        g.fillRect(9, 15, 14, 3);
+        g.fillRect(9, 25, 14, 3);
         g.generateTexture('ladder_step', 32, 32);
 
+        // Levier / mécanisme propre (OFF)
         g.clear();
-        g.fillStyle(0x252038); g.fillRect(0, 0, 28, 28);
-        g.fillStyle(0x5a4e7c); g.fillRect(3, 3, 22, 22);
-        g.fillStyle(0xff595e); g.fillCircle(14, 14, 7);
+        g.fillStyle(0x2a233d); g.fillRect(4, 18, 20, 8);
+        g.fillStyle(0x4b3f6e); g.fillRect(6, 19, 16, 2);
+        g.fillStyle(0x9b92b8); g.fillRect(12, 7, 4, 12);
+        g.fillStyle(0xff595e); g.fillCircle(14, 6, 4);
         g.generateTexture('switch_off', 28, 28);
 
+        // Levier / mécanisme propre (ON)
         g.clear();
-        g.fillStyle(0x252038); g.fillRect(0, 0, 28, 28);
-        g.fillStyle(0x5a4e7c); g.fillRect(3, 3, 22, 22);
-        g.fillStyle(0x72efdd); g.fillCircle(14, 14, 8);
-        g.fillStyle(0xffffff); g.fillCircle(14, 14, 4);
+        g.fillStyle(0x2a233d); g.fillRect(4, 18, 20, 8);
+        g.fillStyle(0x4b3f6e); g.fillRect(6, 19, 16, 2);
+        g.fillStyle(0xb8f2e6); g.fillRect(15, 8, 4, 11);
+        g.fillStyle(0x72efdd); g.fillCircle(18, 7, 4);
+        g.fillStyle(0xffffff); g.fillCircle(18, 7, 2);
         g.generateTexture('switch_on', 28, 28);
 
         g.clear();
@@ -309,38 +316,32 @@
         g.fillStyle(0xffffff); g.fillCircle(3, 3, 1);
         g.generateTexture('sparkle', 8, 8);
 
+        // Arche / portail de sortie fermé (fin de grotte)
         g.clear();
-        g.fillStyle(0x252038); g.fillRect(4, 24, 68, 96);
-        g.fillStyle(0x252038); g.fillCircle(38, 28, 34);
-        g.fillStyle(0x3d3561); g.fillRect(4, 24, 12, 96); g.fillRect(60, 24, 12, 96);
-        g.fillStyle(0x120e21); g.fillRect(16, 28, 44, 92);
-        g.fillStyle(0x120e21); g.fillCircle(38, 32, 22);
-        g.fillStyle(0x4a426e);
-        g.fillRect(24, 16, 4, 104);
-        g.fillRect(36, 12, 4, 108);
-        g.fillRect(48, 16, 4, 104);
-        g.fillRect(16, 52, 44, 5);
-        g.fillRect(16, 86, 44, 5);
-        g.fillStyle(0x6c5ce7);
-        g.fillRect(8, 42, 4, 8); g.fillRect(8, 66, 4, 8); g.fillRect(8, 90, 4, 8);
-        g.fillRect(64, 42, 4, 8); g.fillRect(64, 66, 4, 8); g.fillRect(64, 90, 4, 8);
-        g.fillStyle(0x5a189a); g.fillCircle(38, 68, 9);
-        g.fillStyle(0x9d4edd); g.fillCircle(38, 68, 5);
-        g.generateTexture('cave_door_closed', 76, 120);
+        g.fillStyle(0x2c2442); g.fillRect(6, 26, 68, 94);
+        g.fillStyle(0x2c2442); g.fillCircle(40, 28, 34);
+        g.fillStyle(0x483a6e); g.fillRect(6, 26, 12, 94); g.fillRect(62, 26, 12, 94);
+        g.fillStyle(0x120e21); g.fillRect(18, 30, 44, 90);
+        g.fillStyle(0x120e21); g.fillCircle(40, 32, 22);
+        g.fillStyle(0x5e4b8c);
+        g.fillRect(26, 18, 3, 102);
+        g.fillRect(38, 14, 3, 106);
+        g.fillRect(50, 18, 3, 102);
+        g.fillStyle(0x7b5cbf);
+        g.fillCircle(40, 68, 7);
+        g.generateTexture('cave_door_closed', 80, 120);
 
+        // Arche / portail de sortie ouvert (lumière douce de sortie)
         g.clear();
-        g.fillStyle(0x2d2747); g.fillRect(4, 24, 68, 96);
-        g.fillStyle(0x2d2747); g.fillCircle(38, 28, 34);
-        g.fillStyle(0x4f457a); g.fillRect(4, 24, 12, 96); g.fillRect(60, 24, 12, 96);
-        g.fillStyle(0x00bbf9); g.fillRect(16, 28, 44, 92);
-        g.fillStyle(0x00bbf9); g.fillCircle(38, 32, 22);
-        g.fillStyle(0x72efdd); g.fillRect(21, 32, 34, 88);
-        g.fillStyle(0x72efdd); g.fillCircle(38, 34, 17);
-        g.fillStyle(0xffffff); g.fillRect(28, 40, 20, 80);
-        g.fillStyle(0x72efdd);
-        g.fillRect(8, 42, 4, 8); g.fillRect(8, 66, 4, 8); g.fillRect(8, 90, 4, 8);
-        g.fillRect(64, 42, 4, 8); g.fillRect(64, 66, 4, 8); g.fillRect(64, 90, 4, 8);
-        g.generateTexture('cave_door_open', 76, 120);
+        g.fillStyle(0x362b54); g.fillRect(6, 26, 68, 94);
+        g.fillStyle(0x362b54); g.fillCircle(40, 28, 34);
+        g.fillStyle(0x69529e); g.fillRect(6, 26, 12, 94); g.fillRect(62, 26, 12, 94);
+        g.fillStyle(0x00bbf9, 0.75); g.fillRect(18, 30, 44, 90);
+        g.fillStyle(0x00bbf9, 0.75); g.fillCircle(40, 32, 22);
+        g.fillStyle(0x72efdd, 0.85); g.fillRect(22, 34, 36, 86);
+        g.fillStyle(0x72efdd, 0.85); g.fillCircle(40, 34, 18);
+        g.fillStyle(0xe8fffb, 0.85); g.fillRect(30, 42, 20, 78);
+        g.generateTexture('cave_door_open', 80, 120);
 
         g.destroy();
       }
@@ -587,10 +588,10 @@
           }
 
           this.act2Lanterns = [];
-          const lanternXs = [2150, 2650, 3250, 3850, 4550, 5450, 6250];
+          const lanternXs = [2150, 2650, 3250, 3850, 4550, 5450, 6120];
           lanternXs.forEach(x => {
             const lantern = this.add.image(x, FLOOR_Y - 128, 'wall_lantern').setDepth(6).setVisible(false);
-            const glow = this.add.circle(x, FLOOR_Y - 122, 68, 0xffbe0b, 0.16).setDepth(5).setVisible(false);
+            const glow = this.add.circle(x, FLOOR_Y - 122, 68, 0xffbe0b, 0.14).setDepth(5).setVisible(false);
             this.act2Lanterns.push({ lantern, glow });
           });
 
@@ -621,9 +622,8 @@
           ];
           this.waterGraphics = this.add.graphics().setDepth(15);
 
-          this.buildClimbWallAndExit();
-
           this.platforms = this.physics.add.staticGroup();
+          this.buildClimbWallAndExit();
           this.buildLevelGeometry();
 
           this.currentAct = 1;
@@ -703,9 +703,11 @@
       buildClimbWallAndExit() {
         const wallTopY = FLOOR_Y - 128;
 
-        for (let x = 6208; x < 6304; x += 32) {
-          for (let y = wallTopY; y < FLOOR_Y; y += 32) {
-            this.add.image(x + 16, y + 16, 'rune_wall').setDepth(5);
+        // Pilier de pierre propre avec bord supérieur en roche et échelle
+        for (let x = 6208; x < 6272; x += 32) {
+          this.platforms.create(x + 16, wallTopY + 16, 'rock_top');
+          for (let y = wallTopY + 32; y < FLOOR_Y; y += 32) {
+            this.add.image(x + 16, y + 16, 'rock_deep').setDepth(5);
           }
         }
 
@@ -714,11 +716,12 @@
           this.add.image(6190, y + 16, 'ladder_step').setDepth(9);
         }
 
-        const switchX = 6260;
-        const switchY = wallTopY - 16;
+        // Levier posé proprement sur le haut du pilier
+        const switchX = 6240;
+        const switchY = wallTopY - 14;
         this.doorSwitch = this.add.image(switchX, switchY, 'switch_off').setDepth(10);
-        this.switchPrompt = makeSharpText(this, switchX, switchY - 24, this.isDesktop ? '[E]' : '[ACTION]', {
-          fontSize: '11px', fontStyle: 'bold', color: '#ffbe0b', stroke: '#06050c', strokeThickness: 2
+        this.switchPrompt = makeSharpText(this, switchX, switchY - 22, this.isDesktop ? '[E]' : '[ACTION]', {
+          fontSize: '10.5px', fontStyle: 'bold', color: '#ffbe0b', stroke: '#06050c', strokeThickness: 2
         }).setOrigin(0.5).setDepth(12);
 
         this.interactables.push({
@@ -733,23 +736,22 @@
             this.secretDoor.setTexture('cave_door_open');
             this.doorGlow.setVisible(true);
             this.tweens.add({
-              targets: this.doorGlow, scale: 1.25, alpha: 0.42,
-              duration: 800, yoyo: true, repeat: -1
+              targets: this.doorGlow, scale: 1.15, alpha: 0.24,
+              duration: 900, yoyo: true, repeat: -1
             });
             this.objectiveText.setText("La porte est ouverte ! Avance vers l'arche à droite !");
           }
         });
 
+        // Bande rocheuse haute discrète au plafond + arche de sortie posée sur le sol
         for (let x = 6464; x < 6656; x += 32) {
-          for (let y = 16; y < FLOOR_Y - 16; y += 32) {
-            this.add.image(x + 16, y + 16, 'rune_wall').setDepth(5);
-          }
           this.add.image(x + 16, 16, 'rock_top').setDepth(6);
+          this.add.image(x + 16, 48, 'rune_wall').setDepth(5).setAlpha(0.55);
         }
 
-        const doorY = FLOOR_Y - 76;
+        const doorY = FLOOR_Y - 60;
         this.secretDoor = this.add.image(6560, doorY, 'cave_door_closed').setDepth(8);
-        this.doorGlow = this.add.circle(6560, doorY, 62, 0x72efdd, 0.22).setDepth(7).setVisible(false);
+        this.doorGlow = this.add.circle(6560, doorY, 52, 0x72efdd, 0.14).setDepth(7).setVisible(false);
         this.doorOpen = false;
       }
 
@@ -818,7 +820,6 @@
         addPlatform(5568, 3, FLOOR_Y - 82);
         addPlatform(5760, 3, FLOOR_Y - 108);
         addFloor(5984, 816);
-        addPlatform(6240, 3, FLOOR_Y - 128);
       }
 
       drawAnimatedWater(time) {
@@ -1102,7 +1103,7 @@
             this.isClimbing = false;
             this.climbCooldown = 350;
             this.player.body.setGravityY(0);
-            this.player.setPosition(6248, FLOOR_Y - 172);
+            this.player.setPosition(6240, FLOOR_Y - 160);
             this.player.setVelocity(0, 0);
           }
         } else if (isUnderwater) {
@@ -1358,11 +1359,11 @@
           this.cameras.main.shake(220, 0.014);
 
           const actionKeyLabel = this.isDesktop ? 'E' : 'ACTION';
-          this.objectiveText.setText(`Grimpe l'échelle puis appuie sur ${actionKeyLabel} sur le bouton !`);
+          this.objectiveText.setText(`Grimpe l'échelle puis appuie sur ${actionKeyLabel} sur le levier !`);
 
           this.startDialogue([
             { speaker: 'BRUTUS', portraitFrame: 3, color: '#ff595e', text: "AÏE !! Qu'est-ce que c'est que ce projectile infernal ?!" },
-            { speaker: 'GALATHEA', portraitFrame: 1, color: '#72efdd', text: "Il est étourdi, profitons-en pour avancer, je vois une arche de porte au loin !" }
+            { speaker: 'GALATHEA', portraitFrame: 1, color: '#72efdd', text: "Il est étourdi, profitons-en pour avancer, je vois une arche de sortie au loin !" }
           ]);
         }
       }

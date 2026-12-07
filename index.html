@@ -110,26 +110,30 @@
         this.ctx = null;
       }
       init() {
-        if (!this.ctx) {
-          const AudioCtx = window.AudioContext || window.webkitAudioContext;
-          if (AudioCtx) this.ctx = new AudioCtx();
-        }
-        if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+        try {
+          if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (AudioCtx) this.ctx = new AudioCtx();
+          }
+          if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+        } catch (e) {}
       }
       playTone(freq, endFreq, duration, type = 'square', vol = 0.08) {
         if (!this.ctx) return;
-        const now = this.ctx.currentTime;
-        const osc = this.ctx.createOscillator();
-        const gain = this.ctx.createGain();
-        osc.type = type;
-        osc.frequency.setValueAtTime(freq, now);
-        if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, now + duration);
-        gain.gain.setValueAtTime(vol, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
-        osc.connect(gain);
-        gain.connect(this.ctx.destination);
-        osc.start(now);
-        osc.stop(now + duration);
+        try {
+          const now = this.ctx.currentTime;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+          if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, now + duration);
+          gain.gain.setValueAtTime(vol, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + duration);
+        } catch (e) {}
       }
       jump() { this.playTone(190, 440, 0.14, 'square', 0.06); }
       swim() { this.playTone(140, 260, 0.12, 'sine', 0.08); }
@@ -154,7 +158,7 @@
     const sfx = new RetroSFX();
 
     function fitSpriteHeight(sprite, targetHeight) {
-      if (sprite.height > 0) {
+      if (sprite && sprite.height > 0) {
         sprite.setScale(targetHeight / sprite.height);
       }
       return sprite;
@@ -172,6 +176,10 @@
         makeSharpText(this, cx, cy - 24, 'Chargement des Chroniques de Terraria...', {
           fontSize: '15px', color: '#c4b0ff'
         }).setOrigin(0.5);
+
+        this.load.on('loaderror', (file) => {
+          console.warn('Image introuvable ou en erreur :', file.key, file.src);
+        });
 
         this.load.image('title_bg', './images/icones/Icon.jpg');
         this.load.image('fond_grotte', './images/jeu/fondgrotte.jpg');
@@ -197,13 +205,17 @@
       }
 
       sliceSheetInFour(rawKey, targetKey) {
+        if (!this.textures.exists(rawKey)) return;
         const source = this.textures.get(rawKey).getSourceImage();
-        const frameW = Math.floor(source.width / 4);
-        const frameH = source.height;
-        this.textures.addSpriteSheet(targetKey, source, {
-          frameWidth: frameW,
-          frameHeight: frameH
-        });
+        if (!source || !source.width || !source.height) return;
+        const frameW = Math.max(1, Math.floor(source.width / 4));
+        const frameH = Math.max(1, source.height);
+        if (!this.textures.exists(targetKey)) {
+          this.textures.addSpriteSheet(targetKey, source, {
+            frameWidth: frameW,
+            frameHeight: frameH
+          });
+        }
       }
 
       buildProceduralDetails() {
@@ -317,82 +329,85 @@
       }
 
       createAnimations() {
-        this.anims.create({ key: 'timio_idle', frames: [{ key: 'timio', frame: 0 }], frameRate: 1 });
-        this.anims.create({ key: 'timio_run', frames: this.anims.generateFrameNumbers('timio', { start: 1, end: 2 }), frameRate: 8, repeat: -1 });
-        this.anims.create({ key: 'timio_action', frames: [{ key: 'timio', frame: 3 }], frameRate: 1 });
+        ['timio', 'galathea', 'celes'].forEach((hero) => {
+          if (!this.textures.exists(hero)) return;
+          this.anims.create({ key: `${hero}_idle`, frames: [{ key: hero, frame: 0 }], frameRate: 1 });
+          this.anims.create({ key: `${hero}_run`, frames: this.anims.generateFrameNumbers(hero, { start: 1, end: 2 }), frameRate: 8, repeat: -1 });
+          this.anims.create({ key: `${hero}_action`, frames: [{ key: hero, frame: 3 }], frameRate: 1 });
+        });
 
-        this.anims.create({ key: 'galathea_idle', frames: [{ key: 'galathea', frame: 0 }], frameRate: 1 });
-        this.anims.create({ key: 'galathea_run', frames: this.anims.generateFrameNumbers('galathea', { start: 1, end: 2 }), frameRate: 8, repeat: -1 });
-        this.anims.create({ key: 'galathea_action', frames: [{ key: 'galathea', frame: 3 }], frameRate: 1 });
-
-        this.anims.create({ key: 'celes_idle', frames: [{ key: 'celes', frame: 0 }], frameRate: 1 });
-        this.anims.create({ key: 'celes_run', frames: this.anims.generateFrameNumbers('celes', { start: 1, end: 2 }), frameRate: 8, repeat: -1 });
-        this.anims.create({ key: 'celes_action', frames: [{ key: 'celes', frame: 3 }], frameRate: 1 });
-
-        this.anims.create({ key: 'brutus_idle', frames: [{ key: 'brutus', frame: 0 }], frameRate: 1 });
-        this.anims.create({ key: 'brutus_charge', frames: this.anims.generateFrameNumbers('brutus', { start: 0, end: 1 }), frameRate: 6, repeat: -1 });
-        this.anims.create({ key: 'brutus_stun', frames: [{ key: 'brutus', frame: 2 }], frameRate: 1 });
-        this.anims.create({ key: 'brutus_blind', frames: [{ key: 'brutus', frame: 3 }], frameRate: 1 });
+        if (this.textures.exists('brutus')) {
+          this.anims.create({ key: 'brutus_idle', frames: [{ key: 'brutus', frame: 0 }], frameRate: 1 });
+          this.anims.create({ key: 'brutus_charge', frames: this.anims.generateFrameNumbers('brutus', { start: 0, end: 1 }), frameRate: 6, repeat: -1 });
+          this.anims.create({ key: 'brutus_stun', frames: [{ key: 'brutus', frame: 2 }], frameRate: 1 });
+          this.anims.create({ key: 'brutus_blind', frames: [{ key: 'brutus', frame: 3 }], frameRate: 1 });
+        }
       }
     }
 
     // =========================================================
-    // SCÈNE 2 : ÉCRAN TITRE REFAIT AVEC ./images/icones/Icon.jpg
+    // SCÈNE 2 : ÉCRAN TITRE — ICON.JPG MIS EN VALEUR & RÉCIT SOIGNÉ
     // =========================================================
     class TitleScene extends Phaser.Scene {
       constructor() { super('TitleScene'); }
 
       create() {
         this.input.addPointer(2);
+        this.isLaunching = false;
 
         const cx = GAME_WIDTH / 2;
         const cy = GAME_HEIGHT / 2;
 
         this.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x0b081a);
 
-        // Image de fond Icon.jpg couvrant tout l'écran avec léger voile sombre pour la lisibilité
+        // Image de fond Icon.jpg bien visible (voile très léger uniquement sous les zones de texte)
         if (this.textures.exists('title_bg')) {
           const bgImg = this.add.image(cx, cy, 'title_bg');
-          const scaleX = GAME_WIDTH / bgImg.width;
-          const scaleY = GAME_HEIGHT / bgImg.height;
-          bgImg.setScale(Math.max(scaleX, scaleY));
+          if (bgImg.width > 0 && bgImg.height > 0) {
+            const scaleX = GAME_WIDTH / bgImg.width;
+            const scaleY = GAME_HEIGHT / bgImg.height;
+            bgImg.setScale(Math.max(scaleX, scaleY));
+          }
         }
-        this.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x090616, 0.52);
 
-        // Titre et sous-titre
-        makeSharpText(this, cx, 46, 'LES CHRONIQUES DE TERRARIA', {
-          fontSize: '30px', fontStyle: 'bold',
-          color: '#f3e8ff', stroke: '#16092e', strokeThickness: 6
+        // Bandeau titre supérieur discret
+        this.add.rectangle(cx, 54, 660, 64, 0x0b0718, 0.62)
+          .setStrokeStyle(1.5, 0xc084fc, 0.75);
+
+        makeSharpText(this, cx, 42, 'LES CHRONIQUES DE TERRARIA', {
+          fontSize: '26px', fontStyle: 'bold',
+          color: '#f5ebff', stroke: '#14072b', strokeThickness: 5
         }).setOrigin(0.5);
 
-        makeSharpText(this, cx, 82, 'CHAPITRE 1 — NIVEAU 1.1 : LES CAVERNES DE BRUTUS', {
-          fontSize: '14px', fontStyle: 'bold',
-          color: '#72efdd', stroke: '#090616', strokeThickness: 3
+        makeSharpText(this, cx, 69, 'CHAPITRE 1 — NIVEAU 1.1 : LES CAVERNES DE BRUTUS', {
+          fontSize: '12.5px', fontStyle: 'bold',
+          color: '#72efdd', stroke: '#070510', strokeThickness: 3
         }).setOrigin(0.5);
 
-        // Carte récit élégante
-        this.add.rectangle(cx, 206, 740, 168, 0x120d26, 0.84)
-          .setStrokeStyle(2, 0xb57edc);
+        // Encadré narratif semi-transparent laissant respirer l'image
+        this.add.rectangle(cx, 204, 746, 166, 0x0c081c, 0.72)
+          .setStrokeStyle(1.5, 0xa855f7, 0.85);
 
         const storyText =
           "Pour l'anniversaire de Timio, ses deux meilleures amies lui ont préparé\n" +
-          "une surprise : aménager douillettement la cabane en bois au fond du jardin.\n" +
-          "Le soir, dans un coffre de la cabane, Timio découvre une carte en bois aux\n" +
-          "drôles d'inscriptions qu'il lit... sans que rien ne se produise.\n" +
-          "Ils y dorment la nuit, mais la cabane cède et s'écrase au sol — et\n" +
-          "pourtant, nos amis se réveillent bien loin du jardin de Timio...";
+          "une belle surprise : aménager douillettement la cabane en bois tout au\n" +
+          "fond de son jardin. Le soir venu, dans un coffre oublié, Timio déniche\n" +
+          "une étrange carte en bois couverte de runes. Il lit les inscriptions à\n" +
+          "voix haute... rien ne se passe. Mais au cœur de la nuit, la cabane cède\n" +
+          "et s'effondre au sol — et nos trois amis ouvrent les yeux bien loin du jardin.";
 
-        makeSharpText(this, cx, 206, storyText, {
-          fontSize: '13.5px', color: '#fbf9ff',
+        makeSharpText(this, cx, 204, storyText, {
+          fontSize: '13px', color: '#ffffff',
+          stroke: '#090614', strokeThickness: 2.5,
           align: 'center', lineSpacing: 5
         }).setOrigin(0.5);
 
-        // Bouton de démarrage
-        const startBtn = this.add.rectangle(cx, 354, 300, 52, 0x6a1b9a)
-          .setStrokeStyle(3, 0xe0aaff)
+        // Bouton de lancement
+        const startBtn = this.add.rectangle(cx, 356, 304, 52, 0x6a1b9a, 0.92)
+          .setStrokeStyle(2.5, 0xe9d5ff)
           .setInteractive({ useHandCursor: true });
 
-        const startTxt = makeSharpText(this, cx, 354, '▶ LANCER LE CHAPITRE 1', {
+        const startTxt = makeSharpText(this, cx, 356, '▶ LANCER LE CHAPITRE 1', {
           fontSize: '15px', fontStyle: 'bold', color: '#ffffff'
         }).setOrigin(0.5);
 
@@ -401,23 +416,30 @@
           scaleX: 1.04, scaleY: 1.04, duration: 750, yoyo: true, repeat: -1
         });
 
-        // Trio des personnages en bas à gauche et à droite pour garder une composition équilibrée
-        fitSpriteHeight(this.add.sprite(95, GAME_HEIGHT - 56, 'galathea', 0), 64);
-        fitSpriteHeight(this.add.sprite(155, GAME_HEIGHT - 58, 'timio', 0), 68);
-        fitSpriteHeight(this.add.sprite(GAME_WIDTH - 105, GAME_HEIGHT - 56, 'celes', 0), 64);
+        if (this.textures.exists('galathea')) {
+          fitSpriteHeight(this.add.sprite(82, GAME_HEIGHT - 54, 'galathea', 0), 62);
+        }
+        if (this.textures.exists('timio')) {
+          fitSpriteHeight(this.add.sprite(138, GAME_HEIGHT - 56, 'timio', 0), 66);
+        }
+        if (this.textures.exists('celes')) {
+          fitSpriteHeight(this.add.sprite(GAME_WIDTH - 92, GAME_HEIGHT - 54, 'celes', 0), 62);
+        }
 
         const launchGame = () => {
+          if (this.isLaunching) return;
+          this.isLaunching = true;
+          startBtn.disableInteractive();
           sfx.init();
           sfx.blip();
-          this.scene.start('CaveLevelScene');
+          this.time.delayedCall(40, () => {
+            this.scene.start('CaveLevelScene');
+          });
         };
 
         startBtn.on('pointerdown', launchGame);
-        this.input.on('pointerdown', (pointer) => {
-          if (Math.abs(pointer.x - cx) < 160 && Math.abs(pointer.y - 354) < 34) {
-            launchGame();
-          }
-        });
+        this.input.keyboard.once('keydown-ENTER', launchGame);
+        this.input.keyboard.once('keydown-SPACE', launchGame);
       }
     }
 
@@ -430,7 +452,7 @@
       create() {
         this.input.addPointer(2);
 
-        this.isDesktop = this.sys.game.device.os.desktop;
+        this.isDesktop = !!(this.sys.game.device && this.sys.game.device.os && this.sys.game.device.os.desktop);
 
         controls.left = false;
         controls.right = false;
@@ -442,12 +464,18 @@
         this.worldHeight = 480;
         this.physics.world.setBounds(0, 0, this.worldWidth, this.worldHeight);
 
-        const bgTex = this.textures.get('fond_grotte').getSourceImage();
-        const bgScale = GAME_HEIGHT / bgTex.height;
-        this.bgCave = this.add.tileSprite(0, 0, GAME_WIDTH, GAME_HEIGHT, 'fond_grotte')
-          .setOrigin(0, 0)
-          .setScrollFactor(0)
-          .setTileScale(bgScale, bgScale);
+        if (this.textures.exists('fond_grotte')) {
+          const bgTex = this.textures.get('fond_grotte').getSourceImage();
+          const bgScale = bgTex && bgTex.height ? (GAME_HEIGHT / bgTex.height) : 1;
+          this.bgCave = this.add.tileSprite(0, 0, GAME_WIDTH, GAME_HEIGHT, 'fond_grotte')
+            .setOrigin(0, 0)
+            .setScrollFactor(0)
+            .setTileScale(bgScale, bgScale);
+        } else {
+          this.bgCave = this.add.tileSprite(0, 0, GAME_WIDTH, GAME_HEIGHT, 'rune_wall')
+            .setOrigin(0, 0)
+            .setScrollFactor(0);
+        }
 
         this.act2Lanterns = [];
         const lanternXs = [2150, 2650, 3250, 3850, 4550, 5450, 6250];
@@ -528,7 +556,7 @@
         this.brutus.setCollideWorldBounds(true);
         this.brutus.setVisible(false);
         this.brutus.body.enable = false;
-        this.brutus.body.setSize(this.brutus.width * 0.45, this.brutus.height * 0.86);
+        this.brutus.body.setSize(Math.max(16, this.brutus.width * 0.45), Math.max(16, this.brutus.height * 0.86));
         this.brutus.body.setOffset(this.brutus.width * 0.27, this.brutus.height * 0.10);
         this.brutusState = 'idle';
         this.brutusBlindTimer = 0;
@@ -558,7 +586,6 @@
       }
 
       buildClimbWallAndExit() {
-        // Mur décoratif d'arrière-plan + échelle de x=6190 (du sol FLOOR_Y jusqu'à FLOOR_Y - 128)
         const wallTopY = FLOOR_Y - 128;
 
         for (let x = 6208; x < 6304; x += 32) {
@@ -567,13 +594,11 @@
           }
         }
 
-        // Zone d'échelle large pour monter sans se coincer
         this.ladderZone = new Phaser.Geom.Rectangle(6156, wallTopY - 36, 72, 176);
         for (let y = wallTopY; y < FLOOR_Y; y += 32) {
           this.add.image(6190, y + 16, 'ladder_step').setDepth(9);
         }
 
-        // Bouton / interrupteur sur le haut du mur (x = 6260)
         const switchX = 6260;
         const switchY = wallTopY - 16;
         this.doorSwitch = this.add.image(switchX, switchY, 'switch_off').setDepth(10);
@@ -600,7 +625,6 @@
           }
         });
 
-        // Mur de fond runique derrière l'arche de sortie à x = 6560
         for (let x = 6464; x < 6656; x += 32) {
           for (let y = 16; y < FLOOR_Y - 16; y += 32) {
             this.add.image(x + 16, y + 16, 'rune_wall').setDepth(5);
@@ -615,10 +639,12 @@
       }
 
       applyHeroScaleAndHitbox(heroKey) {
-        this.player.setTexture(heroKey, 0);
+        if (this.textures.exists(heroKey)) {
+          this.player.setTexture(heroKey, 0);
+        }
         fitSpriteHeight(this.player, HERO_TARGET_H);
-        const w = this.player.width;
-        const h = this.player.height;
+        const w = Math.max(24, this.player.width);
+        const h = Math.max(32, this.player.height);
         this.player.body.setSize(w * 0.38, h * 0.86);
         this.player.body.setOffset(w * 0.31, h * 0.10);
       }
@@ -647,7 +673,6 @@
           }
         };
 
-        // ACTE 1 : TIMIO (0 -> 2240)
         addFloor(0, 288);
         addPlatform(320, 3, FLOOR_Y - 64);
         addPlatform(448, 3, FLOOR_Y - 104);
@@ -659,7 +684,6 @@
         addPlatform(1664, 4, FLOOR_Y - 76);
         addPlatform(1856, 3, FLOOR_Y - 108);
 
-        // ACTE 2 : CELÈS (2240 -> 4352)
         addFloor(2240, 640);
         addPlatform(2464, 4, FLOOR_Y - 96);
         addPlatform(2688, 3, FLOOR_Y - 118);
@@ -670,7 +694,6 @@
         addPlatform(3744, 3, FLOOR_Y - 104);
         addFloor(4032, 320);
 
-        // ACTE 3 : GALATHEA + SUITE DU NIVEAU (4352 -> 6800)
         addFloor(4352, 1088);
         addPlatform(4544, 4, FLOOR_Y - 96);
         addPlatform(4832, 4, FLOOR_Y - 104);
@@ -680,7 +703,6 @@
         addPlatform(5568, 3, FLOOR_Y - 82);
         addPlatform(5760, 3, FLOOR_Y - 108);
         addFloor(5984, 816);
-        // Rebord supérieur du mur (démarre à x=6240 pour ne jamais bloquer la montée à l'échelle à x=6190)
         addPlatform(6240, 3, FLOOR_Y - 128);
       }
 
@@ -960,7 +982,6 @@
             this.player.setVelocityY(0);
           }
 
-          // Dépose proprement le héros sur la terrasse dès qu'il atteint le haut de l'échelle
           if (this.player.y <= FLOOR_Y - 148 || (right && this.player.y <= FLOOR_Y - 122)) {
             this.isClimbing = false;
             this.climbCooldown = 350;
@@ -1399,7 +1420,7 @@
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js');
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
       });
     }
   </script>

@@ -66,8 +66,8 @@
 
   <div id="rotate-warning">
     <div class="pixel-box">
-      <h2 style="color:#c4b0ff; margin-bottom:10px;">📱 Mode Paysage Requis</h2>
-      <p>Tourne ton téléphone à l'horizontale pour lancer l'aventure !</p>
+      <h2 style="color:#c4b0ff; margin-bottom:12px; font-size:20px;">📱 Mode Paysage Requis</h2>
+      <p style="font-size:15px; line-height:1.45;">Tourne ton téléphone à l'horizontale pour lancer l'aventure !</p>
     </div>
   </div>
 
@@ -82,12 +82,23 @@
 
     const HERO_TARGET_H = 64;
     const BRUTUS_TARGET_H = 86;
-    const PORTRAIT_TARGET_H = 60;
-    const HUD_PORTRAIT_TARGET_H = 38;
+    const PORTRAIT_TARGET_H = 62;
+    const HUD_PORTRAIT_TARGET_H = 40;
 
     const FLOOR_Y = 356;
 
     const TEXT_RES = Math.min(window.devicePixelRatio || 2, 3);
+
+    function detectMobileDevice(scene) {
+      const hasTouch = !!(
+        (scene && scene.sys && scene.sys.game && scene.sys.game.device && scene.sys.game.device.input && scene.sys.game.device.input.touch) ||
+        ('ontouchstart' in window) ||
+        (navigator.maxTouchPoints && navigator.maxTouchPoints > 0)
+      );
+      const smallViewport = Math.min(window.innerWidth || 0, window.innerHeight || 0) <= 650;
+      const mobileUA = /Android|iPhone|iPad|iPod|Mobile|Tablet/i.test(navigator.userAgent || '');
+      return !!(mobileUA || (hasTouch && smallViewport));
+    }
 
     function makeSharpText(scene, x, y, text, style = {}) {
       return scene.add.text(x, y, text, {
@@ -100,6 +111,8 @@
     const controls = {
       left: false,
       right: false,
+      up: false,
+      down: false,
       jumpJustPressed: false,
       actionJustPressed: false,
       ultimateJustPressed: false
@@ -191,7 +204,8 @@
         const cx = GAME_WIDTH / 2;
         const cy = GAME_HEIGHT / 2;
         makeSharpText(this, cx, cy - 24, 'Chargement des Chroniques de Terraria...', {
-          fontSize: '15px', color: '#c4b0ff'
+          fontSize: '18px', fontStyle: 'bold', color: '#c4b0ff',
+          stroke: '#070510', strokeThickness: 3
         }).setOrigin(0.5);
 
         this.load.on('loaderror', (file) => {
@@ -379,25 +393,26 @@
           }
         }
 
-        this.add.rectangle(cx, 66, 670, 74, 0x0b0718, 0.58)
-          .setStrokeStyle(1.5, 0xc084fc, 0.75);
+        this.add.rectangle(cx, 66, 700, 78, 0x0b0718, 0.72)
+          .setStrokeStyle(2, 0xc084fc, 0.85);
 
         makeSharpText(this, cx, 50, 'LES CHRONIQUES DE TERRARIA', {
           fontSize: '28px', fontStyle: 'bold',
-          color: '#f5ebff', stroke: '#14072b', strokeThickness: 5
+          color: '#ffffff', stroke: '#14072b', strokeThickness: 6
         }).setOrigin(0.5);
 
-        makeSharpText(this, cx, 82, 'CHAPITRE 1 — ARRIVÉE À TERRARIA', {
-          fontSize: '12px', fontStyle: 'bold',
-          color: '#72efdd', stroke: '#070510', strokeThickness: 3
+        makeSharpText(this, cx, 83, 'CHAPITRE 1 — ARRIVÉE À TERRARIA', {
+          fontSize: '15px', fontStyle: 'bold',
+          color: '#72efdd', stroke: '#070510', strokeThickness: 4
         }).setOrigin(0.5);
 
-        const startBtn = this.add.rectangle(cx, 372, 260, 54, 0x6a1b9a, 0.94)
-          .setStrokeStyle(2.5, 0xe9d5ff)
+        const startBtn = this.add.rectangle(cx, 376, 280, 58, 0x6a1b9a, 0.96)
+          .setStrokeStyle(3, 0xe9d5ff)
           .setInteractive({ useHandCursor: true });
 
-        const startTxt = makeSharpText(this, cx, 372, '▶ DÉMARRER', {
-          fontSize: '16px', fontStyle: 'bold', color: '#ffffff'
+        const startTxt = makeSharpText(this, cx, 376, '▶ DÉMARRER', {
+          fontSize: '19px', fontStyle: 'bold', color: '#ffffff',
+          stroke: '#160629', strokeThickness: 3
         }).setOrigin(0.5);
 
         this.tweens.add({
@@ -433,19 +448,20 @@
         const cx = GAME_WIDTH / 2;
         const cy = GAME_HEIGHT / 2;
 
-        drawCaveBackdrop(this, cx, cy, 0.32);
+        drawCaveBackdrop(this, cx, cy, 0.42);
 
-        makeSharpText(this, cx, 46, 'LES CHRONIQUES DE TERRARIA', {
-          fontSize: '25px', fontStyle: 'bold',
-          color: '#f5ebff', stroke: '#120826', strokeThickness: 5
+        makeSharpText(this, cx, 42, 'LES CHRONIQUES DE TERRARIA', {
+          fontSize: '26px', fontStyle: 'bold',
+          color: '#ffffff', stroke: '#120826', strokeThickness: 6
         }).setOrigin(0.5);
 
-        const playBtn = this.add.rectangle(cx, 118, 310, 50, 0x6a1b9a, 0.95)
+        const playBtn = this.add.rectangle(cx, 108, 340, 52, 0x6a1b9a, 0.96)
           .setStrokeStyle(2.5, 0xe9d5ff)
           .setInteractive({ useHandCursor: true });
 
-        const playTxt = makeSharpText(this, cx, 118, '▶ LANCER LE JEU', {
-          fontSize: '15px', fontStyle: 'bold', color: '#ffffff'
+        const playTxt = makeSharpText(this, cx, 108, '▶ LANCER LE JEU', {
+          fontSize: '18px', fontStyle: 'bold', color: '#ffffff',
+          stroke: '#140626', strokeThickness: 3
         }).setOrigin(0.5);
 
         this.tweens.add({
@@ -453,19 +469,19 @@
           scaleX: 1.03, scaleY: 1.03, duration: 800, yoyo: true, repeat: -1
         });
 
-        this.add.rectangle(cx, 278, 660, 212, 0x0d091f, 0.78)
-          .setStrokeStyle(1.5, 0x9d4edd, 0.85);
+        this.add.rectangle(cx, 272, 740, 220, 0x0d091f, 0.86)
+          .setStrokeStyle(2, 0x9d4edd, 0.9);
 
-        makeSharpText(this, cx, 194, 'CHAPITRE 1 : ARRIVÉE À TERRARIA', {
-          fontSize: '14px', fontStyle: 'bold',
-          color: '#72efdd', stroke: '#070510', strokeThickness: 2.5
+        makeSharpText(this, cx, 184, 'CHAPITRE 1 : ARRIVÉE À TERRARIA', {
+          fontSize: '16px', fontStyle: 'bold',
+          color: '#72efdd', stroke: '#070510', strokeThickness: 3.5
         }).setOrigin(0.5);
 
         const levels = [
           {
             label: 'Niveau 1 : La grotte',
             unlocked: true,
-            targetScene: 'CaveLevelScene'
+            targetScene: 'IntroScene'
           },
           {
             label: 'Niveau 2 : Vol en coccinelle',
@@ -478,18 +494,18 @@
         ];
 
         levels.forEach((lvl, idx) => {
-          const rowY = 232 + idx * 46;
+          const rowY = 224 + idx * 48;
           if (lvl.unlocked) {
-            const lvlBtn = this.add.rectangle(cx, rowY, 590, 36, 0x1d1438, 0.92)
-              .setStrokeStyle(1.5, 0xc4b0ff)
+            const lvlBtn = this.add.rectangle(cx, rowY, 680, 40, 0x1d1438, 0.95)
+              .setStrokeStyle(2, 0xc4b0ff)
               .setInteractive({ useHandCursor: true });
 
-            makeSharpText(this, cx - 275, rowY, `▶ ${lvl.label}`, {
-              fontSize: '12.5px', fontStyle: 'bold', color: '#ffffff'
+            makeSharpText(this, cx - 320, rowY, `▶ ${lvl.label}`, {
+              fontSize: '16px', fontStyle: 'bold', color: '#ffffff'
             }).setOrigin(0, 0.5);
 
-            makeSharpText(this, cx + 275, rowY, 'JOUER', {
-              fontSize: '11px', fontStyle: 'bold', color: '#72efdd'
+            makeSharpText(this, cx + 320, rowY, 'JOUER', {
+              fontSize: '15px', fontStyle: 'bold', color: '#72efdd'
             }).setOrigin(1, 0.5);
 
             lvlBtn.on('pointerdown', () => {
@@ -501,25 +517,25 @@
               this.scene.start(lvl.targetScene);
             });
           } else {
-            this.add.rectangle(cx, rowY, 590, 34, 0x120e24, 0.65)
-              .setStrokeStyle(1, 0x4a3b78, 0.45);
+            this.add.rectangle(cx, rowY, 680, 38, 0x120e24, 0.72)
+              .setStrokeStyle(1.5, 0x4a3b78, 0.6);
 
-            makeSharpText(this, cx - 275, rowY, `• ${lvl.label}`, {
-              fontSize: '12px', color: '#8f84b8'
+            makeSharpText(this, cx - 320, rowY, `• ${lvl.label}`, {
+              fontSize: '15px', color: '#a79cc9'
             }).setOrigin(0, 0.5);
 
-            makeSharpText(this, cx + 275, rowY, 'BIENTÔT', {
-              fontSize: '10.5px', color: '#786ca3'
+            makeSharpText(this, cx + 320, rowY, 'BIENTÔT', {
+              fontSize: '14px', fontStyle: 'bold', color: '#8d7fb8'
             }).setOrigin(1, 0.5);
           }
         });
 
-        const backBtn = this.add.rectangle(cx, 424, 190, 34, 0x18122e, 0.85)
-          .setStrokeStyle(1, 0x8b6fd6)
+        const backBtn = this.add.rectangle(cx, 424, 220, 38, 0x18122e, 0.92)
+          .setStrokeStyle(1.5, 0x8b6fd6)
           .setInteractive({ useHandCursor: true });
 
         makeSharpText(this, cx, 424, '◀ PAGE DE GARDE', {
-          fontSize: '11.5px', fontStyle: 'bold', color: '#d8c8ff'
+          fontSize: '14px', fontStyle: 'bold', color: '#ffffff'
         }).setOrigin(0.5);
 
         const launchChapter1 = () => {
@@ -528,7 +544,7 @@
           playBtn.disableInteractive();
           sfx.init();
           sfx.blip();
-          this.scene.start('CaveLevelScene');
+          this.scene.start('IntroScene');
         };
 
         playBtn.on('pointerdown', launchChapter1);
@@ -545,6 +561,88 @@
     }
 
     // =========================================================
+    // SCÈNE 2C : PREMIÈRE PAGE NIVEAU 1 — ANNIVERSAIRE & CHUTE DE LA CABANE
+    // =========================================================
+    class IntroScene extends Phaser.Scene {
+      constructor() { super('IntroScene'); }
+
+      create() {
+        this.input.addPointer(2);
+        this.isEnteringCave = false;
+
+        const cx = GAME_WIDTH / 2;
+        const cy = GAME_HEIGHT / 2;
+
+        drawCaveBackdrop(this, cx, cy, 0.48);
+
+        makeSharpText(this, cx, 36, 'CHAPITRE 1 — NIVEAU 1 : LA GROTTE', {
+          fontSize: '21px', fontStyle: 'bold',
+          color: '#72efdd', stroke: '#070510', strokeThickness: 5
+        }).setOrigin(0.5);
+
+        this.add.rectangle(cx, 198, 770, 232, 0x0d091f, 0.92)
+          .setStrokeStyle(2, 0x9d4edd);
+
+        if (this.textures.exists('portraits')) {
+          fitSpriteHeight(this.add.sprite(cx - 295, 135, 'portraits', 0), PORTRAIT_TARGET_H);
+          fitSpriteHeight(this.add.sprite(cx - 295, 202, 'portraits', 2), PORTRAIT_TARGET_H);
+          fitSpriteHeight(this.add.sprite(cx - 295, 268, 'portraits', 1), PORTRAIT_TARGET_H);
+        }
+
+        const storyLines =
+          "🎂 C'était censé être une soirée tranquille pour l'anniversaire de Timio,\n" +
+          "entouré de Célès et Galathée...\n\n" +
+          "🏚️ Soudain, un grondement fait trembler la terre et la cabane s'effondre !\n" +
+          "Le plancher cède sous leurs pieds et tous trois basculent dans une\n" +
+          "immense grotte souterraine inconnue : Terraria.";
+
+        makeSharpText(this, cx - 235, 198, storyLines, {
+          fontSize: '15px', fontStyle: 'bold', color: '#ffffff',
+          lineSpacing: 5, wordWrap: { width: 575 }
+        }).setOrigin(0, 0.5);
+
+        const enterBtn = this.add.rectangle(cx + 125, 384, 340, 54, 0x6a1b9a, 0.96)
+          .setStrokeStyle(3, 0xe9d5ff)
+          .setInteractive({ useHandCursor: true });
+
+        makeSharpText(this, cx + 125, 384, '▶ ENTRER DANS LA GROTTE', {
+          fontSize: '17px', fontStyle: 'bold', color: '#ffffff',
+          stroke: '#120524', strokeThickness: 3
+        }).setOrigin(0.5);
+
+        const menuBtn = this.add.rectangle(cx - 205, 384, 230, 54, 0x18122e, 0.92)
+          .setStrokeStyle(2, 0x8b6fd6)
+          .setInteractive({ useHandCursor: true });
+
+        makeSharpText(this, cx - 205, 384, '◀ MENU', {
+          fontSize: '16px', fontStyle: 'bold', color: '#e6dcff'
+        }).setOrigin(0.5);
+
+        const goCave = () => {
+          if (this.isEnteringCave) return;
+          this.isEnteringCave = true;
+          enterBtn.disableInteractive();
+          sfx.init();
+          sfx.blip();
+          this.scene.start('CaveLevelScene');
+        };
+
+        enterBtn.on('pointerdown', goCave);
+        this.input.keyboard.once('keydown-ENTER', goCave);
+        this.input.keyboard.once('keydown-SPACE', goCave);
+
+        menuBtn.on('pointerdown', () => {
+          if (this.isEnteringCave) return;
+          this.isEnteringCave = true;
+          menuBtn.disableInteractive();
+          sfx.init();
+          sfx.blip();
+          this.scene.start('MenuScene');
+        });
+      }
+    }
+
+    // =========================================================
     // SCÈNE 3 : CHAPITRE 1 — NIVEAU 1 : LA GROTTE (6800 px)
     // =========================================================
     class CaveLevelScene extends Phaser.Scene {
@@ -552,12 +650,14 @@
 
       create() {
         try {
-          this.input.addPointer(2);
+          this.input.addPointer(3);
 
-          this.isDesktop = !!(this.sys.game.device && this.sys.game.device.os && this.sys.game.device.os.desktop);
+          this.isMobile = detectMobileDevice(this);
 
           controls.left = false;
           controls.right = false;
+          controls.up = false;
+          controls.down = false;
           controls.jumpJustPressed = false;
           controls.actionJustPressed = false;
           controls.ultimateJustPressed = false;
@@ -651,6 +751,7 @@
           this.climbCooldown = 0;
           this.dialogueActive = false;
           this.dialogueQueue = [];
+          this.shoeHitCount = 0;
           this.checkpoint = { x: 80, y: FLOOR_Y - 60 };
 
           // --- ACTE 1 : TIMIO ---
@@ -660,7 +761,7 @@
           this.player.setBounce(0.02);
           this.player.setDepth(10);
 
-          // --- PNJ CELÈS & GALATHEA ---
+          // --- PNJ CÉLÈS & GALATHEA ---
           this.celesNPC = fitSpriteHeight(
             this.physics.add.sprite(2120, FLOOR_Y - 32, 'celes', 0).setImmovable(true).setDepth(10),
             HERO_TARGET_H
@@ -703,16 +804,16 @@
           this.createPlatformControls();
           this.setupKeyboard();
 
-          const jumpHint = this.isDesktop ? 'ESPACE' : 'SAUTER';
+          const jumpHint = this.isMobile ? 'SAUTER' : 'ESPACE';
           this.startDialogue([
-            { speaker: 'GALATHEA (au loin)', portraitFrame: 1, color: '#72efdd', text: "Mais où sommes-nous ?! Que se passe-t-il ? Est-ce que tout le monde va bien ?" },
-            { speaker: 'CELÈS', portraitFrame: 2, color: '#ff9ebb', text: "Je ne sais pas, il fait si sombre... Timio ? Tu es là ?" },
-            { speaker: 'TIMIO', portraitFrame: 0, color: '#c4b0ff', text: `Pas de réseau... J'éclaire avec mon téléphone ! Je dois sauter (${jumpHint}) et nager pour retrouver Celès.` }
+            { speaker: 'GALATHEA (au loin)', portraitFrame: 1, color: '#72efdd', text: "Mais où sommes-nous ?! La cabane s'est effondrée... Est-ce que tout le monde va bien ?" },
+            { speaker: 'CÉLÈS', portraitFrame: 2, color: '#ff9ebb', text: "Je ne sais pas, il fait si sombre... Timio ? Tu es là ?" },
+            { speaker: 'TIMIO', portraitFrame: 0, color: '#c4b0ff', text: `Pas de réseau... J'éclaire avec mon téléphone ! Je dois sauter (${jumpHint}) et nager pour retrouver Célès.` }
           ]);
         } catch (err) {
           console.error('Erreur CaveLevelScene.create:', err);
           makeSharpText(this, GAME_WIDTH / 2, GAME_HEIGHT / 2, 'Erreur au lancement :\n' + err.message, {
-            fontSize: '13px', color: '#ff6b6b', backgroundColor: '#12091f', padding: { x: 12, y: 12 }
+            fontSize: '16px', color: '#ff6b6b', backgroundColor: '#12091f', padding: { x: 14, y: 14 }
           }).setOrigin(0.5).setScrollFactor(0).setDepth(100);
         }
       }
@@ -727,7 +828,7 @@
           }
         }
 
-        this.ladderZone = new Phaser.Geom.Rectangle(6156, wallTopY - 36, 72, 176);
+        this.ladderZone = new Phaser.Geom.Rectangle(6150, wallTopY - 36, 84, 184);
         for (let y = wallTopY; y < FLOOR_Y; y += 32) {
           this.add.image(6190, y + 16, 'ladder_step').setDepth(9);
         }
@@ -735,8 +836,8 @@
         const switchX = 6240;
         const switchY = wallTopY - 14;
         this.doorSwitch = this.add.image(switchX, switchY, 'switch_off').setDepth(10);
-        this.switchPrompt = makeSharpText(this, switchX, switchY - 22, this.isDesktop ? '[E]' : '[ACTION]', {
-          fontSize: '10.5px', fontStyle: 'bold', color: '#ffbe0b', stroke: '#06050c', strokeThickness: 2
+        this.switchPrompt = makeSharpText(this, switchX, switchY - 26, this.isMobile ? '[ACTION]' : '[E]', {
+          fontSize: '14px', fontStyle: 'bold', color: '#ffbe0b', stroke: '#06050c', strokeThickness: 3.5
         }).setOrigin(0.5).setDepth(12);
 
         this.interactables.push({
@@ -856,27 +957,30 @@
       createHUD() {
         this.hudContainer = this.add.container(0, 0).setScrollFactor(0).setDepth(50);
 
-        const panel = this.add.rectangle(236, 36, 444, 54, 0x100c24, 0.92)
+        const panel = this.add.rectangle(262, 38, 500, 62, 0x100c24, 0.95)
           .setStrokeStyle(2, 0x9d4edd);
 
-        this.heroPortraitFrame = this.add.rectangle(42, 36, 42, 42, 0x1d163d).setStrokeStyle(2, 0x72efdd);
-        this.heroPortrait = fitSpriteHeight(this.add.sprite(42, 36, 'portraits', 0), HUD_PORTRAIT_TARGET_H);
+        this.heroPortraitFrame = this.add.rectangle(42, 38, 44, 44, 0x1d163d).setStrokeStyle(2, 0x72efdd);
+        this.heroPortrait = fitSpriteHeight(this.add.sprite(42, 38, 'portraits', 0), HUD_PORTRAIT_TARGET_H);
 
-        this.heroNameText = makeSharpText(this, 72, 14, 'TIMIO — Ch.1 Niv.1', {
-          fontSize: '14px', fontStyle: 'bold', color: '#c4b0ff'
+        this.heroNameText = makeSharpText(this, 72, 13, 'TIMIO — Ch.1 Niv.1', {
+          fontSize: '15px', fontStyle: 'bold', color: '#c4b0ff',
+          stroke: '#06050c', strokeThickness: 2.5
         });
 
-        const jumpKey = this.isDesktop ? 'ESPACE' : 'SAUTER';
-        this.objectiveText = makeSharpText(this, 72, 35, `Saute (${jumpKey}) et traverse le lac`, {
-          fontSize: '12px', color: '#ffffff', wordWrap: { width: 372 }
+        const jumpKey = this.isMobile ? 'SAUTER' : 'ESPACE';
+        this.objectiveText = makeSharpText(this, 72, 36, `Saute (${jumpKey}) et traverse le lac`, {
+          fontSize: '14px', fontStyle: 'bold', color: '#ffffff',
+          stroke: '#06050c', strokeThickness: 2.5, wordWrap: { width: 425 }
         });
 
-        this.oxygenBg = this.add.rectangle(GAME_WIDTH - 120, 28, 184, 16, 0x090717, 0.92)
+        this.oxygenBg = this.add.rectangle(GAME_WIDTH - 120, 28, 190, 18, 0x090717, 0.95)
           .setStrokeStyle(2, 0x72efdd).setVisible(false);
-        this.oxygenBar = this.add.rectangle(GAME_WIDTH - 208, 28, 176, 10, 0x72efdd)
+        this.oxygenBar = this.add.rectangle(GAME_WIDTH - 211, 28, 182, 12, 0x72efdd)
           .setOrigin(0, 0.5).setVisible(false);
-        this.oxygenLabel = makeSharpText(this, GAME_WIDTH - 120, 46, 'OXYGÈNE', {
-          fontSize: '11px', fontStyle: 'bold', color: '#72efdd'
+        this.oxygenLabel = makeSharpText(this, GAME_WIDTH - 120, 49, 'OXYGÈNE', {
+          fontSize: '13px', fontStyle: 'bold', color: '#72efdd',
+          stroke: '#06050c', strokeThickness: 2.5
         }).setOrigin(0.5).setVisible(false);
 
         this.hudContainer.add([
@@ -885,23 +989,25 @@
           this.oxygenBg, this.oxygenBar, this.oxygenLabel
         ]);
 
-        const nextHint = this.isDesktop ? '[Clic / ESPACE ▶]' : '[Touchez ▶]';
-        this.dialogueBox = this.add.container(GAME_WIDTH / 2, 124).setScrollFactor(0).setDepth(60).setVisible(false);
-        const dBg = this.add.rectangle(0, 0, 744, 100, 0x0d091f, 0.97).setStrokeStyle(2, 0x9d4edd);
-        const pBg = this.add.rectangle(-316, 0, 68, 68, 0x1d163d).setStrokeStyle(2, 0x72efdd);
-        this.dPortrait = fitSpriteHeight(this.add.sprite(-316, 0, 'portraits', 0), PORTRAIT_TARGET_H);
+        const nextHint = this.isMobile ? '[Touchez ▶]' : '[Clic / ESPACE ▶]';
+        this.dialogueBox = this.add.container(GAME_WIDTH / 2, 128).setScrollFactor(0).setDepth(60).setVisible(false);
+        const dBg = this.add.rectangle(0, 0, 790, 114, 0x0d091f, 0.98).setStrokeStyle(2.5, 0x9d4edd);
+        const pBg = this.add.rectangle(-342, 0, 72, 72, 0x1d163d).setStrokeStyle(2, 0x72efdd);
+        this.dPortrait = fitSpriteHeight(this.add.sprite(-342, 0, 'portraits', 0), PORTRAIT_TARGET_H);
 
-        this.dSpeaker = makeSharpText(this, -268, -36, '', {
-          fontSize: '14px', fontStyle: 'bold', color: '#72efdd',
-          stroke: '#06050c', strokeThickness: 2
+        this.dSpeaker = makeSharpText(this, -292, -44, '', {
+          fontSize: '16px', fontStyle: 'bold', color: '#72efdd',
+          stroke: '#06050c', strokeThickness: 3
         });
-        this.dText = makeSharpText(this, -268, -14, '', {
-          fontSize: '14px', color: '#f8f6ff',
+        this.dText = makeSharpText(this, -292, -20, '', {
+          fontSize: '15px', fontStyle: 'bold', color: '#ffffff',
+          stroke: '#06050c', strokeThickness: 2.5,
           lineSpacing: 4,
-          wordWrap: { width: 610 }
+          wordWrap: { width: 655 }
         });
-        this.dNext = makeSharpText(this, 354, 34, nextHint, {
-          fontSize: '12px', fontStyle: 'bold', color: '#c4b0ff'
+        this.dNext = makeSharpText(this, 376, 40, nextHint, {
+          fontSize: '14px', fontStyle: 'bold', color: '#e0cfff',
+          stroke: '#06050c', strokeThickness: 2.5
         }).setOrigin(1, 0.5);
 
         dBg.setInteractive().on('pointerdown', () => {
@@ -912,37 +1018,67 @@
         this.dialogueBox.add([dBg, pBg, this.dPortrait, this.dSpeaker, this.dText, this.dNext]);
       }
 
+      showBanterBanner(speaker, portraitFrame, color, text, duration = 2600) {
+        if (!this.dialogueBox || !this.dSpeaker || !this.dText) return;
+        if (this.banterTimer) {
+          this.banterTimer.remove(false);
+          this.banterTimer = null;
+        }
+        this.dSpeaker.setText(speaker).setColor(color || '#72efdd');
+        this.dText.setText(text);
+        if (portraitFrame !== undefined) {
+          this.dPortrait.setFrame(portraitFrame);
+        }
+        this.dNext.setVisible(false);
+        this.dialogueBox.setVisible(true);
+
+        this.banterTimer = this.time.delayedCall(duration, () => {
+          this.banterTimer = null;
+          this.dNext.setVisible(true);
+          if (!this.dialogueActive) {
+            this.dialogueBox.setVisible(false);
+          }
+        });
+      }
+
       createPlatformControls() {
         const uiDepth = 55;
-        this.idleBtnAlpha = 0.34;
+        this.idleBtnAlpha = 0.48;
         this.touchButtons = [];
 
-        if (this.isDesktop) {
-          this.add.rectangle(GAME_WIDTH - 210, GAME_HEIGHT - 22, 400, 26, 0x090717, 0.72)
-            .setStrokeStyle(1, 0x7b2cbf, 0.7)
+        if (!this.isMobile) {
+          this.add.rectangle(GAME_WIDTH - 235, GAME_HEIGHT - 22, 450, 28, 0x090717, 0.85)
+            .setStrokeStyle(1.5, 0x7b2cbf, 0.85)
             .setScrollFactor(0).setDepth(uiDepth);
 
-          makeSharpText(this, GAME_WIDTH - 210, GAME_HEIGHT - 22, '◀ ▶ Bouger | ESPACE Saut/Grimper | E Action | F Ultime', {
-            fontSize: '11px', fontStyle: 'bold', color: '#d0bfff'
+          makeSharpText(this, GAME_WIDTH - 235, GAME_HEIGHT - 22, '◀ ▶ Bouger | ▲ ▼ Échelle | ESPACE Saut | E Action', {
+            fontSize: '13px', fontStyle: 'bold', color: '#ffffff'
           }).setOrigin(0.5).setScrollFactor(0).setDepth(uiDepth + 1);
           return;
         }
 
         this.touchButtons = [
-          { id: 'left', x: 54, y: GAME_HEIGHT - 44, r: 30, hitR: 44, label: '◀', color: 0x3c2a6e, hold: true },
-          { id: 'right', x: 132, y: GAME_HEIGHT - 44, r: 30, hitR: 44, label: '▶', color: 0x3c2a6e, hold: true },
-          { id: 'jump', x: GAME_WIDTH - 140, y: GAME_HEIGHT - 44, r: 32, hitR: 46, label: 'SAUTER', color: 0x0077b6, hold: false },
-          { id: 'action', x: GAME_WIDTH - 56, y: GAME_HEIGHT - 56, r: 32, hitR: 46, label: 'ACTION', color: 0x7b2cbf, hold: false }
+          { id: 'left', x: 52, y: GAME_HEIGHT - 48, r: 30, hitR: 44, label: '◀', color: 0x3c2a6e, hold: true },
+          { id: 'right', x: 126, y: GAME_HEIGHT - 48, r: 30, hitR: 44, label: '▶', color: 0x3c2a6e, hold: true },
+          { id: 'up', x: 202, y: GAME_HEIGHT - 84, r: 26, hitR: 40, label: '▲', color: 0x2b5876, hold: true },
+          { id: 'down', x: 202, y: GAME_HEIGHT - 32, r: 26, hitR: 40, label: '▼', color: 0x2b5876, hold: true },
+          { id: 'jump', x: GAME_WIDTH - 154, y: GAME_HEIGHT - 48, r: 34, hitR: 48, label: 'SAUT', color: 0x0077b6, hold: false },
+          { id: 'action', x: GAME_WIDTH - 58, y: GAME_HEIGHT - 56, r: 34, hitR: 48, label: 'ACTION', color: 0x7b2cbf, hold: false }
         ];
 
         this.touchButtons.forEach(btn => {
           btn.circle = this.add.circle(btn.x, btn.y, btn.r, btn.color, this.idleBtnAlpha)
             .setScrollFactor(0).setDepth(uiDepth)
-            .setStrokeStyle(2, 0xffffff, 0.55);
+            .setStrokeStyle(2.5, 0xffffff, 0.8);
 
           btn.txt = makeSharpText(this, btn.x, btn.y, btn.label, {
-            fontSize: '12px', fontStyle: 'bold', color: '#ffffff', align: 'center'
-          }).setOrigin(0.5).setScrollFactor(0).setDepth(uiDepth + 1).setAlpha(0.92);
+            fontSize: btn.label.length > 3 ? '13px' : '18px',
+            fontStyle: 'bold',
+            color: '#ffffff',
+            stroke: '#06050c',
+            strokeThickness: 2.5,
+            align: 'center'
+          }).setOrigin(0.5).setScrollFactor(0).setDepth(uiDepth + 1).setAlpha(1);
         });
 
         this.actionBtn = this.touchButtons.find(b => b.id === 'action');
@@ -953,7 +1089,7 @@
 
           if (this.dialogueActive) {
             const hitAction = this.touchButtons.some(b => !b.hold && b.circle.visible && Phaser.Math.Distance.Between(pointer.x, pointer.y, b.x, b.y) <= b.hitR);
-            const hitBox = Math.abs(pointer.x - GAME_WIDTH / 2) < 380 && Math.abs(pointer.y - 124) < 55;
+            const hitBox = Math.abs(pointer.x - GAME_WIDTH / 2) < 400 && Math.abs(pointer.y - 128) < 62;
             if (hitAction || hitBox) {
               sfx.blip();
               this.advanceDialogue();
@@ -965,7 +1101,7 @@
             if (!btn.hold && btn.circle.visible) {
               const dist = Phaser.Math.Distance.Between(pointer.x, pointer.y, btn.x, btn.y);
               if (dist <= btn.hitR) {
-                btn.circle.setAlpha(0.85);
+                btn.circle.setAlpha(0.9);
                 this.time.delayedCall(120, () => btn.circle.setAlpha(this.idleBtnAlpha));
                 if (btn.id === 'jump') controls.jumpJustPressed = true;
                 if (btn.id === 'action') controls.actionJustPressed = true;
@@ -982,10 +1118,12 @@
       }
 
       pollHeldTouchButtons() {
-        if (this.isDesktop) return;
+        if (!this.isMobile) return;
 
         let leftHeld = false;
         let rightHeld = false;
+        let upHeld = false;
+        let downHeld = false;
 
         const pointers = [
           this.input.activePointer,
@@ -997,13 +1135,17 @@
         this.touchButtons.forEach(btn => {
           if (!btn.hold) return;
           const isPressed = pointers.some(p => Phaser.Math.Distance.Between(p.x, p.y, btn.x, btn.y) <= btn.hitR);
-          btn.circle.setAlpha(isPressed ? 0.85 : this.idleBtnAlpha);
+          btn.circle.setAlpha(isPressed ? 0.9 : this.idleBtnAlpha);
           if (btn.id === 'left' && isPressed) leftHeld = true;
           if (btn.id === 'right' && isPressed) rightHeld = true;
+          if (btn.id === 'up' && isPressed) upHeld = true;
+          if (btn.id === 'down' && isPressed) downHeld = true;
         });
 
         controls.left = leftHeld;
         controls.right = rightHeld;
+        controls.up = upHeld;
+        controls.down = downHeld;
       }
 
       setupKeyboard() {
@@ -1028,6 +1170,11 @@
       }
 
       startDialogue(lines, onComplete) {
+        if (this.banterTimer) {
+          this.banterTimer.remove(false);
+          this.banterTimer = null;
+        }
+        this.dNext.setVisible(true);
         this.dialogueActive = true;
         this.dialogueQueue = [...lines];
         this.onDialogueComplete = onComplete || null;
@@ -1081,11 +1228,11 @@
 
         const left = controls.left || this.cursors.left.isDown;
         const right = controls.right || this.cursors.right.isDown;
-        const upHeld = this.cursors.up.isDown;
-        const downHeld = this.cursors.down.isDown;
+        const upHeld = controls.up || this.cursors.up.isDown;
+        const downHeld = controls.down || this.cursors.down.isDown;
 
         const onLadder = this.ladderZone && this.ladderZone.contains(this.player.x, this.player.y + 8);
-        if (onLadder && this.climbCooldown <= 0 && (upHeld || controls.jumpJustPressed)) {
+        if (onLadder && this.climbCooldown <= 0 && (upHeld || downHeld || controls.jumpJustPressed)) {
           this.isClimbing = true;
         } else if (!onLadder) {
           this.isClimbing = false;
@@ -1105,17 +1252,17 @@
           this.player.setVelocityX(0);
 
           if (upHeld || controls.jumpJustPressed) {
-            this.player.setVelocityY(-165);
+            this.player.setVelocityY(-170);
             isMoving = true;
             if (Math.random() < 0.14) sfx.climb();
           } else if (downHeld) {
-            this.player.setVelocityY(165);
+            this.player.setVelocityY(170);
             isMoving = true;
           } else {
             this.player.setVelocityY(0);
           }
 
-          if (this.player.y <= FLOOR_Y - 148 || (right && this.player.y <= FLOOR_Y - 122)) {
+          if (this.player.y <= FLOOR_Y - 144 || (right && this.player.y <= FLOOR_Y - 120)) {
             this.isClimbing = false;
             this.climbCooldown = 350;
             this.player.body.setGravityY(0);
@@ -1195,7 +1342,7 @@
         this.oxygenBg.setVisible(visible);
         this.oxygenBar.setVisible(visible);
         this.oxygenLabel.setVisible(visible);
-        if (visible) this.oxygenBar.width = 176 * (this.oxygen / 100);
+        if (visible) this.oxygenBar.width = 182 * (this.oxygen / 100);
       }
 
       spawnBubble(x, y) {
@@ -1243,7 +1390,7 @@
       }
 
       handleActTriggers() {
-        const actionKeyLabel = this.isDesktop ? 'Touche E' : 'Bouton ACTION';
+        const actionKeyLabel = this.isMobile ? 'Bouton ACTION' : 'Touche E';
 
         if (this.currentAct === 1 && this.player.x >= 2070) {
           this.currentAct = 2;
@@ -1262,7 +1409,7 @@
 
           this.setActionButtonVisible(true);
           this.heroPortrait.setFrame(2);
-          this.heroNameText.setText('CELÈS — Ch.1 Niv.1').setColor('#ff9ebb');
+          this.heroNameText.setText('CÉLÈS — Ch.1 Niv.1').setColor('#ff9ebb');
           this.objectiveText.setText(`Cette bestiole te suit ! ${actionKeyLabel} : Flash`);
 
           this.brutus.setPosition(2620, FLOOR_Y - 50);
@@ -1273,9 +1420,9 @@
           sfx.roar();
 
           this.startDialogue([
-            { speaker: 'CELÈS', portraitFrame: 2, color: '#ff9ebb', text: "Timio, tu m'as retrouvée ! Regarde ces petites lucioles qui dansent en haut, elles éclairent un peu la galerie... mais regarde derrière toi !" },
+            { speaker: 'CÉLÈS', portraitFrame: 2, color: '#ff9ebb', text: "Timio, tu m'as retrouvée ! Regarde ces petites lucioles qui dansent en haut, elles éclairent un peu la galerie... mais regarde derrière toi !" },
             { speaker: 'BRUTUS', portraitFrame: 3, color: '#ff595e', text: "GROOOAAAAAAH !!" },
-            { speaker: 'CELÈS', portraitFrame: 2, color: '#ff9ebb', text: `Cet homme des cavernes nous suit partout ! Utilise le FLASH (${actionKeyLabel}) pour l'aveugler et passe au-dessus ou devant lui !` }
+            { speaker: 'CÉLÈS', portraitFrame: 2, color: '#ff9ebb', text: `Cet homme des cavernes nous suit partout ! Utilise le FLASH (${actionKeyLabel}) pour l'aveugler et passe au-dessus ou devant lui !` }
           ], () => {
             this.brutusState = 'pursuit';
             this.cameras.main.shake(260, 0.012);
@@ -1304,7 +1451,7 @@
           this.brutusStunTimer = 0;
 
           this.startDialogue([
-            { speaker: 'GALATHEA', portraitFrame: 1, color: '#72efdd', text: "Celès, passe derrière moi ! Hors de question que cet abominable homme des cavernes tout moche et poilu abîme mon brushing !" },
+            { speaker: 'GALATHEA', portraitFrame: 1, color: '#72efdd', text: "Célès, passe derrière moi ! Hors de question que cet abominable homme des cavernes tout moche et poilu abîme mon brushing !" },
             { speaker: 'GALATHEA', portraitFrame: 1, color: '#72efdd', text: `Goûte à ma chaussure (${actionKeyLabel}) !` }
           ]);
         }
@@ -1318,10 +1465,10 @@
       handleContextAction() {
         if (!controls.actionJustPressed) return;
 
-        const actionKeyLabel = this.isDesktop ? 'E' : 'ACTION';
+        const actionKeyLabel = this.isMobile ? 'ACTION' : 'E';
 
         const nearbyObj = this.interactables.find(obj =>
-          Phaser.Math.Distance.Between(this.player.x, this.player.y, obj.x, obj.y) < 85
+          Phaser.Math.Distance.Between(this.player.x, this.player.y, obj.x, obj.y) < 95
         );
         if (nearbyObj && typeof nearbyObj.onInteract === 'function') {
           nearbyObj.onInteract();
@@ -1379,13 +1526,22 @@
           this.brutus.anims.play('brutus_stun', true);
           this.cameras.main.shake(220, 0.014);
 
-          const actionKeyLabel = this.isDesktop ? 'E' : 'ACTION';
-          this.objectiveText.setText(`Étourdi un instant ! Avance ou grimpe l'échelle (${actionKeyLabel} sur le levier) !`);
+          const shoeBanters = [
+            "En plein dans la tignasse ! Même mon après-shampoing ferait mieux que cette touffe !",
+            "Et un talon aiguille dans les gencives ! Qui a besoin d'une épée quand on a de la haute couture ?",
+            "Regarde-moi ça, il fait la planche ! Faut dire que la semelle avait du rebond !"
+          ];
+          const line = shoeBanters[this.shoeHitCount % shoeBanters.length];
+          this.shoeHitCount += 1;
+          this.showBanterBanner('GALATHEA', 1, '#72efdd', line, 2600);
+
+          const actionKeyLabel = this.isMobile ? 'ACTION' : 'E';
+          this.objectiveText.setText(`Étourdi un instant ! Grimpe l'échelle puis ${actionKeyLabel} sur le levier !`);
         }
       }
 
       onPlayerTouchBrutus() {
-        const actionKeyLabel = this.isDesktop ? 'Touche E' : 'Bouton ACTION';
+        const actionKeyLabel = this.isMobile ? 'Bouton ACTION' : 'Touche E';
         if (this.brutusState === 'pursuit') {
           sfx.roar();
           this.respawnAtCheckpoint(`Cet abominable homme des cavernes t'a rattrapée ! Utilise le FLASH (${actionKeyLabel}) pour le ralentir !`);
@@ -1489,41 +1645,43 @@
         fitSpriteHeight(this.add.sprite(cx, GAME_HEIGHT - 104, 'timio', 0), 80);
         fitSpriteHeight(this.add.sprite(cx + 90, GAME_HEIGHT - 102, 'celes', 0), 76);
 
-        makeSharpText(this, cx, 58, 'NIVEAU 1 : LA GROTTE TERMINÉ !', {
-          fontSize: '28px', fontStyle: 'bold',
+        makeSharpText(this, cx, 50, 'NIVEAU 1 : LA GROTTE TERMINÉ !', {
+          fontSize: '26px', fontStyle: 'bold',
           color: '#72efdd', stroke: '#090717', strokeThickness: 6
         }).setOrigin(0.5);
 
-        this.add.rectangle(cx, 185, 690, 140, 0x100c24, 0.88).setStrokeStyle(2, 0x72efdd);
+        this.add.rectangle(cx, 186, 760, 152, 0x100c24, 0.92).setStrokeStyle(2.5, 0x72efdd);
         const outroText =
-          "Éblouis par la lumière du jour, Timio, Galathea et Celès découvrent\n" +
+          "Éblouis par la lumière du jour, Timio, Galathea et Célès découvrent\n" +
           "les paysages enchanteurs de Terraria... et le vieil Octavius juché sur\n" +
           "Esibela, sa coccinelle géante !\n\n" +
           "Mais le rugissement de cette bestiole résonne déjà derrière eux...\n" +
           "Chapitre 1 : Arrivée à Terraria — Prochaine étape : Niveau 2 : Vol en coccinelle !";
 
-        makeSharpText(this, cx, 185, outroText, {
-          fontSize: '14px', color: '#ffffff',
+        makeSharpText(this, cx, 186, outroText, {
+          fontSize: '15px', fontStyle: 'bold', color: '#ffffff',
+          stroke: '#06050c', strokeThickness: 2,
           align: 'center', lineSpacing: 5
         }).setOrigin(0.5);
 
-        const replayBtn = this.add.rectangle(cx, 295, 290, 52, 0x5a189a)
+        const replayBtn = this.add.rectangle(cx, 304, 310, 54, 0x5a189a)
           .setStrokeStyle(3, 0xe0aaff)
           .setInteractive({ useHandCursor: true });
 
-        makeSharpText(this, cx, 295, '↺ REJOUER NIVEAU 1', {
-          fontSize: '15px', fontStyle: 'bold', color: '#ffffff'
+        makeSharpText(this, cx, 304, '↺ REJOUER NIVEAU 1', {
+          fontSize: '17px', fontStyle: 'bold', color: '#ffffff',
+          stroke: '#120524', strokeThickness: 3
         }).setOrigin(0.5);
 
         const restart = () => {
           sfx.init();
           sfx.blip();
-          this.scene.start('CaveLevelScene');
+          this.scene.start('IntroScene');
         };
 
         replayBtn.on('pointerdown', restart);
         this.input.on('pointerdown', (pointer) => {
-          if (Math.abs(pointer.x - cx) < 155 && Math.abs(pointer.y - 295) < 35) restart();
+          if (Math.abs(pointer.x - cx) < 165 && Math.abs(pointer.y - 304) < 36) restart();
         });
       }
     }
@@ -1538,7 +1696,7 @@
       height: GAME_HEIGHT,
       pixelArt: true,
       input: {
-        activePointers: 3
+        activePointers: 4
       },
       physics: {
         default: 'arcade',
@@ -1551,7 +1709,7 @@
         mode: Phaser.Scale.FIT,
         autoCenter: Phaser.Scale.CENTER_BOTH
       },
-      scene: [BootScene, TitleScene, MenuScene, CaveLevelScene, VictoryScene]
+      scene: [BootScene, TitleScene, MenuScene, IntroScene, CaveLevelScene, VictoryScene]
     };
 
     new Phaser.Game(config);

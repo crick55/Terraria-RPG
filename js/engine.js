@@ -191,6 +191,8 @@ class GamepadMenuNavigator {
     this.backReleasedOnce = false;
     this.prevPrev = true;
     this.prevNext = true;
+    this.prevConfirm = true;
+    this.prevBack = true;
   }
 
   select(index, playSound = true) {
@@ -225,7 +227,6 @@ class GamepadMenuNavigator {
   update(kbState = {}) {
     if (!this.enabled || !this.items.length) return;
 
-    // Animation de pulsation légère sans créer de tweens infinis
     this.pulseTimer += 0.08;
     const currentItem = this.items[this.selectedIndex];
     if (currentItem && currentItem.focusRing && currentItem.focusRing.visible) {
@@ -256,11 +257,19 @@ class GamepadMenuNavigator {
     if (confirmHeld && !this.prevConfirm && this.confirmReleasedOnce) {
       if (currentItem && typeof currentItem.onActivate === 'function') {
         this.enabled = false;
-        currentItem.onActivate();
+        this.prevConfirm = true;
+        this.scene.time.delayedCall(10, () => {
+          currentItem.onActivate();
+        });
+        return;
       }
     } else if (backHeld && !this.prevBack && this.backReleasedOnce && typeof this.onBack === 'function') {
       this.enabled = false;
-      this.onBack();
+      this.prevBack = true;
+      this.scene.time.delayedCall(10, () => {
+        this.onBack();
+      });
+      return;
     }
 
     this.prevPrev = prevHeld;
@@ -1036,7 +1045,7 @@ class LevelPlayScene extends Phaser.Scene {
     }).setOrigin(0.5).setScrollFactor(0).setDepth(111);
 
     this.pauseBtn.on('pointerup', () => {
-      if (this.isGameOver) return;
+      if (this.isGameOver || this.isLeavingScene) return;
       sfx.init();
       sfx.blip();
       this.togglePause();
@@ -1081,7 +1090,7 @@ class LevelPlayScene extends Phaser.Scene {
       }).setOrigin(0.5).setScrollFactor(0).setDepth(124).setVisible(false);
 
       const trigger = () => {
-        if (!this.isPaused) return;
+        if (!this.isPaused || this.isLeavingScene) return;
         sfx.init();
         sfx.blip();
         onClick();
@@ -1112,22 +1121,28 @@ class LevelPlayScene extends Phaser.Scene {
     makeModalButton(cy + 50, '↺ REDÉMARRER LE NIVEAU', 0x5a189a, 0xe0aaff, () => {
       if (this.isLeavingScene) return;
       this.isLeavingScene = true;
-      this.setPaused(false);
-      this.scene.restart({ levelId: this.levelId });
+      this.isPaused = false;
+      this.anims.resumeAll();
+      this.time.delayedCall(15, () => {
+        this.scene.restart({ levelId: this.levelId });
+      });
     });
 
     makeModalButton(cy + 102, '✕ QUITTER', 0x4a1525, 0xff758f, () => {
       if (this.isLeavingScene) return;
       this.isLeavingScene = true;
-      this.setPaused(false);
-      this.scene.start('MenuScene');
+      this.isPaused = false;
+      this.anims.resumeAll();
+      this.time.delayedCall(15, () => {
+        this.scene.start('MenuScene');
+      });
     });
 
     this.pauseNav = new GamepadMenuNavigator(this, pauseNavItems, {
       axis: 'vertical',
       initialIndex: 0,
       onBack: () => {
-        if (this.isPaused) {
+        if (this.isPaused && !this.isLeavingScene) {
           sfx.init();
           sfx.blip();
           this.setPaused(false);
@@ -1174,7 +1189,7 @@ class LevelPlayScene extends Phaser.Scene {
   }
 
   togglePause() {
-    if (this.isGameOver) return;
+    if (this.isGameOver || this.isLeavingScene) return;
     this.setPaused(!this.isPaused);
   }
 
@@ -1358,7 +1373,10 @@ class LevelPlayScene extends Phaser.Scene {
       restartBtn.disableInteractive();
       sfx.init();
       sfx.blip();
-      this.scene.restart({ levelId: this.levelId });
+      this.anims.resumeAll();
+      this.time.delayedCall(15, () => {
+        this.scene.restart({ levelId: this.levelId });
+      });
     };
 
     restartBtn.on('pointerup', confirmRestart);
@@ -1827,7 +1845,7 @@ class LevelPlayScene extends Phaser.Scene {
     this.pollHeldTouchButtons();
     this.pollGamepad();
 
-    if (this.isPaused || this.isGameOver) {
+    if (this.isPaused || this.isGameOver || this.isLeavingScene) {
       this.resetJustPressed();
       return;
     }

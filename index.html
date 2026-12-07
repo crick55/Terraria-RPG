@@ -447,7 +447,6 @@
           color: '#f5ebff', stroke: '#120826', strokeThickness: 5
         }).setOrigin(0.5);
 
-        // Bouton principal : Lancer le jeu
         const playBtn = this.add.rectangle(cx, 118, 310, 50, 0x6a1b9a, 0.95)
           .setStrokeStyle(2.5, 0xe9d5ff)
           .setInteractive({ useHandCursor: true });
@@ -461,7 +460,6 @@
           scaleX: 1.03, scaleY: 1.03, duration: 800, yoyo: true, repeat: -1
         });
 
-        // Cadre Choix des chapitres (évolutif au fil de l'aventure)
         this.add.rectangle(cx, 278, 660, 212, 0x0d091f, 0.78)
           .setStrokeStyle(1.5, 0x9d4edd, 0.85);
 
@@ -523,7 +521,6 @@
           }
         });
 
-        // Retour page de garde
         const backBtn = this.add.rectangle(cx, 424, 190, 34, 0x18122e, 0.85)
           .setStrokeStyle(1, 0x8b6fd6)
           .setInteractive({ useHandCursor: true });
@@ -614,10 +611,8 @@
             this.spores.push(sp);
           }
 
-          this.buildClimbWallAndExit();
-
-          this.platforms = this.physics.add.staticGroup();
-          this.buildLevelGeometry();
+          this.interactables = [];
+          this.shoes = this.physics.add.group();
 
           this.waterZones = [
             new Phaser.Geom.Rectangle(864, FLOOR_Y - 4, 576, 108),
@@ -626,8 +621,10 @@
           ];
           this.waterGraphics = this.add.graphics().setDepth(15);
 
-          this.interactables = [];
-          this.shoes = this.physics.add.group();
+          this.buildClimbWallAndExit();
+
+          this.platforms = this.physics.add.staticGroup();
+          this.buildLevelGeometry();
 
           this.currentAct = 1;
           this.activeHeroKey = 'timio';
@@ -825,6 +822,7 @@
       }
 
       drawAnimatedWater(time) {
+        if (!this.waterGraphics || !this.waterZones) return;
         this.waterGraphics.clear();
         this.waterZones.forEach(z => {
           this.waterGraphics.fillStyle(0x0077b6, 0.56);
@@ -1051,7 +1049,7 @@
         this.pollHeldTouchButtons();
 
         const camX = this.cameras.main.scrollX;
-        this.bgCave.tilePositionX = camX * 0.35;
+        if (this.bgCave) this.bgCave.tilePositionX = camX * 0.35;
 
         this.drawAnimatedWater(time);
 
@@ -1421,6 +1419,7 @@
       }
 
       updateDarknessMask() {
+        if (!this.darknessRT || !this.lightBrush) return;
         this.darknessRT.clear();
         if (this.currentAct !== 1) return;
 

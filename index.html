@@ -757,12 +757,13 @@
           }
         });
 
+        // Porte de sortie à x = 6560 + mur de fond qui court jusqu'à la toute fin (6800)
         const doorY = FLOOR_Y - 60;
         this.secretDoor = this.add.image(6560, doorY, 'cave_door_closed').setDepth(8);
         this.doorGlow = this.add.circle(6560, doorY, 52, 0x72efdd, 0.14).setDepth(7).setVisible(false);
         this.doorOpen = false;
 
-        for (let x = 6600; x < 6664; x += 32) {
+        for (let x = 6600; x < this.worldWidth; x += 32) {
           this.add.image(x + 16, 16, 'rock_top').setDepth(6);
           for (let y = 32; y < FLOOR_Y; y += 32) {
             this.add.image(x + 16, y + 16, 'rock_deep').setDepth(6);
@@ -1260,7 +1261,7 @@
           this.setActionButtonVisible(true);
           this.heroPortrait.setFrame(2);
           this.heroNameText.setText('CELÈS — Ch.1 Niv.1').setColor('#ff9ebb');
-          this.objectiveText.setText(`Brutus te suit ! ${actionKeyLabel} : Flash`);
+          this.objectiveText.setText(`Cette bestiole te suit ! ${actionKeyLabel} : Flash`);
 
           this.brutus.setPosition(2620, FLOOR_Y - 50);
           this.brutus.setFlipX(true);
@@ -1270,9 +1271,9 @@
           sfx.roar();
 
           this.startDialogue([
-            { speaker: 'CELÈS', portraitFrame: 2, color: '#ff9ebb', text: "Timio, tu m'as retrouvée ! Regarde ces petites lucioles qui dansent en haut, elles éclairent un peu la galerie... mais Brutus arrive !" },
+            { speaker: 'CELÈS', portraitFrame: 2, color: '#ff9ebb', text: "Timio, tu m'as retrouvée ! Regarde ces petites lucioles qui dansent en haut, elles éclairent un peu la galerie... mais regarde derrière toi !" },
             { speaker: 'BRUTUS', portraitFrame: 3, color: '#ff595e', text: "GROOOAAAAAAH !!" },
-            { speaker: 'CELÈS', portraitFrame: 2, color: '#ff9ebb', text: `Il nous suit partout ! Utilise le FLASH (${actionKeyLabel}) pour l'aveugler et passe au-dessus ou devant lui !` }
+            { speaker: 'CELÈS', portraitFrame: 2, color: '#ff9ebb', text: `Cet homme des cavernes nous suit partout ! Utilise le FLASH (${actionKeyLabel}) pour l'aveugler et passe au-dessus ou devant lui !` }
           ], () => {
             this.brutusState = 'pursuit';
             this.cameras.main.shake(260, 0.012);
@@ -1291,7 +1292,7 @@
           this.setActionButtonVisible(true);
           this.heroPortrait.setFrame(1);
           this.heroNameText.setText('GALATHEA — Ch.1 Niv.1').setColor('#72efdd');
-          this.objectiveText.setText(`${actionKeyLabel} : Lance ta chaussure sur Brutus !`);
+          this.objectiveText.setText(`${actionKeyLabel} : Lance ta chaussure sur cette bestiole !`);
 
           this.brutus.setPosition(4960, FLOOR_Y - 50);
           this.brutus.setFlipX(true);
@@ -1300,7 +1301,7 @@
           this.brutusBlindTimer = 0;
 
           this.startDialogue([
-            { speaker: 'GALATHEA', portraitFrame: 1, color: '#72efdd', text: "Celès, passe derrière moi ! Hors de question que cette brute abîme mon brushing !" },
+            { speaker: 'GALATHEA', portraitFrame: 1, color: '#72efdd', text: "Celès, passe derrière moi ! Hors de question que cette bestiole abîme mon brushing !" },
             { speaker: 'GALATHEA', portraitFrame: 1, color: '#72efdd', text: `Goûte à ma chaussure (${actionKeyLabel}) !` }
           ]);
         }
@@ -1379,7 +1380,7 @@
 
           this.startDialogue([
             { speaker: 'BRUTUS', portraitFrame: 3, color: '#ff595e', text: "AÏE !! Qu'est-ce que c'est que ce projectile infernal ?!" },
-            { speaker: 'GALATHEA', portraitFrame: 1, color: '#72efdd', text: "Il est étourdi, profitons-en pour avancer, je vois une arche de sortie au loin !" }
+            { speaker: 'GALATHEA', portraitFrame: 1, color: '#72efdd', text: "Cette bestiole est étourdie, profitons-en pour avancer, je vois une arche de sortie au loin !" }
           ]);
         }
       }
@@ -1388,7 +1389,7 @@
         const actionKeyLabel = this.isDesktop ? 'Touche E' : 'Bouton ACTION';
         if (this.brutusState === 'pursuit') {
           sfx.roar();
-          this.respawnAtCheckpoint(`Brutus t'a rattrapée ! Utilise le FLASH (${actionKeyLabel}) pour le ralentir !`);
+          this.respawnAtCheckpoint(`Cet homme des cavernes t'a rattrapée ! Utilise le FLASH (${actionKeyLabel}) pour le ralentir !`);
         }
       }
 
@@ -1494,7 +1495,7 @@
           "Éblouis par la lumière du jour, Timio, Galathea et Celès découvrent\n" +
           "les paysages enchanteurs de Terraria... et le vieil Octavius juché sur\n" +
           "Esibela, sa coccinelle géante !\n\n" +
-          "Mais le rugissement de Brutus résonne déjà derrière eux...\n" +
+          "Mais le rugissement de cette bestiole résonne déjà derrière eux...\n" +
           "Chapitre 1 : Arrivée à Terraria — Prochaine étape : Niveau 2 : Vol en coccinelle !";
 
         makeSharpText(this, cx, 185, outroText, {

@@ -644,6 +644,7 @@ class LevelPlayScene extends Phaser.Scene {
       this.isPaused = false;
       this.isLeavingScene = false;
       this.isGameOver = false;
+      this.onGameOverConfirm = null;
       this.invulnerableUntil = 0;
       this.actionAnimLock = false;
       this.maxLives = this.levelConfig.maxLives || 3;
@@ -1012,25 +1013,50 @@ class LevelPlayScene extends Phaser.Scene {
     this.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x05040c, 0.84)
       .setScrollFactor(0).setDepth(130);
 
-    this.add.rectangle(cx, cy, 460, 164, 0x160924, 0.98)
+    this.add.rectangle(cx, cy, 480, 214, 0x160924, 0.98)
       .setStrokeStyle(3, 0xff3b5c)
       .setScrollFactor(0).setDepth(131);
 
-    makeSharpText(this, cx, cy - 32, 'PLUS DE VIES !', {
+    makeSharpText(this, cx, cy - 64, 'PLUS DE VIES !', {
       fontSize: '26px', fontStyle: 'bold', color: '#ff595e',
       stroke: '#06050c', strokeThickness: 4
     }).setOrigin(0.5).setScrollFactor(0).setDepth(132);
 
-    makeSharpText(this, cx, cy + 18, 'Tu as perdu tes 3 cœurs...\nRecommencement du niveau depuis le début !', {
-      fontSize: '15px', fontStyle: 'bold', color: '#ffffff',
+    makeSharpText(this, cx, cy - 16, 'Tu as perdu tes 3 cœurs...\nAppuie ci-dessous pour recommencer le niveau.', {
+      fontSize: '14.5px', fontStyle: 'bold', color: '#ffffff',
       align: 'center', lineSpacing: 5,
       stroke: '#06050c', strokeThickness: 2.5
     }).setOrigin(0.5).setScrollFactor(0).setDepth(132);
 
-    this.time.delayedCall(2200, () => {
-      if (this.isLeavingScene) return;
-      this.isLeavingScene = true;
-      this.scene.restart({ levelId: this.levelId });
+    const restartBtn = this.add.rectangle(cx, cy + 54, 320, 48, 0x6a1b9a, 0.98)
+      .setStrokeStyle(2.5, 0xe9d5ff)
+      .setScrollFactor(0)
+      .setDepth(133)
+      .setInteractive({ useHandCursor: true });
+
+    makeSharpText(this, cx, cy + 54, '↺ RECOMMENCER LE NIVEAU', {
+      fontSize: '15.5px', fontStyle: 'bold', color: '#ffffff',
+      stroke: '#120524', strokeThickness: 3
+    }).setOrigin(0.5).setScrollFactor(0).setDepth(134);
+
+    // Petit délai de 400 ms pour éviter de valider par mégarde si le joueur appuyait déjà au moment du Game Over
+    this.time.delayedCall(400, () => {
+      if (!this.isGameOver || this.isLeavingScene) return;
+
+      const confirmRestart = () => {
+        if (this.isLeavingScene) return;
+        this.isLeavingScene = true;
+        this.onGameOverConfirm = null;
+        restartBtn.disableInteractive();
+        sfx.init();
+        sfx.blip();
+        this.scene.restart({ levelId: this.levelId });
+      };
+
+      this.onGameOverConfirm = confirmRestart;
+      restartBtn.on('pointerup', confirmRestart);
+      this.input.keyboard.once('keydown-ENTER', confirmRestart);
+      this.input.keyboard.once('keydown-SPACE', confirmRestart);
     });
   }
 
@@ -1320,7 +1346,22 @@ class LevelPlayScene extends Phaser.Scene {
     }
     this.prevPadStart = startDown;
 
-    if (this.isPaused || this.isGameOver) return;
+    const jumpDown = isBtnDown(0) || !!pad.A;
+    const actionDown = isBtnDown(2) || isBtnDown(1) || !!pad.X || !!pad.B;
+    const ultDown = isBtnDown(3) || !!pad.Y;
+
+    // Validation manette sur l'écran "Plus de vies !" avec Croix (×) ou Options
+    if (this.isGameOver) {
+      if (this.onGameOverConfirm && ((jumpDown && !this.prevPadA) || (startDown && !this.prevPadStart))) {
+        this.onGameOverConfirm();
+      }
+      this.prevPadA = jumpDown;
+      this.prevPadX = actionDown;
+      this.prevPadY = ultDown;
+      return;
+    }
+
+    if (this.isPaused) return;
 
     const deadzone = 0.32;
     const axisX = (pad.axes && pad.axes.length > 0) ? pad.axes[0].getValue() : 0;
@@ -1333,10 +1374,6 @@ class LevelPlayScene extends Phaser.Scene {
     if (axisY > deadzone || pad.down || isBtnDown(13)) controls.down = true;
 
     // DualShock : 0 = Croix (×) Saut | 2 = Carré (□) & 1 = Rond (○) Action | 3 = Triangle (△) Ultime
-    const jumpDown = isBtnDown(0) || !!pad.A;
-    const actionDown = isBtnDown(2) || isBtnDown(1) || !!pad.X || !!pad.B;
-    const ultDown = isBtnDown(3) || !!pad.Y;
-
     if (jumpDown && !this.prevPadA) {
       sfx.init();
       if (this.dialogueActive) { sfx.blip(); this.advanceDialogue(); }

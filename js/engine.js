@@ -640,6 +640,7 @@ class LevelPlayScene extends Phaser.Scene {
       this.prevPadB = false;
       this.prevPadY = false;
       this.prevPadStart = false;
+      this.lastGamepadConnected = null;
 
       this.isPaused = false;
       this.isLeavingScene = false;
@@ -913,7 +914,6 @@ class LevelPlayScene extends Phaser.Scene {
       stroke: '#06050c', strokeThickness: 2.5, wordWrap: { width: 395 }
     });
 
-    // Cadre des 3 cœurs de vie entre le panneau personnage et le bouton PAUSE
     const livesCenterX = 608;
     const livesBg = this.add.rectangle(livesCenterX, 34, 146, 40, 0x100c24, 0.95)
       .setStrokeStyle(2, 0x9d4edd);
@@ -925,7 +925,6 @@ class LevelPlayScene extends Phaser.Scene {
       this.heartSprites.push(heart);
     }
 
-    // Jauge d'oxygène placée juste sous les 3 cœurs quand le héros nage
     this.oxygenBg = this.add.rectangle(livesCenterX, 66, 146, 14, 0x090717, 0.95)
       .setStrokeStyle(2, 0x72efdd).setVisible(false);
     this.oxygenBar = this.add.rectangle(livesCenterX - 70, 66, 140, 8, 0x72efdd)
@@ -1010,37 +1009,43 @@ class LevelPlayScene extends Phaser.Scene {
     const cx = GAME_WIDTH / 2;
     const cy = GAME_HEIGHT / 2;
 
-    this.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x05040c, 0.84)
+    this.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x05040c, 0.86)
       .setScrollFactor(0).setDepth(130);
 
-    this.add.rectangle(cx, cy, 480, 214, 0x160924, 0.98)
+    this.add.rectangle(cx, cy, 500, 246, 0x160924, 0.98)
       .setStrokeStyle(3, 0xff3b5c)
       .setScrollFactor(0).setDepth(131);
 
-    makeSharpText(this, cx, cy - 64, 'PLUS DE VIES !', {
-      fontSize: '26px', fontStyle: 'bold', color: '#ff595e',
+    makeSharpText(this, cx, cy - 78, 'PLUS DE VIES !', {
+      fontSize: '28px', fontStyle: 'bold', color: '#ff595e',
       stroke: '#06050c', strokeThickness: 4
     }).setOrigin(0.5).setScrollFactor(0).setDepth(132);
 
-    makeSharpText(this, cx, cy - 16, 'Tu as perdu tes 3 cœurs...\nAppuie ci-dessous pour recommencer le niveau.', {
+    makeSharpText(this, cx, cy - 22, 'Tu as perdu tes 3 cœurs...\nAppuie sur le bouton pour recommencer le niveau.', {
       fontSize: '14.5px', fontStyle: 'bold', color: '#ffffff',
-      align: 'center', lineSpacing: 5,
+      align: 'center', lineSpacing: 6,
       stroke: '#06050c', strokeThickness: 2.5
     }).setOrigin(0.5).setScrollFactor(0).setDepth(132);
 
-    const restartBtn = this.add.rectangle(cx, cy + 54, 320, 48, 0x6a1b9a, 0.98)
+    const btnW = 330;
+    const btnH = 52;
+    const btnY = cy + 62;
+    const restartBtn = this.add.rectangle(cx, btnY, btnW, btnH, 0x6a1b9a, 0.98)
       .setStrokeStyle(2.5, 0xe9d5ff)
       .setScrollFactor(0)
       .setDepth(133)
-      .setInteractive({ useHandCursor: true });
+      .setInteractive(new Phaser.Geom.Rectangle(0, 0, btnW, btnH), Phaser.Geom.Rectangle.Contains);
 
-    makeSharpText(this, cx, cy + 54, '↺ RECOMMENCER LE NIVEAU', {
-      fontSize: '15.5px', fontStyle: 'bold', color: '#ffffff',
+    if (restartBtn.input) {
+      restartBtn.input.cursor = 'pointer';
+    }
+
+    makeSharpText(this, cx, btnY, '↺ RECOMMENCER LE NIVEAU', {
+      fontSize: '16px', fontStyle: 'bold', color: '#ffffff',
       stroke: '#120524', strokeThickness: 3
     }).setOrigin(0.5).setScrollFactor(0).setDepth(134);
 
-    // Petit délai de 400 ms pour éviter de valider par mégarde si le joueur appuyait déjà au moment du Game Over
-    this.time.delayedCall(400, () => {
+    this.time.delayedCall(350, () => {
       if (!this.isGameOver || this.isLeavingScene) return;
 
       const confirmRestart = () => {
@@ -1060,7 +1065,6 @@ class LevelPlayScene extends Phaser.Scene {
     });
   }
 
-  // Utilisé uniquement par le bouton "Checkpoint" du menu Pause
   goToCheckpoint(msg) {
     if (this.isGameOver) return;
     this.isClimbing = false;
@@ -1075,16 +1079,12 @@ class LevelPlayScene extends Phaser.Scene {
     this.objectiveText.setText(msg);
   }
 
-  // Perte de 1 cœur en jeu :
-  // - Sur un coup ennemi : reste sur place avec recul + invulnérabilité temporaire
-  // - Sur une noyade ou chute : repart juste avant l'obstacle (lastSafePosition)
   respawnAtCheckpoint(msg, options = {}) {
     if (this.isGameOver) return;
 
     const cfgOpts = typeof options === 'boolean' ? {} : (options || {});
     const isHazardReset = !!cfgOpts.repositionSafe;
 
-    // Évite la double perte de cœur pendant la fenêtre d'invulnérabilité (sauf chute/noyade)
     if (!isHazardReset && this.time.now < this.invulnerableUntil) return;
     this.invulnerableUntil = this.time.now + 1800;
 
@@ -1099,7 +1099,6 @@ class LevelPlayScene extends Phaser.Scene {
     sfx.hurt();
     this.cameras.main.shake(220, 0.012);
 
-    // Clignotement pendant les 1,8 s d'invulnérabilité
     this.tweens.killTweensOf(this.player);
     this.player.setAlpha(1);
     this.tweens.add({
@@ -1112,7 +1111,6 @@ class LevelPlayScene extends Phaser.Scene {
     });
 
     if (isHazardReset) {
-      // Noyade ou gouffre : on repose le héros sur la dernière terre ferme avant l'obstacle
       this.isClimbing = false;
       this.player.body.setGravityY(0);
       const safeX = (this.lastSafePosition && this.lastSafePosition.x) || this.checkpoint.x;
@@ -1122,7 +1120,6 @@ class LevelPlayScene extends Phaser.Scene {
       this.oxygen = 100;
       this.updateOxygenUI(false);
     } else {
-      // Coup reçu : on reste exactement au même endroit avec un petit recul
       const knockDir = this.player.flipX ? 1 : -1;
       this.player.setVelocity(knockDir * 170, -190);
     }
@@ -1161,11 +1158,11 @@ class LevelPlayScene extends Phaser.Scene {
     this.joystickPointerId = null;
 
     if (!this.isMobile) {
-      this.add.rectangle(GAME_WIDTH - 255, GAME_HEIGHT - 22, 490, 28, 0x090717, 0.85)
+      this.add.rectangle(GAME_WIDTH - 320, GAME_HEIGHT - 22, 620, 28, 0x090717, 0.88)
         .setStrokeStyle(1.5, 0x7b2cbf, 0.85)
         .setScrollFactor(0).setDepth(uiDepth);
 
-      makeSharpText(this, GAME_WIDTH - 255, GAME_HEIGHT - 22, '◀ ▶ / Stick | × Saut | □ Action | △ Ultime | Options/ÉCHAP Pause', {
+      this.controlsHintText = makeSharpText(this, GAME_WIDTH - 320, GAME_HEIGHT - 22, '◀ ▶ / Stick | × Saut | □ Action | △ Ultime | 🎮 Appuie sur PS / ×', {
         fontSize: '11.5px', fontStyle: 'bold', color: '#ffffff'
       }).setOrigin(0.5).setScrollFactor(0).setDepth(uiDepth + 1);
       return;
@@ -1321,8 +1318,34 @@ class LevelPlayScene extends Phaser.Scene {
     }
   }
 
+  getActiveNativeGamepad() {
+    if (!navigator || typeof navigator.getGamepads !== 'function') return null;
+    const list = navigator.getGamepads();
+    if (!list) return null;
+    let fallback = null;
+    for (let i = 0; i < list.length; i++) {
+      const gp = list[i];
+      if (!gp || !gp.connected) continue;
+      // Priorité à la manette DualSense / DualShock ayant tous ses boutons (ignore les faux capteurs)
+      if (gp.buttons && gp.buttons.length >= 10) return gp;
+      if (!fallback) fallback = gp;
+    }
+    return fallback;
+  }
+
   pollGamepad() {
-    if (!this.input.gamepad || this.input.gamepad.total === 0) {
+    const pad = this.getActiveNativeGamepad();
+    const isConnected = !!pad;
+
+    if (isConnected !== this.lastGamepadConnected) {
+      this.lastGamepadConnected = isConnected;
+      if (this.controlsHintText) {
+        const status = isConnected ? '🎮 DualSense OK' : '🎮 Appuie sur PS / ×';
+        this.controlsHintText.setText(`◀ ▶ / Stick | × Saut | □ Action | △ Ultime | ${status}`);
+      }
+    }
+
+    if (!pad) {
       this.prevPadA = false;
       this.prevPadX = false;
       this.prevPadB = false;
@@ -1331,28 +1354,23 @@ class LevelPlayScene extends Phaser.Scene {
       return;
     }
 
-    const pads = this.input.gamepad.gamepads || [];
-    const pad = this.input.gamepad.pad1 || pads.find(p => p && p.connected);
-    if (!pad) return;
-
-    const isBtnDown = (index) => !!(pad.buttons && pad.buttons[index] && pad.buttons[index].pressed);
+    const isBtnDown = (index) => {
+      const btn = pad.buttons && pad.buttons[index];
+      return !!(btn && (btn.pressed || btn.value > 0.5));
+    };
 
     // Options (9) ou bouton PS (16) pour Pause
     const startDown = isBtnDown(9) || isBtnDown(16);
-    if (startDown && !this.prevPadStart) {
-      sfx.init();
-      sfx.blip();
-      this.togglePause();
-    }
+    const startJustPressed = startDown && !this.prevPadStart;
     this.prevPadStart = startDown;
 
-    const jumpDown = isBtnDown(0) || !!pad.A;
-    const actionDown = isBtnDown(2) || isBtnDown(1) || !!pad.X || !!pad.B;
-    const ultDown = isBtnDown(3) || !!pad.Y;
+    // DualSense : 0 = Croix (×) Saut | 2 = Carré (□) & 1 = Rond (○) Action | 3 = Triangle (△) Ultime
+    const jumpDown = isBtnDown(0);
+    const actionDown = isBtnDown(2) || isBtnDown(1);
+    const ultDown = isBtnDown(3);
 
-    // Validation manette sur l'écran "Plus de vies !" avec Croix (×) ou Options
     if (this.isGameOver) {
-      if (this.onGameOverConfirm && ((jumpDown && !this.prevPadA) || (startDown && !this.prevPadStart))) {
+      if (this.onGameOverConfirm && ((jumpDown && !this.prevPadA) || startJustPressed)) {
         this.onGameOverConfirm();
       }
       this.prevPadA = jumpDown;
@@ -1361,19 +1379,48 @@ class LevelPlayScene extends Phaser.Scene {
       return;
     }
 
-    if (this.isPaused) return;
+    if (startJustPressed) {
+      sfx.init();
+      sfx.blip();
+      this.togglePause();
+    }
 
-    const deadzone = 0.32;
-    const axisX = (pad.axes && pad.axes.length > 0) ? pad.axes[0].getValue() : 0;
-    const axisY = (pad.axes && pad.axes.length > 1) ? pad.axes[1].getValue() : 0;
+    if (this.isPaused) {
+      this.prevPadA = jumpDown;
+      this.prevPadX = actionDown;
+      this.prevPadY = ultDown;
+      return;
+    }
 
-    // Stick gauche OU Croix directionnelle DualShock (14=Gauche, 15=Droite, 12=Haut, 13=Bas)
-    if (axisX < -deadzone || pad.left || isBtnDown(14)) controls.left = true;
-    if (axisX > deadzone || pad.right || isBtnDown(15)) controls.right = true;
-    if (axisY < -deadzone || pad.up || isBtnDown(12)) controls.up = true;
-    if (axisY > deadzone || pad.down || isBtnDown(13)) controls.down = true;
+    const deadzone = 0.25;
+    const axes = pad.axes || [];
+    const axisX = axes.length > 0 ? axes[0] : 0;
+    const axisY = axes.length > 1 ? axes[1] : 0;
 
-    // DualShock : 0 = Croix (×) Saut | 2 = Carré (□) & 1 = Rond (○) Action | 3 = Triangle (△) Ultime
+    // Lecture du Hat/POV (axes[9]) utilisé par les DualShock/DualSense en Bluetooth sur Windows
+    let povLeft = false;
+    let povRight = false;
+    let povUp = false;
+    let povDown = false;
+    if (axes.length > 9) {
+      const pov = axes[9];
+      if (pov >= -1.05 && pov <= 1.05) {
+        if (Math.abs(pov - (-1.0)) < 0.15) povUp = true;
+        else if (Math.abs(pov - (-0.714)) < 0.15) { povUp = true; povRight = true; }
+        else if (Math.abs(pov - (-0.428)) < 0.15) povRight = true;
+        else if (Math.abs(pov - (-0.143)) < 0.15) { povDown = true; povRight = true; }
+        else if (Math.abs(pov - 0.143) < 0.15) povDown = true;
+        else if (Math.abs(pov - 0.428) < 0.15) { povDown = true; povLeft = true; }
+        else if (Math.abs(pov - 0.714) < 0.15) povLeft = true;
+        else if (Math.abs(pov - 1.0) < 0.15) { povUp = true; povLeft = true; }
+      }
+    }
+
+    if (axisX < -deadzone || isBtnDown(14) || povLeft) controls.left = true;
+    if (axisX > deadzone || isBtnDown(15) || povRight) controls.right = true;
+    if (axisY < -deadzone || isBtnDown(12) || povUp) controls.up = true;
+    if (axisY > deadzone || isBtnDown(13) || povDown) controls.down = true;
+
     if (jumpDown && !this.prevPadA) {
       sfx.init();
       if (this.dialogueActive) { sfx.blip(); this.advanceDialogue(); }
@@ -1513,7 +1560,6 @@ class LevelPlayScene extends Phaser.Scene {
     }
     this.wasUnderwater = isUnderwater;
 
-    // Mémorise en continu la dernière position sûre hors de l'eau (terre ferme ou plateforme)
     if (!isUnderwater && !this.isClimbing && this.player.body.blocked.down && this.player.y <= this.floorY + 8) {
       this.lastSafePosition = { x: this.player.x, y: this.player.y };
     }

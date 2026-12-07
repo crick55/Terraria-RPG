@@ -575,46 +575,42 @@
 
         drawCaveBackdrop(this, cx, cy, 0.48);
 
-        makeSharpText(this, cx, 36, 'CHAPITRE 1 — NIVEAU 1 : LA GROTTE', {
-          fontSize: '21px', fontStyle: 'bold',
+        makeSharpText(this, cx, 44, 'CHAPITRE 1 — NIVEAU 1 : LA GROTTE', {
+          fontSize: '20px', fontStyle: 'bold',
           color: '#72efdd', stroke: '#070510', strokeThickness: 5
         }).setOrigin(0.5);
 
-        this.add.rectangle(cx, 202, 780, 244, 0x0d091f, 0.93)
+        this.add.rectangle(cx, 208, 780, 232, 0x0d091f, 0.94)
           .setStrokeStyle(2, 0x9d4edd);
 
         if (this.textures.exists('portraits')) {
-          fitSpriteHeight(this.add.sprite(cx - 305, 134, 'portraits', 0), PORTRAIT_TARGET_H);
-          fitSpriteHeight(this.add.sprite(cx - 305, 202, 'portraits', 2), PORTRAIT_TARGET_H);
-          fitSpriteHeight(this.add.sprite(cx - 305, 270, 'portraits', 1), PORTRAIT_TARGET_H);
+          fitSpriteHeight(this.add.sprite(cx - 310, 142, 'portraits', 0), PORTRAIT_TARGET_H);
+          fitSpriteHeight(this.add.sprite(cx - 310, 208, 'portraits', 2), PORTRAIT_TARGET_H);
+          fitSpriteHeight(this.add.sprite(cx - 310, 274, 'portraits', 1), PORTRAIT_TARGET_H);
         }
 
         const storyLines =
-          "Pour l'anniversaire de Timio, ses deux meilleures amies aménagent la cabane\n" +
-          "en bois douillette au fond de son jardin avec des objets qu'elles ont\n" +
-          "dénichés spécialement pour lui. Il y trouve une carte en bois aux drôles\n" +
-          "de runes, la lit sans effet. Le trio s'endort dans la cabane... Mais celle-ci\n" +
-          "s'effondre dans la nuit et nos amis se réveillent bien loin de là.";
+          "Pour l'anniversaire de Timio, ses deux meilleures amies aménagent la cabane en bois de Timio, au fond de son jardin, avec des objets qu'elles ont dénichés spécialement pour lui. Il y trouve une carte en bois aux drôles de runes, la lit sans effet. Le trio s'endort dans la cabane... Mais celle-ci s'effondre dans la nuit et nos amis se réveillent bien loin de là.";
 
-        makeSharpText(this, cx - 245, 202, storyLines, {
+        makeSharpText(this, cx - 245, 208, storyLines, {
           fontSize: '15px', fontStyle: 'bold', color: '#ffffff',
-          lineSpacing: 5, wordWrap: { width: 595 }
+          lineSpacing: 7, wordWrap: { width: 615 }
         }).setOrigin(0, 0.5);
 
-        const enterBtn = this.add.rectangle(cx + 125, 388, 340, 54, 0x6a1b9a, 0.96)
+        const enterBtn = this.add.rectangle(cx + 125, 392, 340, 52, 0x6a1b9a, 0.96)
           .setStrokeStyle(3, 0xe9d5ff)
           .setInteractive({ useHandCursor: true });
 
-        makeSharpText(this, cx + 125, 388, '▶ ENTRER DANS LA GROTTE', {
+        makeSharpText(this, cx + 125, 392, '▶ ENTRER DANS LA GROTTE', {
           fontSize: '17px', fontStyle: 'bold', color: '#ffffff',
           stroke: '#120524', strokeThickness: 3
         }).setOrigin(0.5);
 
-        const menuBtn = this.add.rectangle(cx - 205, 388, 230, 54, 0x18122e, 0.92)
+        const menuBtn = this.add.rectangle(cx - 205, 392, 230, 52, 0x18122e, 0.92)
           .setStrokeStyle(2, 0x8b6fd6)
           .setInteractive({ useHandCursor: true });
 
-        makeSharpText(this, cx - 205, 388, '◀ MENU', {
+        makeSharpText(this, cx - 205, 392, '◀ MENU', {
           fontSize: '16px', fontStyle: 'bold', color: '#e6dcff'
         }).setOrigin(0.5);
 
@@ -1708,16 +1704,12 @@
 
         this.add.rectangle(cx, 186, 760, 152, 0x100c24, 0.92).setStrokeStyle(2.5, 0x72efdd);
         const outroText =
-          "Éblouis par la lumière du jour, Timio, Galathea et Célès découvrent\n" +
-          "les paysages enchanteurs de Terraria... et le vieil Octavius juché sur\n" +
-          "Esibela, sa coccinelle géante !\n\n" +
-          "Mais le rugissement de cette bestiole résonne déjà derrière eux...\n" +
-          "Chapitre 1 : Arrivée à Terraria — Prochaine étape : Niveau 2 : Vol en coccinelle !";
+          "Éblouis par la lumière du jour, Timio, Galathea et Célès découvrent les paysages enchanteurs de Terraria... et le vieil Octavius juché sur Esibela, sa coccinelle géante !\n\nMais le rugissement de cette bestiole résonne déjà derrière eux...\nChapitre 1 : Arrivée à Terraria — Prochaine étape : Niveau 2 : Vol en coccinelle !";
 
         makeSharpText(this, cx, 186, outroText, {
           fontSize: '15px', fontStyle: 'bold', color: '#ffffff',
           stroke: '#06050c', strokeThickness: 2,
-          align: 'center', lineSpacing: 5
+          align: 'center', lineSpacing: 5, wordWrap: { width: 720 }
         }).setOrigin(0.5);
 
         const replayBtn = this.add.rectangle(cx, 304, 310, 54, 0x5a189a)

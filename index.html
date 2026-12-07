@@ -427,9 +427,7 @@
           startBtn.disableInteractive();
           sfx.init();
           sfx.blip();
-          this.time.delayedCall(40, () => {
-            this.scene.start('CaveLevelScene');
-          });
+          this.scene.start('CaveLevelScene');
         };
 
         startBtn.on('pointerdown', launchGame);
@@ -445,139 +443,146 @@
       constructor() { super('CaveLevelScene'); }
 
       create() {
-        this.input.addPointer(2);
+        try {
+          this.input.addPointer(2);
 
-        this.isDesktop = !!(this.sys.game.device && this.sys.game.device.os && this.sys.game.device.os.desktop);
+          this.isDesktop = !!(this.sys.game.device && this.sys.game.device.os && this.sys.game.device.os.desktop);
 
-        controls.left = false;
-        controls.right = false;
-        controls.jumpJustPressed = false;
-        controls.actionJustPressed = false;
-        controls.ultimateJustPressed = false;
+          controls.left = false;
+          controls.right = false;
+          controls.jumpJustPressed = false;
+          controls.actionJustPressed = false;
+          controls.ultimateJustPressed = false;
 
-        this.worldWidth = 6800;
-        this.worldHeight = 480;
-        this.physics.world.setBounds(0, 0, this.worldWidth, this.worldHeight);
+          this.worldWidth = 6800;
+          this.worldHeight = 480;
+          this.physics.world.setBounds(0, 0, this.worldWidth, this.worldHeight);
 
-        if (this.textures.exists('fond_grotte')) {
-          const bgTex = this.textures.get('fond_grotte').getSourceImage();
-          const bgScale = bgTex && bgTex.height ? (GAME_HEIGHT / bgTex.height) : 1;
-          this.bgCave = this.add.tileSprite(0, 0, GAME_WIDTH, GAME_HEIGHT, 'fond_grotte')
-            .setOrigin(0, 0)
-            .setScrollFactor(0)
-            .setTileScale(bgScale, bgScale);
-        } else {
-          this.bgCave = this.add.tileSprite(0, 0, GAME_WIDTH, GAME_HEIGHT, 'rune_wall')
-            .setOrigin(0, 0)
-            .setScrollFactor(0);
-        }
+          if (this.textures.exists('fond_grotte')) {
+            const bgTex = this.textures.get('fond_grotte').getSourceImage();
+            const bgScale = bgTex && bgTex.height ? (GAME_HEIGHT / bgTex.height) : 1;
+            this.bgCave = this.add.tileSprite(0, 0, GAME_WIDTH, GAME_HEIGHT, 'fond_grotte')
+              .setOrigin(0, 0)
+              .setScrollFactor(0)
+              .setTileScale(bgScale, bgScale);
+          } else {
+            this.bgCave = this.add.tileSprite(0, 0, GAME_WIDTH, GAME_HEIGHT, 'rune_wall')
+              .setOrigin(0, 0)
+              .setScrollFactor(0);
+          }
 
-        this.act2Lanterns = [];
-        const lanternXs = [2150, 2650, 3250, 3850, 4550, 5450, 6250];
-        lanternXs.forEach(x => {
-          const lantern = this.add.image(x, FLOOR_Y - 128, 'wall_lantern').setDepth(6).setVisible(false);
-          const glow = this.add.circle(x, FLOOR_Y - 122, 68, 0xffbe0b, 0.16).setDepth(5).setVisible(false);
-          this.act2Lanterns.push({ lantern, glow });
-        });
-
-        this.spores = [];
-        for (let i = 0; i < 65; i++) {
-          const sp = this.add.image(
-            Phaser.Math.Between(0, this.worldWidth),
-            Phaser.Math.Between(35, FLOOR_Y - 30),
-            'sparkle'
-          ).setAlpha(Phaser.Math.FloatBetween(0.2, 0.7)).setScale(Phaser.Math.FloatBetween(0.5, 1.1));
-          this.tweens.add({
-            targets: sp,
-            y: sp.y - Phaser.Math.Between(20, 50),
-            alpha: 0.1,
-            duration: Phaser.Math.Between(1800, 3500),
-            yoyo: true, repeat: -1
+          this.act2Lanterns = [];
+          const lanternXs = [2150, 2650, 3250, 3850, 4550, 5450, 6250];
+          lanternXs.forEach(x => {
+            const lantern = this.add.image(x, FLOOR_Y - 128, 'wall_lantern').setDepth(6).setVisible(false);
+            const glow = this.add.circle(x, FLOOR_Y - 122, 68, 0xffbe0b, 0.16).setDepth(5).setVisible(false);
+            this.act2Lanterns.push({ lantern, glow });
           });
-          this.spores.push(sp);
+
+          this.spores = [];
+          for (let i = 0; i < 65; i++) {
+            const sp = this.add.image(
+              Phaser.Math.Between(0, this.worldWidth),
+              Phaser.Math.Between(35, FLOOR_Y - 30),
+              'sparkle'
+            ).setAlpha(Phaser.Math.FloatBetween(0.2, 0.7)).setScale(Phaser.Math.FloatBetween(0.5, 1.1));
+            this.tweens.add({
+              targets: sp,
+              y: sp.y - Phaser.Math.Between(20, 50),
+              alpha: 0.1,
+              duration: Phaser.Math.Between(1800, 3500),
+              yoyo: true, repeat: -1
+            });
+            this.spores.push(sp);
+          }
+
+          this.buildClimbWallAndExit();
+
+          this.platforms = this.physics.add.staticGroup();
+          this.buildLevelGeometry();
+
+          this.waterZones = [
+            new Phaser.Geom.Rectangle(864, FLOOR_Y - 4, 576, 108),
+            new Phaser.Geom.Rectangle(3392, FLOOR_Y - 4, 640, 108),
+            new Phaser.Geom.Rectangle(5440, FLOOR_Y - 4, 544, 108)
+          ];
+          this.waterGraphics = this.add.graphics().setDepth(15);
+
+          this.interactables = [];
+          this.shoes = this.physics.add.group();
+
+          this.currentAct = 1;
+          this.activeHeroKey = 'timio';
+          this.actionAnimLock = false;
+          this.oxygen = 100;
+          this.wasUnderwater = false;
+          this.isClimbing = false;
+          this.climbCooldown = 0;
+          this.dialogueActive = false;
+          this.dialogueQueue = [];
+          this.checkpoint = { x: 80, y: FLOOR_Y - 60 };
+
+          // --- ACTE 1 : TIMIO ---
+          this.player = this.physics.add.sprite(80, FLOOR_Y - 60, 'timio', 0);
+          this.applyHeroScaleAndHitbox('timio');
+          this.player.setCollideWorldBounds(true);
+          this.player.setBounce(0.02);
+          this.player.setDepth(10);
+
+          // --- PNJ CELÈS & GALATHEA ---
+          this.celesNPC = fitSpriteHeight(
+            this.physics.add.sprite(2120, FLOOR_Y - 32, 'celes', 0).setImmovable(true).setDepth(10),
+            HERO_TARGET_H
+          );
+          this.celesNPC.body.allowGravity = false;
+
+          this.galatheaNPC = fitSpriteHeight(
+            this.physics.add.sprite(4220, FLOOR_Y - 32, 'galathea', 0).setImmovable(true).setDepth(10),
+            HERO_TARGET_H
+          );
+          this.galatheaNPC.body.allowGravity = false;
+
+          // --- BOSS BRUTUS ---
+          this.brutus = fitSpriteHeight(
+            this.physics.add.sprite(2620, FLOOR_Y - 50, 'brutus', 0).setDepth(11),
+            BRUTUS_TARGET_H
+          );
+          this.brutus.setCollideWorldBounds(true);
+          this.brutus.setVisible(false);
+          this.brutus.body.enable = false;
+          this.brutus.body.setSize(Math.max(16, this.brutus.width * 0.45), Math.max(16, this.brutus.height * 0.86));
+          this.brutus.body.setOffset(this.brutus.width * 0.27, this.brutus.height * 0.10);
+          this.brutusState = 'idle';
+          this.brutusBlindTimer = 0;
+
+          this.physics.add.collider(this.player, this.platforms);
+          this.physics.add.collider(this.brutus, this.platforms);
+          this.physics.add.overlap(this.shoes, this.brutus, this.onShoeHitBrutus, null, this);
+          this.physics.add.overlap(this.player, this.brutus, this.onPlayerTouchBrutus, null, this);
+
+          this.cameras.main.setBounds(0, 0, this.worldWidth, this.worldHeight);
+          this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
+
+          this.darknessRT = this.add.renderTexture(0, 0, GAME_WIDTH, GAME_HEIGHT)
+            .setOrigin(0, 0).setScrollFactor(0).setDepth(25);
+          this.lightBrush = this.make.graphics({ x: 0, y: 0, add: false });
+
+          this.createHUD();
+          this.createPlatformControls();
+          this.setupKeyboard();
+
+          const jumpHint = this.isDesktop ? 'ESPACE' : 'SAUTER';
+          this.startDialogue([
+            { speaker: 'GALATHEA (au loin)', portraitFrame: 1, color: '#72efdd', text: "Mais où sommes-nous ?! Que se passe-t-il ? Est-ce que tout le monde va bien ?" },
+            { speaker: 'CELÈS', portraitFrame: 2, color: '#ff9ebb', text: "Je ne sais pas, il fait si sombre... Timio ? Tu es là ?" },
+            { speaker: 'TIMIO', portraitFrame: 0, color: '#c4b0ff', text: `Pas de réseau... J'éclaire avec mon téléphone ! Je dois sauter (${jumpHint}) et nager pour retrouver Celès.` }
+          ]);
+        } catch (err) {
+          console.error('Erreur CaveLevelScene.create:', err);
+          makeSharpText(this, GAME_WIDTH / 2, GAME_HEIGHT / 2, 'Erreur au lancement :\n' + err.message, {
+            fontSize: '13px', color: '#ff6b6b', backgroundColor: '#12091f', padding: { x: 12, y: 12 }
+          }).setOrigin(0.5).setScrollFactor(0).setDepth(100);
         }
-
-        this.buildClimbWallAndExit();
-
-        this.platforms = this.physics.add.staticGroup();
-        this.buildLevelGeometry();
-
-        this.waterZones = [
-          new Phaser.Geom.Rectangle(864, FLOOR_Y - 4, 576, 108),
-          new Phaser.Geom.Rectangle(3392, FLOOR_Y - 4, 640, 108),
-          new Phaser.Geom.Rectangle(5440, FLOOR_Y - 4, 544, 108)
-        ];
-        this.waterGraphics = this.add.graphics().setDepth(15);
-
-        this.interactables = [];
-        this.shoes = this.physics.add.group();
-
-        this.currentAct = 1;
-        this.activeHeroKey = 'timio';
-        this.actionAnimLock = false;
-        this.oxygen = 100;
-        this.wasUnderwater = false;
-        this.isClimbing = false;
-        this.climbCooldown = 0;
-        this.dialogueActive = false;
-        this.dialogueQueue = [];
-        this.checkpoint = { x: 80, y: FLOOR_Y - 60 };
-
-        // --- ACTE 1 : TIMIO ---
-        this.player = this.physics.add.sprite(80, FLOOR_Y - 60, 'timio', 0);
-        this.applyHeroScaleAndHitbox('timio');
-        this.player.setCollideWorldBounds(true);
-        this.player.setBounce(0.02);
-        this.player.setDepth(10);
-
-        // --- PNJ CELÈS & GALATHEA ---
-        this.celesNPC = fitSpriteHeight(
-          this.physics.add.sprite(2120, FLOOR_Y - 32, 'celes', 0).setImmovable(true).setDepth(10),
-          HERO_TARGET_H
-        );
-        this.celesNPC.body.allowGravity = false;
-
-        this.galatheaNPC = fitSpriteHeight(
-          this.physics.add.sprite(4220, FLOOR_Y - 32, 'galathea', 0).setImmovable(true).setDepth(10),
-          HERO_TARGET_H
-        );
-        this.galatheaNPC.body.allowGravity = false;
-
-        // --- BOSS BRUTUS ---
-        this.brutus = fitSpriteHeight(
-          this.physics.add.sprite(2620, FLOOR_Y - 50, 'brutus', 0).setDepth(11),
-          BRUTUS_TARGET_H
-        );
-        this.brutus.setCollideWorldBounds(true);
-        this.brutus.setVisible(false);
-        this.brutus.body.enable = false;
-        this.brutus.body.setSize(Math.max(16, this.brutus.width * 0.45), Math.max(16, this.brutus.height * 0.86));
-        this.brutus.body.setOffset(this.brutus.width * 0.27, this.brutus.height * 0.10);
-        this.brutusState = 'idle';
-        this.brutusBlindTimer = 0;
-
-        this.physics.add.collider(this.player, this.platforms);
-        this.physics.add.collider(this.brutus, this.platforms);
-        this.physics.add.overlap(this.shoes, this.brutus, this.onShoeHitBrutus, null, this);
-        this.physics.add.overlap(this.player, this.brutus, this.onPlayerTouchBrutus, null, this);
-
-        this.cameras.main.setBounds(0, 0, this.worldWidth, this.worldHeight);
-        this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
-
-        this.darknessRT = this.add.renderTexture(0, 0, GAME_WIDTH, GAME_HEIGHT)
-          .setOrigin(0, 0).setScrollFactor(0).setDepth(25);
-        this.lightBrush = this.make.graphics({ x: 0, y: 0, add: false });
-
-        this.createHUD();
-        this.createPlatformControls();
-        this.setupKeyboard();
-
-        const jumpHint = this.isDesktop ? 'ESPACE' : 'SAUTER';
-        this.startDialogue([
-          { speaker: 'GALATHEA (au loin)', portraitFrame: 1, color: '#72efdd', text: "Mais où sommes-nous ?! Que se passe-t-il ? Est-ce que tout le monde va bien ?" },
-          { speaker: 'CELÈS', portraitFrame: 2, color: '#ff9ebb', text: "Je ne sais pas, il fait si sombre... Timio ? Tu es là ?" },
-          { speaker: 'TIMIO', portraitFrame: 0, color: '#c4b0ff', text: `Pas de réseau... J'éclaire avec mon téléphone ! Je dois sauter (${jumpHint}) et nager pour retrouver Celès.` }
-        ]);
       }
 
       buildClimbWallAndExit() {

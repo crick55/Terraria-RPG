@@ -238,7 +238,6 @@
       buildProceduralDetails() {
         const g = this.make.graphics({ x: 0, y: 0, add: false });
 
-        // Roche supérieure (sol et plateformes)
         g.clear();
         g.fillStyle(0x231d36); g.fillRect(0, 0, 32, 32);
         g.fillStyle(0x6b4aa8); g.fillRect(0, 0, 32, 5);
@@ -248,14 +247,12 @@
         g.fillStyle(0x0b0912); g.fillRect(0, 30, 32, 2);
         g.generateTexture('rock_top', 32, 32);
 
-        // Roche profonde
         g.clear();
         g.fillStyle(0x171324); g.fillRect(0, 0, 32, 32);
         g.fillStyle(0x100d1a); g.fillRect(2, 4, 13, 11); g.fillRect(17, 16, 12, 12);
         g.fillStyle(0x28223d); g.fillRect(3, 5, 10, 2); g.fillRect(18, 17, 9, 2);
         g.generateTexture('rock_deep', 32, 32);
 
-        // Paroi de pierre sculptée plus organique (moins quadrillée)
         g.clear();
         g.fillStyle(0x1a1529, 0.85); g.fillRect(0, 0, 32, 32);
         g.fillStyle(0x27203d, 0.8); g.fillRect(2, 3, 14, 11); g.fillRect(16, 15, 13, 12);
@@ -263,7 +260,6 @@
         g.fillStyle(0x493875, 0.35); g.fillRect(4, 4, 9, 2); g.fillRect(18, 17, 8, 2);
         g.generateTexture('rune_wall', 32, 32);
 
-        // Échelle en bois
         g.clear();
         g.fillStyle(0x7c4d2b);
         g.fillRect(6, 0, 3, 32);
@@ -274,7 +270,6 @@
         g.fillRect(9, 25, 14, 3);
         g.generateTexture('ladder_step', 32, 32);
 
-        // Levier / mécanisme propre (OFF)
         g.clear();
         g.fillStyle(0x2a233d); g.fillRect(4, 18, 20, 8);
         g.fillStyle(0x4b3f6e); g.fillRect(6, 19, 16, 2);
@@ -282,7 +277,6 @@
         g.fillStyle(0xff595e); g.fillCircle(14, 6, 4);
         g.generateTexture('switch_off', 28, 28);
 
-        // Levier / mécanisme propre (ON)
         g.clear();
         g.fillStyle(0x2a233d); g.fillRect(4, 18, 20, 8);
         g.fillStyle(0x4b3f6e); g.fillRect(6, 19, 16, 2);
@@ -291,7 +285,6 @@
         g.fillStyle(0xffffff); g.fillCircle(18, 7, 2);
         g.generateTexture('switch_on', 28, 28);
 
-        // Petite luciole lumineuse
         g.clear();
         g.fillStyle(0xfff3b0, 0.35); g.fillCircle(5, 5, 4);
         g.fillStyle(0xffe66d, 1); g.fillCircle(5, 5, 2);
@@ -317,7 +310,6 @@
         g.fillStyle(0xffffff); g.fillCircle(3, 3, 1);
         g.generateTexture('sparkle', 8, 8);
 
-        // Arche / portail de sortie fermé (fin de grotte)
         g.clear();
         g.fillStyle(0x2c2442); g.fillRect(6, 26, 68, 94);
         g.fillStyle(0x2c2442); g.fillCircle(40, 28, 34);
@@ -332,7 +324,6 @@
         g.fillCircle(40, 68, 7);
         g.generateTexture('cave_door_closed', 80, 120);
 
-        // Arche / portail de sortie ouvert (lumière douce de sortie)
         g.clear();
         g.fillStyle(0x362b54); g.fillRect(6, 26, 68, 94);
         g.fillStyle(0x362b54); g.fillCircle(40, 28, 34);
@@ -588,7 +579,6 @@
               .setScrollFactor(0);
           }
 
-          // Petites lucioles flottantes en haut de la galerie (Acte 2+)
           this.act2Fireflies = [];
           for (let i = 0; i < 42; i++) {
             const fx = Phaser.Math.Between(2080, 6450);
@@ -767,15 +757,18 @@
           }
         });
 
-        for (let x = 6464; x < 6656; x += 32) {
-          this.add.image(x + 16, 16, 'rock_top').setDepth(6);
-          this.add.image(x + 16, 48, 'rune_wall').setDepth(5).setAlpha(0.55);
-        }
-
+        // Porte de sortie à x = 6560 + mur de fond juste derrière elle (à droite de la porte)
         const doorY = FLOOR_Y - 60;
         this.secretDoor = this.add.image(6560, doorY, 'cave_door_closed').setDepth(8);
         this.doorGlow = this.add.circle(6560, doorY, 52, 0x72efdd, 0.14).setDepth(7).setVisible(false);
         this.doorOpen = false;
+
+        for (let x = 6600; x < 6664; x += 32) {
+          this.add.image(x + 16, 16, 'rock_top').setDepth(6);
+          for (let y = 32; y < FLOOR_Y; y += 32) {
+            this.add.image(x + 16, y + 16, 'rock_deep').setDepth(6);
+          }
+        }
       }
 
       applyHeroScaleAndHitbox(heroKey) {

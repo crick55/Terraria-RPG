@@ -214,6 +214,7 @@ registerLevel({
       scene.levelState.brutus.height * 0.10
     );
     scene.levelState.brutusState = 'idle';
+    scene.levelState.brutusDir = -1;
     scene.levelState.brutusBlindTimer = 0;
     scene.levelState.brutusStunTimer = 0;
     scene.levelState.shoeHitCount = 0;
@@ -276,12 +277,14 @@ registerLevel({
     if (scene.currentAct === 2) {
       brutus.setPosition(2620, scene.floorY - 50);
       brutus.setFlipX(true);
+      scene.levelState.brutusDir = -1;
       scene.levelState.brutusState = 'pursuit';
       scene.levelState.brutusBlindTimer = 0;
       scene.levelState.brutusStunTimer = 0;
     } else if (scene.currentAct === 3) {
       brutus.setPosition(4960, scene.floorY - 50);
       brutus.setFlipX(true);
+      scene.levelState.brutusDir = -1;
       scene.levelState.brutusState = 'pursuit';
       scene.levelState.brutusBlindTimer = 0;
       scene.levelState.brutusStunTimer = 0;
@@ -353,6 +356,7 @@ registerLevel({
         const brutus = scene.levelState.brutus;
         brutus.setPosition(2620, scene.floorY - 50);
         brutus.setFlipX(true);
+        scene.levelState.brutusDir = -1;
         brutus.setVisible(true);
         brutus.body.enable = true;
         brutus.anims.play('brutus_idle', true);
@@ -384,6 +388,7 @@ registerLevel({
         const brutus = scene.levelState.brutus;
         brutus.setPosition(4960, scene.floorY - 50);
         brutus.setFlipX(true);
+        scene.levelState.brutusDir = -1;
         brutus.anims.play('brutus_idle', true);
         scene.levelState.brutusState = 'pursuit';
         scene.levelState.brutusBlindTimer = 0;
@@ -432,21 +437,41 @@ registerLevel({
 
     if (scene.levelState.brutusState === 'pursuit') {
       const dx = scene.player.x - brutus.x;
+      const dy = Math.abs(scene.player.y - brutus.y);
       const speed = scene.currentAct === 2 ? 98 : 72;
 
-      if (Math.abs(dx) > 12) {
-        if (dx < 0) {
-          brutus.setFlipX(true);
-          brutus.setVelocityX(-speed);
-        } else {
-          brutus.setFlipX(false);
-          brutus.setVelocityX(speed);
-        }
-        brutus.anims.play('brutus_charge', true);
-      } else {
-        brutus.setVelocityX(0);
-        brutus.anims.play('brutus_idle', true);
+      if (!scene.levelState.brutusDir) {
+        scene.levelState.brutusDir = dx < 0 ? -1 : 1;
       }
+
+      // 1. Si le joueur est sur la même plateforme et qu'il y a du sol devant, Brutus vise le joueur
+      if (Math.abs(dx) > 16 && Math.abs(dx) < 420 && dy < 110) {
+        const desiredDir = dx < 0 ? -1 : 1;
+        const probeX = brutus.x + desiredDir * 34;
+        const probeY = brutus.body.bottom + 8;
+        if (typeof scene.hasGroundAt !== 'function' || scene.hasGroundAt(probeX, probeY)) {
+          scene.levelState.brutusDir = desiredDir;
+        }
+      }
+
+      // 2. Détection de trou ou de mur devant les pieds -> demi-tour immédiat
+      const dir = scene.levelState.brutusDir;
+      const frontX = brutus.x + dir * 34;
+      const footProbeY = brutus.body.bottom + 8;
+      const hitsWall = (dir < 0 && brutus.body.blocked.left) || (dir > 0 && brutus.body.blocked.right);
+      const noGroundAhead = brutus.body.blocked.down &&
+        typeof scene.hasGroundAt === 'function' &&
+        !scene.hasGroundAt(frontX, footProbeY);
+
+      if (hitsWall || noGroundAhead) {
+        scene.levelState.brutusDir = -dir;
+      }
+
+      // 3. Déplacement fluide
+      const finalDir = scene.levelState.brutusDir;
+      brutus.setFlipX(finalDir < 0);
+      brutus.setVelocityX(finalDir * speed);
+      brutus.anims.play('brutus_charge', true);
     }
   }
 });

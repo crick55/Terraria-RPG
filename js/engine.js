@@ -933,8 +933,8 @@ class LevelPlayScene extends Phaser.Scene {
         .setStrokeStyle(1.5, 0x7b2cbf, 0.85)
         .setScrollFactor(0).setDepth(uiDepth);
 
-      makeSharpText(this, GAME_WIDTH - 255, GAME_HEIGHT - 22, '◀ ▶ / Stick | × Saut | □ Action | △ Ultime | ÉCHAP Pause', {
-        fontSize: '12px', fontStyle: 'bold', color: '#ffffff'
+      makeSharpText(this, GAME_WIDTH - 255, GAME_HEIGHT - 22, '◀ ▶ / Stick | × Saut | □ Action | △ Ultime | Options/ÉCHAP Pause', {
+        fontSize: '11.5px', fontStyle: 'bold', color: '#ffffff'
       }).setOrigin(0.5).setScrollFactor(0).setDepth(uiDepth + 1);
       return;
     }
@@ -1052,7 +1052,13 @@ class LevelPlayScene extends Phaser.Scene {
   }
 
   pollHeldTouchButtons() {
-    if (!this.isMobile) return;
+    if (!this.isMobile) {
+      controls.left = false;
+      controls.right = false;
+      controls.up = false;
+      controls.down = false;
+      return;
+    }
     if (this.isPaused) {
       this.resetJoystick();
       controls.left = false;
@@ -1093,10 +1099,14 @@ class LevelPlayScene extends Phaser.Scene {
       return;
     }
 
-    const pad = this.input.gamepad.pad1;
+    const pads = this.input.gamepad.gamepads || [];
+    const pad = this.input.gamepad.pad1 || pads.find(p => p && p.connected);
     if (!pad) return;
 
-    const startDown = !!(pad.buttons[9] && pad.buttons[9].pressed);
+    const isBtnDown = (index) => !!(pad.buttons && pad.buttons[index] && pad.buttons[index].pressed);
+
+    // Options (9) ou bouton PS (16) pour Pause
+    const startDown = isBtnDown(9) || isBtnDown(16);
     if (startDown && !this.prevPadStart) {
       sfx.init();
       sfx.blip();
@@ -1107,35 +1117,40 @@ class LevelPlayScene extends Phaser.Scene {
     if (this.isPaused) return;
 
     const deadzone = 0.32;
-    const axisX = pad.axes.length > 0 ? pad.axes[0].getValue() : 0;
-    const axisY = pad.axes.length > 1 ? pad.axes[1].getValue() : 0;
+    const axisX = (pad.axes && pad.axes.length > 0) ? pad.axes[0].getValue() : 0;
+    const axisY = (pad.axes && pad.axes.length > 1) ? pad.axes[1].getValue() : 0;
 
-    if (axisX < -deadzone || pad.left) controls.left = true;
-    if (axisX > deadzone || pad.right) controls.right = true;
-    if (axisY < -deadzone || pad.up) controls.up = true;
-    if (axisY > deadzone || pad.down) controls.down = true;
+    // Stick gauche OU Croix directionnelle DualShock (14=Gauche, 15=Droite, 12=Haut, 13=Bas)
+    if (axisX < -deadzone || pad.left || isBtnDown(14)) controls.left = true;
+    if (axisX > deadzone || pad.right || isBtnDown(15)) controls.right = true;
+    if (axisY < -deadzone || pad.up || isBtnDown(12)) controls.up = true;
+    if (axisY > deadzone || pad.down || isBtnDown(13)) controls.down = true;
 
-    if (pad.A && !this.prevPadA) {
+    // DualShock : 0 = Croix (×) Saut | 2 = Carré (□) & 1 = Rond (○) Action | 3 = Triangle (△) Ultime
+    const jumpDown = isBtnDown(0) || !!pad.A;
+    const actionDown = isBtnDown(2) || isBtnDown(1) || !!pad.X || !!pad.B;
+    const ultDown = isBtnDown(3) || !!pad.Y;
+
+    if (jumpDown && !this.prevPadA) {
       sfx.init();
       if (this.dialogueActive) { sfx.blip(); this.advanceDialogue(); }
       else controls.jumpJustPressed = true;
     }
 
-    if ((pad.X || pad.B) && !(this.prevPadX || this.prevPadB)) {
+    if (actionDown && !this.prevPadX) {
       sfx.init();
       if (this.dialogueActive) { sfx.blip(); this.advanceDialogue(); }
       else controls.actionJustPressed = true;
     }
 
-    if (pad.Y && !this.prevPadY) {
+    if (ultDown && !this.prevPadY) {
       sfx.init();
       if (!this.dialogueActive) controls.ultimateJustPressed = true;
     }
 
-    this.prevPadA = !!pad.A;
-    this.prevPadX = !!pad.X;
-    this.prevPadB = !!pad.B;
-    this.prevPadY = !!pad.Y;
+    this.prevPadA = jumpDown;
+    this.prevPadX = actionDown;
+    this.prevPadY = ultDown;
   }
 
   setupKeyboard() {
@@ -1224,14 +1239,14 @@ class LevelPlayScene extends Phaser.Scene {
   }
 
   update(time, delta) {
+    // 1. Remise à zéro tactile puis lecture manette par-dessus
+    this.pollHeldTouchButtons();
     this.pollGamepad();
 
     if (this.isPaused) {
       this.resetJustPressed();
       return;
     }
-
-    this.pollHeldTouchButtons();
 
     const camX = this.cameras.main.scrollX;
     if (this.bgCave) this.bgCave.tilePositionX = camX * 0.35;

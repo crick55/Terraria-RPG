@@ -260,7 +260,6 @@ class BootScene extends Phaser.Scene {
     g.fillStyle(0xffffff); g.fillCircle(3, 3, 1);
     g.generateTexture('sparkle', 8, 8);
 
-    // Textures des cœurs de vie (pixel art 32x26)
     const drawPixelHeart = (fillMain, fillHighlight, strokeColor) => {
       g.clear();
       const rows = [
@@ -729,6 +728,21 @@ class LevelPlayScene extends Phaser.Scene {
         fontSize: '16px', color: '#ff6b6b', backgroundColor: '#12091f', padding: { x: 14, y: 14 }
       }).setOrigin(0.5).setScrollFactor(0).setDepth(100);
     }
+  }
+
+  // Vérifie s'il existe une plateforme solide sous le point (x, probeY) — sert aux ennemis pour éviter les gouffres
+  hasGroundAt(x, probeY) {
+    if (!this.platforms) return false;
+    const children = this.platforms.getChildren();
+    for (let i = 0; i < children.length; i++) {
+      const p = children[i];
+      if (!p || !p.active || !p.body) continue;
+      const b = p.body;
+      if (x >= b.left && x <= b.right && probeY >= b.top - 6 && probeY <= b.bottom + 12) {
+        return true;
+      }
+    }
+    return false;
   }
 
   applyHeroScaleAndHitbox(heroKey) {
@@ -1326,7 +1340,6 @@ class LevelPlayScene extends Phaser.Scene {
     for (let i = 0; i < list.length; i++) {
       const gp = list[i];
       if (!gp || !gp.connected) continue;
-      // Priorité à la manette DualSense / DualShock ayant tous ses boutons (ignore les faux capteurs)
       if (gp.buttons && gp.buttons.length >= 10) return gp;
       if (!fallback) fallback = gp;
     }
@@ -1359,12 +1372,10 @@ class LevelPlayScene extends Phaser.Scene {
       return !!(btn && (btn.pressed || btn.value > 0.5));
     };
 
-    // Options (9) ou bouton PS (16) pour Pause
     const startDown = isBtnDown(9) || isBtnDown(16);
     const startJustPressed = startDown && !this.prevPadStart;
     this.prevPadStart = startDown;
 
-    // DualSense : 0 = Croix (×) Saut | 2 = Carré (□) & 1 = Rond (○) Action | 3 = Triangle (△) Ultime
     const jumpDown = isBtnDown(0);
     const actionDown = isBtnDown(2) || isBtnDown(1);
     const ultDown = isBtnDown(3);
@@ -1397,7 +1408,6 @@ class LevelPlayScene extends Phaser.Scene {
     const axisX = axes.length > 0 ? axes[0] : 0;
     const axisY = axes.length > 1 ? axes[1] : 0;
 
-    // Lecture du Hat/POV (axes[9]) utilisé par les DualShock/DualSense en Bluetooth sur Windows
     let povLeft = false;
     let povRight = false;
     let povUp = false;
@@ -1560,7 +1570,8 @@ class LevelPlayScene extends Phaser.Scene {
     }
     this.wasUnderwater = isUnderwater;
 
-    if (!isUnderwater && !this.isClimbing && this.player.body.blocked.down && this.player.y <= this.floorY + 8) {
+    // Mémorise en continu la dernière position sûre hors de l'eau et hors des gouffres
+    if (!isUnderwater && !this.isClimbing && this.player.body.blocked.down && this.player.y <= this.floorY - 12) {
       this.lastSafePosition = { x: this.player.x, y: this.player.y };
     }
 
@@ -1645,7 +1656,8 @@ class LevelPlayScene extends Phaser.Scene {
       }
     }
 
-    if (this.player.y > 465 && !isUnderwater) {
+    // Chute dans un trou/gouffre (dès que les pieds passent sous le niveau du sol hors eau)
+    if (this.player.y > this.floorY + 26 && !isUnderwater && !this.isClimbing) {
       this.respawnAtCheckpoint("Attention au gouffre !", { repositionSafe: true });
     }
 

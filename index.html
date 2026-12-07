@@ -429,7 +429,7 @@
           this.scene.start('MenuScene');
         };
 
-        startBtn.on('pointerdown', goToMenu);
+        startBtn.on('pointerup', goToMenu);
         this.input.keyboard.once('keydown-ENTER', goToMenu);
         this.input.keyboard.once('keydown-SPACE', goToMenu);
       }
@@ -508,7 +508,7 @@
               fontSize: '15px', fontStyle: 'bold', color: '#72efdd'
             }).setOrigin(1, 0.5);
 
-            lvlBtn.on('pointerdown', () => {
+            lvlBtn.on('pointerup', () => {
               if (this.isLaunching) return;
               this.isLaunching = true;
               lvlBtn.disableInteractive();
@@ -547,9 +547,9 @@
           this.scene.start('IntroScene');
         };
 
-        playBtn.on('pointerdown', launchChapter1);
+        playBtn.on('pointerup', launchChapter1);
 
-        backBtn.on('pointerdown', () => {
+        backBtn.on('pointerup', () => {
           if (this.isLaunching) return;
           this.isLaunching = true;
           backBtn.disableInteractive();
@@ -623,11 +623,11 @@
           this.scene.start('CaveLevelScene');
         };
 
-        enterBtn.on('pointerdown', goCave);
+        enterBtn.on('pointerup', goCave);
         this.input.keyboard.once('keydown-ENTER', goCave);
         this.input.keyboard.once('keydown-SPACE', goCave);
 
-        menuBtn.on('pointerdown', () => {
+        menuBtn.on('pointerup', () => {
           if (this.isEnteringCave) return;
           this.isEnteringCave = true;
           menuBtn.disableInteractive();
@@ -816,7 +816,7 @@
           this.createPlatformControls();
           this.setupKeyboard();
 
-          const jumpHint = this.isMobile ? 'SAUTER' : 'ESPACE / ×';
+          const jumpHint = this.isMobile ? 'SAUT' : 'ESPACE / ×';
           this.startDialogue([
             { speaker: 'GALATHEA (au loin)', portraitFrame: 1, color: '#72efdd', text: "Mais où sommes-nous ?! La cabane s'est effondrée... Est-ce que tout le monde va bien ?" },
             { speaker: 'CÉLÈS', portraitFrame: 2, color: '#ff9ebb', text: "Je ne sais pas, il fait si sombre... Timio ? Tu es là ?" },
@@ -834,57 +834,65 @@
         const cx = GAME_WIDTH / 2;
         const cy = GAME_HEIGHT / 2;
 
-        const pauseBtn = this.add.rectangle(GAME_WIDTH - 54, 34, 96, 36, 0x241748, 0.96)
+        this.pauseBtn = this.add.rectangle(GAME_WIDTH - 54, 34, 96, 36, 0x241748, 0.96)
           .setStrokeStyle(2.5, 0xe9d5ff)
           .setScrollFactor(0)
-          .setDepth(65)
+          .setDepth(75)
           .setInteractive({ useHandCursor: true });
 
-        makeSharpText(this, GAME_WIDTH - 54, 34, '❚❚ PAUSE', {
+        this.pauseBtnText = makeSharpText(this, GAME_WIDTH - 54, 34, '❚❚ PAUSE', {
           fontSize: '13px', fontStyle: 'bold', color: '#ffffff',
           stroke: '#06050c', strokeThickness: 2.5
-        }).setOrigin(0.5).setScrollFactor(0).setDepth(66);
+        }).setOrigin(0.5).setScrollFactor(0).setDepth(76);
 
-        pauseBtn.on('pointerdown', (pointer, localX, localY, event) => {
-          if (event) event.stopPropagation();
+        this.pauseBtn.on('pointerup', () => {
           sfx.init();
           sfx.blip();
           this.togglePause();
         });
 
-        this.pauseModal = this.add.container(0, 0)
+        this.pauseBackdrop = this.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x05040c, 0.82)
           .setScrollFactor(0)
           .setDepth(90)
+          .setVisible(false)
+          .setInteractive();
+
+        this.pauseBox = this.add.rectangle(cx, cy, 380, 296, 0x100b26, 0.98)
+          .setStrokeStyle(3, 0x9d4edd)
+          .setScrollFactor(0)
+          .setDepth(91)
           .setVisible(false);
 
-        const backdrop = this.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x05040c, 0.82);
-        const box = this.add.rectangle(cx, cy, 380, 296, 0x100b26, 0.98)
-          .setStrokeStyle(3, 0x9d4edd);
-
-        const title = makeSharpText(this, cx, cy - 112, 'JEU EN PAUSE', {
+        this.pauseTitle = makeSharpText(this, cx, cy - 112, 'JEU EN PAUSE', {
           fontSize: '21px', fontStyle: 'bold', color: '#72efdd',
           stroke: '#06050c', strokeThickness: 3.5
-        }).setOrigin(0.5);
+        }).setOrigin(0.5).setScrollFactor(0).setDepth(92).setVisible(false);
+
+        this.pauseModalElements = [this.pauseBackdrop, this.pauseBox, this.pauseTitle];
 
         const makeModalButton = (y, label, fillColor, borderColor, onClick) => {
-          const btn = this.add.rectangle(cx, y, 310, 42, fillColor, 0.98)
+          const btn = this.add.rectangle(cx, y, 310, 44, fillColor, 0.98)
             .setStrokeStyle(2, borderColor)
+            .setScrollFactor(0)
+            .setDepth(93)
+            .setVisible(false)
             .setInteractive({ useHandCursor: true });
+
           const txt = makeSharpText(this, cx, y, label, {
             fontSize: '15px', fontStyle: 'bold', color: '#ffffff',
             stroke: '#06050c', strokeThickness: 2.5
-          }).setOrigin(0.5);
-          btn.on('pointerdown', (pointer, localX, localY, event) => {
-            if (event) event.stopPropagation();
+          }).setOrigin(0.5).setScrollFactor(0).setDepth(94).setVisible(false);
+
+          btn.on('pointerup', () => {
+            if (!this.isPaused) return;
             sfx.init();
             sfx.blip();
             onClick();
           });
-          this.pauseModal.add([btn, txt]);
+
+          this.pauseModalElements.push(btn, txt);
           return btn;
         };
-
-        this.pauseModal.add([backdrop, box, title]);
 
         makeModalButton(cy - 54, '▶ REPRENDRE', 0x2d1b69, 0xe9d5ff, () => {
           this.setPaused(false);
@@ -921,8 +929,8 @@
         controls.actionJustPressed = false;
         controls.ultimateJustPressed = false;
 
-        if (this.pauseModal) {
-          this.pauseModal.setVisible(paused);
+        if (this.pauseModalElements) {
+          this.pauseModalElements.forEach(el => el.setVisible(paused));
         }
 
         if (paused) {
@@ -1883,7 +1891,7 @@
           this.scene.start('IntroScene');
         };
 
-        replayBtn.on('pointerdown', restart);
+        replayBtn.on('pointerup', restart);
         this.input.on('pointerdown', (pointer) => {
           if (Math.abs(pointer.x - cx) < 165 && Math.abs(pointer.y - 304) < 36) restart();
         });

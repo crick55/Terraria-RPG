@@ -15,7 +15,7 @@ registerLevel({
   initialPortrait: 0,
   hudTitle: 'TIMIO — Ch.1 Niv.2',
   initialObjective: 'Esquive les coccinelles et les oiseaux vers le Palais !',
-  showActionOnStart: true,
+  showActionOnStart: false,
   hasDarkness: false,
 
   intro: {
@@ -31,10 +31,10 @@ registerLevel({
   },
 
   buildLevel(scene) {
-    // 1. Génération des textures pixel-art dédiées au vol (si absentes)
+    // 1. Génération des textures pixel-art dédiées au vol
     this.ensureFlightTextures(scene);
 
-    // 2. Arrière-plan céleste de Terraria (recouvre le fond de grotte)
+    // 2. Arrière-plan céleste de Terraria
     scene.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x1b4965)
       .setScrollFactor(0).setDepth(1);
     scene.add.rectangle(GAME_WIDTH / 2, 130, GAME_WIDTH, 260, 0x3a86ff, 0.45)
@@ -79,7 +79,7 @@ registerLevel({
         .setDepth(5);
     }
 
-    // 3. Palais Impérial de Terraria à la fin du niveau (x = 7580)
+    // 3. Palais Impérial de Terraria à la fin du niveau
     const palaceX = scene.worldWidth - 220;
     scene.levelState.palaceX = palaceX;
     scene.add.image(palaceX, 275, 'terraria_palace').setDepth(6);
@@ -96,8 +96,6 @@ registerLevel({
     // 4. Variables d'état du vol
     scene.levelState.scrollX = 0;
     scene.levelState.flightSpeed = 235;
-    scene.levelState.dashCooldown = 0;
-    scene.levelState.dashActiveUntil = 0;
     scene.levelState.spawnTimer = 900;
     scene.levelState.waveCount = 0;
     scene.levelState.midBanterDone = false;
@@ -110,37 +108,43 @@ registerLevel({
   ensureFlightTextures(scene) {
     const g = scene.make.graphics({ x: 0, y: 0, add: false });
 
-    // Monture : Coccinelle géante de Timio (frame 0 : ailes fermées / haut, frame 1 : battement)
-    if (!scene.textures.exists('mount_ladybug')) {
+    // Si la planche PNG custom 'timio_coccinelle_raw' est chargée, on la découpe en 4 frames
+    if (scene.textures.exists('timio_coccinelle_raw') && !scene.textures.exists('timio_coccinelle')) {
+      const src = scene.textures.get('timio_coccinelle_raw').getSourceImage();
+      if (src && src.width > 0 && src.height > 0) {
+        scene.textures.addSpriteSheet('timio_coccinelle', src, {
+          frameWidth: Math.max(1, Math.floor(src.width / 4)),
+          frameHeight: Math.max(1, src.height)
+        });
+      }
+    }
+
+    // Repli provisoire en attendant le PNG custom : coccinelle géante à 4 phases d'ailes
+    if (!scene.textures.exists('timio_coccinelle') && !scene.textures.exists('mount_ladybug')) {
       g.clear();
-      // Frame 0 (0..96) & Frame 1 (96..192)
-      [0, 96].forEach((ox, idx) => {
-        // Ailes translucides qui battent
-        g.fillStyle(0xe0fbfc, 0.72);
-        if (idx === 0) {
-          g.fillEllipse(ox + 44, 16, 44, 16);
-          g.fillEllipse(ox + 56, 20, 38, 14);
-        } else {
-          g.fillEllipse(ox + 42, 26, 42, 12);
-          g.fillEllipse(ox + 54, 28, 36, 10);
-        }
-        // Pattes
+      const wingOffsets = [14, 20, 28, 20];
+      wingOffsets.forEach((wy, idx) => {
+        const ox = idx * 96;
+        g.fillStyle(0xe0fbfc, 0.75);
+        g.fillEllipse(ox + 44, wy, 44, 15);
+        g.fillEllipse(ox + 56, wy + 4, 38, 13);
+
         g.fillStyle(0x1b1528, 1);
         g.fillRect(ox + 28, 48, 4, 10);
         g.fillRect(ox + 46, 50, 4, 10);
         g.fillRect(ox + 64, 48, 4, 10);
-        // Carapace rouge/orange lumineuse
+
         g.fillStyle(0xe63946, 1);
         g.fillEllipse(ox + 48, 36, 62, 34);
         g.fillStyle(0xff758f, 0.85);
         g.fillEllipse(ox + 44, 28, 44, 12);
-        // Points noirs
+
         g.fillStyle(0x140d1f, 1);
         g.fillCircle(ox + 32, 34, 4);
         g.fillCircle(ox + 48, 30, 5);
         g.fillCircle(ox + 60, 38, 4);
         g.fillCircle(ox + 42, 43, 3.5);
-        // Tête & antennes à droite
+
         g.fillStyle(0x181226, 1);
         g.fillCircle(ox + 78, 36, 12);
         g.fillStyle(0xffffff, 1);
@@ -149,12 +153,12 @@ registerLevel({
         g.fillRect(ox + 84, 20, 2, 8);
         g.fillRect(ox + 88, 22, 2, 8);
       });
-      g.generateTexture('mount_ladybug_raw', 192, 64);
+      g.generateTexture('mount_ladybug_raw', 384, 64);
       const src = scene.textures.get('mount_ladybug_raw').getSourceImage();
       scene.textures.addSpriteSheet('mount_ladybug', src, { frameWidth: 96, frameHeight: 64 });
     }
 
-    // Coccinelles sauvages (obstacles venant en sens inverse)
+    // Coccinelles sauvages
     const wildColors = [
       { key: 'wild_ladybug_orange', shell: 0xf77f00, spot: 0x2b0902 },
       { key: 'wild_ladybug_green', shell: 0x52b788, spot: 0x081c15 },
@@ -163,18 +167,14 @@ registerLevel({
     wildColors.forEach(({ key, shell, spot }) => {
       if (scene.textures.exists(key)) return;
       g.clear();
-      // Ailes
       g.fillStyle(0xffffff, 0.65);
       g.fillEllipse(34, 10, 30, 12);
-      // Carapace
       g.fillStyle(shell, 1);
       g.fillEllipse(34, 24, 44, 26);
-      // Points
       g.fillStyle(spot, 1);
       g.fillCircle(26, 22, 3.5);
       g.fillCircle(38, 20, 4);
       g.fillCircle(44, 28, 3);
-      // Tête orientée à gauche (vers Timio)
       g.fillStyle(0x140d1f, 1);
       g.fillCircle(12, 25, 9);
       g.fillStyle(0xffe66d, 1);
@@ -182,20 +182,16 @@ registerLevel({
       g.generateTexture(key, 62, 42);
     });
 
-    // Oiseaux de Terraria (obstacles rapides)
+    // Oiseaux de Terraria
     if (!scene.textures.exists('terraria_bird')) {
       g.clear();
-      // Corps bleu-turquoise & plumage doré
       g.fillStyle(0x00b4d8, 1);
       g.fillEllipse(30, 22, 38, 16);
-      // Queue
       g.fillStyle(0x0077b6, 1);
       g.fillTriangle(46, 20, 62, 12, 58, 26);
-      // Ailes déployées
       g.fillStyle(0x90e0ef, 1);
       g.fillTriangle(24, 18, 36, 2, 42, 18);
       g.fillTriangle(26, 24, 38, 38, 42, 24);
-      // Tête & bec jaune à gauche
       g.fillStyle(0x0096c7, 1);
       g.fillCircle(12, 19, 7);
       g.fillStyle(0xffbe0b, 1);
@@ -232,12 +228,10 @@ registerLevel({
     // Palais impérial de Terraria + Tour Ivoire
     if (!scene.textures.exists('terraria_palace')) {
       g.clear();
-      // Tour d'ivoire centrale
       g.fillStyle(0xf8f9fa, 1);
       g.fillRect(88, 24, 44, 216);
       g.fillStyle(0xffd166, 1);
       g.fillTriangle(84, 24, 110, 0, 136, 24);
-      // Corps principal or & cristal
       g.fillStyle(0xe9ecef, 1);
       g.fillRect(30, 110, 160, 130);
       g.fillStyle(0xffb703, 1);
@@ -246,7 +240,6 @@ registerLevel({
       g.fillStyle(0x72efdd, 0.85);
       g.fillRect(72, 140, 22, 42);
       g.fillRect(126, 140, 22, 42);
-      // Arche d'entrée dorée
       g.fillStyle(0x3a0ca3, 1);
       g.fillRect(96, 176, 28, 64);
       g.fillCircle(110, 176, 14);
@@ -255,38 +248,51 @@ registerLevel({
 
     g.destroy();
 
-    if (!scene.anims.exists('mount_ladybug_fly')) {
+    if (scene.textures.exists('timio_coccinelle') && !scene.anims.exists('timio_coccinelle_fly')) {
+      scene.anims.create({
+        key: 'timio_coccinelle_fly',
+        frames: scene.anims.generateFrameNumbers('timio_coccinelle', { start: 0, end: 3 }),
+        frameRate: 12,
+        repeat: -1
+      });
+    } else if (scene.textures.exists('mount_ladybug') && !scene.anims.exists('mount_ladybug_fly')) {
       scene.anims.create({
         key: 'mount_ladybug_fly',
-        frames: scene.anims.generateFrameNumbers('mount_ladybug', { start: 0, end: 1 }),
-        frameRate: 10,
+        frames: scene.anims.generateFrameNumbers('mount_ladybug', { start: 0, end: 3 }),
+        frameRate: 12,
         repeat: -1
       });
     }
   },
 
   onAfterPlayerCreate(scene) {
-    // Timio est en vol : pas de gravité terrestre
     scene.player.body.allowGravity = false;
     scene.player.setCollideWorldBounds(false);
     scene.player.setDepth(12);
 
-    // Hitbox ajustée sur le duo Timio + Coccinelle
-    const w = Math.max(24, scene.player.width);
-    const h = Math.max(32, scene.player.height);
-    scene.player.body.setSize(w * 0.52, h * 0.72);
-    scene.player.body.setOffset(w * 0.24, h * 0.22);
+    const hasCombinedSprite = scene.textures.exists('timio_coccinelle');
 
-    // Coccinelle géante juste sous Timio
-    scene.levelState.mount = scene.add.sprite(scene.player.x, scene.player.y + 22, 'mount_ladybug', 0)
-      .setDepth(11);
-    scene.levelState.mount.anims.play('mount_ladybug_fly', true);
+    if (hasCombinedSprite) {
+      scene.player.setTexture('timio_coccinelle', 0);
+      fitSpriteHeight(scene.player, 86);
+      const w = Math.max(32, scene.player.width);
+      const h = Math.max(32, scene.player.height);
+      scene.player.body.setSize(w * 0.62, h * 0.64);
+      scene.player.body.setOffset(w * 0.19, h * 0.22);
+      scene.player.anims.play('timio_coccinelle_fly', true);
+    } else {
+      const w = Math.max(24, scene.player.width);
+      const h = Math.max(32, scene.player.height);
+      scene.player.body.setSize(w * 0.52, h * 0.72);
+      scene.player.body.setOffset(w * 0.24, h * 0.22);
 
-    // Collision avec les coccinelles sauvages et les oiseaux
+      scene.levelState.mount = scene.add.sprite(scene.player.x, scene.player.y + 22, 'mount_ladybug', 0)
+        .setDepth(11);
+      scene.levelState.mount.anims.play('mount_ladybug_fly', true);
+    }
+
     scene.physics.add.overlap(scene.player, scene.levelState.hazards, (player, hazard) => {
       if (scene.levelState.arrived || scene.isGameOver) return;
-      if (scene.time.now < scene.levelState.dashActiveUntil) return;
-
       if (hazard && hazard.active) {
         hazard.destroy();
       }
@@ -295,50 +301,11 @@ registerLevel({
   },
 
   onStart(scene) {
-    const dashHint = scene.isMobile ? 'ACTION' : 'E / □';
     scene.startDialogue([
       { speaker: 'GALATHEA', portraitFrame: 1, color: '#72efdd', text: "Timio ! Tu nous as fait une peur bleue au-dessus de la falaise ! Heureusement qu'Octavius t'a rattrapé en plein vol !" },
       { speaker: 'OCTAVIUS', portraitFrame: 0, color: '#ffe66d', text: "Accroche-toi bien à ta coccinelle, jeune homme ! Nous mettons le cap sur la Cité de Terraria." },
-      { speaker: 'TIMIO', portraitFrame: 0, color: '#c4b0ff', text: `On dirait un remake d'Arthur et les Minimoys... Attention aux autres coccinelles et aux oiseaux ! (${dashHint} : coup d'aile)` }
+      { speaker: 'TIMIO', portraitFrame: 0, color: '#c4b0ff', text: "On dirait un remake d'Arthur et les Minimoys... Attention aux autres coccinelles et aux oiseaux !" }
     ]);
-  },
-
-  onAction(scene) {
-    if (scene.dialogueActive || scene.isPaused || scene.isGameOver || scene.levelState.arrived) return;
-
-    if (scene.time.now < scene.levelState.dashCooldown) {
-      sfx.locked();
-      return;
-    }
-
-    // Mini coup d'aile (esquive brève + invulnérabilité de 0,65s)
-    sfx.swim();
-    scene.levelState.dashCooldown = scene.time.now + 1800;
-    scene.levelState.dashActiveUntil = scene.time.now + 650;
-
-    scene.tweens.add({
-      targets: [scene.player, scene.levelState.mount],
-      alpha: 0.45,
-      duration: 90,
-      yoyo: true,
-      repeat: 3,
-      onComplete: () => {
-        if (scene.player) scene.player.setAlpha(1);
-        if (scene.levelState.mount) scene.levelState.mount.setAlpha(1);
-      }
-    });
-
-    for (let i = 0; i < 6; i++) {
-      const sp = scene.add.image(scene.player.x - 24, scene.player.y + Phaser.Math.Between(-14, 24), 'sparkle')
-        .setDepth(13);
-      scene.tweens.add({
-        targets: sp,
-        x: sp.x - Phaser.Math.Between(30, 70),
-        alpha: 0,
-        duration: 380,
-        onComplete: () => sp.destroy()
-      });
-    }
   },
 
   spawnObstacleWave(scene) {
@@ -348,7 +315,6 @@ registerLevel({
     const progress = scene.levelState.scrollX / scene.worldWidth;
     scene.levelState.waveCount += 1;
 
-    // Alterne entre coccinelles volantes (louvoiement doux) et oiseaux rapides
     const isBird = (scene.levelState.waveCount % 3 === 0) || (progress > 0.45 && Math.random() < 0.45);
     const laneY = Phaser.Math.Between(115, 395);
 
@@ -374,7 +340,6 @@ registerLevel({
       bug.setData('speedX', -Phaser.Math.Between(55, 105));
     }
 
-    // En deuxième moitié de niveau, ajoute parfois un deuxième obstacle décalé en hauteur
     if (progress > 0.35 && Math.random() < 0.55) {
       const secondY = laneY > 255 ? Phaser.Math.Between(115, 200) : Phaser.Math.Between(300, 395);
       const keys = ['wild_ladybug_orange', 'wild_ladybug_green', 'wild_ladybug_violet'];
@@ -391,14 +356,21 @@ registerLevel({
   },
 
   onUpdate(scene, time, delta, isDialogueOnly) {
-    // Synchronise toujours la coccinelle sous Timio
+    const hasCombinedSprite = scene.textures.exists('timio_coccinelle');
+
     const syncMount = () => {
-      if (!scene.levelState.mount || !scene.player) return;
-      const bob = Math.sin(time * 0.012) * 2.5;
-      scene.levelState.mount.setPosition(scene.player.x, scene.player.y + 22 + bob);
-      // Timio regarde toujours vers l'avant (droite) en chevauchant sa monture
+      if (!scene.player) return;
       scene.player.setFlipX(false);
-      scene.player.anims.play('timio_idle', true);
+
+      if (hasCombinedSprite) {
+        scene.player.anims.play('timio_coccinelle_fly', true);
+      } else {
+        scene.player.anims.play('timio_idle', true);
+        if (scene.levelState.mount) {
+          const bob = Math.sin(time * 0.012) * 2.5;
+          scene.levelState.mount.setPosition(scene.player.x, scene.player.y + 22 + bob);
+        }
+      }
     };
 
     if (isDialogueOnly || scene.levelState.arrived) {
@@ -410,14 +382,12 @@ registerLevel({
     const dt = delta / 1000;
     const progress = Math.min(1, scene.levelState.scrollX / (scene.levelState.palaceX - 180));
 
-    // Accélération progressive au fil du trajet
     const currentScrollSpeed = scene.levelState.flightSpeed + progress * 75;
     scene.levelState.scrollX = Math.min(
       scene.worldWidth - GAME_WIDTH,
       scene.levelState.scrollX + currentScrollSpeed * dt
     );
 
-    // Déplacements libres haut / bas / gauche / droite dans l'écran visible
     const left = controls.left || (scene.cursors && scene.cursors.left.isDown);
     const right = controls.right || (scene.cursors && scene.cursors.right.isDown);
     const up = controls.up || (scene.cursors && scene.cursors.up.isDown);
@@ -433,7 +403,6 @@ registerLevel({
     if (up) vy -= moveSpeedY;
     if (down) vy += moveSpeedY;
 
-    // Borne Timio à l'intérieur de la fenêtre visible
     const minX = scene.levelState.scrollX + 68;
     const maxX = scene.levelState.scrollX + GAME_WIDTH - 90;
     const minY = 104;
@@ -447,13 +416,11 @@ registerLevel({
     scene.lastSafePosition = { x: nextX, y: nextY };
     scene.checkpoint = { x: nextX, y: nextY };
 
-    // La caméra suit exactement l'avancée automatique du niveau
     scene.cameras.main.stopFollow();
     scene.cameras.main.scrollX = scene.levelState.scrollX;
 
     syncMount();
 
-    // Répliques RP en plein vol
     if (!scene.levelState.midBanterDone && progress >= 0.38) {
       scene.levelState.midBanterDone = true;
       scene.showBanterBanner(
@@ -476,14 +443,12 @@ registerLevel({
       );
     }
 
-    // Apparition régulière des coccinelles volantes et des oiseaux
     scene.levelState.spawnTimer -= delta;
     if (scene.levelState.spawnTimer <= 0) {
       this.spawnObstacleWave(scene);
       scene.levelState.spawnTimer = Math.max(680, 1380 - progress * 560);
     }
 
-    // Animation et nettoyage des obstacles hors écran
     scene.levelState.hazards.getChildren().forEach(h => {
       if (!h || !h.active) return;
       const sx = h.getData('speedX') || -80;
@@ -499,7 +464,6 @@ registerLevel({
       }
     });
 
-    // Arrivée devant le Palais Impérial de Terraria
     if (scene.player.x >= scene.levelState.palaceX - 75) {
       scene.levelState.arrived = true;
       scene.levelState.hazards.clear(true, true);

@@ -1,0 +1,1514 @@
+// =========================================================
+// CONFIGURATION GLOBALE & MOTEUR COMMUN DE TERRARIA
+// =========================================================
+const GAME_WIDTH = 854;
+const GAME_HEIGHT = 480;
+
+const HERO_TARGET_H = 64;
+const BRUTUS_TARGET_H = 86;
+const PORTRAIT_TARGET_H = 62;
+const HUD_PORTRAIT_TARGET_H = 40;
+
+const FLOOR_Y = 356;
+const TEXT_RES = Math.min(window.devicePixelRatio || 2, 3);
+
+// Registre central des niveaux (rempli par chaque fichier dans js/levels/)
+const TERRARIA_LEVELS = {};
+
+function registerLevel(levelConfig) {
+  if (!levelConfig || !levelConfig.id) return;
+  TERRARIA_LEVELS[levelConfig.id] = levelConfig;
+}
+
+function getLevelConfig(levelId) {
+  return TERRARIA_LEVELS[levelId] || TERRARIA_LEVELS['level1'] || Object.values(TERRARIA_LEVELS)[0];
+}
+
+function detectMobileDevice(scene) {
+  const hasTouch = !!(
+    (scene && scene.sys && scene.sys.game && scene.sys.game.device && scene.sys.game.device.input && scene.sys.game.device.input.touch) ||
+    ('ontouchstart' in window) ||
+    (navigator.maxTouchPoints && navigator.maxTouchPoints > 0)
+  );
+  const mobileUA = /Android|iPhone|iPad|iPod|Mobile|Tablet|Silk|Kindle|BlackBerry|Opera Mini/i.test(navigator.userAgent || '');
+  const coarsePointer = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  return !!(hasTouch || mobileUA || coarsePointer);
+}
+
+function makeSharpText(scene, x, y, text, style = {}) {
+  return scene.add.text(x, y, text, {
+    fontFamily: "'Courier New', Courier, monospace",
+    resolution: TEXT_RES,
+    ...style
+  });
+}
+
+function fitSpriteHeight(sprite, targetHeight) {
+  if (sprite && sprite.height > 0) {
+    sprite.setScale(targetHeight / sprite.height);
+  }
+  return sprite;
+}
+
+function drawCaveBackdrop(scene, cx, cy, overlayAlpha = 0.35) {
+  scene.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x090714);
+  if (scene.textures.exists('fond_grotte')) {
+    const bgImg = scene.add.image(cx, cy, 'fond_grotte');
+    if (bgImg.width > 0 && bgImg.height > 0) {
+      const scaleX = GAME_WIDTH / bgImg.width;
+      const scaleY = GAME_HEIGHT / bgImg.height;
+      bgImg.setScale(Math.max(scaleX, scaleY));
+    }
+  } else if (scene.textures.exists('rune_wall')) {
+    scene.add.tileSprite(0, 0, GAME_WIDTH, GAME_HEIGHT, 'rune_wall').setOrigin(0, 0);
+  }
+  if (overlayAlpha > 0) {
+    scene.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x070511, overlayAlpha);
+  }
+}
+
+const controls = {
+  left: false,
+  right: false,
+  up: false,
+  down: false,
+  jumpJustPressed: false,
+  actionJustPressed: false,
+  ultimateJustPressed: false
+};
+
+class RetroSFX {
+  constructor() {
+    this.ctx = null;
+  }
+  init() {
+    try {
+      if (!this.ctx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) this.ctx = new AudioCtx();
+      }
+      if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+    } catch (e) {}
+  }
+  playTone(freq, endFreq, duration, type = 'square', vol = 0.08) {
+    if (!this.ctx) return;
+    try {
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      if (endFreq) osc.frequency.exponentialRampToValueAtTime(endFreq, now + duration);
+      gain.gain.setValueAtTime(vol, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + duration);
+    } catch (e) {}
+  }
+  jump() { this.playTone(190, 440, 0.14, 'square', 0.06); }
+  swim() { this.playTone(140, 260, 0.12, 'sine', 0.08); }
+  splash() { this.playTone(220, 75, 0.25, 'triangle', 0.12); }
+  climb() { this.playTone(280, 360, 0.07, 'triangle', 0.05); }
+  switchOn() {
+    this.playTone(390, 520, 0.11, 'square', 0.08);
+    setTimeout(() => this.playTone(580, 780, 0.18, 'square', 0.08), 100);
+  }
+  throwShoe() { this.playTone(520, 240, 0.15, 'square', 0.07); }
+  flash() { this.playTone(880, 1450, 0.22, 'sawtooth', 0.09); }
+  roar() { this.playTone(110, 48, 0.45, 'sawtooth', 0.12); }
+  blip() { this.playTone(620, 680, 0.05, 'sine', 0.05); }
+  locked() { this.playTone(150, 110, 0.14, 'sawtooth', 0.06); }
+  victory() {
+    setTimeout(() => this.playTone(440, 440, 0.12, 'square', 0.08), 0);
+    setTimeout(() => this.playTone(554, 554, 0.12, 'square', 0.08), 120);
+    setTimeout(() => this.playTone(659, 659, 0.12, 'square', 0.08), 240);
+    setTimeout(() => this.playTone(880, 880, 0.35, 'square', 0.09), 360);
+  }
+}
+const sfx = new RetroSFX();
+
+// =========================================================
+// SCÈNE 1 : PRÉCHARGEMENT & TEXTURES COMMUNES
+// =========================================================
+class BootScene extends Phaser.Scene {
+  constructor() { super('BootScene'); }
+
+  preload() {
+    const cx = GAME_WIDTH / 2;
+    const cy = GAME_HEIGHT / 2;
+    makeSharpText(this, cx, cy - 24, 'Chargement des Chroniques de Terraria...', {
+      fontSize: '18px', fontStyle: 'bold', color: '#c4b0ff',
+      stroke: '#070510', strokeThickness: 3
+    }).setOrigin(0.5);
+
+    this.load.on('loaderror', (file) => {
+      console.warn('Image introuvable ou en erreur :', file.key, file.src);
+    });
+
+    this.load.image('title_bg', './images/icones/Icon.jpg');
+    this.load.image('fond_grotte', './images/jeu/fondgrotte.jpg');
+    this.load.image('grotte_tiles', './images/jeu/grotte_sheet.png');
+
+    this.load.image('timio_raw', './images/jeu/timio_sheet.png');
+    this.load.image('galathea_raw', './images/jeu/galathea_sheet.png');
+    this.load.image('celes_raw', './images/jeu/celes_sheet.png');
+    this.load.image('brutus_raw', './images/jeu/brutus_sheet.png');
+    this.load.image('portraits_raw', './images/jeu/dialogue_sheet.png');
+  }
+
+  create() {
+    this.sliceSheetInFour('timio_raw', 'timio');
+    this.sliceSheetInFour('galathea_raw', 'galathea');
+    this.sliceSheetInFour('celes_raw', 'celes');
+    this.sliceSheetInFour('brutus_raw', 'brutus');
+    this.sliceSheetInFour('portraits_raw', 'portraits');
+
+    this.buildProceduralDetails();
+    this.createAnimations();
+    this.scene.start('TitleScene');
+  }
+
+  sliceSheetInFour(rawKey, targetKey) {
+    if (!this.textures.exists(rawKey)) return;
+    const source = this.textures.get(rawKey).getSourceImage();
+    if (!source || !source.width || !source.height) return;
+    const frameW = Math.max(1, Math.floor(source.width / 4));
+    const frameH = Math.max(1, source.height);
+    if (!this.textures.exists(targetKey)) {
+      this.textures.addSpriteSheet(targetKey, source, {
+        frameWidth: frameW,
+        frameHeight: frameH
+      });
+    }
+  }
+
+  buildProceduralDetails() {
+    const g = this.make.graphics({ x: 0, y: 0, add: false });
+
+    g.clear();
+    g.fillStyle(0x231d36); g.fillRect(0, 0, 32, 32);
+    g.fillStyle(0x6b4aa8); g.fillRect(0, 0, 32, 5);
+    g.fillStyle(0x956ce0); g.fillRect(3, 0, 10, 2); g.fillRect(18, 0, 11, 2);
+    g.fillStyle(0x161224); g.fillRect(3, 8, 12, 9); g.fillRect(17, 17, 12, 10);
+    g.fillStyle(0x372f52); g.fillRect(4, 9, 10, 2); g.fillRect(18, 18, 10, 2);
+    g.fillStyle(0x0b0912); g.fillRect(0, 30, 32, 2);
+    g.generateTexture('rock_top', 32, 32);
+
+    g.clear();
+    g.fillStyle(0x171324); g.fillRect(0, 0, 32, 32);
+    g.fillStyle(0x100d1a); g.fillRect(2, 4, 13, 11); g.fillRect(17, 16, 12, 12);
+    g.fillStyle(0x28223d); g.fillRect(3, 5, 10, 2); g.fillRect(18, 17, 9, 2);
+    g.generateTexture('rock_deep', 32, 32);
+
+    g.clear();
+    g.fillStyle(0x1a1529, 0.85); g.fillRect(0, 0, 32, 32);
+    g.fillStyle(0x27203d, 0.8); g.fillRect(2, 3, 14, 11); g.fillRect(16, 15, 13, 12);
+    g.fillStyle(0x120e1d, 0.75); g.fillRect(18, 4, 10, 8); g.fillRect(4, 18, 10, 10);
+    g.fillStyle(0x493875, 0.35); g.fillRect(4, 4, 9, 2); g.fillRect(18, 17, 8, 2);
+    g.generateTexture('rune_wall', 32, 32);
+
+    g.clear();
+    g.fillStyle(0x7c4d2b);
+    g.fillRect(6, 0, 3, 32);
+    g.fillRect(23, 0, 3, 32);
+    g.fillStyle(0xb87d4b);
+    g.fillRect(9, 5, 14, 3);
+    g.fillRect(9, 15, 14, 3);
+    g.fillRect(9, 25, 14, 3);
+    g.generateTexture('ladder_step', 32, 32);
+
+    g.clear();
+    g.fillStyle(0x2a233d); g.fillRect(4, 18, 20, 8);
+    g.fillStyle(0x4b3f6e); g.fillRect(6, 19, 16, 2);
+    g.fillStyle(0x9b92b8); g.fillRect(12, 7, 4, 12);
+    g.fillStyle(0xff595e); g.fillCircle(14, 6, 4);
+    g.generateTexture('switch_off', 28, 28);
+
+    g.clear();
+    g.fillStyle(0x2a233d); g.fillRect(4, 18, 20, 8);
+    g.fillStyle(0x4b3f6e); g.fillRect(6, 19, 16, 2);
+    g.fillStyle(0xb8f2e6); g.fillRect(15, 8, 4, 11);
+    g.fillStyle(0x72efdd); g.fillCircle(18, 7, 4);
+    g.fillStyle(0xffffff); g.fillCircle(18, 7, 2);
+    g.generateTexture('switch_on', 28, 28);
+
+    g.clear();
+    g.fillStyle(0xfff3b0, 0.35); g.fillCircle(5, 5, 4);
+    g.fillStyle(0xffe66d, 1); g.fillCircle(5, 5, 2);
+    g.fillStyle(0xffffff, 1); g.fillCircle(5, 5, 1);
+    g.generateTexture('firefly', 10, 10);
+
+    g.clear();
+    g.fillStyle(0xe63946); g.fillRect(2, 3, 14, 6);
+    g.fillStyle(0xff758f); g.fillRect(4, 1, 8, 3);
+    g.fillStyle(0xffffff); g.fillRect(12, 6, 5, 3);
+    g.generateTexture('shoe', 18, 10);
+
+    g.clear();
+    g.fillStyle(0x72efdd); g.fillCircle(4, 4, 3);
+    g.fillStyle(0xffffff); g.fillCircle(3, 3, 1);
+    g.generateTexture('sparkle', 8, 8);
+
+    g.clear();
+    g.fillStyle(0x2c2442); g.fillRect(6, 26, 68, 94);
+    g.fillStyle(0x2c2442); g.fillCircle(40, 28, 34);
+    g.fillStyle(0x483a6e); g.fillRect(6, 26, 12, 94); g.fillRect(62, 26, 12, 94);
+    g.fillStyle(0x120e21); g.fillRect(18, 30, 44, 90);
+    g.fillStyle(0x120e21); g.fillCircle(40, 32, 22);
+    g.fillStyle(0x5e4b8c);
+    g.fillRect(26, 18, 3, 102);
+    g.fillRect(38, 14, 3, 106);
+    g.fillRect(50, 18, 3, 102);
+    g.fillStyle(0x7b5cbf);
+    g.fillCircle(40, 68, 7);
+    g.generateTexture('cave_door_closed', 80, 120);
+
+    g.clear();
+    g.fillStyle(0x362b54); g.fillRect(6, 26, 68, 94);
+    g.fillStyle(0x362b54); g.fillCircle(40, 28, 34);
+    g.fillStyle(0x69529e); g.fillRect(6, 26, 12, 94); g.fillRect(62, 26, 12, 94);
+    g.fillStyle(0x00bbf9, 0.75); g.fillRect(18, 30, 44, 90);
+    g.fillStyle(0x00bbf9, 0.75); g.fillCircle(40, 32, 22);
+    g.fillStyle(0x72efdd, 0.85); g.fillRect(22, 34, 36, 86);
+    g.fillStyle(0x72efdd, 0.85); g.fillCircle(40, 34, 18);
+    g.fillStyle(0xe8fffb, 0.85); g.fillRect(30, 42, 20, 78);
+    g.generateTexture('cave_door_open', 80, 120);
+
+    g.destroy();
+  }
+
+  createAnimations() {
+    ['timio', 'galathea', 'celes'].forEach((hero) => {
+      if (!this.textures.exists(hero)) return;
+      this.anims.create({ key: `${hero}_idle`, frames: [{ key: hero, frame: 0 }], frameRate: 1 });
+      this.anims.create({ key: `${hero}_run`, frames: this.anims.generateFrameNumbers(hero, { start: 1, end: 2 }), frameRate: 8, repeat: -1 });
+      this.anims.create({ key: `${hero}_action`, frames: [{ key: hero, frame: 3 }], frameRate: 1 });
+    });
+
+    if (this.textures.exists('brutus')) {
+      this.anims.create({ key: 'brutus_idle', frames: [{ key: 'brutus', frame: 0 }], frameRate: 1 });
+      this.anims.create({ key: 'brutus_charge', frames: this.anims.generateFrameNumbers('brutus', { start: 0, end: 1 }), frameRate: 6, repeat: -1 });
+      this.anims.create({ key: 'brutus_stun', frames: [{ key: 'brutus', frame: 2 }], frameRate: 1 });
+      this.anims.create({ key: 'brutus_blind', frames: [{ key: 'brutus', frame: 3 }], frameRate: 1 });
+    }
+  }
+}
+
+// =========================================================
+// SCÈNE 2 : PAGE DE GARDE
+// =========================================================
+class TitleScene extends Phaser.Scene {
+  constructor() { super('TitleScene'); }
+
+  create() {
+    this.input.addPointer(2);
+    this.isNavigating = false;
+
+    const cx = GAME_WIDTH / 2;
+    const cy = GAME_HEIGHT / 2;
+
+    this.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x0b081a);
+
+    if (this.textures.exists('title_bg')) {
+      const bgImg = this.add.image(cx, cy, 'title_bg');
+      if (bgImg.width > 0 && bgImg.height > 0) {
+        const scaleX = GAME_WIDTH / bgImg.width;
+        const scaleY = GAME_HEIGHT / bgImg.height;
+        bgImg.setScale(Math.max(scaleX, scaleY));
+      }
+    }
+
+    this.add.rectangle(cx, 66, 700, 78, 0x0b0718, 0.72)
+      .setStrokeStyle(2, 0xc084fc, 0.85);
+
+    makeSharpText(this, cx, 50, 'LES CHRONIQUES DE TERRARIA', {
+      fontSize: '28px', fontStyle: 'bold',
+      color: '#ffffff', stroke: '#14072b', strokeThickness: 6
+    }).setOrigin(0.5);
+
+    makeSharpText(this, cx, 83, 'CHAPITRE 1 — ARRIVÉE À TERRARIA', {
+      fontSize: '15px', fontStyle: 'bold',
+      color: '#72efdd', stroke: '#070510', strokeThickness: 4
+    }).setOrigin(0.5);
+
+    const startBtn = this.add.rectangle(cx, 376, 280, 58, 0x6a1b9a, 0.96)
+      .setStrokeStyle(3, 0xe9d5ff)
+      .setInteractive({ useHandCursor: true });
+
+    const startTxt = makeSharpText(this, cx, 376, '▶ DÉMARRER', {
+      fontSize: '19px', fontStyle: 'bold', color: '#ffffff',
+      stroke: '#160629', strokeThickness: 3
+    }).setOrigin(0.5);
+
+    this.tweens.add({
+      targets: [startBtn, startTxt],
+      scaleX: 1.04, scaleY: 1.04, duration: 750, yoyo: true, repeat: -1
+    });
+
+    const goToMenu = () => {
+      if (this.isNavigating) return;
+      this.isNavigating = true;
+      startBtn.disableInteractive();
+      sfx.init();
+      sfx.blip();
+      this.scene.start('MenuScene');
+    };
+
+    startBtn.on('pointerup', goToMenu);
+    this.input.keyboard.once('keydown-ENTER', goToMenu);
+    this.input.keyboard.once('keydown-SPACE', goToMenu);
+  }
+}
+
+// =========================================================
+// SCÈNE 2B : MENU PRINCIPAL DYNAMIQUE (LIT TERRARIA_LEVELS)
+// =========================================================
+class MenuScene extends Phaser.Scene {
+  constructor() { super('MenuScene'); }
+
+  create() {
+    this.input.addPointer(2);
+    this.isLaunching = false;
+
+    const cx = GAME_WIDTH / 2;
+    const cy = GAME_HEIGHT / 2;
+
+    drawCaveBackdrop(this, cx, cy, 0.42);
+
+    makeSharpText(this, cx, 42, 'LES CHRONIQUES DE TERRARIA', {
+      fontSize: '26px', fontStyle: 'bold',
+      color: '#ffffff', stroke: '#120826', strokeThickness: 6
+    }).setOrigin(0.5);
+
+    const playBtn = this.add.rectangle(cx, 108, 340, 52, 0x6a1b9a, 0.96)
+      .setStrokeStyle(2.5, 0xe9d5ff)
+      .setInteractive({ useHandCursor: true });
+
+    const playTxt = makeSharpText(this, cx, 108, '▶ LANCER LE JEU', {
+      fontSize: '18px', fontStyle: 'bold', color: '#ffffff',
+      stroke: '#140626', strokeThickness: 3
+    }).setOrigin(0.5);
+
+    this.tweens.add({
+      targets: [playBtn, playTxt],
+      scaleX: 1.03, scaleY: 1.03, duration: 800, yoyo: true, repeat: -1
+    });
+
+    this.add.rectangle(cx, 272, 740, 220, 0x0d091f, 0.86)
+      .setStrokeStyle(2, 0x9d4edd, 0.9);
+
+    makeSharpText(this, cx, 184, 'CHAPITRE 1 : ARRIVÉE À TERRARIA', {
+      fontSize: '16px', fontStyle: 'bold',
+      color: '#72efdd', stroke: '#070510', strokeThickness: 3.5
+    }).setOrigin(0.5);
+
+    const orderedLevels = Object.values(TERRARIA_LEVELS).sort((a, b) => (a.order || 99) - (b.order || 99));
+
+    orderedLevels.forEach((lvl, idx) => {
+      const rowY = 224 + idx * 48;
+      if (lvl.unlocked) {
+        const lvlBtn = this.add.rectangle(cx, rowY, 680, 40, 0x1d1438, 0.95)
+          .setStrokeStyle(2, 0xc4b0ff)
+          .setInteractive({ useHandCursor: true });
+
+        makeSharpText(this, cx - 320, rowY, `▶ ${lvl.menuLabel}`, {
+          fontSize: '16px', fontStyle: 'bold', color: '#ffffff'
+        }).setOrigin(0, 0.5);
+
+        makeSharpText(this, cx + 320, rowY, 'JOUER', {
+          fontSize: '15px', fontStyle: 'bold', color: '#72efdd'
+        }).setOrigin(1, 0.5);
+
+        lvlBtn.on('pointerup', () => {
+          if (this.isLaunching) return;
+          this.isLaunching = true;
+          lvlBtn.disableInteractive();
+          sfx.init();
+          sfx.blip();
+          this.scene.start('IntroScene', { levelId: lvl.id });
+        });
+      } else {
+        this.add.rectangle(cx, rowY, 680, 38, 0x120e24, 0.72)
+          .setStrokeStyle(1.5, 0x4a3b78, 0.6);
+
+        makeSharpText(this, cx - 320, rowY, `• ${lvl.menuLabel}`, {
+          fontSize: '15px', color: '#a79cc9'
+        }).setOrigin(0, 0.5);
+
+        makeSharpText(this, cx + 320, rowY, 'BIENTÔT', {
+          fontSize: '14px', fontStyle: 'bold', color: '#8d7fb8'
+        }).setOrigin(1, 0.5);
+      }
+    });
+
+    const backBtn = this.add.rectangle(cx, 424, 220, 38, 0x18122e, 0.92)
+      .setStrokeStyle(1.5, 0x8b6fd6)
+      .setInteractive({ useHandCursor: true });
+
+    makeSharpText(this, cx, 424, '◀ PAGE DE GARDE', {
+      fontSize: '14px', fontStyle: 'bold', color: '#ffffff'
+    }).setOrigin(0.5);
+
+    const launchFirstLevel = () => {
+      if (this.isLaunching) return;
+      const firstUnlocked = orderedLevels.find(l => l.unlocked);
+      if (!firstUnlocked) return;
+      this.isLaunching = true;
+      playBtn.disableInteractive();
+      sfx.init();
+      sfx.blip();
+      this.scene.start('IntroScene', { levelId: firstUnlocked.id });
+    };
+
+    playBtn.on('pointerup', launchFirstLevel);
+
+    backBtn.on('pointerup', () => {
+      if (this.isLaunching) return;
+      this.isLaunching = true;
+      backBtn.disableInteractive();
+      sfx.init();
+      sfx.blip();
+      this.scene.start('TitleScene');
+    });
+  }
+}
+
+// =========================================================
+// SCÈNE 2C : INTRO DU NIVEAU SÉLECTIONNÉ
+// =========================================================
+class IntroScene extends Phaser.Scene {
+  constructor() { super('IntroScene'); }
+
+  init(data) {
+    this.levelId = (data && data.levelId) || 'level1';
+  }
+
+  create() {
+    this.input.addPointer(2);
+    this.isEnteringLevel = false;
+
+    const lvl = getLevelConfig(this.levelId);
+    const intro = lvl.intro || {
+      header: lvl.menuLabel.toUpperCase(),
+      text: "Prépare-toi pour la prochaine étape de l'aventure.",
+      enterLabel: '▶ COMMENCER'
+    };
+
+    const cx = GAME_WIDTH / 2;
+    const cy = GAME_HEIGHT / 2;
+
+    drawCaveBackdrop(this, cx, cy, 0.48);
+
+    makeSharpText(this, cx, 44, intro.header, {
+      fontSize: '20px', fontStyle: 'bold',
+      color: '#72efdd', stroke: '#070510', strokeThickness: 5
+    }).setOrigin(0.5);
+
+    this.add.rectangle(cx, 208, 780, 232, 0x0d091f, 0.94)
+      .setStrokeStyle(2, 0x9d4edd);
+
+    if (this.textures.exists('portraits')) {
+      fitSpriteHeight(this.add.sprite(cx - 310, 142, 'portraits', 0), PORTRAIT_TARGET_H);
+      fitSpriteHeight(this.add.sprite(cx - 310, 208, 'portraits', 2), PORTRAIT_TARGET_H);
+      fitSpriteHeight(this.add.sprite(cx - 310, 274, 'portraits', 1), PORTRAIT_TARGET_H);
+    }
+
+    makeSharpText(this, cx - 245, 208, intro.text, {
+      fontSize: '15px', fontStyle: 'bold', color: '#ffffff',
+      lineSpacing: 7, wordWrap: { width: 615 }
+    }).setOrigin(0, 0.5);
+
+    const enterBtn = this.add.rectangle(cx + 125, 392, 340, 52, 0x6a1b9a, 0.96)
+      .setStrokeStyle(3, 0xe9d5ff)
+      .setInteractive({ useHandCursor: true });
+
+    makeSharpText(this, cx + 125, 392, intro.enterLabel || '▶ ENTRER', {
+      fontSize: '17px', fontStyle: 'bold', color: '#ffffff',
+      stroke: '#120524', strokeThickness: 3
+    }).setOrigin(0.5);
+
+    const menuBtn = this.add.rectangle(cx - 205, 392, 230, 52, 0x18122e, 0.92)
+      .setStrokeStyle(2, 0x8b6fd6)
+      .setInteractive({ useHandCursor: true });
+
+    makeSharpText(this, cx - 205, 392, '◀ MENU', {
+      fontSize: '16px', fontStyle: 'bold', color: '#e6dcff'
+    }).setOrigin(0.5);
+
+    const goLevel = () => {
+      if (this.isEnteringLevel) return;
+      this.isEnteringLevel = true;
+      enterBtn.disableInteractive();
+      sfx.init();
+      sfx.blip();
+      this.scene.start('LevelPlayScene', { levelId: lvl.id });
+    };
+
+    enterBtn.on('pointerup', goLevel);
+    this.input.keyboard.once('keydown-ENTER', goLevel);
+    this.input.keyboard.once('keydown-SPACE', goLevel);
+
+    menuBtn.on('pointerup', () => {
+      if (this.isEnteringLevel) return;
+      this.isEnteringLevel = true;
+      menuBtn.disableInteractive();
+      sfx.init();
+      sfx.blip();
+      this.scene.start('MenuScene');
+    });
+  }
+}
+
+// =========================================================
+// SCÈNE DE JEU GÉNÉRIQUE (MOTEUR COMMUN À TOUS LES NIVEAUX)
+// =========================================================
+class LevelPlayScene extends Phaser.Scene {
+  constructor() { super('LevelPlayScene'); }
+
+  init(data) {
+    this.levelId = (data && data.levelId) || 'level1';
+    this.levelConfig = getLevelConfig(this.levelId);
+  }
+
+  create() {
+    try {
+      this.input.addPointer(3);
+      this.isMobile = detectMobileDevice(this);
+
+      controls.left = false;
+      controls.right = false;
+      controls.up = false;
+      controls.down = false;
+      controls.jumpJustPressed = false;
+      controls.actionJustPressed = false;
+      controls.ultimateJustPressed = false;
+
+      this.prevPadA = false;
+      this.prevPadX = false;
+      this.prevPadB = false;
+      this.prevPadY = false;
+      this.prevPadStart = false;
+
+      this.isPaused = false;
+      this.isLeavingScene = false;
+      this.actionAnimLock = false;
+      this.oxygen = 100;
+      this.wasUnderwater = false;
+      this.isClimbing = false;
+      this.climbCooldown = 0;
+      this.dialogueActive = false;
+      this.dialogueQueue = [];
+      this.interactables = [];
+      this.levelState = {};
+
+      const cfg = this.levelConfig;
+      this.worldWidth = cfg.worldWidth || 6800;
+      this.worldHeight = cfg.worldHeight || 480;
+      this.floorY = cfg.floorY || FLOOR_Y;
+      this.currentAct = 1;
+      this.activeHeroKey = cfg.initialHero || 'timio';
+      this.checkpoint = { ...(cfg.checkpoint || { x: 80, y: this.floorY - 60 }) };
+
+      this.physics.world.setBounds(0, 0, this.worldWidth, this.worldHeight);
+
+      if (this.textures.exists('fond_grotte')) {
+        const bgTex = this.textures.get('fond_grotte').getSourceImage();
+        const bgScale = bgTex && bgTex.height ? (GAME_HEIGHT / bgTex.height) : 1;
+        this.bgCave = this.add.tileSprite(0, 0, GAME_WIDTH, GAME_HEIGHT, 'fond_grotte')
+          .setOrigin(0, 0)
+          .setScrollFactor(0)
+          .setTileScale(bgScale, bgScale);
+      } else {
+        this.bgCave = this.add.tileSprite(0, 0, GAME_WIDTH, GAME_HEIGHT, 'rune_wall')
+          .setOrigin(0, 0)
+          .setScrollFactor(0);
+      }
+
+      this.waterZones = (cfg.waterZones || []).map(
+        z => new Phaser.Geom.Rectangle(z.x, z.y, z.width, z.height)
+      );
+      this.waterGraphics = this.add.graphics().setDepth(15);
+      this.platforms = this.physics.add.staticGroup();
+      this.shoes = this.physics.add.group();
+
+      if (typeof cfg.buildLevel === 'function') {
+        cfg.buildLevel(this);
+      }
+
+      const spawn = cfg.spawn || { x: 80, y: this.floorY - 60 };
+      this.player = this.physics.add.sprite(spawn.x, spawn.y, this.activeHeroKey, 0);
+      this.applyHeroScaleAndHitbox(this.activeHeroKey);
+      this.player.setCollideWorldBounds(true);
+      this.player.setBounce(0.02);
+      this.player.setDepth(10);
+
+      this.physics.add.collider(this.player, this.platforms);
+
+      if (typeof cfg.onAfterPlayerCreate === 'function') {
+        cfg.onAfterPlayerCreate(this);
+      }
+
+      this.cameras.main.setBounds(0, 0, this.worldWidth, this.worldHeight);
+      this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
+
+      this.darknessRT = this.add.renderTexture(0, 0, GAME_WIDTH, GAME_HEIGHT)
+        .setOrigin(0, 0).setScrollFactor(0).setDepth(25);
+      this.lightBrush = this.make.graphics({ x: 0, y: 0, add: false });
+
+      this.createHUD();
+      this.createPauseButtonAndModal();
+      this.createPlatformControls();
+      this.setupKeyboard();
+
+      if (typeof cfg.onStart === 'function') {
+        cfg.onStart(this);
+      }
+    } catch (err) {
+      console.error('Erreur LevelPlayScene.create:', err);
+      makeSharpText(this, GAME_WIDTH / 2, GAME_HEIGHT / 2, 'Erreur au lancement :\n' + err.message, {
+        fontSize: '16px', color: '#ff6b6b', backgroundColor: '#12091f', padding: { x: 14, y: 14 }
+      }).setOrigin(0.5).setScrollFactor(0).setDepth(100);
+    }
+  }
+
+  applyHeroScaleAndHitbox(heroKey) {
+    this.activeHeroKey = heroKey;
+    if (this.textures.exists(heroKey)) {
+      this.player.setTexture(heroKey, 0);
+    }
+    fitSpriteHeight(this.player, HERO_TARGET_H);
+    const w = Math.max(24, this.player.width);
+    const h = Math.max(32, this.player.height);
+    this.player.body.setSize(w * 0.38, h * 0.86);
+    this.player.body.setOffset(w * 0.31, h * 0.10);
+  }
+
+  createPauseButtonAndModal() {
+    const cx = GAME_WIDTH / 2;
+    const cy = GAME_HEIGHT / 2;
+
+    this.pauseBtn = this.add.rectangle(GAME_WIDTH - 58, 34, 104, 40, 0x241748, 0.98)
+      .setStrokeStyle(2.5, 0xe9d5ff)
+      .setScrollFactor(0)
+      .setDepth(110)
+      .setInteractive(new Phaser.Geom.Rectangle(-10, -10, 124, 60), Phaser.Geom.Rectangle.Contains);
+
+    if (this.pauseBtn.input) {
+      this.pauseBtn.input.cursor = 'pointer';
+    }
+
+    this.pauseBtnText = makeSharpText(this, GAME_WIDTH - 58, 34, '❚❚ PAUSE', {
+      fontSize: '13px', fontStyle: 'bold', color: '#ffffff',
+      stroke: '#06050c', strokeThickness: 2.5
+    }).setOrigin(0.5).setScrollFactor(0).setDepth(111);
+
+    this.pauseBtn.on('pointerup', () => {
+      sfx.init();
+      sfx.blip();
+      this.togglePause();
+    });
+
+    this.pauseBackdrop = this.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x05040c, 0.84)
+      .setScrollFactor(0)
+      .setDepth(120)
+      .setVisible(false);
+
+    this.pauseBox = this.add.rectangle(cx, cy, 380, 296, 0x100b26, 0.98)
+      .setStrokeStyle(3, 0x9d4edd)
+      .setScrollFactor(0)
+      .setDepth(121)
+      .setVisible(false);
+
+    this.pauseTitle = makeSharpText(this, cx, cy - 112, 'JEU EN PAUSE', {
+      fontSize: '21px', fontStyle: 'bold', color: '#72efdd',
+      stroke: '#06050c', strokeThickness: 3.5
+    }).setOrigin(0.5).setScrollFactor(0).setDepth(122).setVisible(false);
+
+    this.pauseModalElements = [this.pauseBackdrop, this.pauseBox, this.pauseTitle];
+
+    const makeModalButton = (y, label, fillColor, borderColor, onClick) => {
+      const btnW = 310;
+      const btnH = 44;
+      const btn = this.add.rectangle(cx, y, btnW, btnH, fillColor, 0.98)
+        .setStrokeStyle(2, borderColor)
+        .setScrollFactor(0)
+        .setDepth(123)
+        .setVisible(false)
+        .setInteractive(new Phaser.Geom.Rectangle(0, 0, btnW, btnH), Phaser.Geom.Rectangle.Contains);
+
+      if (btn.input) {
+        btn.input.cursor = 'pointer';
+      }
+
+      const txt = makeSharpText(this, cx, y, label, {
+        fontSize: '15px', fontStyle: 'bold', color: '#ffffff',
+        stroke: '#06050c', strokeThickness: 2.5
+      }).setOrigin(0.5).setScrollFactor(0).setDepth(124).setVisible(false);
+
+      btn.on('pointerup', () => {
+        if (!this.isPaused) return;
+        sfx.init();
+        sfx.blip();
+        onClick();
+      });
+
+      this.pauseModalElements.push(btn, txt);
+      return btn;
+    };
+
+    makeModalButton(cy - 54, '▶ REPRENDRE', 0x2d1b69, 0xe9d5ff, () => {
+      this.setPaused(false);
+    });
+
+    makeModalButton(cy - 2, '⚑ CHECKPOINT', 0x14365d, 0x72efdd, () => {
+      this.setPaused(false);
+      this.respawnAtCheckpoint('Retour au checkpoint !');
+    });
+
+    makeModalButton(cy + 50, '↺ REDÉMARRER LE NIVEAU', 0x5a189a, 0xe0aaff, () => {
+      if (this.isLeavingScene) return;
+      this.isLeavingScene = true;
+      this.setPaused(false);
+      this.scene.restart({ levelId: this.levelId });
+    });
+
+    makeModalButton(cy + 102, '✕ QUITTER', 0x4a1525, 0xff758f, () => {
+      if (this.isLeavingScene) return;
+      this.isLeavingScene = true;
+      this.setPaused(false);
+      this.scene.start('MenuScene');
+    });
+  }
+
+  setPaused(paused) {
+    if (this.isPaused === paused) return;
+    this.isPaused = paused;
+    this.resetJoystick();
+    controls.left = false;
+    controls.right = false;
+    controls.up = false;
+    controls.down = false;
+    controls.jumpJustPressed = false;
+    controls.actionJustPressed = false;
+    controls.ultimateJustPressed = false;
+
+    if (this.pauseModalElements) {
+      this.pauseModalElements.forEach(el => el.setVisible(paused));
+    }
+
+    if (paused) {
+      this.physics.world.pause();
+      this.anims.pauseAll();
+    } else {
+      this.physics.world.resume();
+      this.anims.resumeAll();
+    }
+  }
+
+  togglePause() {
+    this.setPaused(!this.isPaused);
+  }
+
+  resetJoystick() {
+    this.joystickPointerId = null;
+    if (this.joystickThumb && this.joystickBase) {
+      this.joystickThumb.setPosition(this.joystickBase.x, this.joystickBase.y);
+      this.joystickThumb.setAlpha(0.85);
+    }
+  }
+
+  drawAnimatedWater(time) {
+    if (!this.waterGraphics || !this.waterZones) return;
+    this.waterGraphics.clear();
+    this.waterZones.forEach(z => {
+      this.waterGraphics.fillStyle(0x0077b6, 0.56);
+      this.waterGraphics.fillRect(z.x, z.y, z.width, z.height);
+
+      this.waterGraphics.fillStyle(0x72efdd, 0.9);
+      for (let wx = z.x + 2; wx < z.x + z.width - 14; wx += 16) {
+        const waveY = z.y + Math.sin(time * 0.005 + wx * 0.05) * 2;
+        this.waterGraphics.fillRect(wx, waveY, 12, 3);
+      }
+    });
+  }
+
+  createHUD() {
+    const cfg = this.levelConfig;
+    this.hudContainer = this.add.container(0, 0).setScrollFactor(0).setDepth(50);
+
+    const panel = this.add.rectangle(242, 36, 460, 58, 0x100c24, 0.95)
+      .setStrokeStyle(2, 0x9d4edd);
+
+    this.heroPortraitFrame = this.add.rectangle(38, 36, 42, 42, 0x1d163d).setStrokeStyle(2, 0x72efdd);
+    this.heroPortrait = fitSpriteHeight(this.add.sprite(38, 36, 'portraits', cfg.initialPortrait || 0), HUD_PORTRAIT_TARGET_H);
+
+    this.heroNameText = makeSharpText(this, 66, 12, cfg.hudTitle || 'TIMIO', {
+      fontSize: '14px', fontStyle: 'bold', color: '#c4b0ff',
+      stroke: '#06050c', strokeThickness: 2.5
+    });
+
+    this.objectiveText = makeSharpText(this, 66, 33, cfg.initialObjective || '', {
+      fontSize: '13.5px', fontStyle: 'bold', color: '#ffffff',
+      stroke: '#06050c', strokeThickness: 2.5, wordWrap: { width: 395 }
+    });
+
+    this.oxygenBg = this.add.rectangle(GAME_WIDTH - 225, 26, 150, 16, 0x090717, 0.95)
+      .setStrokeStyle(2, 0x72efdd).setVisible(false);
+    this.oxygenBar = this.add.rectangle(GAME_WIDTH - 298, 26, 144, 10, 0x72efdd)
+      .setOrigin(0, 0.5).setVisible(false);
+    this.oxygenLabel = makeSharpText(this, GAME_WIDTH - 225, 45, 'OXYGÈNE', {
+      fontSize: '12px', fontStyle: 'bold', color: '#72efdd',
+      stroke: '#06050c', strokeThickness: 2.5
+    }).setOrigin(0.5).setVisible(false);
+
+    this.hudContainer.add([
+      panel, this.heroPortraitFrame, this.heroPortrait,
+      this.heroNameText, this.objectiveText,
+      this.oxygenBg, this.oxygenBar, this.oxygenLabel
+    ]);
+
+    const nextHint = this.isMobile ? '[Touchez ▶]' : '[Clic / ESPACE / × ▶]';
+    this.dialogueBox = this.add.container(GAME_WIDTH / 2, 128).setScrollFactor(0).setDepth(60).setVisible(false);
+    const dBg = this.add.rectangle(0, 0, 790, 114, 0x0d091f, 0.98).setStrokeStyle(2.5, 0x9d4edd);
+    const pBg = this.add.rectangle(-342, 0, 72, 72, 0x1d163d).setStrokeStyle(2, 0x72efdd);
+    this.dPortrait = fitSpriteHeight(this.add.sprite(-342, 0, 'portraits', 0), PORTRAIT_TARGET_H);
+
+    this.dSpeaker = makeSharpText(this, -292, -44, '', {
+      fontSize: '16px', fontStyle: 'bold', color: '#72efdd',
+      stroke: '#06050c', strokeThickness: 3
+    });
+    this.dText = makeSharpText(this, -292, -20, '', {
+      fontSize: '15px', fontStyle: 'bold', color: '#ffffff',
+      stroke: '#06050c', strokeThickness: 2.5,
+      lineSpacing: 4,
+      wordWrap: { width: 655 }
+    });
+    this.dNext = makeSharpText(this, 376, 40, nextHint, {
+      fontSize: '14px', fontStyle: 'bold', color: '#e0cfff',
+      stroke: '#06050c', strokeThickness: 2.5
+    }).setOrigin(1, 0.5);
+
+    dBg.setInteractive().on('pointerup', () => {
+      if (this.isPaused) return;
+      sfx.init();
+      sfx.blip();
+      this.advanceDialogue();
+    });
+    this.dialogueBox.add([dBg, pBg, this.dPortrait, this.dSpeaker, this.dText, this.dNext]);
+  }
+
+  showBanterBanner(speaker, portraitFrame, color, text, duration = 2600) {
+    if (!this.dialogueBox || !this.dSpeaker || !this.dText) return;
+    if (this.banterTimer) {
+      this.banterTimer.remove(false);
+      this.banterTimer = null;
+    }
+    this.dSpeaker.setText(speaker).setColor(color || '#72efdd');
+    this.dText.setText(text);
+    if (portraitFrame !== undefined) {
+      this.dPortrait.setFrame(portraitFrame);
+    }
+    this.dNext.setVisible(false);
+    this.dialogueBox.setVisible(true);
+
+    this.banterTimer = this.time.delayedCall(duration, () => {
+      this.banterTimer = null;
+      this.dNext.setVisible(true);
+      if (!this.dialogueActive) {
+        this.dialogueBox.setVisible(false);
+      }
+    });
+  }
+
+  createPlatformControls() {
+    const uiDepth = 55;
+    this.idleBtnAlpha = 0.65;
+    this.actionButtons = [];
+    this.joystickPointerId = null;
+
+    if (!this.isMobile) {
+      this.add.rectangle(GAME_WIDTH - 255, GAME_HEIGHT - 22, 490, 28, 0x090717, 0.85)
+        .setStrokeStyle(1.5, 0x7b2cbf, 0.85)
+        .setScrollFactor(0).setDepth(uiDepth);
+
+      makeSharpText(this, GAME_WIDTH - 255, GAME_HEIGHT - 22, '◀ ▶ / Stick | × Saut | □ Action | △ Ultime | ÉCHAP Pause', {
+        fontSize: '12px', fontStyle: 'bold', color: '#ffffff'
+      }).setOrigin(0.5).setScrollFactor(0).setDepth(uiDepth + 1);
+      return;
+    }
+
+    const joyX = 88;
+    const joyY = GAME_HEIGHT - 64;
+    this.joystickRadius = 42;
+    this.joystickHitRadius = 74;
+
+    this.joystickBase = this.add.circle(joyX, joyY, this.joystickRadius, 0x241748, 0.58)
+      .setScrollFactor(0).setDepth(uiDepth)
+      .setStrokeStyle(2.5, 0xc4b0ff, 0.85);
+
+    this.joystickThumb = this.add.circle(joyX, joyY, 19, 0x9d4edd, 0.9)
+      .setScrollFactor(0).setDepth(uiDepth + 1)
+      .setStrokeStyle(2, 0xffffff, 0.9);
+
+    this.actionButtons = [
+      { id: 'jump', x: GAME_WIDTH - 154, y: GAME_HEIGHT - 52, r: 34, hitR: 50, label: 'SAUT', color: 0x0077b6 },
+      { id: 'action', x: GAME_WIDTH - 58, y: GAME_HEIGHT - 58, r: 34, hitR: 50, label: 'ACTION', color: 0x7b2cbf }
+    ];
+
+    this.actionButtons.forEach(btn => {
+      btn.circle = this.add.circle(btn.x, btn.y, btn.r, btn.color, this.idleBtnAlpha)
+        .setScrollFactor(0).setDepth(uiDepth)
+        .setStrokeStyle(2.5, 0xffffff, 0.85);
+
+      btn.txt = makeSharpText(this, btn.x, btn.y, btn.label, {
+        fontSize: '12.5px',
+        fontStyle: 'bold',
+        color: '#ffffff',
+        stroke: '#06050c',
+        strokeThickness: 2.5,
+        align: 'center'
+      }).setOrigin(0.5).setScrollFactor(0).setDepth(uiDepth + 1).setAlpha(1);
+    });
+
+    this.actionBtn = this.actionButtons.find(b => b.id === 'action');
+    this.setActionButtonVisible(!!this.levelConfig.showActionOnStart);
+
+    this.input.on('pointerdown', (pointer) => {
+      if (this.isPaused) return;
+      sfx.init();
+
+      if (this.dialogueActive) {
+        const hitAction = this.actionButtons.some(b => b.circle.visible && Phaser.Math.Distance.Between(pointer.x, pointer.y, b.x, b.y) <= b.hitR);
+        const hitBox = Math.abs(pointer.x - GAME_WIDTH / 2) < 400 && Math.abs(pointer.y - 128) < 62;
+        if (hitAction || hitBox) {
+          sfx.blip();
+          this.advanceDialogue();
+          return;
+        }
+      }
+
+      if (this.joystickPointerId === null && pointer.x < GAME_WIDTH * 0.48) {
+        const distJoy = Phaser.Math.Distance.Between(pointer.x, pointer.y, this.joystickBase.x, this.joystickBase.y);
+        if (distJoy <= this.joystickHitRadius) {
+          this.joystickPointerId = pointer.id;
+          this.updateJoystickFromPointer(pointer);
+        }
+      }
+
+      this.actionButtons.forEach(btn => {
+        if (btn.circle.visible) {
+          const dist = Phaser.Math.Distance.Between(pointer.x, pointer.y, btn.x, btn.y);
+          if (dist <= btn.hitR) {
+            btn.circle.setAlpha(0.95);
+            this.time.delayedCall(120, () => btn.circle.setAlpha(this.idleBtnAlpha));
+            if (btn.id === 'jump') controls.jumpJustPressed = true;
+            if (btn.id === 'action') controls.actionJustPressed = true;
+          }
+        }
+      });
+    });
+
+    this.input.on('pointerup', (pointer) => {
+      if (pointer.id === this.joystickPointerId) {
+        this.resetJoystick();
+        controls.left = false;
+        controls.right = false;
+        controls.up = false;
+        controls.down = false;
+      }
+    });
+  }
+
+  updateJoystickFromPointer(pointer) {
+    const dx = pointer.x - this.joystickBase.x;
+    const dy = pointer.y - this.joystickBase.y;
+    const dist = Math.hypot(dx, dy);
+    const maxDist = this.joystickRadius - 8;
+
+    if (dist > 0) {
+      const clampedDist = Math.min(dist, maxDist);
+      const angle = Math.atan2(dy, dx);
+      this.joystickThumb.setPosition(
+        this.joystickBase.x + Math.cos(angle) * clampedDist,
+        this.joystickBase.y + Math.sin(angle) * clampedDist
+      );
+    } else {
+      this.joystickThumb.setPosition(this.joystickBase.x, this.joystickBase.y);
+    }
+
+    const deadzone = 12;
+    controls.left = dx < -deadzone;
+    controls.right = dx > deadzone;
+    controls.up = dy < -deadzone;
+    controls.down = dy > deadzone;
+  }
+
+  setActionButtonVisible(visible) {
+    if (!this.actionBtn) return;
+    this.actionBtn.circle.setVisible(visible);
+    this.actionBtn.txt.setVisible(visible);
+  }
+
+  pollHeldTouchButtons() {
+    if (!this.isMobile) return;
+    if (this.isPaused) {
+      this.resetJoystick();
+      controls.left = false;
+      controls.right = false;
+      controls.up = false;
+      controls.down = false;
+      return;
+    }
+
+    const pointers = [
+      this.input.activePointer,
+      this.input.pointer1,
+      this.input.pointer2,
+      this.input.pointer3
+    ].filter(p => p && p.isDown);
+
+    const activeStick = pointers.find(p => p.id === this.joystickPointerId);
+    if (activeStick) {
+      this.updateJoystickFromPointer(activeStick);
+    } else {
+      if (this.joystickPointerId !== null) {
+        this.resetJoystick();
+      }
+      controls.left = false;
+      controls.right = false;
+      controls.up = false;
+      controls.down = false;
+    }
+  }
+
+  pollGamepad() {
+    if (!this.input.gamepad || this.input.gamepad.total === 0) {
+      this.prevPadA = false;
+      this.prevPadX = false;
+      this.prevPadB = false;
+      this.prevPadY = false;
+      this.prevPadStart = false;
+      return;
+    }
+
+    const pad = this.input.gamepad.pad1;
+    if (!pad) return;
+
+    const startDown = !!(pad.buttons[9] && pad.buttons[9].pressed);
+    if (startDown && !this.prevPadStart) {
+      sfx.init();
+      sfx.blip();
+      this.togglePause();
+    }
+    this.prevPadStart = startDown;
+
+    if (this.isPaused) return;
+
+    const deadzone = 0.32;
+    const axisX = pad.axes.length > 0 ? pad.axes[0].getValue() : 0;
+    const axisY = pad.axes.length > 1 ? pad.axes[1].getValue() : 0;
+
+    if (axisX < -deadzone || pad.left) controls.left = true;
+    if (axisX > deadzone || pad.right) controls.right = true;
+    if (axisY < -deadzone || pad.up) controls.up = true;
+    if (axisY > deadzone || pad.down) controls.down = true;
+
+    if (pad.A && !this.prevPadA) {
+      sfx.init();
+      if (this.dialogueActive) { sfx.blip(); this.advanceDialogue(); }
+      else controls.jumpJustPressed = true;
+    }
+
+    if ((pad.X || pad.B) && !(this.prevPadX || this.prevPadB)) {
+      sfx.init();
+      if (this.dialogueActive) { sfx.blip(); this.advanceDialogue(); }
+      else controls.actionJustPressed = true;
+    }
+
+    if (pad.Y && !this.prevPadY) {
+      sfx.init();
+      if (!this.dialogueActive) controls.ultimateJustPressed = true;
+    }
+
+    this.prevPadA = !!pad.A;
+    this.prevPadX = !!pad.X;
+    this.prevPadB = !!pad.B;
+    this.prevPadY = !!pad.Y;
+  }
+
+  setupKeyboard() {
+    this.cursors = this.input.keyboard.createCursorKeys();
+
+    this.input.keyboard.on('keydown-ESC', () => {
+      sfx.init();
+      sfx.blip();
+      this.togglePause();
+    });
+
+    this.input.keyboard.on('keydown-P', () => {
+      sfx.init();
+      sfx.blip();
+      this.togglePause();
+    });
+
+    this.input.keyboard.on('keydown-SPACE', () => {
+      if (this.isPaused) return;
+      sfx.init();
+      if (this.dialogueActive) { sfx.blip(); this.advanceDialogue(); }
+      else controls.jumpJustPressed = true;
+    });
+
+    this.input.keyboard.on('keydown-E', () => {
+      if (this.isPaused) return;
+      sfx.init();
+      if (this.dialogueActive) { sfx.blip(); this.advanceDialogue(); }
+      else controls.actionJustPressed = true;
+    });
+
+    this.input.keyboard.on('keydown-F', () => {
+      if (this.isPaused) return;
+      sfx.init();
+      if (!this.dialogueActive) controls.ultimateJustPressed = true;
+    });
+  }
+
+  startDialogue(lines, onComplete) {
+    if (this.banterTimer) {
+      this.banterTimer.remove(false);
+      this.banterTimer = null;
+    }
+    this.dNext.setVisible(true);
+    this.dialogueActive = true;
+    this.dialogueQueue = [...lines];
+    this.onDialogueComplete = onComplete || null;
+    this.player.setVelocityX(0);
+    this.player.anims.play(`${this.activeHeroKey}_idle`, true);
+    if (typeof this.levelConfig.onDialogueStart === 'function') {
+      this.levelConfig.onDialogueStart(this);
+    }
+    this.dialogueBox.setVisible(true);
+    this.advanceDialogue();
+  }
+
+  advanceDialogue() {
+    if (this.dialogueQueue.length === 0) {
+      this.dialogueActive = false;
+      this.dialogueBox.setVisible(false);
+      if (this.onDialogueComplete) {
+        const cb = this.onDialogueComplete;
+        this.onDialogueComplete = null;
+        cb();
+      }
+      return;
+    }
+    const current = this.dialogueQueue.shift();
+    this.dSpeaker.setText(current.speaker).setColor(current.color || '#72efdd');
+    this.dText.setText(current.text);
+    if (current.portraitFrame !== undefined) {
+      this.dPortrait.setFrame(current.portraitFrame);
+    }
+  }
+
+  respawnAtCheckpoint(msg) {
+    this.isClimbing = false;
+    this.cameras.main.shake(220, 0.012);
+    this.player.setPosition(this.checkpoint.x, this.checkpoint.y);
+    this.player.setVelocity(0, 0);
+    this.oxygen = 100;
+    if (typeof this.levelConfig.onRespawn === 'function') {
+      this.levelConfig.onRespawn(this, msg);
+    }
+    this.objectiveText.setText(msg);
+  }
+
+  update(time, delta) {
+    this.pollGamepad();
+
+    if (this.isPaused) {
+      this.resetJustPressed();
+      return;
+    }
+
+    this.pollHeldTouchButtons();
+
+    const camX = this.cameras.main.scrollX;
+    if (this.bgCave) this.bgCave.tilePositionX = camX * 0.35;
+
+    this.drawAnimatedWater(time);
+
+    if (this.dialogueActive) {
+      if (typeof this.levelConfig.onUpdate === 'function') {
+        this.levelConfig.onUpdate(this, time, delta, true);
+      }
+      this.updateDarknessMask();
+      this.resetJustPressed();
+      return;
+    }
+
+    if (this.climbCooldown > 0) this.climbCooldown -= delta;
+
+    const left = controls.left || this.cursors.left.isDown;
+    const right = controls.right || this.cursors.right.isDown;
+    const upHeld = controls.up || this.cursors.up.isDown;
+    const downHeld = controls.down || this.cursors.down.isDown;
+
+    const onLadder = this.ladderZone && this.ladderZone.contains(this.player.x, this.player.y + 10);
+    if (onLadder && this.climbCooldown <= 0 && (upHeld || downHeld || controls.jumpJustPressed)) {
+      this.isClimbing = true;
+    } else if (!onLadder) {
+      this.isClimbing = false;
+    }
+
+    const isUnderwater = !this.isClimbing && this.waterZones.some(z => z.contains(this.player.x, this.player.y + 4));
+    if (isUnderwater && !this.wasUnderwater) {
+      sfx.splash();
+      this.spawnSplashParticles(this.player.x, this.floorY - 4);
+    }
+    this.wasUnderwater = isUnderwater;
+
+    let isMoving = false;
+
+    if (this.isClimbing) {
+      this.player.body.setGravityY(-900);
+      this.player.setVelocityX(0);
+      this.player.setFlipX(false);
+
+      if (upHeld || controls.jumpJustPressed) {
+        this.player.setVelocityY(-185);
+        isMoving = true;
+        if (Math.random() < 0.14) sfx.climb();
+      } else if (downHeld) {
+        this.player.setVelocityY(185);
+        isMoving = true;
+      } else {
+        this.player.setVelocityY(0);
+      }
+
+      if (this.player.y <= this.floorY - 126) {
+        this.isClimbing = false;
+        this.climbCooldown = 400;
+        this.player.body.setGravityY(0);
+        this.player.setPosition(6240, this.floorY - 164);
+        this.player.setVelocity(0, 0);
+        isMoving = false;
+      } else if (left && this.player.body.blocked.down) {
+        this.isClimbing = false;
+        this.climbCooldown = 300;
+        this.player.body.setGravityY(0);
+        this.player.setVelocityY(0);
+      }
+    } else if (isUnderwater) {
+      this.player.body.setGravityY(-650);
+      const swimSpeed = 175;
+      if (left) { this.player.setVelocityX(-swimSpeed); this.player.setFlipX(true); isMoving = true; }
+      else if (right) { this.player.setVelocityX(swimSpeed); this.player.setFlipX(false); isMoving = true; }
+      else { this.player.setVelocityX(this.player.body.velocity.x * 0.9); }
+
+      if (controls.jumpJustPressed) {
+        sfx.swim();
+        this.player.setVelocityY(-270);
+        this.spawnBubble(this.player.x, this.player.y - 12);
+      }
+
+      this.oxygen = Math.max(0, this.oxygen - delta * 0.014);
+      this.updateOxygenUI(true);
+      if (this.oxygen <= 0) {
+        this.respawnAtCheckpoint("L'eau est glacée ! Tu as manqué d'air...");
+      }
+    } else {
+      this.player.body.setGravityY(0);
+      const runSpeed = this.currentAct === 2 ? 250 : 225;
+      if (left) { this.player.setVelocityX(-runSpeed); this.player.setFlipX(true); isMoving = true; }
+      else if (right) { this.player.setVelocityX(runSpeed); this.player.setFlipX(false); isMoving = true; }
+      else { this.player.setVelocityX(0); }
+
+      if (controls.jumpJustPressed && this.player.body.blocked.down) {
+        sfx.jump();
+        this.player.setVelocityY(-485);
+      }
+
+      if (this.oxygen < 100) {
+        this.oxygen = Math.min(100, this.oxygen + delta * 0.05);
+        this.updateOxygenUI(this.oxygen < 99.5);
+      } else {
+        this.updateOxygenUI(false);
+      }
+    }
+
+    if (!this.actionAnimLock) {
+      if (this.isClimbing) {
+        this.player.anims.play(isMoving ? `${this.activeHeroKey}_run` : `${this.activeHeroKey}_idle`, true);
+      } else if (!this.player.body.blocked.down && !isUnderwater) {
+        this.player.anims.play(`${this.activeHeroKey}_action`, true);
+      } else if (isMoving) {
+        this.player.anims.play(`${this.activeHeroKey}_run`, true);
+      } else {
+        this.player.anims.play(`${this.activeHeroKey}_idle`, true);
+      }
+    }
+
+    if (this.player.y > 465 && !isUnderwater) {
+      this.respawnAtCheckpoint("Attention au gouffre !");
+    }
+
+    if (typeof this.levelConfig.onUpdate === 'function') {
+      this.levelConfig.onUpdate(this, time, delta, false);
+    }
+
+    if (controls.actionJustPressed) {
+      const nearbyObj = this.interactables.find(obj =>
+        Phaser.Math.Distance.Between(this.player.x, this.player.y, obj.x, obj.y) < 95
+      );
+      if (nearbyObj && typeof nearbyObj.onInteract === 'function') {
+        nearbyObj.onInteract();
+      } else if (typeof this.levelConfig.onAction === 'function') {
+        this.levelConfig.onAction(this);
+      }
+    }
+
+    if (controls.ultimateJustPressed) {
+      if (typeof this.levelConfig.onUltimate === 'function') {
+        this.levelConfig.onUltimate(this);
+      } else {
+        sfx.locked();
+        this.objectiveText.setText("Pouvoir Ultime (F / △) : pas encore éveillé !");
+      }
+    }
+
+    this.updateDarknessMask();
+    this.resetJustPressed();
+  }
+
+  resetJustPressed() {
+    controls.jumpJustPressed = false;
+    controls.actionJustPressed = false;
+    controls.ultimateJustPressed = false;
+  }
+
+  updateOxygenUI(visible) {
+    this.oxygenBg.setVisible(visible);
+    this.oxygenBar.setVisible(visible);
+    this.oxygenLabel.setVisible(visible);
+    if (visible) this.oxygenBar.width = 144 * (this.oxygen / 100);
+  }
+
+  spawnBubble(x, y) {
+    const b = this.add.image(x, y - 10, 'sparkle').setDepth(16);
+    this.tweens.add({
+      targets: b, y: y - 50, alpha: 0, duration: 600,
+      onComplete: () => b.destroy()
+    });
+  }
+
+  spawnSplashParticles(x, y) {
+    for (let i = 0; i < 8; i++) {
+      const p = this.add.image(x, y, 'sparkle').setDepth(16);
+      this.tweens.add({
+        targets: p,
+        x: x + Phaser.Math.Between(-35, 35),
+        y: y - Phaser.Math.Between(15, 45),
+        alpha: 0,
+        duration: 450,
+        onComplete: () => p.destroy()
+      });
+    }
+  }
+
+  updateDarknessMask() {
+    if (!this.darknessRT || !this.lightBrush) return;
+    this.darknessRT.clear();
+    const useDarkness = typeof this.levelConfig.hasDarkness === 'function'
+      ? this.levelConfig.hasDarkness(this)
+      : !!this.levelConfig.hasDarkness;
+    if (!useDarkness) return;
+
+    this.darknessRT.fill(0x05040d, 0.86);
+
+    const camX = this.cameras.main.scrollX;
+    const screenX = this.player.x - camX;
+    const screenY = this.player.y;
+    const dir = this.player.flipX ? -1 : 1;
+
+    this.lightBrush.clear();
+    this.lightBrush.fillStyle(0xffffff, 1);
+    this.lightBrush.fillCircle(screenX, screenY, 54);
+
+    this.lightBrush.fillTriangle(
+      screenX + dir * 10, screenY - 4,
+      screenX + dir * 265, screenY - 92,
+      screenX + dir * 265, screenY + 92
+    );
+
+    this.darknessRT.erase(this.lightBrush, 0, 0);
+  }
+}
+
+// =========================================================
+// SCÈNE DE FIN DE NIVEAU GÉNÉRIQUE
+// =========================================================
+class VictoryScene extends Phaser.Scene {
+  constructor() { super('VictoryScene'); }
+
+  init(data) {
+    this.levelId = (data && data.levelId) || 'level1';
+  }
+
+  create() {
+    this.input.addPointer(2);
+    const lvl = getLevelConfig(this.levelId);
+    const victoryCfg = lvl.victory || {
+      title: `${lvl.menuLabel.toUpperCase()} TERMINÉ !`,
+      text: 'Bravo ! Tu as terminé cette étape.',
+      replayLabel: '↺ REJOUER'
+    };
+
+    const cx = GAME_WIDTH / 2;
+    const cy = GAME_HEIGHT / 2;
+
+    this.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x1d4e89);
+    this.add.circle(cx, 130, 140, 0x72efdd, 0.18);
+
+    for (let x = 0; x < GAME_WIDTH + 32; x += 32) {
+      this.add.image(x + 16, GAME_HEIGHT - 48, 'rock_top');
+      this.add.image(x + 16, GAME_HEIGHT - 16, 'rock_deep');
+    }
+
+    fitSpriteHeight(this.add.sprite(cx - 90, GAME_HEIGHT - 102, 'galathea', 0), 76);
+    fitSpriteHeight(this.add.sprite(cx, GAME_HEIGHT - 104, 'timio', 0), 80);
+    fitSpriteHeight(this.add.sprite(cx + 90, GAME_HEIGHT - 102, 'celes', 0), 76);
+
+    makeSharpText(this, cx, 50, victoryCfg.title, {
+      fontSize: '26px', fontStyle: 'bold',
+      color: '#72efdd', stroke: '#090717', strokeThickness: 6
+    }).setOrigin(0.5);
+
+    this.add.rectangle(cx, 186, 760, 152, 0x100c24, 0.92).setStrokeStyle(2.5, 0x72efdd);
+    makeSharpText(this, cx, 186, victoryCfg.text, {
+      fontSize: '15px', fontStyle: 'bold', color: '#ffffff',
+      stroke: '#06050c', strokeThickness: 2,
+      align: 'center', lineSpacing: 5, wordWrap: { width: 720 }
+    }).setOrigin(0.5);
+
+    const replayBtn = this.add.rectangle(cx, 304, 310, 54, 0x5a189a)
+      .setStrokeStyle(3, 0xe0aaff)
+      .setInteractive({ useHandCursor: true });
+
+    makeSharpText(this, cx, 304, victoryCfg.replayLabel || '↺ REJOUER', {
+      fontSize: '17px', fontStyle: 'bold', color: '#ffffff',
+      stroke: '#120524', strokeThickness: 3
+    }).setOrigin(0.5);
+
+    const restart = () => {
+      sfx.init();
+      sfx.blip();
+      this.scene.start('IntroScene', { levelId: lvl.id });
+    };
+
+    replayBtn.on('pointerup', restart);
+    this.input.on('pointerdown', (pointer) => {
+      if (Math.abs(pointer.x - cx) < 165 && Math.abs(pointer.y - 304) < 36) restart();
+    });
+  }
+}

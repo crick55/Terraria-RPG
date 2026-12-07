@@ -67,6 +67,23 @@ function drawCaveBackdrop(scene, cx, cy, overlayAlpha = 0.35) {
   }
 }
 
+// Utilitaire global pour lire les boutons de validation de la DualSense sur les menus/écrans fixes
+function isGamepadConfirmPressed() {
+  if (!navigator || typeof navigator.getGamepads !== 'function') return false;
+  const list = navigator.getGamepads();
+  if (!list) return false;
+  for (let i = 0; i < list.length; i++) {
+    const gp = list[i];
+    if (!gp || !gp.connected || !gp.buttons || gp.buttons.length < 10) continue;
+    const check = (idx) => {
+      const b = gp.buttons[idx];
+      return !!(b && (b.pressed || b.value > 0.5));
+    };
+    if (check(0) || check(1) || check(2) || check(3) || check(9)) return true;
+  }
+  return false;
+}
+
 const controls = {
   left: false,
   right: false,
@@ -354,6 +371,7 @@ class TitleScene extends Phaser.Scene {
   create() {
     this.input.addPointer(2);
     this.isNavigating = false;
+    this.padReleasedOnce = false;
 
     const cx = GAME_WIDTH / 2;
     const cy = GAME_HEIGHT / 2;
@@ -382,7 +400,7 @@ class TitleScene extends Phaser.Scene {
       color: '#72efdd', stroke: '#070510', strokeThickness: 4
     }).setOrigin(0.5);
 
-    const startBtn = this.add.rectangle(cx, 376, 280, 58, 0x6a1b9a, 0.96)
+    this.startBtn = this.add.rectangle(cx, 376, 280, 58, 0x6a1b9a, 0.96)
       .setStrokeStyle(3, 0xe9d5ff)
       .setInteractive({ useHandCursor: true });
 
@@ -392,22 +410,32 @@ class TitleScene extends Phaser.Scene {
     }).setOrigin(0.5);
 
     this.tweens.add({
-      targets: [startBtn, startTxt],
+      targets: [this.startBtn, startTxt],
       scaleX: 1.04, scaleY: 1.04, duration: 750, yoyo: true, repeat: -1
     });
 
-    const goToMenu = () => {
+    this.goToMenu = () => {
       if (this.isNavigating) return;
       this.isNavigating = true;
-      startBtn.disableInteractive();
+      this.startBtn.disableInteractive();
       sfx.init();
       sfx.blip();
       this.scene.start('MenuScene');
     };
 
-    startBtn.on('pointerup', goToMenu);
-    this.input.keyboard.once('keydown-ENTER', goToMenu);
-    this.input.keyboard.once('keydown-SPACE', goToMenu);
+    this.startBtn.on('pointerup', this.goToMenu);
+    this.input.keyboard.once('keydown-ENTER', this.goToMenu);
+    this.input.keyboard.once('keydown-SPACE', this.goToMenu);
+  }
+
+  update() {
+    if (this.isNavigating) return;
+    const pressed = isGamepadConfirmPressed();
+    if (!pressed) {
+      this.padReleasedOnce = true;
+    } else if (this.padReleasedOnce) {
+      this.goToMenu();
+    }
   }
 }
 
@@ -420,6 +448,7 @@ class MenuScene extends Phaser.Scene {
   create() {
     this.input.addPointer(2);
     this.isLaunching = false;
+    this.padReleasedOnce = false;
 
     const cx = GAME_WIDTH / 2;
     const cy = GAME_HEIGHT / 2;
@@ -500,7 +529,7 @@ class MenuScene extends Phaser.Scene {
       fontSize: '14px', fontStyle: 'bold', color: '#ffffff'
     }).setOrigin(0.5);
 
-    const launchFirstLevel = () => {
+    this.launchFirstLevel = () => {
       if (this.isLaunching) return;
       const firstUnlocked = orderedLevels.find(l => l.unlocked);
       if (!firstUnlocked) return;
@@ -511,7 +540,7 @@ class MenuScene extends Phaser.Scene {
       this.scene.start('IntroScene', { levelId: firstUnlocked.id });
     };
 
-    playBtn.on('pointerup', launchFirstLevel);
+    playBtn.on('pointerup', this.launchFirstLevel);
 
     backBtn.on('pointerup', () => {
       if (this.isLaunching) return;
@@ -521,6 +550,16 @@ class MenuScene extends Phaser.Scene {
       sfx.blip();
       this.scene.start('TitleScene');
     });
+  }
+
+  update() {
+    if (this.isLaunching) return;
+    const pressed = isGamepadConfirmPressed();
+    if (!pressed) {
+      this.padReleasedOnce = true;
+    } else if (this.padReleasedOnce) {
+      this.launchFirstLevel();
+    }
   }
 }
 
@@ -537,6 +576,7 @@ class IntroScene extends Phaser.Scene {
   create() {
     this.input.addPointer(2);
     this.isEnteringLevel = false;
+    this.padReleasedOnce = false;
 
     const lvl = getLevelConfig(this.levelId);
     const intro = lvl.intro || {
@@ -586,7 +626,7 @@ class IntroScene extends Phaser.Scene {
       fontSize: '16px', fontStyle: 'bold', color: '#e6dcff'
     }).setOrigin(0.5);
 
-    const goLevel = () => {
+    this.goLevel = () => {
       if (this.isEnteringLevel) return;
       this.isEnteringLevel = true;
       enterBtn.disableInteractive();
@@ -595,9 +635,9 @@ class IntroScene extends Phaser.Scene {
       this.scene.start('LevelPlayScene', { levelId: lvl.id });
     };
 
-    enterBtn.on('pointerup', goLevel);
-    this.input.keyboard.once('keydown-ENTER', goLevel);
-    this.input.keyboard.once('keydown-SPACE', goLevel);
+    enterBtn.on('pointerup', this.goLevel);
+    this.input.keyboard.once('keydown-ENTER', this.goLevel);
+    this.input.keyboard.once('keydown-SPACE', this.goLevel);
 
     menuBtn.on('pointerup', () => {
       if (this.isEnteringLevel) return;
@@ -607,6 +647,16 @@ class IntroScene extends Phaser.Scene {
       sfx.blip();
       this.scene.start('MenuScene');
     });
+  }
+
+  update() {
+    if (this.isEnteringLevel) return;
+    const pressed = isGamepadConfirmPressed();
+    if (!pressed) {
+      this.padReleasedOnce = true;
+    } else if (this.padReleasedOnce) {
+      this.goLevel();
+    }
   }
 }
 
@@ -1035,7 +1085,7 @@ class LevelPlayScene extends Phaser.Scene {
       stroke: '#06050c', strokeThickness: 4
     }).setOrigin(0.5).setScrollFactor(0).setDepth(132);
 
-    makeSharpText(this, cx, cy - 22, 'Tu as perdu tes 3 cœurs...\nAppuie sur le bouton pour recommencer le niveau.', {
+    makeSharpText(this, cx, cy - 22, 'Tu as perdu tes 3 cœurs...\nAppuie sur × ou clique pour recommencer.', {
       fontSize: '14.5px', fontStyle: 'bold', color: '#ffffff',
       align: 'center', lineSpacing: 6,
       stroke: '#06050c', strokeThickness: 2.5
@@ -1059,24 +1109,32 @@ class LevelPlayScene extends Phaser.Scene {
       stroke: '#120524', strokeThickness: 3
     }).setOrigin(0.5).setScrollFactor(0).setDepth(134);
 
-    this.time.delayedCall(350, () => {
-      if (!this.isGameOver || this.isLeavingScene) return;
+    // On exige que les boutons de la manette soient d'abord relâchés pour éviter un redémarrage accidentel au moment de la chute
+    let buttonsReleasedOnce = false;
 
-      const confirmRestart = () => {
-        if (this.isLeavingScene) return;
-        this.isLeavingScene = true;
-        this.onGameOverConfirm = null;
-        restartBtn.disableInteractive();
-        sfx.init();
-        sfx.blip();
-        this.scene.restart({ levelId: this.levelId });
-      };
+    const confirmRestart = () => {
+      if (this.isLeavingScene) return;
+      this.isLeavingScene = true;
+      this.onGameOverConfirm = null;
+      restartBtn.disableInteractive();
+      sfx.init();
+      sfx.blip();
+      this.scene.restart({ levelId: this.levelId });
+    };
 
-      this.onGameOverConfirm = confirmRestart;
-      restartBtn.on('pointerup', confirmRestart);
-      this.input.keyboard.once('keydown-ENTER', confirmRestart);
-      this.input.keyboard.once('keydown-SPACE', confirmRestart);
-    });
+    restartBtn.on('pointerup', confirmRestart);
+    this.input.keyboard.once('keydown-ENTER', confirmRestart);
+    this.input.keyboard.once('keydown-SPACE', confirmRestart);
+
+    this.onGameOverConfirm = (anyConfirmBtnDown) => {
+      if (!anyConfirmBtnDown) {
+        buttonsReleasedOnce = true;
+        return;
+      }
+      if (buttonsReleasedOnce) {
+        confirmRestart();
+      }
+    };
   }
 
   goToCheckpoint(msg) {
@@ -1380,9 +1438,11 @@ class LevelPlayScene extends Phaser.Scene {
     const actionDown = isBtnDown(2) || isBtnDown(1);
     const ultDown = isBtnDown(3);
 
+    // Écran "PLUS DE VIES !" : valide avec ×, ○, □, △ ou Options dès qu'il y a eu relâchement
     if (this.isGameOver) {
-      if (this.onGameOverConfirm && ((jumpDown && !this.prevPadA) || startJustPressed)) {
-        this.onGameOverConfirm();
+      const anyConfirmBtnDown = jumpDown || actionDown || ultDown || startDown;
+      if (typeof this.onGameOverConfirm === 'function') {
+        this.onGameOverConfirm(anyConfirmBtnDown);
       }
       this.prevPadA = jumpDown;
       this.prevPadX = actionDown;
@@ -1422,7 +1482,7 @@ class LevelPlayScene extends Phaser.Scene {
         else if (Math.abs(pov - 0.143) < 0.15) povDown = true;
         else if (Math.abs(pov - 0.428) < 0.15) { povDown = true; povLeft = true; }
         else if (Math.abs(pov - 0.714) < 0.15) povLeft = true;
-        else if (Math.abs(pov - 1.0) < 0.15) { povUp = true; povLeft = true; }
+        else if (Math.abs(pov - 1.0)) < 0.15) { povUp = true; povLeft = true; }
       }
     }
 
@@ -1765,6 +1825,9 @@ class VictoryScene extends Phaser.Scene {
 
   create() {
     this.input.addPointer(2);
+    this.isRestarting = false;
+    this.padReleasedOnce = false;
+
     const lvl = getLevelConfig(this.levelId);
     const victoryCfg = lvl.victory || {
       title: `${lvl.menuLabel.toUpperCase()} TERMINÉ !`,
@@ -1808,15 +1871,27 @@ class VictoryScene extends Phaser.Scene {
       stroke: '#120524', strokeThickness: 3
     }).setOrigin(0.5);
 
-    const restart = () => {
+    this.restart = () => {
+      if (this.isRestarting) return;
+      this.isRestarting = true;
       sfx.init();
       sfx.blip();
       this.scene.start('IntroScene', { levelId: lvl.id });
     };
 
-    replayBtn.on('pointerup', restart);
+    replayBtn.on('pointerup', this.restart);
     this.input.on('pointerdown', (pointer) => {
-      if (Math.abs(pointer.x - cx) < 165 && Math.abs(pointer.y - 304) < 36) restart();
+      if (Math.abs(pointer.x - cx) < 165 && Math.abs(pointer.y - 304) < 36) this.restart();
     });
+  }
+
+  update() {
+    if (this.isRestarting) return;
+    const pressed = isGamepadConfirmPressed();
+    if (!pressed) {
+      this.padReleasedOnce = true;
+    } else if (this.padReleasedOnce) {
+      this.restart();
+    }
   }
 }

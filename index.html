@@ -834,16 +834,20 @@
         const cx = GAME_WIDTH / 2;
         const cy = GAME_HEIGHT / 2;
 
-        this.pauseBtn = this.add.rectangle(GAME_WIDTH - 54, 34, 96, 36, 0x241748, 0.96)
+        this.pauseBtn = this.add.rectangle(GAME_WIDTH - 58, 34, 104, 40, 0x241748, 0.98)
           .setStrokeStyle(2.5, 0xe9d5ff)
           .setScrollFactor(0)
-          .setDepth(75)
-          .setInteractive({ useHandCursor: true });
+          .setDepth(110)
+          .setInteractive(new Phaser.Geom.Rectangle(-10, -10, 124, 60), Phaser.Geom.Rectangle.Contains);
 
-        this.pauseBtnText = makeSharpText(this, GAME_WIDTH - 54, 34, '❚❚ PAUSE', {
+        if (this.pauseBtn.input) {
+          this.pauseBtn.input.cursor = 'pointer';
+        }
+
+        this.pauseBtnText = makeSharpText(this, GAME_WIDTH - 58, 34, '❚❚ PAUSE', {
           fontSize: '13px', fontStyle: 'bold', color: '#ffffff',
           stroke: '#06050c', strokeThickness: 2.5
-        }).setOrigin(0.5).setScrollFactor(0).setDepth(76);
+        }).setOrigin(0.5).setScrollFactor(0).setDepth(111);
 
         this.pauseBtn.on('pointerup', () => {
           sfx.init();
@@ -851,37 +855,42 @@
           this.togglePause();
         });
 
-        this.pauseBackdrop = this.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x05040c, 0.82)
+        this.pauseBackdrop = this.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x05040c, 0.84)
           .setScrollFactor(0)
-          .setDepth(90)
-          .setVisible(false)
-          .setInteractive();
+          .setDepth(120)
+          .setVisible(false);
 
         this.pauseBox = this.add.rectangle(cx, cy, 380, 296, 0x100b26, 0.98)
           .setStrokeStyle(3, 0x9d4edd)
           .setScrollFactor(0)
-          .setDepth(91)
+          .setDepth(121)
           .setVisible(false);
 
         this.pauseTitle = makeSharpText(this, cx, cy - 112, 'JEU EN PAUSE', {
           fontSize: '21px', fontStyle: 'bold', color: '#72efdd',
           stroke: '#06050c', strokeThickness: 3.5
-        }).setOrigin(0.5).setScrollFactor(0).setDepth(92).setVisible(false);
+        }).setOrigin(0.5).setScrollFactor(0).setDepth(122).setVisible(false);
 
         this.pauseModalElements = [this.pauseBackdrop, this.pauseBox, this.pauseTitle];
 
         const makeModalButton = (y, label, fillColor, borderColor, onClick) => {
-          const btn = this.add.rectangle(cx, y, 310, 44, fillColor, 0.98)
+          const btnW = 310;
+          const btnH = 44;
+          const btn = this.add.rectangle(cx, y, btnW, btnH, fillColor, 0.98)
             .setStrokeStyle(2, borderColor)
             .setScrollFactor(0)
-            .setDepth(93)
+            .setDepth(123)
             .setVisible(false)
-            .setInteractive({ useHandCursor: true });
+            .setInteractive(new Phaser.Geom.Rectangle(0, 0, btnW, btnH), Phaser.Geom.Rectangle.Contains);
+
+          if (btn.input) {
+            btn.input.cursor = 'pointer';
+          }
 
           const txt = makeSharpText(this, cx, y, label, {
             fontSize: '15px', fontStyle: 'bold', color: '#ffffff',
             stroke: '#06050c', strokeThickness: 2.5
-          }).setOrigin(0.5).setScrollFactor(0).setDepth(94).setVisible(false);
+          }).setOrigin(0.5).setScrollFactor(0).setDepth(124).setVisible(false);
 
           btn.on('pointerup', () => {
             if (!this.isPaused) return;
@@ -921,6 +930,7 @@
       setPaused(paused) {
         if (this.isPaused === paused) return;
         this.isPaused = paused;
+        this.resetJoystick();
         controls.left = false;
         controls.right = false;
         controls.up = false;
@@ -936,16 +946,22 @@
         if (paused) {
           this.physics.world.pause();
           this.anims.pauseAll();
-          this.tweens.pauseAll();
         } else {
           this.physics.world.resume();
           this.anims.resumeAll();
-          this.tweens.resumeAll();
         }
       }
 
       togglePause() {
         this.setPaused(!this.isPaused);
+      }
+
+      resetJoystick() {
+        this.joystickPointerId = null;
+        if (this.joystickThumb && this.joystickBase) {
+          this.joystickThumb.setPosition(this.joystickBase.x, this.joystickBase.y);
+          this.joystickThumb.setAlpha(0.85);
+        }
       }
 
       buildClimbWallAndExit() {
@@ -1140,7 +1156,7 @@
           stroke: '#06050c', strokeThickness: 2.5
         }).setOrigin(1, 0.5);
 
-        dBg.setInteractive().on('pointerdown', () => {
+        dBg.setInteractive().on('pointerup', () => {
           if (this.isPaused) return;
           sfx.init();
           sfx.blip();
@@ -1174,8 +1190,9 @@
 
       createPlatformControls() {
         const uiDepth = 55;
-        this.idleBtnAlpha = 0.62;
-        this.touchButtons = [];
+        this.idleBtnAlpha = 0.65;
+        this.actionButtons = [];
+        this.joystickPointerId = null;
 
         if (!this.isMobile) {
           this.add.rectangle(GAME_WIDTH - 255, GAME_HEIGHT - 22, 490, 28, 0x090717, 0.85)
@@ -1188,22 +1205,31 @@
           return;
         }
 
-        this.touchButtons = [
-          { id: 'left', x: 52, y: GAME_HEIGHT - 48, r: 30, hitR: 46, label: '◀', color: 0x3c2a6e, hold: true },
-          { id: 'right', x: 126, y: GAME_HEIGHT - 48, r: 30, hitR: 46, label: '▶', color: 0x3c2a6e, hold: true },
-          { id: 'up', x: 202, y: GAME_HEIGHT - 84, r: 26, hitR: 42, label: '▲', color: 0x2b5876, hold: true },
-          { id: 'down', x: 202, y: GAME_HEIGHT - 32, r: 26, hitR: 42, label: '▼', color: 0x2b5876, hold: true },
-          { id: 'jump', x: GAME_WIDTH - 154, y: GAME_HEIGHT - 48, r: 34, hitR: 50, label: 'SAUT', color: 0x0077b6, hold: false },
-          { id: 'action', x: GAME_WIDTH - 58, y: GAME_HEIGHT - 56, r: 34, hitR: 50, label: 'ACTION', color: 0x7b2cbf, hold: false }
+        const joyX = 88;
+        const joyY = GAME_HEIGHT - 64;
+        this.joystickRadius = 42;
+        this.joystickHitRadius = 74;
+
+        this.joystickBase = this.add.circle(joyX, joyY, this.joystickRadius, 0x241748, 0.58)
+          .setScrollFactor(0).setDepth(uiDepth)
+          .setStrokeStyle(2.5, 0xc4b0ff, 0.85);
+
+        this.joystickThumb = this.add.circle(joyX, joyY, 19, 0x9d4edd, 0.9)
+          .setScrollFactor(0).setDepth(uiDepth + 1)
+          .setStrokeStyle(2, 0xffffff, 0.9);
+
+        this.actionButtons = [
+          { id: 'jump', x: GAME_WIDTH - 154, y: GAME_HEIGHT - 52, r: 34, hitR: 50, label: 'SAUT', color: 0x0077b6 },
+          { id: 'action', x: GAME_WIDTH - 58, y: GAME_HEIGHT - 58, r: 34, hitR: 50, label: 'ACTION', color: 0x7b2cbf }
         ];
 
-        this.touchButtons.forEach(btn => {
+        this.actionButtons.forEach(btn => {
           btn.circle = this.add.circle(btn.x, btn.y, btn.r, btn.color, this.idleBtnAlpha)
             .setScrollFactor(0).setDepth(uiDepth)
             .setStrokeStyle(2.5, 0xffffff, 0.85);
 
           btn.txt = makeSharpText(this, btn.x, btn.y, btn.label, {
-            fontSize: btn.label.length > 3 ? '12.5px' : '18px',
+            fontSize: '12.5px',
             fontStyle: 'bold',
             color: '#ffffff',
             stroke: '#06050c',
@@ -1212,7 +1238,7 @@
           }).setOrigin(0.5).setScrollFactor(0).setDepth(uiDepth + 1).setAlpha(1);
         });
 
-        this.actionBtn = this.touchButtons.find(b => b.id === 'action');
+        this.actionBtn = this.actionButtons.find(b => b.id === 'action');
         this.setActionButtonVisible(false);
 
         this.input.on('pointerdown', (pointer) => {
@@ -1220,7 +1246,7 @@
           sfx.init();
 
           if (this.dialogueActive) {
-            const hitAction = this.touchButtons.some(b => !b.hold && b.circle.visible && Phaser.Math.Distance.Between(pointer.x, pointer.y, b.x, b.y) <= b.hitR);
+            const hitAction = this.actionButtons.some(b => b.circle.visible && Phaser.Math.Distance.Between(pointer.x, pointer.y, b.x, b.y) <= b.hitR);
             const hitBox = Math.abs(pointer.x - GAME_WIDTH / 2) < 400 && Math.abs(pointer.y - 128) < 62;
             if (hitAction || hitBox) {
               sfx.blip();
@@ -1229,8 +1255,16 @@
             }
           }
 
-          this.touchButtons.forEach(btn => {
-            if (!btn.hold && btn.circle.visible) {
+          if (this.joystickPointerId === null && pointer.x < GAME_WIDTH * 0.48) {
+            const distJoy = Phaser.Math.Distance.Between(pointer.x, pointer.y, this.joystickBase.x, this.joystickBase.y);
+            if (distJoy <= this.joystickHitRadius) {
+              this.joystickPointerId = pointer.id;
+              this.updateJoystickFromPointer(pointer);
+            }
+          }
+
+          this.actionButtons.forEach(btn => {
+            if (btn.circle.visible) {
               const dist = Phaser.Math.Distance.Between(pointer.x, pointer.y, btn.x, btn.y);
               if (dist <= btn.hitR) {
                 btn.circle.setAlpha(0.95);
@@ -1241,6 +1275,40 @@
             }
           });
         });
+
+        this.input.on('pointerup', (pointer) => {
+          if (pointer.id === this.joystickPointerId) {
+            this.resetJoystick();
+            controls.left = false;
+            controls.right = false;
+            controls.up = false;
+            controls.down = false;
+          }
+        });
+      }
+
+      updateJoystickFromPointer(pointer) {
+        const dx = pointer.x - this.joystickBase.x;
+        const dy = pointer.y - this.joystickBase.y;
+        const dist = Math.hypot(dx, dy);
+        const maxDist = this.joystickRadius - 8;
+
+        if (dist > 0) {
+          const clampedDist = Math.min(dist, maxDist);
+          const angle = Math.atan2(dy, dx);
+          this.joystickThumb.setPosition(
+            this.joystickBase.x + Math.cos(angle) * clampedDist,
+            this.joystickBase.y + Math.sin(angle) * clampedDist
+          );
+        } else {
+          this.joystickThumb.setPosition(this.joystickBase.x, this.joystickBase.y);
+        }
+
+        const deadzone = 12;
+        controls.left = dx < -deadzone;
+        controls.right = dx > deadzone;
+        controls.up = dy < -deadzone;
+        controls.down = dy > deadzone;
       }
 
       setActionButtonVisible(visible) {
@@ -1251,11 +1319,14 @@
 
       pollHeldTouchButtons() {
         if (!this.isMobile) return;
-
-        let leftHeld = false;
-        let rightHeld = false;
-        let upHeld = false;
-        let downHeld = false;
+        if (this.isPaused) {
+          this.resetJoystick();
+          controls.left = false;
+          controls.right = false;
+          controls.up = false;
+          controls.down = false;
+          return;
+        }
 
         const pointers = [
           this.input.activePointer,
@@ -1264,20 +1335,18 @@
           this.input.pointer3
         ].filter(p => p && p.isDown);
 
-        this.touchButtons.forEach(btn => {
-          if (!btn.hold) return;
-          const isPressed = pointers.some(p => Phaser.Math.Distance.Between(p.x, p.y, btn.x, btn.y) <= btn.hitR);
-          btn.circle.setAlpha(isPressed ? 0.95 : this.idleBtnAlpha);
-          if (btn.id === 'left' && isPressed) leftHeld = true;
-          if (btn.id === 'right' && isPressed) rightHeld = true;
-          if (btn.id === 'up' && isPressed) upHeld = true;
-          if (btn.id === 'down' && isPressed) downHeld = true;
-        });
-
-        controls.left = leftHeld;
-        controls.right = rightHeld;
-        controls.up = upHeld;
-        controls.down = downHeld;
+        const activeStick = pointers.find(p => p.id === this.joystickPointerId);
+        if (activeStick) {
+          this.updateJoystickFromPointer(activeStick);
+        } else {
+          if (this.joystickPointerId !== null) {
+            this.resetJoystick();
+          }
+          controls.left = false;
+          controls.right = false;
+          controls.up = false;
+          controls.down = false;
+        }
       }
 
       pollGamepad() {

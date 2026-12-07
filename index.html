@@ -164,6 +164,23 @@
       return sprite;
     }
 
+    function drawCaveBackdrop(scene, cx, cy, overlayAlpha = 0.35) {
+      scene.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x090714);
+      if (scene.textures.exists('fond_grotte')) {
+        const bgImg = scene.add.image(cx, cy, 'fond_grotte');
+        if (bgImg.width > 0 && bgImg.height > 0) {
+          const scaleX = GAME_WIDTH / bgImg.width;
+          const scaleY = GAME_HEIGHT / bgImg.height;
+          bgImg.setScale(Math.max(scaleX, scaleY));
+        }
+      } else if (scene.textures.exists('rune_wall')) {
+        scene.add.tileSprite(0, 0, GAME_WIDTH, GAME_HEIGHT, 'rune_wall').setOrigin(0, 0);
+      }
+      if (overlayAlpha > 0) {
+        scene.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x070511, overlayAlpha);
+      }
+    }
+
     // =========================================================
     // SCÈNE 1 : PRÉCHARGEMENT & DÉCOUPE AUTOMATIQUE DES PLANCHES
     // =========================================================
@@ -346,14 +363,14 @@
     }
 
     // =========================================================
-    // SCÈNE 2 : ÉCRAN TITRE — ICON.JPG MIS EN VALEUR & RÉCIT SOIGNÉ
+    // SCÈNE 2 : PAGE DE GARDE (ICON.JPG + BOUTON DÉMARRER)
     // =========================================================
     class TitleScene extends Phaser.Scene {
       constructor() { super('TitleScene'); }
 
       create() {
         this.input.addPointer(2);
-        this.isLaunching = false;
+        this.isNavigating = false;
 
         const cx = GAME_WIDTH / 2;
         const cy = GAME_HEIGHT / 2;
@@ -369,41 +386,25 @@
           }
         }
 
-        this.add.rectangle(cx, 54, 660, 64, 0x0b0718, 0.62)
+        this.add.rectangle(cx, 66, 670, 74, 0x0b0718, 0.58)
           .setStrokeStyle(1.5, 0xc084fc, 0.75);
 
-        makeSharpText(this, cx, 42, 'LES CHRONIQUES DE TERRARIA', {
-          fontSize: '26px', fontStyle: 'bold',
+        makeSharpText(this, cx, 50, 'LES CHRONIQUES DE TERRARIA', {
+          fontSize: '28px', fontStyle: 'bold',
           color: '#f5ebff', stroke: '#14072b', strokeThickness: 5
         }).setOrigin(0.5);
 
-        makeSharpText(this, cx, 69, 'CHAPITRE 1 — NIVEAU 1.1 : LES CAVERNES DE BRUTUS', {
-          fontSize: '12.5px', fontStyle: 'bold',
+        makeSharpText(this, cx, 82, 'TERRARIA — AVENTURE NARRATIVE', {
+          fontSize: '12px', fontStyle: 'bold',
           color: '#72efdd', stroke: '#070510', strokeThickness: 3
         }).setOrigin(0.5);
 
-        this.add.rectangle(cx, 204, 754, 138, 0x0c081c, 0.72)
-          .setStrokeStyle(1.5, 0xa855f7, 0.85);
-
-        const storyText =
-          "Pour l'anniversaire de Timio, ses deux meilleures amies aménagent la cabane\n" +
-          "en bois douillette au fond de son jardin avec des objets qu'elles ont dénichés\n" +
-          "spécialement pour lui. Il y trouve une carte en bois aux drôles de runes,\n" +
-          "la lit sans effet. Le trio s'endort dans la cabane... Mais celle-ci s'effondre\n" +
-          "dans la nuit et nos amis se réveillent bien loin de là.";
-
-        makeSharpText(this, cx, 204, storyText, {
-          fontSize: '13px', color: '#ffffff',
-          stroke: '#090614', strokeThickness: 2.5,
-          align: 'center', lineSpacing: 5
-        }).setOrigin(0.5);
-
-        const startBtn = this.add.rectangle(cx, 356, 304, 52, 0x6a1b9a, 0.92)
+        const startBtn = this.add.rectangle(cx, 372, 260, 54, 0x6a1b9a, 0.94)
           .setStrokeStyle(2.5, 0xe9d5ff)
           .setInteractive({ useHandCursor: true });
 
-        const startTxt = makeSharpText(this, cx, 356, '▶ LANCER LE CHAPITRE 1', {
-          fontSize: '15px', fontStyle: 'bold', color: '#ffffff'
+        const startTxt = makeSharpText(this, cx, 372, '▶ DÉMARRER', {
+          fontSize: '16px', fontStyle: 'bold', color: '#ffffff'
         }).setOrigin(0.5);
 
         this.tweens.add({
@@ -411,28 +412,145 @@
           scaleX: 1.04, scaleY: 1.04, duration: 750, yoyo: true, repeat: -1
         });
 
-        if (this.textures.exists('galathea')) {
-          fitSpriteHeight(this.add.sprite(82, GAME_HEIGHT - 54, 'galathea', 0), 62);
-        }
-        if (this.textures.exists('timio')) {
-          fitSpriteHeight(this.add.sprite(138, GAME_HEIGHT - 56, 'timio', 0), 66);
-        }
-        if (this.textures.exists('celes')) {
-          fitSpriteHeight(this.add.sprite(GAME_WIDTH - 92, GAME_HEIGHT - 54, 'celes', 0), 62);
-        }
+        const goToMenu = () => {
+          if (this.isNavigating) return;
+          this.isNavigating = true;
+          startBtn.disableInteractive();
+          sfx.init();
+          sfx.blip();
+          this.scene.start('MenuScene');
+        };
 
-        const launchGame = () => {
+        startBtn.on('pointerdown', goToMenu);
+        this.input.keyboard.once('keydown-ENTER', goToMenu);
+        this.input.keyboard.once('keydown-SPACE', goToMenu);
+      }
+    }
+
+    // =========================================================
+    // SCÈNE 2B : MENU PRINCIPAL (LANCER LE JEU + CHOIX DES CHAPITRES)
+    // =========================================================
+    class MenuScene extends Phaser.Scene {
+      constructor() { super('MenuScene'); }
+
+      create() {
+        this.input.addPointer(2);
+        this.isLaunching = false;
+
+        const cx = GAME_WIDTH / 2;
+        const cy = GAME_HEIGHT / 2;
+
+        drawCaveBackdrop(this, cx, cy, 0.32);
+
+        makeSharpText(this, cx, 46, 'LES CHRONIQUES DE TERRARIA', {
+          fontSize: '25px', fontStyle: 'bold',
+          color: '#f5ebff', stroke: '#120826', strokeThickness: 5
+        }).setOrigin(0.5);
+
+        // Bouton principal : Lancer le jeu
+        const playBtn = this.add.rectangle(cx, 118, 310, 50, 0x6a1b9a, 0.95)
+          .setStrokeStyle(2.5, 0xe9d5ff)
+          .setInteractive({ useHandCursor: true });
+
+        const playTxt = makeSharpText(this, cx, 118, '▶ LANCER LE JEU', {
+          fontSize: '15px', fontStyle: 'bold', color: '#ffffff'
+        }).setOrigin(0.5);
+
+        this.tweens.add({
+          targets: [playBtn, playTxt],
+          scaleX: 1.03, scaleY: 1.03, duration: 800, yoyo: true, repeat: -1
+        });
+
+        // Cadre Choix des chapitres (évolutif au fil de l'aventure)
+        this.add.rectangle(cx, 278, 660, 212, 0x0d091f, 0.78)
+          .setStrokeStyle(1.5, 0x9d4edd, 0.85);
+
+        makeSharpText(this, cx, 194, 'CHOIX DES CHAPITRES', {
+          fontSize: '14px', fontStyle: 'bold',
+          color: '#72efdd', stroke: '#070510', strokeThickness: 2.5
+        }).setOrigin(0.5);
+
+        const chapters = [
+          {
+            label: 'Chapitre 1 — Niveau 1.1 : Les Cavernes de Brutus',
+            unlocked: true,
+            targetScene: 'CaveLevelScene'
+          },
+          {
+            label: 'Chapitre 2 — À venir',
+            unlocked: false
+          },
+          {
+            label: 'Chapitre 3 — À venir',
+            unlocked: false
+          }
+        ];
+
+        chapters.forEach((chap, idx) => {
+          const rowY = 232 + idx * 46;
+          if (chap.unlocked) {
+            const chBtn = this.add.rectangle(cx, rowY, 590, 36, 0x1d1438, 0.92)
+              .setStrokeStyle(1.5, 0xc4b0ff)
+              .setInteractive({ useHandCursor: true });
+
+            makeSharpText(this, cx - 275, rowY, `▶ ${chap.label}`, {
+              fontSize: '12.5px', fontStyle: 'bold', color: '#ffffff'
+            }).setOrigin(0, 0.5);
+
+            makeSharpText(this, cx + 275, rowY, 'JOUER', {
+              fontSize: '11px', fontStyle: 'bold', color: '#72efdd'
+            }).setOrigin(1, 0.5);
+
+            chBtn.on('pointerdown', () => {
+              if (this.isLaunching) return;
+              this.isLaunching = true;
+              chBtn.disableInteractive();
+              sfx.init();
+              sfx.blip();
+              this.scene.start(chap.targetScene);
+            });
+          } else {
+            this.add.rectangle(cx, rowY, 590, 34, 0x120e24, 0.65)
+              .setStrokeStyle(1, 0x4a3b78, 0.45);
+
+            makeSharpText(this, cx - 275, rowY, `• ${chap.label}`, {
+              fontSize: '12px', color: '#8f84b8'
+            }).setOrigin(0, 0.5);
+
+            makeSharpText(this, cx + 275, rowY, 'BIENTÔT', {
+              fontSize: '10.5px', color: '#786ca3'
+            }).setOrigin(1, 0.5);
+          }
+        });
+
+        // Retour page de garde
+        const backBtn = this.add.rectangle(cx, 424, 190, 34, 0x18122e, 0.85)
+          .setStrokeStyle(1, 0x8b6fd6)
+          .setInteractive({ useHandCursor: true });
+
+        makeSharpText(this, cx, 424, '◀ PAGE DE GARDE', {
+          fontSize: '11.5px', fontStyle: 'bold', color: '#d8c8ff'
+        }).setOrigin(0.5);
+
+        const launchChapter1 = () => {
           if (this.isLaunching) return;
           this.isLaunching = true;
-          startBtn.disableInteractive();
+          playBtn.disableInteractive();
           sfx.init();
           sfx.blip();
           this.scene.start('CaveLevelScene');
         };
 
-        startBtn.on('pointerdown', launchGame);
-        this.input.keyboard.once('keydown-ENTER', launchGame);
-        this.input.keyboard.once('keydown-SPACE', launchGame);
+        playBtn.on('pointerdown', launchChapter1);
+
+        backBtn.on('pointerdown', () => {
+          if (this.isLaunching) return;
+          this.isLaunching = true;
+          backBtn.disableInteractive();
+          sfx.init();
+          sfx.blip();
+          this.scene.start('TitleScene');
+        });
       }
     }
 
@@ -1412,7 +1530,7 @@
         mode: Phaser.Scale.FIT,
         autoCenter: Phaser.Scale.CENTER_BOTH
       },
-      scene: [BootScene, TitleScene, CaveLevelScene, VictoryScene]
+      scene: [BootScene, TitleScene, MenuScene, CaveLevelScene, VictoryScene]
     };
 
     new Phaser.Game(config);

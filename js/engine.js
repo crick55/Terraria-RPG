@@ -77,8 +77,8 @@ function readGamepadSnapshot() {
     right: false,
     up: false,
     down: false,
-    confirm: false, // ×, □, △, Options
-    back: false     // ○
+    confirm: false,
+    back: false
   };
 
   if (!navigator || typeof navigator.getGamepads !== 'function') return state;
@@ -151,13 +151,12 @@ class GamepadMenuNavigator {
     this.prevBack = false;
     this.confirmReleasedOnce = false;
     this.backReleasedOnce = false;
-    this.pulseTween = null;
+    this.pulseTimer = 0;
 
     this.items.forEach((item, idx) => {
       if (!item || !item.rect) return;
       item.defaultStrokeWidth = item.defaultStrokeWidth || item.rect.lineWidth || 2;
       item.defaultStrokeColor = item.defaultStrokeColor !== undefined ? item.defaultStrokeColor : item.rect.strokeColor;
-      item.defaultFillColor = item.defaultFillColor !== undefined ? item.defaultFillColor : item.rect.fillColor;
 
       const glowW = item.rect.width + 8;
       const glowH = item.rect.height + 8;
@@ -176,12 +175,12 @@ class GamepadMenuNavigator {
       });
     });
 
-    this.applyFocusVisuals(false);
+    this.applyFocusVisuals();
   }
 
   setVisible(visible) {
     this.items.forEach((item, idx) => {
-      if (item.focusRing) {
+      if (item && item.focusRing) {
         item.focusRing.setVisible(visible && idx === this.selectedIndex);
       }
     });
@@ -202,15 +201,10 @@ class GamepadMenuNavigator {
       sfx.init();
       sfx.blip();
     }
-    this.applyFocusVisuals(true);
+    this.applyFocusVisuals();
   }
 
-  applyFocusVisuals(withScaleBounce = false) {
-    if (this.pulseTween) {
-      this.pulseTween.stop();
-      this.pulseTween = null;
-    }
-
+  applyFocusVisuals() {
     this.items.forEach((item, idx) => {
       if (!item || !item.rect) return;
       const isSelected = idx === this.selectedIndex;
@@ -220,32 +214,9 @@ class GamepadMenuNavigator {
         if (item.focusRing) {
           item.focusRing.setVisible(item.rect.visible);
           item.focusRing.setAlpha(0.95);
-          item.focusRing.setScale(1);
-
-          this.pulseTween = this.scene.tweens.add({
-            targets: item.focusRing,
-            alpha: { from: 0.95, to: 0.30 },
-            scaleX: { from: 1.0, to: 1.025 },
-            scaleY: { from: 1.0, to: 1.06 },
-            duration: 620,
-            ease: 'Sine.easeInOut',
-            yoyo: true,
-            repeat: -1
-          });
-        }
-        if (withScaleBounce) {
-          this.scene.tweens.add({
-            targets: item.text ? [item.rect, item.text] : [item.rect],
-            scaleX: 1.03,
-            scaleY: 1.03,
-            duration: 90,
-            yoyo: true
-          });
         }
       } else {
         item.rect.setStrokeStyle(item.defaultStrokeWidth, item.defaultStrokeColor, 1);
-        item.rect.setScale(1);
-        if (item.text) item.text.setScale(1);
         if (item.focusRing) item.focusRing.setVisible(false);
       }
     });
@@ -253,6 +224,14 @@ class GamepadMenuNavigator {
 
   update(kbState = {}) {
     if (!this.enabled || !this.items.length) return;
+
+    // Animation de pulsation légère sans créer de tweens infinis
+    this.pulseTimer += 0.08;
+    const currentItem = this.items[this.selectedIndex];
+    if (currentItem && currentItem.focusRing && currentItem.focusRing.visible) {
+      const wave = 0.62 + Math.sin(this.pulseTimer) * 0.34;
+      currentItem.focusRing.setAlpha(wave);
+    }
 
     const pad = readGamepadSnapshot();
     const prevHeld = this.axis === 'horizontal'
@@ -275,11 +254,12 @@ class GamepadMenuNavigator {
     }
 
     if (confirmHeld && !this.prevConfirm && this.confirmReleasedOnce) {
-      const current = this.items[this.selectedIndex];
-      if (current && typeof current.onActivate === 'function') {
-        current.onActivate();
+      if (currentItem && typeof currentItem.onActivate === 'function') {
+        this.enabled = false;
+        currentItem.onActivate();
       }
     } else if (backHeld && !this.prevBack && this.backReleasedOnce && typeof this.onBack === 'function') {
+      this.enabled = false;
       this.onBack();
     }
 
@@ -290,10 +270,7 @@ class GamepadMenuNavigator {
   }
 
   destroy() {
-    if (this.pulseTween) {
-      this.pulseTween.stop();
-      this.pulseTween = null;
-    }
+    this.enabled = false;
     this.items.forEach(item => {
       if (item && item.focusRing) item.focusRing.destroy();
     });
@@ -1182,7 +1159,7 @@ class LevelPlayScene extends Phaser.Scene {
       if (paused) {
         this.pauseNav.selectedIndex = 0;
         this.pauseNav.resetInputLatch();
-        this.pauseNav.applyFocusVisuals(false);
+        this.pauseNav.applyFocusVisuals();
       }
       this.pauseNav.setVisible(paused);
     }

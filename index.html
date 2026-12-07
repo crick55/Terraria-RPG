@@ -685,6 +685,7 @@
           this.brutus.body.setOffset(this.brutus.width * 0.27, this.brutus.height * 0.10);
           this.brutusState = 'idle';
           this.brutusBlindTimer = 0;
+          this.brutusStunTimer = 0;
 
           this.physics.add.collider(this.player, this.platforms);
           this.physics.add.collider(this.brutus, this.platforms);
@@ -757,7 +758,6 @@
           }
         });
 
-        // Porte de sortie à x = 6560 + mur de fond qui court jusqu'à la toute fin (6800)
         const doorY = FLOOR_Y - 60;
         this.secretDoor = this.add.image(6560, doorY, 'cave_door_closed').setDepth(8);
         this.doorGlow = this.add.circle(6560, doorY, 52, 0x72efdd, 0.14).setDepth(7).setVisible(false);
@@ -1231,11 +1231,13 @@
           this.brutus.setFlipX(true);
           this.brutusState = 'pursuit';
           this.brutusBlindTimer = 0;
+          this.brutusStunTimer = 0;
         } else if (this.currentAct === 3) {
           this.brutus.setPosition(4960, FLOOR_Y - 50);
           this.brutus.setFlipX(true);
           this.brutusState = 'pursuit';
           this.brutusBlindTimer = 0;
+          this.brutusStunTimer = 0;
         }
         this.objectiveText.setText(msg);
       }
@@ -1292,16 +1294,17 @@
           this.setActionButtonVisible(true);
           this.heroPortrait.setFrame(1);
           this.heroNameText.setText('GALATHEA — Ch.1 Niv.1').setColor('#72efdd');
-          this.objectiveText.setText(`${actionKeyLabel} : Lance ta chaussure sur cette bestiole !`);
+          this.objectiveText.setText(`${actionKeyLabel} : Lance ta chaussure sur cet abominable homme des cavernes !`);
 
           this.brutus.setPosition(4960, FLOOR_Y - 50);
           this.brutus.setFlipX(true);
           this.brutus.anims.play('brutus_idle', true);
           this.brutusState = 'pursuit';
           this.brutusBlindTimer = 0;
+          this.brutusStunTimer = 0;
 
           this.startDialogue([
-            { speaker: 'GALATHEA', portraitFrame: 1, color: '#72efdd', text: "Celès, passe derrière moi ! Hors de question que cette bestiole abîme mon brushing !" },
+            { speaker: 'GALATHEA', portraitFrame: 1, color: '#72efdd', text: "Celès, passe derrière moi ! Hors de question que cet abominable homme des cavernes tout moche et poilu abîme mon brushing !" },
             { speaker: 'GALATHEA', portraitFrame: 1, color: '#72efdd', text: `Goûte à ma chaussure (${actionKeyLabel}) !` }
           ]);
         }
@@ -1346,7 +1349,7 @@
           return;
         }
 
-        if (this.currentAct === 3 && this.brutusState !== 'stunned_shoe') {
+        if (this.currentAct === 3) {
           sfx.throwShoe();
           this.actionAnimLock = true;
           this.player.anims.play('galathea_action', true);
@@ -1369,19 +1372,15 @@
 
       onShoeHitBrutus(brutus, shoe) {
         shoe.destroy();
-        if (this.currentAct === 3 && this.brutusState !== 'stunned_shoe') {
-          this.brutusState = 'stunned_shoe';
+        if (this.currentAct === 3) {
+          this.brutusState = 'stunned_temp';
+          this.brutusStunTimer = 3200;
           this.brutus.setVelocityX(0);
           this.brutus.anims.play('brutus_stun', true);
           this.cameras.main.shake(220, 0.014);
 
           const actionKeyLabel = this.isDesktop ? 'E' : 'ACTION';
-          this.objectiveText.setText(`Grimpe l'échelle puis appuie sur ${actionKeyLabel} sur le levier !`);
-
-          this.startDialogue([
-            { speaker: 'BRUTUS', portraitFrame: 3, color: '#ff595e', text: "AÏE !! Qu'est-ce que c'est que ce projectile infernal ?!" },
-            { speaker: 'GALATHEA', portraitFrame: 1, color: '#72efdd', text: "Cette bestiole est étourdie, profitons-en pour avancer, je vois une arche de sortie au loin !" }
-          ]);
+          this.objectiveText.setText(`Étourdi un instant ! Avance ou grimpe l'échelle (${actionKeyLabel} sur le levier) !`);
         }
       }
 
@@ -1389,7 +1388,7 @@
         const actionKeyLabel = this.isDesktop ? 'Touche E' : 'Bouton ACTION';
         if (this.brutusState === 'pursuit') {
           sfx.roar();
-          this.respawnAtCheckpoint(`Cet homme des cavernes t'a rattrapée ! Utilise le FLASH (${actionKeyLabel}) pour le ralentir !`);
+          this.respawnAtCheckpoint(`Cet abominable homme des cavernes t'a rattrapée ! Utilise le FLASH (${actionKeyLabel}) pour le ralentir !`);
         }
       }
 
@@ -1401,8 +1400,13 @@
           return;
         }
 
-        if (this.brutusState === 'stunned_shoe') {
+        if (this.brutusState === 'stunned_temp') {
           this.brutus.setVelocityX(0);
+          this.brutusStunTimer -= delta;
+          if (this.brutusStunTimer <= 0) {
+            this.brutusState = 'pursuit';
+            this.objectiveText.setText("Il se remet et te poursuit à nouveau !");
+          }
           return;
         }
 

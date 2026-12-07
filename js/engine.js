@@ -225,7 +225,7 @@ class GamepadMenuNavigator {
   }
 
   update(kbState = {}) {
-    if (!this.enabled || !this.items.length) return;
+    if (!this.enabled || !this.items.length || !this.scene || !this.scene.sys || !this.scene.sys.isActive()) return;
 
     this.pulseTimer += 0.08;
     const currentItem = this.items[this.selectedIndex];
@@ -259,8 +259,10 @@ class GamepadMenuNavigator {
         this.enabled = false;
         this.prevConfirm = true;
         this.confirmReleasedOnce = false;
-        requestAnimationFrame(() => {
-          currentItem.onActivate();
+        this.scene.time.delayedCall(20, () => {
+          if (this.scene && this.scene.sys && this.scene.sys.isActive()) {
+            currentItem.onActivate();
+          }
         });
         return;
       }
@@ -268,8 +270,10 @@ class GamepadMenuNavigator {
       this.enabled = false;
       this.prevBack = true;
       this.backReleasedOnce = false;
-      requestAnimationFrame(() => {
-        this.onBack();
+      this.scene.time.delayedCall(20, () => {
+        if (this.scene && this.scene.sys && this.scene.sys.isActive()) {
+          this.onBack();
+        }
       });
       return;
     }
@@ -283,8 +287,11 @@ class GamepadMenuNavigator {
   destroy() {
     this.enabled = false;
     this.items.forEach(item => {
-      if (item && item.focusRing) item.focusRing.destroy();
+      if (item && item.focusRing && item.focusRing.scene) {
+        item.focusRing.destroy();
+      }
     });
+    this.items = [];
   }
 }
 
@@ -625,6 +632,17 @@ class TitleScene extends Phaser.Scene {
     ]);
   }
 
+  shutdown() {
+    this.isNavigating = true;
+    if (this.menuNav) {
+      this.menuNav.destroy();
+      this.menuNav = null;
+    }
+    if (this.input && this.input.keyboard) {
+      this.input.keyboard.removeAllListeners();
+    }
+  }
+
   update() {
     if (this.menuNav && !this.isNavigating) {
       this.menuNav.update();
@@ -755,6 +773,17 @@ class MenuScene extends Phaser.Scene {
     });
   }
 
+  shutdown() {
+    this.isLaunching = true;
+    if (this.menuNav) {
+      this.menuNav.destroy();
+      this.menuNav = null;
+    }
+    if (this.input && this.input.keyboard) {
+      this.input.keyboard.removeAllListeners();
+    }
+  }
+
   update() {
     if (this.menuNav && !this.isLaunching) {
       this.menuNav.update({
@@ -859,6 +888,17 @@ class IntroScene extends Phaser.Scene {
       initialIndex: 1,
       onBack: goMenu
     });
+  }
+
+  shutdown() {
+    this.isEnteringLevel = true;
+    if (this.menuNav) {
+      this.menuNav.destroy();
+      this.menuNav = null;
+    }
+    if (this.input && this.input.keyboard) {
+      this.input.keyboard.removeAllListeners();
+    }
   }
 
   update() {
@@ -1115,8 +1155,11 @@ class LevelPlayScene extends Phaser.Scene {
       this.isLeavingScene = true;
       this.isPaused = false;
       this.anims.resumeAll();
-      requestAnimationFrame(() => {
-        this.scene.restart({ levelId: this.levelId });
+      this.physics.world.resume();
+      this.time.delayedCall(20, () => {
+        if (this.sys && this.sys.isActive()) {
+          this.scene.restart({ levelId: this.levelId });
+        }
       });
     });
 
@@ -1125,8 +1168,11 @@ class LevelPlayScene extends Phaser.Scene {
       this.isLeavingScene = true;
       this.isPaused = false;
       this.anims.resumeAll();
-      requestAnimationFrame(() => {
-        this.scene.start('MenuScene');
+      this.physics.world.resume();
+      this.time.delayedCall(20, () => {
+        if (this.sys && this.sys.isActive()) {
+          this.scene.start('MenuScene');
+        }
       });
     });
 
@@ -1366,8 +1412,11 @@ class LevelPlayScene extends Phaser.Scene {
       sfx.init();
       sfx.blip();
       this.anims.resumeAll();
-      requestAnimationFrame(() => {
-        this.scene.restart({ levelId: this.levelId });
+      this.physics.world.resume();
+      this.time.delayedCall(20, () => {
+        if (this.sys && this.sys.isActive()) {
+          this.scene.restart({ levelId: this.levelId });
+        }
       });
     };
 
@@ -2148,6 +2197,17 @@ class VictoryScene extends Phaser.Scene {
     this.menuNav = new GamepadMenuNavigator(this, [
       { rect: replayBtn, text: replayTxt, onActivate: restart }
     ]);
+  }
+
+  shutdown() {
+    this.isRestarting = true;
+    if (this.menuNav) {
+      this.menuNav.destroy();
+      this.menuNav = null;
+    }
+    if (this.input && this.input.keyboard) {
+      this.input.keyboard.removeAllListeners();
+    }
   }
 
   update() {

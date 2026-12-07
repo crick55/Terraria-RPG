@@ -1228,4 +1228,930 @@ class LevelPlayScene extends Phaser.Scene {
     const cfg = this.levelConfig;
     this.hudContainer = this.add.container(0, 0).setScrollFactor(0).setDepth(50);
 
-    const panel = this.add.rectangle(242, 36,
+    const panel = this.add.rectangle(242, 36, 460, 58, 0x100c24, 0.95)
+      .setStrokeStyle(2, 0x9d4edd);
+
+    this.heroPortraitFrame = this.add.rectangle(38, 36, 42, 42, 0x1d163d).setStrokeStyle(2, 0x72efdd);
+    this.heroPortrait = fitSpriteHeight(this.add.sprite(38, 36, 'portraits', cfg.initialPortrait || 0), HUD_PORTRAIT_TARGET_H);
+
+    this.heroNameText = makeSharpText(this, 66, 12, cfg.hudTitle || 'TIMIO', {
+      fontSize: '14px', fontStyle: 'bold', color: '#c4b0ff',
+      stroke: '#06050c', strokeThickness: 2.5
+    });
+
+    this.objectiveText = makeSharpText(this, 66, 33, cfg.initialObjective || '', {
+      fontSize: '13.5px', fontStyle: 'bold', color: '#ffffff',
+      stroke: '#06050c', strokeThickness: 2.5, wordWrap: { width: 395 }
+    });
+
+    const livesCenterX = 608;
+    const livesBg = this.add.rectangle(livesCenterX, 34, 146, 40, 0x100c24, 0.95)
+      .setStrokeStyle(2, 0x9d4edd);
+
+    this.heartSprites = [];
+    for (let i = 0; i < this.maxLives; i++) {
+      const hx = livesCenterX - 40 + i * 40;
+      const heart = this.add.image(hx, 34, 'heart_full');
+      this.heartSprites.push(heart);
+    }
+
+    this.oxygenBg = this.add.rectangle(livesCenterX, 66, 146, 14, 0x090717, 0.95)
+      .setStrokeStyle(2, 0x72efdd).setVisible(false);
+    this.oxygenBar = this.add.rectangle(livesCenterX - 70, 66, 140, 8, 0x72efdd)
+      .setOrigin(0, 0.5).setVisible(false);
+    this.oxygenLabel = makeSharpText(this, livesCenterX, 82, 'OXYGÈNE', {
+      fontSize: '11px', fontStyle: 'bold', color: '#72efdd',
+      stroke: '#06050c', strokeThickness: 2.5
+    }).setOrigin(0.5).setVisible(false);
+
+    this.hudContainer.add([
+      panel, this.heroPortraitFrame, this.heroPortrait,
+      this.heroNameText, this.objectiveText,
+      livesBg, ...this.heartSprites,
+      this.oxygenBg, this.oxygenBar, this.oxygenLabel
+    ]);
+
+    const nextHint = this.isMobile ? '[Touchez ▶]' : '[Clic / ESPACE / × ▶]';
+    this.dialogueBox = this.add.container(GAME_WIDTH / 2, 146).setScrollFactor(0).setDepth(60).setVisible(false);
+    const dBg = this.add.rectangle(0, 0, 790, 114, 0x0d091f, 0.98).setStrokeStyle(2.5, 0x9d4edd);
+    const pBg = this.add.rectangle(-342, 0, 72, 72, 0x1d163d).setStrokeStyle(2, 0x72efdd);
+    this.dPortrait = fitSpriteHeight(this.add.sprite(-342, 0, 'portraits', 0), PORTRAIT_TARGET_H);
+
+    this.dSpeaker = makeSharpText(this, -292, -44, '', {
+      fontSize: '16px', fontStyle: 'bold', color: '#72efdd',
+      stroke: '#06050c', strokeThickness: 3
+    });
+    this.dText = makeSharpText(this, -292, -20, '', {
+      fontSize: '15px', fontStyle: 'bold', color: '#ffffff',
+      stroke: '#06050c', strokeThickness: 2.5,
+      lineSpacing: 4,
+      wordWrap: { width: 655 }
+    });
+    this.dNext = makeSharpText(this, 376, 40, nextHint, {
+      fontSize: '14px', fontStyle: 'bold', color: '#e0cfff',
+      stroke: '#06050c', strokeThickness: 2.5
+    }).setOrigin(1, 0.5);
+
+    dBg.setInteractive().on('pointerup', () => {
+      if (this.isPaused || this.isGameOver) return;
+      sfx.init();
+      sfx.blip();
+      this.advanceDialogue();
+    });
+    this.dialogueBox.add([dBg, pBg, this.dPortrait, this.dSpeaker, this.dText, this.dNext]);
+  }
+
+  updateHeartsUI(lostIndex = -1) {
+    if (!this.heartSprites) return;
+    this.heartSprites.forEach((heart, idx) => {
+      const alive = idx < this.lives;
+      heart.setTexture(alive ? 'heart_full' : 'heart_empty');
+      if (idx === lostIndex) {
+        this.tweens.add({
+          targets: heart,
+          scaleX: 1.35,
+          scaleY: 1.35,
+          duration: 130,
+          yoyo: true
+        });
+      }
+    });
+  }
+
+  triggerLevelGameOver() {
+    if (this.isGameOver) return;
+    this.isGameOver = true;
+    this.isClimbing = false;
+    this.dialogueActive = false;
+    if (this.dialogueBox) this.dialogueBox.setVisible(false);
+
+    this.resetJoystick();
+    controls.left = false;
+    controls.right = false;
+    controls.up = false;
+    controls.down = false;
+
+    sfx.gameOver();
+    this.cameras.main.shake(360, 0.018);
+    this.physics.world.pause();
+    this.anims.pauseAll();
+
+    const cx = GAME_WIDTH / 2;
+    const cy = GAME_HEIGHT / 2;
+
+    this.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x05040c, 0.86)
+      .setScrollFactor(0).setDepth(130);
+
+    this.add.rectangle(cx, cy, 500, 246, 0x160924, 0.98)
+      .setStrokeStyle(3, 0xff3b5c)
+      .setScrollFactor(0).setDepth(131);
+
+    makeSharpText(this, cx, cy - 78, 'PLUS DE VIES !', {
+      fontSize: '28px', fontStyle: 'bold', color: '#ff595e',
+      stroke: '#06050c', strokeThickness: 4
+    }).setOrigin(0.5).setScrollFactor(0).setDepth(132);
+
+    makeSharpText(this, cx, cy - 22, 'Tu as perdu tes 3 cœurs...\nAppuie sur × ou clique pour recommencer.', {
+      fontSize: '14.5px', fontStyle: 'bold', color: '#ffffff',
+      align: 'center', lineSpacing: 6,
+      stroke: '#06050c', strokeThickness: 2.5
+    }).setOrigin(0.5).setScrollFactor(0).setDepth(132);
+
+    const btnW = 330;
+    const btnH = 52;
+    const btnY = cy + 62;
+    const restartBtn = this.add.rectangle(cx, btnY, btnW, btnH, 0x6a1b9a, 0.98)
+      .setStrokeStyle(2.5, 0xe9d5ff)
+      .setScrollFactor(0)
+      .setDepth(133)
+      .setInteractive(new Phaser.Geom.Rectangle(0, 0, btnW, btnH), Phaser.Geom.Rectangle.Contains);
+
+    if (restartBtn.input) {
+      restartBtn.input.cursor = 'pointer';
+    }
+
+    const restartTxt = makeSharpText(this, cx, btnY, '↺ RECOMMENCER LE NIVEAU', {
+      fontSize: '16px', fontStyle: 'bold', color: '#ffffff',
+      stroke: '#120524', strokeThickness: 3
+    }).setOrigin(0.5).setScrollFactor(0).setDepth(134);
+
+    const confirmRestart = () => {
+      if (this.isLeavingScene) return;
+      this.isLeavingScene = true;
+      restartBtn.disableInteractive();
+      sfx.init();
+      sfx.blip();
+      this.scene.restart({ levelId: this.levelId });
+    };
+
+    restartBtn.on('pointerup', confirmRestart);
+    this.input.keyboard.once('keydown-ENTER', confirmRestart);
+    this.input.keyboard.once('keydown-SPACE', confirmRestart);
+
+    this.gameOverNav = new GamepadMenuNavigator(this, [
+      { rect: restartBtn, text: restartTxt, onActivate: confirmRestart }
+    ]);
+    this.gameOverNav.resetInputLatch();
+  }
+
+  goToCheckpoint(msg) {
+    if (this.isGameOver) return;
+    this.isClimbing = false;
+    this.cameras.main.shake(180, 0.008);
+    this.player.setPosition(this.checkpoint.x, this.checkpoint.y);
+    this.player.setVelocity(0, 0);
+    this.lastSafePosition = { x: this.checkpoint.x, y: this.checkpoint.y };
+    this.oxygen = 100;
+    if (typeof this.levelConfig.onRespawn === 'function') {
+      this.levelConfig.onRespawn(this, msg);
+    }
+    this.objectiveText.setText(msg);
+  }
+
+  respawnAtCheckpoint(msg, options = {}) {
+    if (this.isGameOver) return;
+
+    const cfgOpts = typeof options === 'boolean' ? {} : (options || {});
+    const isHazardReset = !!cfgOpts.repositionSafe;
+
+    if (!isHazardReset && this.time.now < this.invulnerableUntil) return;
+    this.invulnerableUntil = this.time.now + 1800;
+
+    this.lives = Math.max(0, this.lives - 1);
+    this.updateHeartsUI(this.lives);
+
+    if (this.lives <= 0) {
+      this.triggerLevelGameOver();
+      return;
+    }
+
+    sfx.hurt();
+    this.cameras.main.shake(220, 0.012);
+
+    this.tweens.killTweensOf(this.player);
+    this.player.setAlpha(1);
+    this.tweens.add({
+      targets: this.player,
+      alpha: 0.3,
+      duration: 100,
+      yoyo: true,
+      repeat: 8,
+      onComplete: () => { if (this.player) this.player.setAlpha(1); }
+    });
+
+    if (isHazardReset) {
+      this.isClimbing = false;
+      this.player.body.setGravityY(0);
+      const safeX = (this.lastSafePosition && this.lastSafePosition.x) || this.checkpoint.x;
+      const safeY = (this.lastSafePosition && this.lastSafePosition.y) || this.checkpoint.y;
+      this.player.setPosition(safeX, safeY - 6);
+      this.player.setVelocity(0, 0);
+      this.oxygen = 100;
+      this.updateOxygenUI(false);
+    } else {
+      const knockDir = this.player.flipX ? 1 : -1;
+      this.player.setVelocity(knockDir * 170, -190);
+    }
+
+    const livesTag = ` (${this.lives} ${this.lives > 1 ? 'vies' : 'vie'})`;
+    this.objectiveText.setText(`${msg}${livesTag}`);
+  }
+
+  showBanterBanner(speaker, portraitFrame, color, text, duration = 2600) {
+    if (!this.dialogueBox || !this.dSpeaker || !this.dText) return;
+    if (this.banterTimer) {
+      this.banterTimer.remove(false);
+      this.banterTimer = null;
+    }
+    this.dSpeaker.setText(speaker).setColor(color || '#72efdd');
+    this.dText.setText(text);
+    if (portraitFrame !== undefined) {
+      this.dPortrait.setFrame(portraitFrame);
+    }
+    this.dNext.setVisible(false);
+    this.dialogueBox.setVisible(true);
+
+    this.banterTimer = this.time.delayedCall(duration, () => {
+      this.banterTimer = null;
+      this.dNext.setVisible(true);
+      if (!this.dialogueActive) {
+        this.dialogueBox.setVisible(false);
+      }
+    });
+  }
+
+  createPlatformControls() {
+    const uiDepth = 55;
+    this.idleBtnAlpha = 0.65;
+    this.actionButtons = [];
+    this.joystickPointerId = null;
+
+    if (!this.isMobile) {
+      this.add.rectangle(GAME_WIDTH - 320, GAME_HEIGHT - 22, 620, 28, 0x090717, 0.88)
+        .setStrokeStyle(1.5, 0x7b2cbf, 0.85)
+        .setScrollFactor(0).setDepth(uiDepth);
+
+      this.controlsHintText = makeSharpText(this, GAME_WIDTH - 320, GAME_HEIGHT - 22, '◀ ▶ / Stick | × Saut | □ Action | △ Ultime | 🎮 Appuie sur PS / ×', {
+        fontSize: '11.5px', fontStyle: 'bold', color: '#ffffff'
+      }).setOrigin(0.5).setScrollFactor(0).setDepth(uiDepth + 1);
+      return;
+    }
+
+    const joyX = 88;
+    const joyY = GAME_HEIGHT - 64;
+    this.joystickRadius = 42;
+    this.joystickHitRadius = 74;
+
+    this.joystickBase = this.add.circle(joyX, joyY, this.joystickRadius, 0x241748, 0.58)
+      .setScrollFactor(0).setDepth(uiDepth)
+      .setStrokeStyle(2.5, 0xc4b0ff, 0.85);
+
+    this.joystickThumb = this.add.circle(joyX, joyY, 19, 0x9d4edd, 0.9)
+      .setScrollFactor(0).setDepth(uiDepth + 1)
+      .setStrokeStyle(2, 0xffffff, 0.9);
+
+    this.actionButtons = [
+      { id: 'jump', x: GAME_WIDTH - 154, y: GAME_HEIGHT - 52, r: 34, hitR: 50, label: 'SAUT', color: 0x0077b6 },
+      { id: 'action', x: GAME_WIDTH - 58, y: GAME_HEIGHT - 58, r: 34, hitR: 50, label: 'ACTION', color: 0x7b2cbf }
+    ];
+
+    this.actionButtons.forEach(btn => {
+      btn.circle = this.add.circle(btn.x, btn.y, btn.r, btn.color, this.idleBtnAlpha)
+        .setScrollFactor(0).setDepth(uiDepth)
+        .setStrokeStyle(2.5, 0xffffff, 0.85);
+
+      btn.txt = makeSharpText(this, btn.x, btn.y, btn.label, {
+        fontSize: '12.5px',
+        fontStyle: 'bold',
+        color: '#ffffff',
+        stroke: '#06050c',
+        strokeThickness: 2.5,
+        align: 'center'
+      }).setOrigin(0.5).setScrollFactor(0).setDepth(uiDepth + 1).setAlpha(1);
+    });
+
+    this.actionBtn = this.actionButtons.find(b => b.id === 'action');
+    this.setActionButtonVisible(!!this.levelConfig.showActionOnStart);
+
+    this.input.on('pointerdown', (pointer) => {
+      if (this.isPaused || this.isGameOver) return;
+      sfx.init();
+
+      if (this.dialogueActive) {
+        const hitAction = this.actionButtons.some(b => b.circle.visible && Phaser.Math.Distance.Between(pointer.x, pointer.y, b.x, b.y) <= b.hitR);
+        const hitBox = Math.abs(pointer.x - GAME_WIDTH / 2) < 400 && Math.abs(pointer.y - 146) < 62;
+        if (hitAction || hitBox) {
+          sfx.blip();
+          this.advanceDialogue();
+          return;
+        }
+      }
+
+      if (this.joystickPointerId === null && pointer.x < GAME_WIDTH * 0.48) {
+        const distJoy = Phaser.Math.Distance.Between(pointer.x, pointer.y, this.joystickBase.x, this.joystickBase.y);
+        if (distJoy <= this.joystickHitRadius) {
+          this.joystickPointerId = pointer.id;
+          this.updateJoystickFromPointer(pointer);
+        }
+      }
+
+      this.actionButtons.forEach(btn => {
+        if (btn.circle.visible) {
+          const dist = Phaser.Math.Distance.Between(pointer.x, pointer.y, btn.x, btn.y);
+          if (dist <= btn.hitR) {
+            btn.circle.setAlpha(0.95);
+            this.time.delayedCall(120, () => btn.circle.setAlpha(this.idleBtnAlpha));
+            if (btn.id === 'jump') controls.jumpJustPressed = true;
+            if (btn.id === 'action') controls.actionJustPressed = true;
+          }
+        }
+      });
+    });
+
+    this.input.on('pointerup', (pointer) => {
+      if (pointer.id === this.joystickPointerId) {
+        this.resetJoystick();
+        controls.left = false;
+        controls.right = false;
+        controls.up = false;
+        controls.down = false;
+      }
+    });
+  }
+
+  updateJoystickFromPointer(pointer) {
+    const dx = pointer.x - this.joystickBase.x;
+    const dy = pointer.y - this.joystickBase.y;
+    const dist = Math.hypot(dx, dy);
+    const maxDist = this.joystickRadius - 8;
+
+    if (dist > 0) {
+      const clampedDist = Math.min(dist, maxDist);
+      const angle = Math.atan2(dy, dx);
+      this.joystickThumb.setPosition(
+        this.joystickBase.x + Math.cos(angle) * clampedDist,
+        this.joystickBase.y + Math.sin(angle) * clampedDist
+      );
+    } else {
+      this.joystickThumb.setPosition(this.joystickBase.x, this.joystickBase.y);
+    }
+
+    const deadzone = 12;
+    controls.left = dx < -deadzone;
+    controls.right = dx > deadzone;
+    controls.up = dy < -deadzone;
+    controls.down = dy > deadzone;
+  }
+
+  setActionButtonVisible(visible) {
+    if (!this.actionBtn) return;
+    this.actionBtn.circle.setVisible(visible);
+    this.actionBtn.txt.setVisible(visible);
+  }
+
+  pollHeldTouchButtons() {
+    if (!this.isMobile) {
+      controls.left = false;
+      controls.right = false;
+      controls.up = false;
+      controls.down = false;
+      return;
+    }
+    if (this.isPaused || this.isGameOver) {
+      this.resetJoystick();
+      controls.left = false;
+      controls.right = false;
+      controls.up = false;
+      controls.down = false;
+      return;
+    }
+
+    const pointers = [
+      this.input.activePointer,
+      this.input.pointer1,
+      this.input.pointer2,
+      this.input.pointer3
+    ].filter(p => p && p.isDown);
+
+    const activeStick = pointers.find(p => p.id === this.joystickPointerId);
+    if (activeStick) {
+      this.updateJoystickFromPointer(activeStick);
+    } else {
+      if (this.joystickPointerId !== null) {
+        this.resetJoystick();
+      }
+      controls.left = false;
+      controls.right = false;
+      controls.up = false;
+      controls.down = false;
+    }
+  }
+
+  getActiveNativeGamepad() {
+    if (!navigator || typeof navigator.getGamepads !== 'function') return null;
+    const list = navigator.getGamepads();
+    if (!list) return null;
+    let fallback = null;
+    for (let i = 0; i < list.length; i++) {
+      const gp = list[i];
+      if (!gp || !gp.connected) continue;
+      if (gp.buttons && gp.buttons.length >= 10) return gp;
+      if (!fallback) fallback = gp;
+    }
+    return fallback;
+  }
+
+  pollGamepad() {
+    const pad = this.getActiveNativeGamepad();
+    const isConnected = !!pad;
+
+    if (isConnected !== this.lastGamepadConnected) {
+      this.lastGamepadConnected = isConnected;
+      if (this.controlsHintText) {
+        const status = isConnected ? '🎮 DualSense OK' : '🎮 Appuie sur PS / ×';
+        this.controlsHintText.setText(`◀ ▶ / Stick | × Saut | □ Action | △ Ultime | ${status}`);
+      }
+    }
+
+    if (!pad) {
+      this.prevPadA = false;
+      this.prevPadX = false;
+      this.prevPadB = false;
+      this.prevPadY = false;
+      this.prevPadStart = false;
+      return;
+    }
+
+    const isBtnDown = (index) => {
+      const btn = pad.buttons && pad.buttons[index];
+      return !!(btn && (btn.pressed || btn.value > 0.5));
+    };
+
+    const startDown = isBtnDown(9) || isBtnDown(16);
+    const startJustPressed = startDown && !this.prevPadStart;
+    this.prevPadStart = startDown;
+
+    const jumpDown = isBtnDown(0);
+    const actionDown = isBtnDown(2) || isBtnDown(1);
+    const ultDown = isBtnDown(3);
+
+    if (this.isGameOver) {
+      if (this.gameOverNav) this.gameOverNav.update();
+      this.prevPadA = jumpDown;
+      this.prevPadX = actionDown;
+      this.prevPadY = ultDown;
+      return;
+    }
+
+    if (startJustPressed) {
+      sfx.init();
+      sfx.blip();
+      this.togglePause();
+    }
+
+    if (this.isPaused) {
+      if (this.pauseNav) {
+        this.pauseNav.update({
+          up: this.cursors && this.cursors.up.isDown,
+          down: this.cursors && this.cursors.down.isDown,
+          confirm: this.cursors && this.cursors.space.isDown
+        });
+      }
+      this.prevPadA = jumpDown;
+      this.prevPadX = actionDown;
+      this.prevPadY = ultDown;
+      return;
+    }
+
+    const deadzone = 0.25;
+    const axes = pad.axes || [];
+    const axisX = axes.length > 0 ? axes[0] : 0;
+    const axisY = axes.length > 1 ? axes[1] : 0;
+
+    let povLeft = false;
+    let povRight = false;
+    let povUp = false;
+    let povDown = false;
+    if (axes.length > 9) {
+      const pov = axes[9];
+      if (pov >= -1.05 && pov <= 1.05) {
+        if (Math.abs(pov - (-1.0)) < 0.15) povUp = true;
+        else if (Math.abs(pov - (-0.714)) < 0.15) { povUp = true; povRight = true; }
+        else if (Math.abs(pov - (-0.428)) < 0.15) povRight = true;
+        else if (Math.abs(pov - (-0.143)) < 0.15) { povDown = true; povRight = true; }
+        else if (Math.abs(pov - 0.143) < 0.15) povDown = true;
+        else if (Math.abs(pov - 0.428) < 0.15) { povDown = true; povLeft = true; }
+        else if (Math.abs(pov - 0.714) < 0.15) povLeft = true;
+        else if (Math.abs(pov - 1.0)) < 0.15) { povUp = true; povLeft = true; }
+      }
+    }
+
+    if (axisX < -deadzone || isBtnDown(14) || povLeft) controls.left = true;
+    if (axisX > deadzone || isBtnDown(15) || povRight) controls.right = true;
+    if (axisY < -deadzone || isBtnDown(12) || povUp) controls.up = true;
+    if (axisY > deadzone || isBtnDown(13) || povDown) controls.down = true;
+
+    if (jumpDown && !this.prevPadA) {
+      sfx.init();
+      if (this.dialogueActive) { sfx.blip(); this.advanceDialogue(); }
+      else controls.jumpJustPressed = true;
+    }
+
+    if (actionDown && !this.prevPadX) {
+      sfx.init();
+      if (this.dialogueActive) { sfx.blip(); this.advanceDialogue(); }
+      else controls.actionJustPressed = true;
+    }
+
+    if (ultDown && !this.prevPadY) {
+      sfx.init();
+      if (!this.dialogueActive) controls.ultimateJustPressed = true;
+    }
+
+    this.prevPadA = jumpDown;
+    this.prevPadX = actionDown;
+    this.prevPadY = ultDown;
+  }
+
+  setupKeyboard() {
+    this.cursors = this.input.keyboard.createCursorKeys();
+
+    this.input.keyboard.on('keydown-ESC', () => {
+      sfx.init();
+      sfx.blip();
+      this.togglePause();
+    });
+
+    this.input.keyboard.on('keydown-P', () => {
+      sfx.init();
+      sfx.blip();
+      this.togglePause();
+    });
+
+    this.input.keyboard.on('keydown-SPACE', () => {
+      if (this.isPaused || this.isGameOver) return;
+      sfx.init();
+      if (this.dialogueActive) { sfx.blip(); this.advanceDialogue(); }
+      else controls.jumpJustPressed = true;
+    });
+
+    this.input.keyboard.on('keydown-E', () => {
+      if (this.isPaused || this.isGameOver) return;
+      sfx.init();
+      if (this.dialogueActive) { sfx.blip(); this.advanceDialogue(); }
+      else controls.actionJustPressed = true;
+    });
+
+    this.input.keyboard.on('keydown-F', () => {
+      if (this.isPaused || this.isGameOver) return;
+      sfx.init();
+      if (!this.dialogueActive) controls.ultimateJustPressed = true;
+    });
+  }
+
+  startDialogue(lines, onComplete) {
+    if (this.banterTimer) {
+      this.banterTimer.remove(false);
+      this.banterTimer = null;
+    }
+    this.dNext.setVisible(true);
+    this.dialogueActive = true;
+    this.dialogueQueue = [...lines];
+    this.onDialogueComplete = onComplete || null;
+    this.player.setVelocityX(0);
+    this.player.anims.play(`${this.activeHeroKey}_idle`, true);
+    if (typeof this.levelConfig.onDialogueStart === 'function') {
+      this.levelConfig.onDialogueStart(this);
+    }
+    this.dialogueBox.setVisible(true);
+    this.advanceDialogue();
+  }
+
+  advanceDialogue() {
+    if (this.dialogueQueue.length === 0) {
+      this.dialogueActive = false;
+      this.dialogueBox.setVisible(false);
+      if (this.onDialogueComplete) {
+        const cb = this.onDialogueComplete;
+        this.onDialogueComplete = null;
+        cb();
+      }
+      return;
+    }
+    const current = this.dialogueQueue.shift();
+    this.dSpeaker.setText(current.speaker).setColor(current.color || '#72efdd');
+    this.dText.setText(current.text);
+    if (current.portraitFrame !== undefined) {
+      this.dPortrait.setFrame(current.portraitFrame);
+    }
+  }
+
+  update(time, delta) {
+    this.pollHeldTouchButtons();
+    this.pollGamepad();
+
+    if (this.isPaused || this.isGameOver) {
+      this.resetJustPressed();
+      return;
+    }
+
+    const camX = this.cameras.main.scrollX;
+    if (this.bgCave) this.bgCave.tilePositionX = camX * 0.35;
+
+    this.drawAnimatedWater(time);
+
+    if (this.dialogueActive) {
+      if (typeof this.levelConfig.onUpdate === 'function') {
+        this.levelConfig.onUpdate(this, time, delta, true);
+      }
+      this.updateDarknessMask();
+      this.resetJustPressed();
+      return;
+    }
+
+    if (this.climbCooldown > 0) this.climbCooldown -= delta;
+
+    const left = controls.left || this.cursors.left.isDown;
+    const right = controls.right || this.cursors.right.isDown;
+    const upHeld = controls.up || this.cursors.up.isDown;
+    const downHeld = controls.down || this.cursors.down.isDown;
+
+    const onLadder = this.ladderZone && this.ladderZone.contains(this.player.x, this.player.y + 10);
+    if (onLadder && this.climbCooldown <= 0 && (upHeld || downHeld || controls.jumpJustPressed)) {
+      this.isClimbing = true;
+    } else if (!onLadder) {
+      this.isClimbing = false;
+    }
+
+    const isUnderwater = !this.isClimbing && this.waterZones.some(z => z.contains(this.player.x, this.player.y + 4));
+    if (isUnderwater && !this.wasUnderwater) {
+      sfx.splash();
+      this.spawnSplashParticles(this.player.x, this.floorY - 4);
+    }
+    this.wasUnderwater = isUnderwater;
+
+    if (!isUnderwater && !this.isClimbing && this.player.body.blocked.down && this.player.y <= this.floorY - 12) {
+      this.lastSafePosition = { x: this.player.x, y: this.player.y };
+    }
+
+    let isMoving = false;
+
+    if (this.isClimbing) {
+      this.player.body.setGravityY(-900);
+      this.player.setVelocityX(0);
+      this.player.setFlipX(false);
+
+      if (upHeld || controls.jumpJustPressed) {
+        this.player.setVelocityY(-185);
+        isMoving = true;
+        if (Math.random() < 0.14) sfx.climb();
+      } else if (downHeld) {
+        this.player.setVelocityY(185);
+        isMoving = true;
+      } else {
+        this.player.setVelocityY(0);
+      }
+
+      if (this.player.y <= this.floorY - 126) {
+        this.isClimbing = false;
+        this.climbCooldown = 400;
+        this.player.body.setGravityY(0);
+        this.player.setPosition(6240, this.floorY - 164);
+        this.player.setVelocity(0, 0);
+        isMoving = false;
+      } else if (left && this.player.body.blocked.down) {
+        this.isClimbing = false;
+        this.climbCooldown = 300;
+        this.player.body.setGravityY(0);
+        this.player.setVelocityY(0);
+      }
+    } else if (isUnderwater) {
+      this.player.body.setGravityY(-650);
+      const swimSpeed = 175;
+      if (left) { this.player.setVelocityX(-swimSpeed); this.player.setFlipX(true); isMoving = true; }
+      else if (right) { this.player.setVelocityX(swimSpeed); this.player.setFlipX(false); isMoving = true; }
+      else { this.player.setVelocityX(this.player.body.velocity.x * 0.9); }
+
+      if (controls.jumpJustPressed) {
+        sfx.swim();
+        this.player.setVelocityY(-270);
+        this.spawnBubble(this.player.x, this.player.y - 12);
+      }
+
+      this.oxygen = Math.max(0, this.oxygen - delta * 0.014);
+      this.updateOxygenUI(true);
+      if (this.oxygen <= 0) {
+        this.respawnAtCheckpoint("L'eau est glacée ! Tu as manqué d'air...", { repositionSafe: true });
+      }
+    } else {
+      this.player.body.setGravityY(0);
+      const runSpeed = this.currentAct === 2 ? 250 : 225;
+      if (left) { this.player.setVelocityX(-runSpeed); this.player.setFlipX(true); isMoving = true; }
+      else if (right) { this.player.setVelocityX(runSpeed); this.player.setFlipX(false); isMoving = true; }
+      else { this.player.setVelocityX(0); }
+
+      if (controls.jumpJustPressed && this.player.body.blocked.down) {
+        sfx.jump();
+        this.player.setVelocityY(-485);
+      }
+
+      if (this.oxygen < 100) {
+        this.oxygen = Math.min(100, this.oxygen + delta * 0.05);
+        this.updateOxygenUI(this.oxygen < 99.5);
+      } else {
+        this.updateOxygenUI(false);
+      }
+    }
+
+    if (!this.actionAnimLock) {
+      if (this.isClimbing) {
+        this.player.anims.play(isMoving ? `${this.activeHeroKey}_run` : `${this.activeHeroKey}_idle`, true);
+      } else if (!this.player.body.blocked.down && !isUnderwater) {
+        this.player.anims.play(`${this.activeHeroKey}_action`, true);
+      } else if (isMoving) {
+        this.player.anims.play(`${this.activeHeroKey}_run`, true);
+      } else {
+        this.player.anims.play(`${this.activeHeroKey}_idle`, true);
+      }
+    }
+
+    if (this.player.y > this.floorY + 26 && !isUnderwater && !this.isClimbing) {
+      this.respawnAtCheckpoint("Attention au gouffre !", { repositionSafe: true });
+    }
+
+    if (typeof this.levelConfig.onUpdate === 'function') {
+      this.levelConfig.onUpdate(this, time, delta, false);
+    }
+
+    if (controls.actionJustPressed) {
+      const nearbyObj = this.interactables.find(obj =>
+        Phaser.Math.Distance.Between(this.player.x, this.player.y, obj.x, obj.y) < 95
+      );
+      if (nearbyObj && typeof nearbyObj.onInteract === 'function') {
+        nearbyObj.onInteract();
+      } else if (typeof this.levelConfig.onAction === 'function') {
+        this.levelConfig.onAction(this);
+      }
+    }
+
+    if (controls.ultimateJustPressed) {
+      if (typeof this.levelConfig.onUltimate === 'function') {
+        this.levelConfig.onUltimate(this);
+      } else {
+        sfx.locked();
+        this.objectiveText.setText("Pouvoir Ultime (F / △) : pas encore éveillé !");
+      }
+    }
+
+    this.updateDarknessMask();
+    this.resetJustPressed();
+  }
+
+  resetJustPressed() {
+    controls.jumpJustPressed = false;
+    controls.actionJustPressed = false;
+    controls.ultimateJustPressed = false;
+  }
+
+  updateOxygenUI(visible) {
+    this.oxygenBg.setVisible(visible);
+    this.oxygenBar.setVisible(visible);
+    this.oxygenLabel.setVisible(visible);
+    if (visible) this.oxygenBar.width = 140 * (this.oxygen / 100);
+  }
+
+  spawnBubble(x, y) {
+    const b = this.add.image(x, y - 10, 'sparkle').setDepth(16);
+    this.tweens.add({
+      targets: b, y: y - 50, alpha: 0, duration: 600,
+      onComplete: () => b.destroy()
+    });
+  }
+
+  spawnSplashParticles(x, y) {
+    for (let i = 0; i < 8; i++) {
+      const p = this.add.image(x, y, 'sparkle').setDepth(16);
+      this.tweens.add({
+        targets: p,
+        x: x + Phaser.Math.Between(-35, 35),
+        y: y - Phaser.Math.Between(15, 45),
+        alpha: 0,
+        duration: 450,
+        onComplete: () => p.destroy()
+      });
+    }
+  }
+
+  updateDarknessMask() {
+    if (!this.darknessRT || !this.lightBrush) return;
+    this.darknessRT.clear();
+    const useDarkness = typeof this.levelConfig.hasDarkness === 'function'
+      ? this.levelConfig.hasDarkness(this)
+      : !!this.levelConfig.hasDarkness;
+    if (!useDarkness) return;
+
+    this.darknessRT.fill(0x05040d, 0.86);
+
+    const camX = this.cameras.main.scrollX;
+    const screenX = this.player.x - camX;
+    const screenY = this.player.y;
+    const dir = this.player.flipX ? -1 : 1;
+
+    this.lightBrush.clear();
+    this.lightBrush.fillStyle(0xffffff, 1);
+    this.lightBrush.fillCircle(screenX, screenY, 54);
+
+    this.lightBrush.fillTriangle(
+      screenX + dir * 10, screenY - 4,
+      screenX + dir * 265, screenY - 92,
+      screenX + dir * 265, screenY + 92
+    );
+
+    this.darknessRT.erase(this.lightBrush, 0, 0);
+  }
+}
+
+// =========================================================
+// SCÈNE DE FIN DE NIVEAU GÉNÉRIQUE
+// =========================================================
+class VictoryScene extends Phaser.Scene {
+  constructor() { super('VictoryScene'); }
+
+  init(data) {
+    this.levelId = (data && data.levelId) || 'level1';
+  }
+
+  create() {
+    this.input.addPointer(2);
+    this.isRestarting = false;
+    this.cursors = this.input.keyboard.createCursorKeys();
+
+    const lvl = getLevelConfig(this.levelId);
+    const victoryCfg = lvl.victory || {
+      title: `${lvl.menuLabel.toUpperCase()} TERMINÉ !`,
+      text: 'Bravo ! Tu as terminé cette étape.',
+      replayLabel: '↺ REJOUER'
+    };
+
+    const cx = GAME_WIDTH / 2;
+    const cy = GAME_HEIGHT / 2;
+
+    this.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x1d4e89);
+    this.add.circle(cx, 130, 140, 0x72efdd, 0.18);
+
+    for (let x = 0; x < GAME_WIDTH + 32; x += 32) {
+      this.add.image(x + 16, GAME_HEIGHT - 48, 'rock_top');
+      this.add.image(x + 16, GAME_HEIGHT - 16, 'rock_deep');
+    }
+
+    fitSpriteHeight(this.add.sprite(cx - 90, GAME_HEIGHT - 102, 'galathea', 0), 76);
+    fitSpriteHeight(this.add.sprite(cx, GAME_HEIGHT - 104, 'timio', 0), 80);
+    fitSpriteHeight(this.add.sprite(cx + 90, GAME_HEIGHT - 102, 'celes', 0), 76);
+
+    makeSharpText(this, cx, 50, victoryCfg.title, {
+      fontSize: '26px', fontStyle: 'bold',
+      color: '#72efdd', stroke: '#090717', strokeThickness: 6
+    }).setOrigin(0.5);
+
+    this.add.rectangle(cx, 186, 760, 152, 0x100c24, 0.92).setStrokeStyle(2.5, 0x72efdd);
+    makeSharpText(this, cx, 186, victoryCfg.text, {
+      fontSize: '15px', fontStyle: 'bold', color: '#ffffff',
+      stroke: '#06050c', strokeThickness: 2,
+      align: 'center', lineSpacing: 5, wordWrap: { width: 720 }
+    }).setOrigin(0.5);
+
+    const replayBtn = this.add.rectangle(cx, 304, 310, 54, 0x5a189a)
+      .setStrokeStyle(3, 0xe0aaff)
+      .setInteractive({ useHandCursor: true });
+
+    const replayTxt = makeSharpText(this, cx, 304, victoryCfg.replayLabel || '↺ REJOUER', {
+      fontSize: '17px', fontStyle: 'bold', color: '#ffffff',
+      stroke: '#120524', strokeThickness: 3
+    }).setOrigin(0.5);
+
+    const restart = () => {
+      if (this.isRestarting) return;
+      this.isRestarting = true;
+      sfx.init();
+      sfx.blip();
+      this.scene.start('IntroScene', { levelId: lvl.id });
+    };
+
+    replayBtn.on('pointerup', restart);
+    this.input.on('pointerdown', (pointer) => {
+      if (Math.abs(pointer.x - cx) < 165 && Math.abs(pointer.y - 304) < 36) restart();
+    });
+
+    this.menuNav = new GamepadMenuNavigator(this, [
+      { rect: replayBtn, text: replayTxt, onActivate: restart }
+    ]);
+  }
+
+  update() {
+    if (this.menuNav && !this.isRestarting) {
+      this.menuNav.update({
+        confirm: this.cursors.space.isDown
+      });
+    }
+  }
+}

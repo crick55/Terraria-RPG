@@ -259,22 +259,14 @@ class GamepadMenuNavigator {
         this.enabled = false;
         this.prevConfirm = true;
         this.confirmReleasedOnce = false;
-        this.scene.time.delayedCall(20, () => {
-          if (this.scene && this.scene.sys && this.scene.sys.isActive()) {
-            currentItem.onActivate();
-          }
-        });
+        currentItem.onActivate();
         return;
       }
     } else if (backHeld && !this.prevBack && this.backReleasedOnce && typeof this.onBack === 'function') {
       this.enabled = false;
       this.prevBack = true;
       this.backReleasedOnce = false;
-      this.scene.time.delayedCall(20, () => {
-        if (this.scene && this.scene.sys && this.scene.sys.isActive()) {
-          this.onBack();
-        }
-      });
+      this.onBack();
       return;
     }
 
@@ -404,7 +396,7 @@ class BootScene extends Phaser.Scene {
 
     this.buildProceduralDetails();
     this.createAnimations();
-    this.scene.start('TitleScene');
+    this.time.delayedCall(10, () => this.scene.start('TitleScene'));
   }
 
   sliceSheetInFour(rawKey, targetKey) {
@@ -620,7 +612,11 @@ class TitleScene extends Phaser.Scene {
       startBtn.disableInteractive();
       sfx.init();
       sfx.blip();
-      this.scene.start('MenuScene');
+      this.time.delayedCall(15, () => {
+        if (this.sys && this.sys.isActive()) {
+          this.scene.start('MenuScene');
+        }
+      });
     };
 
     startBtn.on('pointerup', goToMenu);
@@ -689,7 +685,11 @@ class MenuScene extends Phaser.Scene {
       this.isLaunching = true;
       sfx.init();
       sfx.blip();
-      this.scene.start('IntroScene', { levelId: firstUnlocked.id });
+      this.time.delayedCall(15, () => {
+        if (this.sys && this.sys.isActive()) {
+          this.scene.start('IntroScene', { levelId: firstUnlocked.id });
+        }
+      });
     };
 
     playBtn.on('pointerup', launchFirstLevel);
@@ -719,7 +719,11 @@ class MenuScene extends Phaser.Scene {
           lvlBtn.disableInteractive();
           sfx.init();
           sfx.blip();
-          this.scene.start('IntroScene', { levelId: lvl.id });
+          this.time.delayedCall(15, () => {
+            if (this.sys && this.sys.isActive()) {
+              this.scene.start('IntroScene', { levelId: lvl.id });
+            }
+          });
         };
 
         lvlBtn.on('pointerup', openThisLevel);
@@ -752,7 +756,11 @@ class MenuScene extends Phaser.Scene {
       backBtn.disableInteractive();
       sfx.init();
       sfx.blip();
-      this.scene.start('TitleScene');
+      this.time.delayedCall(15, () => {
+        if (this.sys && this.sys.isActive()) {
+          this.scene.start('TitleScene');
+        }
+      });
     };
 
     backBtn.on('pointerup', goBackTitle);
@@ -858,7 +866,11 @@ class IntroScene extends Phaser.Scene {
       menuBtn.disableInteractive();
       sfx.init();
       sfx.blip();
-      this.scene.start('MenuScene');
+      this.time.delayedCall(15, () => {
+        if (this.sys && this.sys.isActive()) {
+          this.scene.start('MenuScene');
+        }
+      });
     };
 
     const goLevel = () => {
@@ -867,7 +879,11 @@ class IntroScene extends Phaser.Scene {
       enterBtn.disableInteractive();
       sfx.init();
       sfx.blip();
-      this.scene.start('LevelPlayScene', { levelId: lvl.id });
+      this.time.delayedCall(15, () => {
+        if (this.sys && this.sys.isActive()) {
+          this.scene.start('LevelPlayScene', { levelId: lvl.id });
+        }
+      });
     };
 
     menuBtn.on('pointerup', goMenu);
@@ -2174,7 +2190,11 @@ class VictoryScene extends Phaser.Scene {
       this.isRestarting = true;
       sfx.init();
       sfx.blip();
-      this.scene.start('IntroScene', { levelId: lvl.id });
+      this.time.delayedCall(15, () => {
+        if (this.sys && this.sys.isActive()) {
+          this.scene.start('IntroScene', { levelId: lvl.id });
+        }
+      });
     };
 
     replayBtn.on('pointerup', restart);

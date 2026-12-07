@@ -588,17 +588,12 @@ class TitleScene extends Phaser.Scene {
       }
     }
 
-    this.add.rectangle(cx, 66, 700, 78, 0x0b0718, 0.72)
+    this.add.rectangle(cx, 64, 700, 62, 0x0b0718, 0.72)
       .setStrokeStyle(2, 0xc084fc, 0.85);
 
-    makeSharpText(this, cx, 50, 'LES CHRONIQUES DE TERRARIA', {
+    makeSharpText(this, cx, 64, 'LES CHRONIQUES DE TERRARIA', {
       fontSize: '28px', fontStyle: 'bold',
       color: '#ffffff', stroke: '#14072b', strokeThickness: 6
-    }).setOrigin(0.5);
-
-    makeSharpText(this, cx, 83, 'CHAPITRE 1 — ARRIVÉE À TERRARIA', {
-      fontSize: '15px', fontStyle: 'bold',
-      color: '#72efdd', stroke: '#070510', strokeThickness: 4
     }).setOrigin(0.5);
 
     const startBtn = this.add.rectangle(cx, 376, 280, 58, 0x6a1b9a, 0.96)
@@ -665,13 +660,8 @@ class MenuScene extends Phaser.Scene {
       stroke: '#140626', strokeThickness: 3
     }).setOrigin(0.5);
 
-    this.add.rectangle(cx, 272, 740, 220, 0x0d091f, 0.86)
+    this.add.rectangle(cx, 266, 740, 210, 0x0d091f, 0.86)
       .setStrokeStyle(2, 0x9d4edd, 0.9);
-
-    makeSharpText(this, cx, 184, 'CHAPITRE 1 : ARRIVÉE À TERRARIA', {
-      fontSize: '16px', fontStyle: 'bold',
-      color: '#72efdd', stroke: '#070510', strokeThickness: 3.5
-    }).setOrigin(0.5);
 
     const orderedLevels = Object.values(TERRARIA_LEVELS).sort((a, b) => (a.order || 99) - (b.order || 99));
 
@@ -692,7 +682,7 @@ class MenuScene extends Phaser.Scene {
     ];
 
     orderedLevels.forEach((lvl, idx) => {
-      const rowY = 224 + idx * 48;
+      const rowY = 200 + idx * 48;
       if (lvl.unlocked) {
         const lvlBtn = this.add.rectangle(cx, rowY, 680, 40, 0x1d1438, 0.95)
           .setStrokeStyle(2, 0xc4b0ff)
@@ -735,7 +725,7 @@ class MenuScene extends Phaser.Scene {
       .setStrokeStyle(1.5, 0x8b6fd6)
       .setInteractive({ useHandCursor: true });
 
-    const backTxt = makeSharpText(this, cx, 424, '◀ PAGE DE GARDE', {
+    const backTxt = makeSharpText(this, cx, 424, '◀ ACCUEIL', {
       fontSize: '14px', fontStyle: 'bold', color: '#ffffff'
     }).setOrigin(0.5);
 

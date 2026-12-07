@@ -662,6 +662,17 @@
           controls.actionJustPressed = false;
           controls.ultimateJustPressed = false;
 
+          this.prevPadA = false;
+          this.prevPadX = false;
+          this.prevPadB = false;
+          this.prevPadY = false;
+
+          if (this.input.gamepad) {
+            this.input.gamepad.on('connected', (pad) => {
+              this.objectiveText.setText(`Manette PS5 connectée (${pad.id.slice(0, 22)}) !`);
+            });
+          }
+
           this.worldWidth = 6800;
           this.worldHeight = 480;
           this.physics.world.setBounds(0, 0, this.worldWidth, this.worldHeight);
@@ -804,7 +815,7 @@
           this.createPlatformControls();
           this.setupKeyboard();
 
-          const jumpHint = this.isMobile ? 'SAUTER' : 'ESPACE';
+          const jumpHint = this.isMobile ? 'SAUTER' : 'ESPACE / ×';
           this.startDialogue([
             { speaker: 'GALATHEA (au loin)', portraitFrame: 1, color: '#72efdd', text: "Mais où sommes-nous ?! La cabane s'est effondrée... Est-ce que tout le monde va bien ?" },
             { speaker: 'CÉLÈS', portraitFrame: 2, color: '#ff9ebb', text: "Je ne sais pas, il fait si sombre... Timio ? Tu es là ?" },
@@ -836,7 +847,7 @@
         const switchX = 6240;
         const switchY = wallTopY - 14;
         this.doorSwitch = this.add.image(switchX, switchY, 'switch_off').setDepth(10);
-        this.switchPrompt = makeSharpText(this, switchX, switchY - 26, this.isMobile ? '[ACTION]' : '[E]', {
+        this.switchPrompt = makeSharpText(this, switchX, switchY - 26, this.isMobile ? '[ACTION]' : '[E / □]', {
           fontSize: '14px', fontStyle: 'bold', color: '#ffbe0b', stroke: '#06050c', strokeThickness: 3.5
         }).setOrigin(0.5).setDepth(12);
 
@@ -968,7 +979,7 @@
           stroke: '#06050c', strokeThickness: 2.5
         });
 
-        const jumpKey = this.isMobile ? 'SAUTER' : 'ESPACE';
+        const jumpKey = this.isMobile ? 'SAUTER' : 'ESPACE / ×';
         this.objectiveText = makeSharpText(this, 72, 36, `Saute (${jumpKey}) et traverse le lac`, {
           fontSize: '14px', fontStyle: 'bold', color: '#ffffff',
           stroke: '#06050c', strokeThickness: 2.5, wordWrap: { width: 425 }
@@ -989,7 +1000,7 @@
           this.oxygenBg, this.oxygenBar, this.oxygenLabel
         ]);
 
-        const nextHint = this.isMobile ? '[Touchez ▶]' : '[Clic / ESPACE ▶]';
+        const nextHint = this.isMobile ? '[Touchez ▶]' : '[Clic / ESPACE / × ▶]';
         this.dialogueBox = this.add.container(GAME_WIDTH / 2, 128).setScrollFactor(0).setDepth(60).setVisible(false);
         const dBg = this.add.rectangle(0, 0, 790, 114, 0x0d091f, 0.98).setStrokeStyle(2.5, 0x9d4edd);
         const pBg = this.add.rectangle(-342, 0, 72, 72, 0x1d163d).setStrokeStyle(2, 0x72efdd);
@@ -1047,12 +1058,12 @@
         this.touchButtons = [];
 
         if (!this.isMobile) {
-          this.add.rectangle(GAME_WIDTH - 235, GAME_HEIGHT - 22, 450, 28, 0x090717, 0.85)
+          this.add.rectangle(GAME_WIDTH - 245, GAME_HEIGHT - 22, 470, 28, 0x090717, 0.85)
             .setStrokeStyle(1.5, 0x7b2cbf, 0.85)
             .setScrollFactor(0).setDepth(uiDepth);
 
-          makeSharpText(this, GAME_WIDTH - 235, GAME_HEIGHT - 22, '◀ ▶ Bouger | ▲ ▼ Échelle | ESPACE Saut | E Action', {
-            fontSize: '13px', fontStyle: 'bold', color: '#ffffff'
+          makeSharpText(this, GAME_WIDTH - 245, GAME_HEIGHT - 22, '◀ ▶ / Stick | ESPACE / × Saut | E / □ Action | △ Ultime', {
+            fontSize: '12.5px', fontStyle: 'bold', color: '#ffffff'
           }).setOrigin(0.5).setScrollFactor(0).setDepth(uiDepth + 1);
           return;
         }
@@ -1148,6 +1159,51 @@
         controls.down = downHeld;
       }
 
+      pollGamepad() {
+        if (!this.input.gamepad || this.input.gamepad.total === 0) {
+          this.prevPadA = false;
+          this.prevPadX = false;
+          this.prevPadB = false;
+          this.prevPadY = false;
+          return;
+        }
+
+        const pad = this.input.gamepad.pad1;
+        if (!pad) return;
+
+        const deadzone = 0.25;
+        const axisX = pad.axes.length > 0 ? pad.axes[0].getValue() : 0;
+        const axisY = pad.axes.length > 1 ? pad.axes[1].getValue() : 0;
+
+        if (axisX < -deadzone || pad.left) controls.left = true;
+        if (axisX > deadzone || pad.right) controls.right = true;
+        if (axisY < -deadzone || pad.up) controls.up = true;
+        if (axisY > deadzone || pad.down) controls.down = true;
+
+        // DualSense : pad.A = Croix (×), pad.X = Carré (□), pad.B = Rond (○), pad.Y = Triangle (△)
+        if (pad.A && !this.prevPadA) {
+          sfx.init();
+          if (this.dialogueActive) { sfx.blip(); this.advanceDialogue(); }
+          else controls.jumpJustPressed = true;
+        }
+
+        if ((pad.X || pad.B) && !(this.prevPadX || this.prevPadB)) {
+          sfx.init();
+          if (this.dialogueActive) { sfx.blip(); this.advanceDialogue(); }
+          else controls.actionJustPressed = true;
+        }
+
+        if (pad.Y && !this.prevPadY) {
+          sfx.init();
+          if (!this.dialogueActive) controls.ultimateJustPressed = true;
+        }
+
+        this.prevPadA = !!pad.A;
+        this.prevPadX = !!pad.X;
+        this.prevPadB = !!pad.B;
+        this.prevPadY = !!pad.Y;
+      }
+
       setupKeyboard() {
         this.cursors = this.input.keyboard.createCursorKeys();
 
@@ -1211,6 +1267,7 @@
 
       update(time, delta) {
         this.pollHeldTouchButtons();
+        this.pollGamepad();
 
         const camX = this.cameras.main.scrollX;
         if (this.bgCave) this.bgCave.tilePositionX = camX * 0.35;
@@ -1390,7 +1447,7 @@
       }
 
       handleActTriggers() {
-        const actionKeyLabel = this.isMobile ? 'Bouton ACTION' : 'Touche E';
+        const actionKeyLabel = this.isMobile ? 'Bouton ACTION' : 'Touche E / □';
 
         if (this.currentAct === 1 && this.player.x >= 2070) {
           this.currentAct = 2;
@@ -1465,7 +1522,7 @@
       handleContextAction() {
         if (!controls.actionJustPressed) return;
 
-        const actionKeyLabel = this.isMobile ? 'ACTION' : 'E';
+        const actionKeyLabel = this.isMobile ? 'ACTION' : 'E / □';
 
         const nearbyObj = this.interactables.find(obj =>
           Phaser.Math.Distance.Between(this.player.x, this.player.y, obj.x, obj.y) < 95
@@ -1514,7 +1571,7 @@
       handleUltimateAction() {
         if (!controls.ultimateJustPressed) return;
         sfx.locked();
-        this.objectiveText.setText("Pouvoir Ultime (F) : pas encore éveillé !");
+        this.objectiveText.setText("Pouvoir Ultime (F / △) : pas encore éveillé !");
       }
 
       onShoeHitBrutus(brutus, shoe) {
@@ -1535,13 +1592,13 @@
           this.shoeHitCount += 1;
           this.showBanterBanner('GALATHEA', 1, '#72efdd', line, 2600);
 
-          const actionKeyLabel = this.isMobile ? 'ACTION' : 'E';
+          const actionKeyLabel = this.isMobile ? 'ACTION' : 'E / □';
           this.objectiveText.setText(`Étourdi un instant ! Grimpe l'échelle puis ${actionKeyLabel} sur le levier !`);
         }
       }
 
       onPlayerTouchBrutus() {
-        const actionKeyLabel = this.isMobile ? 'Bouton ACTION' : 'Touche E';
+        const actionKeyLabel = this.isMobile ? 'Bouton ACTION' : 'Touche E / □';
         if (this.brutusState === 'pursuit') {
           sfx.roar();
           this.respawnAtCheckpoint(`Cet abominable homme des cavernes t'a rattrapée ! Utilise le FLASH (${actionKeyLabel}) pour le ralentir !`);
@@ -1696,7 +1753,8 @@
       height: GAME_HEIGHT,
       pixelArt: true,
       input: {
-        activePointers: 4
+        activePointers: 4,
+        gamepad: true
       },
       physics: {
         default: 'arcade',

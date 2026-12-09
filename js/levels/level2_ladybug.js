@@ -6,7 +6,7 @@ registerLevel({
   order: 2,
   menuLabel: 'Niveau 2 : Vol en coccinelle',
   unlocked: true,
-  worldWidth: 7800,
+  worldWidth: 26000,
   worldHeight: 480,
   floorY: 446,
   spawn: { x: 170, y: 230 },
@@ -32,7 +32,7 @@ registerLevel({
 
   victory: {
     title: 'ARRIVÉE AU PALAIS DE TERRARIA !',
-    text: "Après un vol mouvementé au-dessus des rivières cristallines et des arbres en fleurs, Timio, Galathea et Célès posent leurs coccinelles devant un splendide palais d'or et d'ivoire.\n\nUn majestueux griffon veille sur l'entrée... Le Grand Maître les attend !\nFin du Chapitre 1 — Prochaine étape : Les Archives du Grand Maître.",
+    text: "Après un long vol au-dessus des rivières cristallines et des arbres en fleurs, Timio, Galathea et Célès posent leurs coccinelles devant un splendide palais d'or et d'ivoire.\n\nUn majestueux griffon veille sur l'entrée... Le Grand Maître les attend !\nFin du Chapitre 1 — Prochaine étape : Les Archives du Grand Maître.",
     replayLabel: '↺ REJOUER LE VOL'
   },
 
@@ -40,33 +40,34 @@ registerLevel({
     // 1. Chargement des textures du niveau
     this.ensureFlightTextures(scene);
 
-    // 2. Arrière-plan du décor (avec secours propre si terraria_bg n'est pas trouvé)
+    // 2. Arrière-plan panoramique continu (sans duplication : la cité à droite apparaît en fin de niveau)
     const bgTexObj = scene.textures.exists('terraria_bg') ? scene.textures.get('terraria_bg') : null;
     const bgImg = bgTexObj ? bgTexObj.getSourceImage() : null;
 
     if (bgImg && bgImg.width > 0 && bgImg.height > 0 && bgTexObj.key !== '__MISSING') {
       const bgScale = GAME_HEIGHT / bgImg.height;
-      scene.levelState.skyBg = scene.add.tileSprite(0, 0, GAME_WIDTH, GAME_HEIGHT, 'terraria_bg')
+      const renderedWidth = bgImg.width * bgScale;
+      scene.levelState.bgPanRange = Math.max(0, renderedWidth - GAME_WIDTH);
+      scene.levelState.skyBg = scene.add.image(0, 0, 'terraria_bg')
         .setOrigin(0, 0)
-        .setTileScale(bgScale, bgScale)
+        .setScale(bgScale)
         .setScrollFactor(0)
         .setDepth(1);
     } else {
+      scene.levelState.bgPanRange = 0;
       scene.levelState.skyBg = scene.add.tileSprite(0, 0, GAME_WIDTH, GAME_HEIGHT, 'terraria_sky_fallback')
         .setOrigin(0, 0)
         .setScrollFactor(0)
         .setDepth(1);
     }
 
-    // 3. Variables d'état du vol
+    // 3. Variables d'état du vol (~1 min 45 au total)
     scene.levelState.scrollX = 0;
-    scene.levelState.flightSpeed = 235;
-    scene.levelState.spawnTimer = 950;
+    scene.levelState.flightSpeed = 225;
+    scene.levelState.spawnTimer = 1800;
     scene.levelState.waveCount = 0;
-    scene.levelState.midBanterDone = false;
-    scene.levelState.lateBanterDone = false;
     scene.levelState.arrived = false;
-    scene.levelState.palaceX = scene.worldWidth - 280;
+    scene.levelState.palaceX = scene.worldWidth - 360;
 
     scene.levelState.hazards = scene.physics.add.group();
 
@@ -336,15 +337,20 @@ registerLevel({
     ]);
   },
 
-  spawnObstacleWave(scene) {
+  spawnObstacleWave(scene, progress) {
     const spawnX = scene.levelState.scrollX + GAME_WIDTH + 90;
-    if (spawnX >= scene.levelState.palaceX - 320) return;
+    // Laisse les dernières secondes calmes pour admirer l'arrivée devant la cité
+    if (spawnX >= scene.levelState.palaceX - 950) return;
 
-    const progress = scene.levelState.scrollX / scene.worldWidth;
     scene.levelState.waveCount += 1;
 
-    const isBird = (scene.levelState.waveCount % 3 === 0) || (progress > 0.45 && Math.random() < 0.45);
+    // Au début (progress < 0.22), uniquement des coccinelles douces pour prendre en main le vol
+    const allowBirds = progress >= 0.22;
+    const birdChance = Math.min(0.42, Math.max(0, (progress - 0.22) * 0.55));
+    const isBird = allowBirds && ((scene.levelState.waveCount % 4 === 0) || Math.random() < birdChance);
+
     const laneY = Phaser.Math.Between(115, 405);
+    const speedScale = 0.72 + progress * 0.58;
 
     if (isBird) {
       const bird = scene.levelState.hazards.create(spawnX, laneY, 'terraria_bird').setDepth(11);
@@ -357,7 +363,8 @@ registerLevel({
       bird.setData('type', 'bird');
       bird.setData('baseY', laneY);
       bird.setData('phase', Math.random() * Math.PI * 2);
-      bird.setData('speedX', -Phaser.Math.Between(140, 210));
+      bird.setData('ampY', 16 + progress * 14);
+      bird.setData('speedX', -Phaser.Math.Between(110, 155) * speedScale);
     } else if (scene.textures.exists('wild_ladybugs')) {
       const colors = ['orange', 'green', 'violet'];
       const chosenColor = colors[scene.levelState.waveCount % colors.length];
@@ -374,7 +381,8 @@ registerLevel({
       bug.setData('type', 'ladybug');
       bug.setData('baseY', laneY);
       bug.setData('phase', Math.random() * Math.PI * 2);
-      bug.setData('speedX', -Phaser.Math.Between(55, 105));
+      bug.setData('ampY', 10 + progress * 10);
+      bug.setData('speedX', -Phaser.Math.Between(45, 85) * speedScale);
     } else {
       const bug = scene.levelState.hazards.create(spawnX, laneY, 'wild_ladybug_fallback').setDepth(11);
       fitSpriteHeight(bug, 64);
@@ -384,7 +392,8 @@ registerLevel({
       bug.setData('type', 'ladybug');
       bug.setData('baseY', laneY);
       bug.setData('phase', Math.random() * Math.PI * 2);
-      bug.setData('speedX', -Phaser.Math.Between(65, 115));
+      bug.setData('ampY', 10 + progress * 10);
+      bug.setData('speedX', -Phaser.Math.Between(55, 95) * speedScale);
     }
   },
 
@@ -411,13 +420,19 @@ registerLevel({
     const dt = delta / 1000;
     const progress = Math.min(1, scene.levelState.scrollX / (scene.levelState.palaceX - 180));
 
+    // Défilement panoramique unique : la cité située tout à droite n'entre dans le cadre qu'à la fin
     if (scene.levelState.skyBg) {
-      scene.levelState.skyBg.tilePositionX = scene.levelState.scrollX * 0.15;
+      if (scene.levelState.bgPanRange > 0) {
+        scene.levelState.skyBg.x = -scene.levelState.bgPanRange * progress;
+      } else {
+        scene.levelState.skyBg.tilePositionX = scene.levelState.scrollX * 0.15;
+      }
     }
 
     this.updateCustomHUD(scene, progress);
 
-    const currentScrollSpeed = scene.levelState.flightSpeed + progress * 75;
+    // Vitesse progressive (douce au départ, un peu plus soutenue vers la fin)
+    const currentScrollSpeed = scene.levelState.flightSpeed + progress * 55;
     scene.levelState.scrollX = Math.min(
       scene.worldWidth - GAME_WIDTH,
       scene.levelState.scrollX + currentScrollSpeed * dt
@@ -428,8 +443,8 @@ registerLevel({
     const up = controls.up || (scene.cursors && scene.cursors.up.isDown);
     const down = controls.down || (scene.cursors && scene.cursors.down.isDown);
 
-    const moveSpeedX = 250;
-    const moveSpeedY = 235;
+    const moveSpeedX = 255;
+    const moveSpeedY = 240;
     let vx = currentScrollSpeed;
     let vy = 0;
 
@@ -456,32 +471,11 @@ registerLevel({
 
     syncMount();
 
-    if (!scene.levelState.midBanterDone && progress >= 0.38) {
-      scene.levelState.midBanterDone = true;
-      scene.showBanterBanner(
-        'CÉLÈS',
-        2,
-        '#ff9ebb',
-        "Regardez en bas cette rivière cristalline et ces arbres en fleurs... On est vraiment au paradis ou quoi ?",
-        2800
-      );
-    }
-
-    if (!scene.levelState.lateBanterDone && progress >= 0.74) {
-      scene.levelState.lateBanterDone = true;
-      scene.showBanterBanner(
-        'GALATHEA',
-        1,
-        '#72efdd',
-        "Hey les amis, regardez droit devant ce magnifique palais avec sa tour d'ivoire ! On approche !",
-        2800
-      );
-    }
-
+    // Apparition progressive : espacée au début (~2,1 s), plus rythmée vers la fin (~1,05 s)
     scene.levelState.spawnTimer -= delta;
     if (scene.levelState.spawnTimer <= 0) {
-      this.spawnObstacleWave(scene);
-      scene.levelState.spawnTimer = Math.max(850, 1550 - progress * 560);
+      this.spawnObstacleWave(scene, progress);
+      scene.levelState.spawnTimer = Math.max(1050, 2150 - progress * 1100);
     }
 
     scene.levelState.hazards.getChildren().forEach(h => {
@@ -489,10 +483,11 @@ registerLevel({
       const sx = h.getData('speedX') || -80;
       const baseY = h.getData('baseY') || h.y;
       const phase = h.getData('phase') || 0;
+      const ampY = h.getData('ampY') || 16;
       const isBird = h.getData('type') === 'bird';
 
       h.x += sx * dt;
-      h.y = baseY + Math.sin(time * (isBird ? 0.007 : 0.004) + phase) * (isBird ? 26 : 16);
+      h.y = baseY + Math.sin(time * (isBird ? 0.0065 : 0.0038) + phase) * ampY;
 
       if (h.x < scene.levelState.scrollX - 110) {
         h.destroy();
@@ -504,8 +499,8 @@ registerLevel({
       scene.levelState.hazards.clear(true, true);
       sfx.victory();
       scene.startDialogue([
-        { speaker: 'OCTAVIUS', portraitFrame: 0, color: '#ffe66d', text: "Silence ! Le silence est de rigueur maintenant. Nous sommes arrivés au Palais de Terraria." },
-        { speaker: 'OCTAVIUS', portraitFrame: 0, color: '#72efdd', text: "Le Grand Maître vous attend dans la grande bibliothèque. Suivez-moi !" }
+        { speaker: 'OCTAVIUS', portraitFrame: 0, color: '#ffe66d', text: "Regardez devant vous, mes jeunes amis ! Voici enfin les portes d'or et d'ivoire du Palais de Terraria." },
+        { speaker: 'TIMIO', portraitFrame: 0, color: '#c4b0ff', text: "C'est grandiose... Merci pour ce vol incroyable, Octavius ! Allons voir le Grand Maître." }
       ], () => {
         scene.scene.start('VictoryScene', { levelId: scene.levelId });
       });

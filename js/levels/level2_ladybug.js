@@ -39,10 +39,12 @@ registerLevel({
     // 2. Chargement des textures du niveau
     this.ensureFlightTextures(scene);
 
-    // 3. Arrière-plan du décor (Scrolling parallaxe lent)
-    scene.levelState.bgWidth = 2048;
+   // 3. Arrière-plan du décor (ajusté à la hauteur du jeu + défilement lent)
+    const bgTex = scene.textures.get('terraria_bg').getSourceImage();
+    const bgScale = bgTex && bgTex.height ? (GAME_HEIGHT / bgTex.height) : 1;
     scene.levelState.skyBg = scene.add.tileSprite(0, 0, GAME_WIDTH, GAME_HEIGHT, 'terraria_bg')
       .setOrigin(0, 0)
+      .setTileScale(bgScale, bgScale)
       .setScrollFactor(0)
       .setDepth(1);
 

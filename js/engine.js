@@ -547,8 +547,8 @@ class BootScene extends Phaser.Scene {
     this.load.image('octavius_portrait_raw', './images/jeu/level2/octavius_portrait.jpg');
 
     // Cinématiques du Niveau 3 (Illustrations Pixel Art)
-    this.load.image('cine_grand_maitre', './images/jeu/level3/cinematique_grand_maitre.jpg');
-    this.load.image('cine_armes', './images/jeu/level3/cinematique_armes.jpg');
+    this.load.image('cine_grand_maitre', './images/jeu/level3/cinematique_grand_maitre.jpeg');
+    this.load.image('cine_armes', './images/jeu/level3/cinematique_armes.jpeg');
   }
 
   create() {

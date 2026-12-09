@@ -136,7 +136,7 @@ registerLevel({
       st.slashGraphics.clear();
       const dir = scene.player.flipX ? -1 : 1;
       if (st.activeChainAnimUntil && time < st.activeChainAnimUntil) {
-        const reach = 98;
+        const reach = 105;
         const tipX = scene.player.x + dir * reach;
         const tipY = scene.player.y - 4;
         st.slashGraphics.lineStyle(2.5, 0x72efdd, 0.95);
@@ -146,11 +146,23 @@ registerLevel({
       }
     }
 
-    // Nettoyage des projectiles sortis de l'arène
+    // Nettoyage des projectiles : la dague tombe au sol après sa portée horizontale
     if (st.projectiles) {
       st.projectiles.getChildren().forEach((proj) => {
         if (!proj.active) return;
-        if (proj.x < -30 || proj.x > scene.worldWidth + 30) {
+
+        if (proj.getData('isDagger') && !proj.getData('falling')) {
+          const startX = proj.getData('startX') || proj.x;
+          const maxCarry = proj.getData('maxCarry') || 210;
+          if (Math.abs(proj.x - startX) >= maxCarry) {
+            proj.setData('falling', true);
+            proj.body.setAllowGravity(true);
+            proj.setVelocityX(proj.body.velocity.x * 0.35);
+            proj.setVelocityY(-40);
+          }
+        }
+
+        if (proj.x < -30 || proj.x > scene.worldWidth + 30 || proj.y > scene.floorY + 20) {
           proj.destroy();
         }
       });
@@ -236,7 +248,7 @@ function openHeroSelectionModal(scene) {
       x: cx - 225,
       name: 'TIMIO',
       weapon: 'Chaînes à rubis',
-      desc: 'Portée moyenne\n2 dégâts / coup',
+      desc: 'Portée moyenne\n2 dmg (3 dmg CàC)',
       color: '#72efdd'
     },
     {
@@ -245,7 +257,7 @@ function openHeroSelectionModal(scene) {
       x: cx,
       name: 'GALATHÉA',
       weapon: 'Arbalète',
-      desc: 'Tir à distance\n1 dégât / carreau',
+      desc: 'Grande portée\n1 dmg / carreau',
       color: '#ff9ebb'
     },
     {
@@ -254,7 +266,7 @@ function openHeroSelectionModal(scene) {
       x: cx + 225,
       name: 'CÉLÈS',
       weapon: 'Lancé de dague',
-      desc: 'Projectile vif\n2 dégâts / dague',
+      desc: '2 dmg près / 1 dmg\nChute à mi-distance',
       color: '#e0aaff'
     }
   ];
@@ -359,6 +371,7 @@ function performHeroAttack(scene) {
     scene.actionAnimLock = false;
   });
 
+  // 1. Arbalète de Galathéa : grande portée, faible dégât (1 dmg)
   if (st.selectedHero === 'galathea') {
     sfx.throwShoe();
     const bolt = st.projectiles.create(scene.player.x + dir * 24, scene.player.y - 4, 'shoe');
@@ -369,37 +382,48 @@ function performHeroAttack(scene) {
     scene.physics.add.overlap(bolt, st.enemies, (proj, enemy) => {
       if (!proj.active || !enemy.active) return;
       proj.destroy();
-      damageGuard(enemy, 1); // 1 dégât -> 3 carreaux pour un garde à 3 PV
+      damageGuard(enemy, 1);
     });
     return;
   }
 
+  // 2. Pointes à chaîne de Timio : portée moyenne, dégâts renforcés au corps-à-corps (3 dmg) vs mi-distance (2 dmg)
   if (st.selectedHero === 'timio') {
     sfx.throwShoe();
     st.activeChainAnimUntil = now + 180;
-    const reach = 98;
+    const reach = 105;
+    const closeThreshold = 56;
     const hitCenterX = scene.player.x + dir * (reach * 0.55);
+
     st.enemies.getChildren().forEach((enemy) => {
       if (!enemy.active) return;
+      const distToEnemy = Math.abs(enemy.x - scene.player.x);
       if (Math.abs(enemy.x - hitCenterX) <= reach * 0.65 && Math.abs(enemy.y - scene.player.y) <= 52) {
-        damageGuard(enemy, 2); // 2 dégâts -> 2 coups pour un garde à 3 PV
+        const dmg = distToEnemy <= closeThreshold ? 3 : 2;
+        damageGuard(enemy, dmg);
       }
     });
     return;
   }
 
-  // Célès : lancé de dague rapide (2 dégâts -> 2 dagues pour un garde à 3 PV)
+  // 3. Dague de Célès : portée moyenne, bon dégât à courte portée (2 dmg) puis faible dégât (1 dmg) et chute au sol
   sfx.throwShoe();
-  const dagger = st.projectiles.create(scene.player.x + dir * 22, scene.player.y - 4, 'sparkle');
+  const startX = scene.player.x + dir * 22;
+  const dagger = st.projectiles.create(startX, scene.player.y - 4, 'sparkle');
   dagger.setDisplaySize(16, 8);
   dagger.setTint(0xe0aaff);
-  dagger.setVelocityX(dir * 580);
+  dagger.setVelocityX(dir * 480);
   dagger.body.setAllowGravity(false);
+  dagger.setData('isDagger', true);
+  dagger.setData('startX', startX);
+  dagger.setData('maxCarry', 210);
 
   scene.physics.add.overlap(dagger, st.enemies, (proj, enemy) => {
     if (!proj.active || !enemy.active) return;
+    const distFromThrow = Math.abs(enemy.x - (proj.getData('startX') || startX));
+    const dmg = distFromThrow <= 115 ? 2 : 1;
     proj.destroy();
-    damageGuard(enemy, 2);
+    damageGuard(enemy, dmg);
   });
 }
 

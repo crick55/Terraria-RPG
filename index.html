@@ -9,6 +9,9 @@
   <meta name="theme-color" content="#5a189a" />
   <link rel="apple-touch-icon" href="./images/icones/icon1.jpg" />
   <title>Les Chroniques de Terraria — Chapitre 1</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Nunito:wght@600;700;800&display=swap" rel="stylesheet" />
   <script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js"></script>
   <style>
     * {
@@ -23,7 +26,7 @@
     html, body {
       background-color: #06050c;
       color: #fff;
-      font-family: 'Courier New', Courier, monospace;
+      font-family: 'Nunito', 'Segoe UI', Roboto, sans-serif;
       overflow: hidden;
       width: 100vw;
       height: 100vh;
@@ -54,11 +57,11 @@
       #rotate-warning { display: flex; }
     }
     .pixel-box {
-      border: 3px solid #9d7bff;
-      background: rgba(14, 11, 30, 0.95);
-      padding: 22px;
-      border-radius: 8px;
-      box-shadow: 0 0 28px rgba(157, 123, 255, 0.5);
+      border: 2px solid #9d7bff;
+      background: linear-gradient(180deg, rgba(28, 20, 58, 0.96) 0%, rgba(12, 9, 28, 0.98) 100%);
+      padding: 24px;
+      border-radius: 14px;
+      box-shadow: 0 8px 32px rgba(157, 123, 255, 0.45);
     }
   </style>
 </head>
@@ -66,7 +69,7 @@
 
   <div id="rotate-warning">
     <div class="pixel-box">
-      <h2 style="color:#c4b0ff; margin-bottom:12px; font-size:20px;">📱 Mode Paysage Requis</h2>
+      <h2 style="font-family:'Cinzel', serif; color:#c4b0ff; margin-bottom:12px; font-size:20px;">📱 Mode Paysage Requis</h2>
       <p style="font-size:15px; line-height:1.45;">Tourne ton téléphone à l'horizontale pour lancer l'aventure !</p>
     </div>
   </div>
@@ -82,7 +85,10 @@
       parent: 'game-container',
       width: GAME_WIDTH,
       height: GAME_HEIGHT,
-      pixelArt: true,
+      backgroundColor: '#06050c',
+      pixelArt: false,
+      antialias: true,
+      roundPixels: true,
       input: {
         activePointers: 4,
         gamepad: false
@@ -108,7 +114,15 @@
       ]
     };
 
-    new Phaser.Game(config);
+    const startGame = () => {
+      new Phaser.Game(config);
+    };
+
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(startGame).catch(startGame);
+    } else {
+      startGame();
+    }
   </script>
   <script>
     if ('serviceWorker' in navigator) {

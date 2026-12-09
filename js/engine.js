@@ -390,6 +390,7 @@ class BootScene extends Phaser.Scene {
     this.load.image('terraria_bg', './images/jeu/level2/fond_niveau2.jpg');
     this.load.image('timio_coccinelle_raw', './images/jeu/level2/timio_coccinelle_sheet.png');
     this.load.image('wild_ladybugs_sheet', './images/jeu/level2/wild_ladybugs_sheet.png');
+    this.load.image('octavius_portrait_raw', './images/jeu/octavius_portrait.jpg');
   }
 
   create() {
@@ -403,6 +404,22 @@ class BootScene extends Phaser.Scene {
     this.sliceSheetInFour('celes_raw', 'celes');
     this.sliceSheetInFour('brutus_raw', 'brutus');
     this.sliceSheetInFour('portraits_raw', 'portraits');
+
+    if (this.textures.exists('octavius_portrait_raw')) {
+      const octTex = this.textures.get('octavius_portrait_raw');
+      const octSrc = octTex ? octTex.getSourceImage() : null;
+      if (octSrc && octSrc.width > 0 && octSrc.height > 0 && octTex.key !== '__MISSING') {
+        const c = document.createElement('canvas');
+        c.width = 128;
+        c.height = 128;
+        const ctx = c.getContext('2d');
+        const cropSize = Math.floor(octSrc.width * 0.56);
+        const sx = Math.floor((octSrc.width - cropSize) * 0.54);
+        const sy = Math.floor(octSrc.height * 0.14);
+        ctx.drawImage(octSrc, sx, sy, cropSize, cropSize, 0, 0, 128, 128);
+        this.textures.addCanvas('octavius_portrait', c);
+      }
+    }
 
     this.buildProceduralDetails();
     this.createAnimations();
@@ -1566,7 +1583,21 @@ class LevelPlayScene extends Phaser.Scene {
     this.objectiveText.setText(`${msg}${livesTag}`);
   }
 
-  showBanterBanner(speaker, portraitFrame, color, text, duration = 2600) {
+  applyDialoguePortrait(speaker, portraitFrame, portraitKey) {
+    if (!this.dPortrait) return;
+    if (portraitKey && this.textures.exists(portraitKey)) {
+      this.dPortrait.setTexture(portraitKey);
+      fitSpriteHeight(this.dPortrait, PORTRAIT_TARGET_H);
+    } else if (speaker === 'OCTAVIUS' && this.textures.exists('octavius_portrait')) {
+      this.dPortrait.setTexture('octavius_portrait');
+      fitSpriteHeight(this.dPortrait, PORTRAIT_TARGET_H);
+    } else if (portraitFrame !== undefined && this.textures.exists('portraits')) {
+      this.dPortrait.setTexture('portraits', portraitFrame);
+      fitSpriteHeight(this.dPortrait, PORTRAIT_TARGET_H);
+    }
+  }
+
+  showBanterBanner(speaker, portraitFrame, color, text, duration = 2600, portraitKey = null) {
     if (!this.dialogueBox || !this.dSpeaker || !this.dText) return;
     if (this.banterTimer) {
       this.banterTimer.remove(false);
@@ -1574,9 +1605,7 @@ class LevelPlayScene extends Phaser.Scene {
     }
     this.dSpeaker.setText(speaker).setColor(color || '#72efdd');
     this.dText.setText(text);
-    if (portraitFrame !== undefined) {
-      this.dPortrait.setFrame(portraitFrame);
-    }
+    this.applyDialoguePortrait(speaker, portraitFrame, portraitKey);
     this.dNext.setVisible(false);
     this.dialogueBox.setVisible(true);
 
@@ -1952,9 +1981,7 @@ class LevelPlayScene extends Phaser.Scene {
     const current = this.dialogueQueue.shift();
     this.dSpeaker.setText(current.speaker).setColor(current.color || '#72efdd');
     this.dText.setText(current.text);
-    if (current.portraitFrame !== undefined) {
-      this.dPortrait.setFrame(current.portraitFrame);
-    }
+    this.applyDialoguePortrait(current.speaker, current.portraitFrame, current.portraitKey);
   }
 
   update(time, delta) {

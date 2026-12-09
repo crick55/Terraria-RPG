@@ -18,6 +18,12 @@ registerLevel({
   showActionOnStart: false,
   hasDarkness: false,
 
+  // Options moteur pour le vol libre & HUD personnalisé
+  noDefaultBg: true,
+  noCameraFollow: true,
+  hideDefaultHUD: true,
+  customMovement: true,
+
   intro: {
     header: 'CHAPITRE 1 — NIVEAU 2 : VOL EN COCCINELLE',
     text: "À la sortie de la grotte, le vieil Octavius surgit sur Esibela, sa coccinelle géante.\nAlors que Brutus rugit derrière eux, Timio rate son saut du haut de la falaise et est rattrapé in extremis en plein vol !\nCap sur le Palais de Terraria à dos de coccinelle !",
@@ -31,24 +37,28 @@ registerLevel({
   },
 
   buildLevel(scene) {
-    // 1. Désactivation et masquage du HUD générique par défaut
-    if (scene.hudContainer) {
-      scene.hudContainer.setVisible(false);
-    }
-
-    // 2. Chargement des textures du niveau
+    // 1. Chargement des textures du niveau
     this.ensureFlightTextures(scene);
 
-   // 3. Arrière-plan du décor (ajusté à la hauteur du jeu + défilement lent)
-    const bgTex = scene.textures.get('terraria_bg').getSourceImage();
-    const bgScale = bgTex && bgTex.height ? (GAME_HEIGHT / bgTex.height) : 1;
-    scene.levelState.skyBg = scene.add.tileSprite(0, 0, GAME_WIDTH, GAME_HEIGHT, 'terraria_bg')
-      .setOrigin(0, 0)
-      .setTileScale(bgScale, bgScale)
-      .setScrollFactor(0)
-      .setDepth(1);
+    // 2. Arrière-plan du décor (avec secours propre si terraria_bg n'est pas trouvé)
+    const bgTexObj = scene.textures.exists('terraria_bg') ? scene.textures.get('terraria_bg') : null;
+    const bgImg = bgTexObj ? bgTexObj.getSourceImage() : null;
 
-    // 4. Variables d'état du vol
+    if (bgImg && bgImg.width > 0 && bgImg.height > 0 && bgTexObj.key !== '__MISSING') {
+      const bgScale = GAME_HEIGHT / bgImg.height;
+      scene.levelState.skyBg = scene.add.tileSprite(0, 0, GAME_WIDTH, GAME_HEIGHT, 'terraria_bg')
+        .setOrigin(0, 0)
+        .setTileScale(bgScale, bgScale)
+        .setScrollFactor(0)
+        .setDepth(1);
+    } else {
+      scene.levelState.skyBg = scene.add.tileSprite(0, 0, GAME_WIDTH, GAME_HEIGHT, 'terraria_sky_fallback')
+        .setOrigin(0, 0)
+        .setScrollFactor(0)
+        .setDepth(1);
+    }
+
+    // 3. Variables d'état du vol
     scene.levelState.scrollX = 0;
     scene.levelState.flightSpeed = 235;
     scene.levelState.spawnTimer = 900;
@@ -60,29 +70,61 @@ registerLevel({
 
     scene.levelState.hazards = scene.physics.add.group();
 
-    // 5. Création du HUD personnalisé (exactement comme le mockup)
+    // 4. Création du HUD personnalisé
     this.createCustomHUD(scene);
   },
 
   ensureFlightTextures(scene) {
     const g = scene.make.graphics({ x: 0, y: 0, add: false });
 
+    // Fond de secours céleste si fond_niveau2.jpg est introuvable
+    if (!scene.textures.exists('terraria_sky_fallback')) {
+      g.clear();
+      g.fillGradientStyle(0x1b4965, 0x1b4965, 0x62b6cb, 0x62b6cb, 1);
+      g.fillRect(0, 0, 512, GAME_HEIGHT);
+      g.fillStyle(0xffffff, 0.22);
+      g.fillCircle(95, 110, 34); g.fillCircle(125, 105, 42); g.fillCircle(160, 112, 30);
+      g.fillCircle(340, 155, 28); g.fillCircle(372, 148, 38); g.fillCircle(405, 156, 26);
+      g.fillStyle(0x2d6a4f, 0.85);
+      g.fillEllipse(120, GAME_HEIGHT - 20, 320, 110);
+      g.fillEllipse(390, GAME_HEIGHT - 15, 340, 130);
+      g.fillStyle(0x40916c, 0.9);
+      g.fillRect(0, GAME_HEIGHT - 36, 512, 36);
+      g.generateTexture('terraria_sky_fallback', 512, GAME_HEIGHT);
+    }
+
     // Timio sur Coccinelle (4 frames)
-    if (scene.textures.exists('timio_coccinelle_raw') && !scene.textures.exists('timio_coccinelle')) {
-      const src = scene.textures.get('timio_coccinelle_raw').getSourceImage();
-      scene.textures.addSpriteSheet('timio_coccinelle', src, {
-        frameWidth: Math.max(1, Math.floor(src.width / 4)),
-        frameHeight: Math.max(1, src.height)
-      });
+    const timioRawTex = scene.textures.exists('timio_coccinelle_raw') ? scene.textures.get('timio_coccinelle_raw') : null;
+    if (timioRawTex && timioRawTex.key !== '__MISSING' && !scene.textures.exists('timio_coccinelle')) {
+      const src = timioRawTex.getSourceImage();
+      if (src && src.width > 0 && src.height > 0) {
+        scene.textures.addSpriteSheet('timio_coccinelle', src, {
+          frameWidth: Math.max(1, Math.floor(src.width / 4)),
+          frameHeight: Math.max(1, src.height)
+        });
+      }
     }
 
     // Coccinelles sauvages (3 lignes x 3 frames = 9 frames)
-    if (scene.textures.exists('wild_ladybugs_sheet') && !scene.textures.exists('wild_ladybugs')) {
-      const src = scene.textures.get('wild_ladybugs_sheet').getSourceImage();
-      scene.textures.addSpriteSheet('wild_ladybugs', src, {
-        frameWidth: Math.max(1, Math.floor(src.width / 3)),
-        frameHeight: Math.max(1, Math.floor(src.height / 3))
-      });
+    const wildRawTex = scene.textures.exists('wild_ladybugs_sheet') ? scene.textures.get('wild_ladybugs_sheet') : null;
+    if (wildRawTex && wildRawTex.key !== '__MISSING' && !scene.textures.exists('wild_ladybugs')) {
+      const src = wildRawTex.getSourceImage();
+      if (src && src.width > 0 && src.height > 0) {
+        scene.textures.addSpriteSheet('wild_ladybugs', src, {
+          frameWidth: Math.max(1, Math.floor(src.width / 3)),
+          frameHeight: Math.max(1, Math.floor(src.height / 3))
+        });
+      }
+    }
+
+    // Coccinelle sauvage de secours si wild_ladybugs_sheet n'est pas chargé
+    if (!scene.textures.exists('wild_ladybug_fallback')) {
+      g.clear();
+      g.fillStyle(0xf77f00, 1); g.fillEllipse(26, 22, 36, 24);
+      g.fillStyle(0x140d1f, 1); g.fillCircle(10, 22, 8);
+      g.fillCircle(22, 18, 3); g.fillCircle(30, 24, 3); g.fillCircle(24, 27, 2.5);
+      g.fillStyle(0xffffff, 0.7); g.fillEllipse(28, 11, 18, 8);
+      g.generateTexture('wild_ladybug_fallback', 52, 42);
     }
 
     // Oiseau
@@ -153,63 +195,79 @@ registerLevel({
   },
 
   createCustomHUD(scene) {
+    // Masque explicitement le HUD par défaut de engine.js
+    if (scene.hudContainer) {
+      scene.hudContainer.setVisible(false);
+    }
+
     scene.levelState.customHUD = scene.add.container(0, 0).setScrollFactor(0).setDepth(100);
 
-    // --- HAUT GAUCHE : VIE, NOM & PORTRAIT ---
-    const cardBg = scene.add.rectangle(110, 36, 192, 52, 0x140d28, 0.94).setStrokeStyle(2.5, 0xffbe0b);
-    const pBox = scene.add.rectangle(34, 36, 42, 42, 0x090514).setStrokeStyle(2, 0x72efdd);
-    const portrait = fitSpriteHeight(scene.add.sprite(34, 36, 'portraits', 0), 40);
+    // --- 1. HAUT GAUCHE : PORTRAIT, NOM & CŒURS (x: 10 -> 218) ---
+    const cardBg = scene.add.rectangle(114, 35, 208, 52, 0x140d28, 0.94)
+      .setStrokeStyle(2, 0xffbe0b);
+    const pBox = scene.add.rectangle(34, 35, 42, 42, 0x090514)
+      .setStrokeStyle(2, 0x72efdd);
+    const portrait = fitSpriteHeight(scene.add.sprite(34, 35, 'portraits', 0), 40);
 
-    const nameTxt = makeSharpText(scene, 64, 15, 'TIMIO — Ch.1 Niv.2', {
-      fontSize: '13px', fontStyle: 'bold', color: '#ffd166',
+    const nameTxt = makeSharpText(scene, 62, 14, 'TIMIO — Ch.1 Niv.2', {
+      fontSize: '12.5px', fontStyle: 'bold', color: '#ffd166',
       stroke: '#06050c', strokeThickness: 2.5
     });
 
-    const heartsLabel = makeSharpText(scene, 64, 34, 'VIE: ', {
-      fontSize: '12px', fontStyle: 'bold', color: '#ff758f',
+    const heartsLabel = makeSharpText(scene, 62, 34, 'VIE :', {
+      fontSize: '11.5px', fontStyle: 'bold', color: '#ff758f',
       stroke: '#06050c', strokeThickness: 2.5
     });
 
     scene.levelState.hudHearts = [];
     for (let i = 0; i < scene.maxLives; i++) {
-      const h = scene.add.image(102 + i * 22, 42, 'heart_full').setScale(0.72);
+      const h = scene.add.image(110 + i * 26, 40, 'heart_full').setScale(0.74);
       scene.levelState.hudHearts.push(h);
     }
 
     scene.levelState.customHUD.add([cardBg, pBox, portrait, nameTxt, heartsLabel, ...scene.levelState.hudHearts]);
 
-    // --- HAUT CENTRE : OBJECTIF ---
-    const objW = 420;
-    const objBg = scene.add.rectangle(GAME_WIDTH / 2, 34, objW, 42, 0x140d28, 0.94)
+    // --- 2. HAUT CENTRE : OBJECTIF (x: 224 -> 564) ---
+    const objCenterX = 394;
+    const objW = 340;
+    const objBg = scene.add.rectangle(objCenterX, 35, objW, 52, 0x140d28, 0.94)
       .setStrokeStyle(2, 0xffbe0b);
-    const objHeader = makeSharpText(scene, GAME_WIDTH / 2, 21, '◆ OBJECTIF ◆', {
+    const objHeader = makeSharpText(scene, objCenterX, 17, '◆ OBJECTIF ◆', {
       fontSize: '10.5px', fontStyle: 'bold', color: '#ffd166',
       stroke: '#06050c', strokeThickness: 2.5
     }).setOrigin(0.5);
 
-    scene.levelState.objText = makeSharpText(scene, GAME_WIDTH / 2, 39, 'Esquive les coccinelles et rejoins le Palais !', {
-      fontSize: '13.5px', fontStyle: 'bold', color: '#ffffff',
-      stroke: '#06050c', strokeThickness: 2.5
+    scene.levelState.objText = makeSharpText(scene, objCenterX, 38, 'Esquive les coccinelles et rejoins le Palais !', {
+      fontSize: '12px', fontStyle: 'bold', color: '#ffffff',
+      stroke: '#06050c', strokeThickness: 2.5,
+      align: 'center',
+      wordWrap: { width: 324 }
     }).setOrigin(0.5);
 
     scene.levelState.customHUD.add([objBg, objHeader, scene.levelState.objText]);
 
-    // --- HAUT DROITE : PROGRESSION / DISTANCE ---
-    const progBg = scene.add.rectangle(GAME_WIDTH - 110, 36, 182, 46, 0x140d28, 0.94)
+    // --- 3. HAUT DROITE : DISTANCE (x: 570 -> 738, juste à gauche de PAUSE) ---
+    const progCenterX = 654;
+    const progBg = scene.add.rectangle(progCenterX, 35, 168, 52, 0x140d28, 0.94)
       .setStrokeStyle(2, 0xffbe0b);
 
-    scene.levelState.progText = makeSharpText(scene, GAME_WIDTH - 186, 21, 'DISTANCE: 0%', {
-      fontSize: '12px', fontStyle: 'bold', color: '#ffd166',
+    scene.levelState.progText = makeSharpText(scene, progCenterX, 18, 'DISTANCE : 0%', {
+      fontSize: '11.5px', fontStyle: 'bold', color: '#ffd166',
       stroke: '#06050c', strokeThickness: 2.5
-    });
+    }).setOrigin(0.5);
 
-    const barBg = scene.add.rectangle(GAME_WIDTH - 112, 44, 150, 8, 0x090514)
+    const barWidth = 124;
+    const barStartX = progCenterX - 68;
+    const barBg = scene.add.rectangle(barStartX + barWidth / 2, 41, barWidth, 8, 0x090514)
       .setStrokeStyle(1.5, 0x4a3b78);
-    scene.levelState.progBar = scene.add.rectangle(GAME_WIDTH - 187, 44, 0, 6, 0x72efdd)
+    scene.levelState.progBar = scene.add.rectangle(barStartX, 41, 0, 6, 0x72efdd)
       .setOrigin(0, 0.5);
 
-    scene.levelState.progIcon = scene.add.image(GAME_WIDTH - 187, 44, 'hud_mini_ladybug');
-    const palaceIcon = scene.add.image(GAME_WIDTH - 32, 44, 'hud_mini_palace');
+    scene.levelState.progBarStartX = barStartX;
+    scene.levelState.progBarMaxW = barWidth;
+
+    scene.levelState.progIcon = scene.add.image(barStartX, 41, 'hud_mini_ladybug');
+    const palaceIcon = scene.add.image(barStartX + barWidth + 12, 41, 'hud_mini_palace');
 
     scene.levelState.customHUD.add([progBg, scene.levelState.progText, barBg, scene.levelState.progBar, scene.levelState.progIcon, palaceIcon]);
   },
@@ -217,15 +275,15 @@ registerLevel({
   updateCustomHUD(scene, progress) {
     if (!scene.levelState.customHUD) return;
 
-    // Mise à jour de la distance et de la jauge
     const percent = Math.floor(progress * 100);
-    scene.levelState.progText.setText(`DISTANCE: ${percent}%`);
+    scene.levelState.progText.setText(`DISTANCE : ${percent}%`);
 
-    const barW = Math.max(0, Math.min(150, 150 * progress));
+    const maxW = scene.levelState.progBarMaxW || 124;
+    const startX = scene.levelState.progBarStartX || 586;
+    const barW = Math.max(0, Math.min(maxW, maxW * progress));
     scene.levelState.progBar.width = barW;
-    scene.levelState.progIcon.x = (GAME_WIDTH - 187) + barW;
+    scene.levelState.progIcon.x = startX + barW;
 
-    // Mise à jour des cœurs
     if (scene.levelState.hudHearts) {
       scene.levelState.hudHearts.forEach((h, idx) => {
         h.setTexture(idx < scene.lives ? 'heart_full' : 'heart_empty');
@@ -253,10 +311,6 @@ registerLevel({
       const h = Math.max(32, scene.player.height);
       scene.player.body.setSize(w * 0.52, h * 0.72);
       scene.player.body.setOffset(w * 0.24, h * 0.22);
-
-      scene.levelState.mount = scene.add.sprite(scene.player.x, scene.player.y + 22, 'mount_ladybug', 0)
-        .setDepth(11);
-      scene.levelState.mount.anims.play('mount_ladybug_fly', true);
     }
 
     scene.physics.add.overlap(scene.player, scene.levelState.hazards, (player, hazard) => {
@@ -265,10 +319,16 @@ registerLevel({
         hazard.destroy();
       }
       scene.respawnAtCheckpoint("Collision en plein vol ! Évite les coccinelles et les oiseaux !");
+      if (scene.levelState.objText) {
+        scene.levelState.objText.setText("Aïe ! Évite les coccinelles et les oiseaux !");
+      }
     });
   },
 
   onStart(scene) {
+    if (scene.hudContainer) {
+      scene.hudContainer.setVisible(false);
+    }
     scene.startDialogue([
       { speaker: 'GALATHEA', portraitFrame: 1, color: '#72efdd', text: "Timio ! Tu nous as fait une peur bleue au-dessus de la falaise ! Heureusement qu'Octavius t'a rattrapé en plein vol !" },
       { speaker: 'OCTAVIUS', portraitFrame: 0, color: '#ffe66d', text: "Accroche-toi bien à ta coccinelle, jeune homme ! Nous mettons le cap sur la Cité de Terraria." },
@@ -309,6 +369,15 @@ registerLevel({
       bug.setData('baseY', laneY);
       bug.setData('phase', Math.random() * Math.PI * 2);
       bug.setData('speedX', -Phaser.Math.Between(55, 105));
+    } else {
+      const bug = scene.levelState.hazards.create(spawnX, laneY, 'wild_ladybug_fallback').setDepth(11);
+      bug.body.allowGravity = false;
+      bug.body.setSize(36, 22);
+      bug.body.setOffset(8, 10);
+      bug.setData('type', 'ladybug');
+      bug.setData('baseY', laneY);
+      bug.setData('phase', Math.random() * Math.PI * 2);
+      bug.setData('speedX', -Phaser.Math.Between(65, 115));
     }
   },
 
@@ -323,10 +392,6 @@ registerLevel({
         scene.player.anims.play('timio_coccinelle_fly', true);
       } else {
         scene.player.anims.play('timio_idle', true);
-        if (scene.levelState.mount) {
-          const bob = Math.sin(time * 0.012) * 2.5;
-          scene.levelState.mount.setPosition(scene.player.x, scene.player.y + 22 + bob);
-        }
       }
     };
 
@@ -339,12 +404,10 @@ registerLevel({
     const dt = delta / 1000;
     const progress = Math.min(1, scene.levelState.scrollX / (scene.levelState.palaceX - 180));
 
-    // Défilement du fond en parallaxe ultra lente
     if (scene.levelState.skyBg) {
       scene.levelState.skyBg.tilePositionX = scene.levelState.scrollX * 0.15;
     }
 
-    // Mise à jour du HUD
     this.updateCustomHUD(scene, progress);
 
     const currentScrollSpeed = scene.levelState.flightSpeed + progress * 75;

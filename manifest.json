@@ -1,8 +1,8 @@
 {
   "name": "Les Chroniques de Terraria",
   "short_name": "Terraria RPG",
-  "start_url": "/Terraria-RPG/index.html",
-  "scope": "/Terraria-RPG/",
+  "start_url": "./index.html",
+  "scope": "./",
   "display": "standalone",
   "orientation": "landscape",
   "background_color": "#06050c",
@@ -10,7 +10,7 @@
   "icons": [
     {
       "src": "./images/icones/icon1.jpg",
-      "sizes": "1086x1086",
+      "sizes": "192x192 512x512 1086x1086",
       "type": "image/jpeg",
       "purpose": "any"
     }

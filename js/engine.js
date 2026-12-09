@@ -161,9 +161,11 @@ function createHDPanelTexture(scene, key, width, height, opts = {}) {
 }
 
 function makeHDPanel(scene, x, y, width, height, opts = {}) {
-  const key = opts.key || `hd_panel_${Math.round(width)}x${Math.round(height)}_${(opts.borderColor || 'ffbe0b').replace('#', '')}_${(opts.topColor || '1e143b').replace('#', '')}_${Math.round((opts.alpha ?? 0.96) * 100)}_${opts.radius ?? 10}`;
-  createHDPanelTexture(scene, key, width, height, opts);
-  return scene.add.image(x, y, key);
+  const w = Math.max(4, Math.round(width));
+  const h = Math.max(4, Math.round(height));
+  const key = opts.key || `hd_panel_${w}x${h}_${(opts.borderColor || 'ffbe0b').replace('#', '')}_${(opts.topColor || '1e143b').replace('#', '')}_${Math.round((opts.alpha ?? 0.96) * 100)}_${opts.radius ?? 10}`;
+  createHDPanelTexture(scene, key, w, h, opts);
+  return scene.add.image(x, y, key).setDisplaySize(w, h);
 }
 
 function makeHDButton(scene, x, y, width, height, label, opts = {}) {
@@ -307,8 +309,10 @@ class GamepadMenuNavigator {
 
     this.items.forEach((item, idx) => {
       if (!item || !item.rect) return;
-      const glowW = item.rect.width + 10;
-      const glowH = item.rect.height + 10;
+      const baseW = item.rect.displayWidth || item.rect.width;
+      const baseH = item.rect.displayHeight || item.rect.height;
+      const glowW = baseW + 10;
+      const glowH = baseH + 10;
       const ringRadius = (item.rect.hdRadius ?? 10) + 3;
 
       item.focusRing = makeHDPanel(scene, item.rect.x, item.rect.y, glowW, glowH, {
@@ -1372,11 +1376,7 @@ class LevelPlayScene extends Phaser.Scene {
     })
       .setScrollFactor(0)
       .setDepth(110)
-      .setInteractive(new Phaser.Geom.Rectangle(-10, -10, 124, 60), Phaser.Geom.Rectangle.Contains);
-
-    if (this.pauseBtn.input) {
-      this.pauseBtn.input.cursor = 'pointer';
-    }
+      .setInteractive({ useHandCursor: true });
 
     this.pauseBtnText = makeSharpText(this, GAME_WIDTH - 58, 34, '❚❚ PAUSE', {
       fontSize: '13px', fontStyle: 'bold', color: '#ffffff'
@@ -1429,12 +1429,8 @@ class LevelPlayScene extends Phaser.Scene {
         .setScrollFactor(0)
         .setDepth(123)
         .setVisible(false)
-        .setInteractive(new Phaser.Geom.Rectangle(0, 0, btnW, btnH), Phaser.Geom.Rectangle.Contains);
+        .setInteractive({ useHandCursor: true });
       btn.hdRadius = 11;
-
-      if (btn.input) {
-        btn.input.cursor = 'pointer';
-      }
 
       const txt = makeSharpText(this, cx, y, label, {
         fontSize: '15px', fontStyle: 'bold', color: '#ffffff'
@@ -1865,12 +1861,8 @@ class LevelPlayScene extends Phaser.Scene {
     })
       .setScrollFactor(0)
       .setDepth(133)
-      .setInteractive(new Phaser.Geom.Rectangle(0, 0, btnW, btnH), Phaser.Geom.Rectangle.Contains);
+      .setInteractive({ useHandCursor: true });
     restartBtn.hdRadius = 13;
-
-    if (restartBtn.input) {
-      restartBtn.input.cursor = 'pointer';
-    }
 
     const restartTxt = makeSharpText(this, cx, btnY, '↺ RECOMMENCER LE NIVEAU', {
       fontSize: '16px', fontStyle: 'bold', color: '#ffffff'

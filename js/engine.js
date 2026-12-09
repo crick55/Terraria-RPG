@@ -490,45 +490,80 @@ class BootScene extends Phaser.Scene {
     g.fillStyle(0xffffff); g.fillCircle(3, 3, 1);
     g.generateTexture('sparkle', 8, 8);
 
-    const drawPixelHeart = (fillMain, fillHighlight, strokeColor) => {
-      g.clear();
-      const rows = [
-        '..XXXX...XXXX..',
-        '.XXXXXX.XXXXXX.',
-        'XXXXXXXXXXXXXXX',
-        'XXXXXXXXXXXXXXX',
-        'XXXXXXXXXXXXXXX',
-        '.XXXXXXXXXXXXX.',
-        '..XXXXXXXXXXX..',
-        '...XXXXXXXXX...',
-        '....XXXXXXX....',
-        '.....XXXXX.....',
-        '......XXX......',
-        '.......X.......'
-      ];
-      const px = 2;
-      rows.forEach((row, ry) => {
-        for (let rx = 0; rx < row.length; rx++) {
-          if (row[rx] === 'X') {
-            g.fillStyle(strokeColor, 1);
-            g.fillRect(rx * px, ry * px + 1, px + 1, px + 1);
-            g.fillStyle(fillMain, 1);
-            g.fillRect(rx * px + 1, ry * px + 1, px, px);
-          }
-        }
-      });
-      if (fillHighlight) {
-        g.fillStyle(fillHighlight, 1);
-        g.fillRect(5, 5, 4, 2);
-        g.fillRect(5, 7, 2, 2);
+    // Cœurs haute résolution lisses, bombés et brillants (64x64)
+    const makeSmoothHeartTexture = (key, isFull) => {
+      const size = 64;
+      const canvas = document.createElement('canvas');
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext('2d');
+
+      const drawHeartPath = () => {
+        ctx.beginPath();
+        ctx.moveTo(32, 55);
+        ctx.bezierCurveTo(32, 55, 7, 39, 7, 21);
+        ctx.bezierCurveTo(7, 10, 17, 6, 25, 11);
+        ctx.bezierCurveTo(29, 13.5, 32, 18, 32, 18);
+        ctx.bezierCurveTo(32, 18, 35, 13.5, 39, 11);
+        ctx.bezierCurveTo(47, 6, 57, 10, 57, 21);
+        ctx.bezierCurveTo(57, 39, 32, 55, 32, 55);
+        ctx.closePath();
+      };
+
+      // Ombre portée douce
+      ctx.save();
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
+      ctx.shadowBlur = 5;
+      ctx.shadowOffsetY = 2;
+      drawHeartPath();
+      ctx.fillStyle = isFull ? '#9e0028' : '#18112b';
+      ctx.fill();
+      ctx.restore();
+
+      // Remplissage avec dégradé bombé
+      drawHeartPath();
+      const grad = ctx.createRadialGradient(23, 18, 3, 32, 30, 32);
+      if (isFull) {
+        grad.addColorStop(0, '#ff85a1');
+        grad.addColorStop(0.35, '#ff1e56');
+        grad.addColorStop(0.85, '#c9184a');
+        grad.addColorStop(1, '#800f2f');
+      } else {
+        grad.addColorStop(0, '#362959');
+        grad.addColorStop(0.7, '#22193b');
+        grad.addColorStop(1, '#140e24');
       }
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      // Contour net
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = isFull ? '#ffd6e0' : '#4a3b78';
+      ctx.stroke();
+
+      // Reflet glossy sur le lobe gauche
+      if (isFull) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.ellipse(20, 18, 6.5, 3.5, -0.55, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(15, 25, 2, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+        ctx.fill();
+        ctx.restore();
+      }
+
+      if (this.textures.exists(key)) {
+        this.textures.remove(key);
+      }
+      this.textures.addCanvas(key, canvas);
     };
 
-    drawPixelHeart(0xff3b5c, 0xff9ebb, 0x1a0612);
-    g.generateTexture('heart_full', 32, 26);
-
-    drawPixelHeart(0x281e42, null, 0x120d21);
-    g.generateTexture('heart_empty', 32, 26);
+    makeSmoothHeartTexture('heart_full', true);
+    makeSmoothHeartTexture('heart_empty', false);
 
     g.clear();
     g.fillStyle(0x2c2442); g.fillRect(6, 26, 68, 94);
@@ -1319,7 +1354,7 @@ class LevelPlayScene extends Phaser.Scene {
     this.heartSprites = [];
     for (let i = 0; i < this.maxLives; i++) {
       const hx = livesCenterX - 40 + i * 40;
-      const heart = this.add.image(hx, 34, 'heart_full');
+      const heart = this.add.image(hx, 34, 'heart_full').setScale(0.46);
       this.heartSprites.push(heart);
     }
 
@@ -1377,8 +1412,8 @@ class LevelPlayScene extends Phaser.Scene {
       if (idx === lostIndex) {
         this.tweens.add({
           targets: heart,
-          scaleX: 1.35,
-          scaleY: 1.35,
+          scaleX: 0.62,
+          scaleY: 0.62,
           duration: 130,
           yoyo: true
         });
@@ -1945,7 +1980,6 @@ class LevelPlayScene extends Phaser.Scene {
       return;
     }
 
-    // Si le niveau gère entièrement sa propre physique/déplacement (ex: niveau de vol)
     if (this.levelConfig.customMovement) {
       if (typeof this.levelConfig.onUpdate === 'function') {
         this.levelConfig.onUpdate(this, time, delta, false);

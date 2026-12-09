@@ -5,12 +5,12 @@ registerLevel({
   id: 'level2',
   order: 2,
   menuLabel: 'Niveau 2 : Vol en coccinelle',
-  unlocked: true,
-  worldWidth: 26000,
+  unlocked: false,
+  worldWidth: 20500,
   worldHeight: 480,
   floorY: 446,
-  spawn: { x: 170, y: 230 },
-  checkpoint: { x: 170, y: 230 },
+  spawn: { x: 185, y: 245 },
+  checkpoint: { x: 185, y: 245 },
   initialHero: 'timio',
   initialPortrait: 0,
   hudTitle: 'TIMIO — Ch.1 Niv.2',
@@ -32,7 +32,7 @@ registerLevel({
 
   victory: {
     title: 'ARRIVÉE AU PALAIS DE TERRARIA !',
-    text: "Après un long vol au-dessus des rivières cristallines et des arbres en fleurs, Timio, Galathea et Célès posent leurs coccinelles devant un splendide palais d'or et d'ivoire.\n\nUn majestueux griffon veille sur l'entrée... Le Grand Maître les attend !\nFin du Chapitre 1 — Prochaine étape : Les Archives du Grand Maître.",
+    text: "Après un vol spectaculaire au-dessus des rivières cristallines et des arbres en fleurs, Timio, Galathea et Célès posent leurs coccinelles devant un splendide palais d'or et d'ivoire.\n\nUn majestueux griffon veille sur l'entrée... Le Grand Maître les attend !\nFin du Chapitre 1 — Prochaine étape : Les Archives du Grand Maître.",
     replayLabel: '↺ REJOUER LE VOL'
   },
 
@@ -40,31 +40,37 @@ registerLevel({
     // 1. Chargement des textures du niveau
     this.ensureFlightTextures(scene);
 
-    // 2. Arrière-plan panoramique continu (sans duplication : la cité à droite apparaît en fin de niveau)
+    // 2. Arrière-plan zoomé (x1.32) pour garantir un défilement horizontal et vertical marqué
     const bgTexObj = scene.textures.exists('terraria_bg') ? scene.textures.get('terraria_bg') : null;
     const bgImg = bgTexObj ? bgTexObj.getSourceImage() : null;
 
     if (bgImg && bgImg.width > 0 && bgImg.height > 0 && bgTexObj.key !== '__MISSING') {
-      const bgScale = GAME_HEIGHT / bgImg.height;
+      const zoomFactor = 1.32;
+      const baseScale = Math.max(GAME_WIDTH / bgImg.width, GAME_HEIGHT / bgImg.height);
+      const bgScale = baseScale * zoomFactor;
       const renderedWidth = bgImg.width * bgScale;
-      scene.levelState.bgPanRange = Math.max(0, renderedWidth - GAME_WIDTH);
-      scene.levelState.skyBg = scene.add.image(0, 0, 'terraria_bg')
+      const renderedHeight = bgImg.height * bgScale;
+
+      scene.levelState.bgPanRangeX = Math.max(120, renderedWidth - GAME_WIDTH);
+      scene.levelState.bgPanRangeY = Math.max(0, renderedHeight - GAME_HEIGHT);
+      scene.levelState.skyBg = scene.add.image(0, -scene.levelState.bgPanRangeY * 0.5, 'terraria_bg')
         .setOrigin(0, 0)
         .setScale(bgScale)
         .setScrollFactor(0)
         .setDepth(1);
     } else {
-      scene.levelState.bgPanRange = 0;
+      scene.levelState.bgPanRangeX = 0;
+      scene.levelState.bgPanRangeY = 0;
       scene.levelState.skyBg = scene.add.tileSprite(0, 0, GAME_WIDTH, GAME_HEIGHT, 'terraria_sky_fallback')
         .setOrigin(0, 0)
         .setScrollFactor(0)
         .setDepth(1);
     }
 
-    // 3. Variables d'état du vol (~1 min 45 au total)
+    // 3. Variables d'état du vol (~1 min 20 au total)
     scene.levelState.scrollX = 0;
     scene.levelState.flightSpeed = 225;
-    scene.levelState.spawnTimer = 1800;
+    scene.levelState.spawnTimer = 1700;
     scene.levelState.waveCount = 0;
     scene.levelState.arrived = false;
     scene.levelState.palaceX = scene.worldWidth - 360;
@@ -128,34 +134,158 @@ registerLevel({
       g.generateTexture('wild_ladybug_fallback', 52, 42);
     }
 
-    // Oiseau
-    if (!scene.textures.exists('terraria_bird')) {
-      g.clear();
-      g.fillStyle(0x00b4d8, 1); g.fillEllipse(30, 22, 38, 16);
-      g.fillStyle(0x0077b6, 1); g.fillTriangle(46, 20, 62, 12, 58, 26);
-      g.fillStyle(0x90e0ef, 1); g.fillTriangle(24, 18, 36, 2, 42, 18); g.fillTriangle(26, 24, 38, 38, 42, 24);
-      g.fillStyle(0x0096c7, 1); g.fillCircle(12, 19, 7);
-      g.fillStyle(0xffbe0b, 1); g.fillTriangle(6, 18, 0, 21, 6, 23);
-      g.fillStyle(0xffffff, 1); g.fillCircle(10, 17, 2);
-      g.generateTexture('terraria_bird', 64, 42);
-    }
-
-    // Mini-icônes pour le HUD
-    if (!scene.textures.exists('hud_mini_ladybug')) {
-      g.clear();
-      g.fillStyle(0xe63946, 1); g.fillCircle(8, 8, 7);
-      g.fillStyle(0x140d1f, 1); g.fillCircle(12, 8, 3); g.fillRect(5, 7, 2, 2); g.fillRect(8, 5, 2, 2); g.fillRect(7, 10, 2, 2);
-      g.generateTexture('hud_mini_ladybug', 16, 16);
-    }
-
-    if (!scene.textures.exists('hud_mini_palace')) {
-      g.clear();
-      g.fillStyle(0xffd166, 1); g.fillRect(4, 8, 12, 12); g.fillTriangle(3, 8, 10, 2, 17, 8);
-      g.fillStyle(0x72efdd, 1); g.fillRect(8, 10, 4, 6);
-      g.generateTexture('hud_mini_palace', 20, 20);
-    }
-
     g.destroy();
+
+    // Oiseau lisse haute résolution (3 frames d'animation des ailes : haut / milieu / bas)
+    if (!scene.textures.exists('terraria_bird_sheet')) {
+      const fw = 128;
+      const fh = 96;
+      const canvas = document.createElement('canvas');
+      canvas.width = fw * 3;
+      canvas.height = fh;
+      const ctx = canvas.getContext('2d');
+
+      const drawBirdFrame = (frameIdx) => {
+        const ox = frameIdx * fw;
+        ctx.save();
+        ctx.translate(ox, 0);
+
+        // Aile arrière (plus sombre pour le relief)
+        ctx.save();
+        ctx.beginPath();
+        if (frameIdx === 0) {
+          ctx.moveTo(64, 46);
+          ctx.quadraticCurveTo(78, 10, 98, 14);
+          ctx.quadraticCurveTo(86, 36, 76, 48);
+        } else if (frameIdx === 1) {
+          ctx.moveTo(64, 48);
+          ctx.quadraticCurveTo(80, 32, 96, 36);
+          ctx.quadraticCurveTo(84, 46, 75, 50);
+        } else {
+          ctx.moveTo(64, 52);
+          ctx.quadraticCurveTo(78, 72, 94, 70);
+          ctx.quadraticCurveTo(84, 58, 75, 52);
+        }
+        ctx.closePath();
+        ctx.fillStyle = '#1d4e89';
+        ctx.fill();
+        ctx.restore();
+
+        // Queue effilée en plumes dorées/bleues
+        ctx.beginPath();
+        ctx.moveTo(86, 48);
+        ctx.lineTo(120, 35);
+        ctx.lineTo(112, 49);
+        ctx.lineTo(122, 60);
+        ctx.lineTo(86, 55);
+        ctx.closePath();
+        const tailGrad = ctx.createLinearGradient(86, 48, 122, 48);
+        tailGrad.addColorStop(0, '#0077b6');
+        tailGrad.addColorStop(1, '#48cae4');
+        ctx.fillStyle = tailGrad;
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = '#072540';
+        ctx.stroke();
+
+        // Corps profilé
+        ctx.beginPath();
+        ctx.moveTo(32, 48);
+        ctx.bezierCurveTo(44, 34, 76, 36, 92, 49);
+        ctx.bezierCurveTo(76, 64, 44, 65, 32, 48);
+        ctx.closePath();
+        const bodyGrad = ctx.createLinearGradient(45, 35, 65, 65);
+        bodyGrad.addColorStop(0, '#00b4d8');
+        bodyGrad.addColorStop(0.55, '#0096c7');
+        bodyGrad.addColorStop(1, '#caf0f8');
+        ctx.fillStyle = bodyGrad;
+        ctx.fill();
+        ctx.lineWidth = 2.2;
+        ctx.strokeStyle = '#072540';
+        ctx.stroke();
+
+        // Tête et huppe élégante
+        ctx.beginPath();
+        ctx.arc(33, 45, 13, 0, Math.PI * 2);
+        ctx.fillStyle = '#0096c7';
+        ctx.fill();
+        ctx.stroke();
+
+        // Plume de huppe
+        ctx.beginPath();
+        ctx.moveTo(36, 33);
+        ctx.quadraticCurveTo(48, 22, 56, 26);
+        ctx.quadraticCurveTo(47, 32, 41, 36);
+        ctx.closePath();
+        ctx.fillStyle = '#ffd166';
+        ctx.fill();
+        ctx.stroke();
+
+        // Bec doré
+        ctx.beginPath();
+        ctx.moveTo(21, 42);
+        ctx.lineTo(7, 47);
+        ctx.lineTo(22, 51);
+        ctx.closePath();
+        ctx.fillStyle = '#ffb703';
+        ctx.fill();
+        ctx.stroke();
+
+        // Œil expressif
+        ctx.beginPath();
+        ctx.arc(29, 43, 3.6, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(28.2, 43, 2, 0, Math.PI * 2);
+        ctx.fillStyle = '#090717';
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(27.5, 42.2, 0.8, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+
+        // Aile avant articulée
+        ctx.beginPath();
+        if (frameIdx === 0) {
+          // Aile levée
+          ctx.moveTo(52, 47);
+          ctx.bezierCurveTo(56, 16, 78, 8, 92, 16);
+          ctx.bezierCurveTo(84, 34, 74, 45, 68, 50);
+        } else if (frameIdx === 1) {
+          // Aile déployée horizontale
+          ctx.moveTo(52, 48);
+          ctx.bezierCurveTo(64, 34, 86, 34, 98, 42);
+          ctx.bezierCurveTo(84, 52, 72, 53, 66, 52);
+        } else {
+          // Aile abaissée
+          ctx.moveTo(52, 50);
+          ctx.bezierCurveTo(58, 76, 78, 86, 90, 78);
+          ctx.bezierCurveTo(82, 62, 74, 54, 68, 50);
+        }
+        ctx.closePath();
+        const wingGrad = ctx.createLinearGradient(52, 15, 90, 80);
+        wingGrad.addColorStop(0, '#90e0ef');
+        wingGrad.addColorStop(0.5, '#48cae4');
+        wingGrad.addColorStop(1, '#ffd166');
+        ctx.fillStyle = wingGrad;
+        ctx.fill();
+        ctx.lineWidth = 2.2;
+        ctx.strokeStyle = '#072540';
+        ctx.stroke();
+
+        ctx.restore();
+      };
+
+      drawBirdFrame(0);
+      drawBirdFrame(1);
+      drawBirdFrame(2);
+
+      scene.textures.addSpriteSheet('terraria_bird_sheet', canvas, {
+        frameWidth: fw,
+        frameHeight: fh
+      });
+    }
 
     // Animations
     if (scene.textures.exists('timio_coccinelle') && !scene.anims.exists('timio_coccinelle_fly')) {
@@ -163,6 +293,20 @@ registerLevel({
         key: 'timio_coccinelle_fly',
         frames: scene.anims.generateFrameNumbers('timio_coccinelle', { start: 0, end: 3 }),
         frameRate: 11,
+        repeat: -1
+      });
+    }
+
+    if (scene.textures.exists('terraria_bird_sheet') && !scene.anims.exists('terraria_bird_fly')) {
+      scene.anims.create({
+        key: 'terraria_bird_fly',
+        frames: [
+          { key: 'terraria_bird_sheet', frame: 0 },
+          { key: 'terraria_bird_sheet', frame: 1 },
+          { key: 'terraria_bird_sheet', frame: 2 },
+          { key: 'terraria_bird_sheet', frame: 1 }
+        ],
+        frameRate: 9,
         repeat: -1
       });
     }
@@ -196,14 +340,13 @@ registerLevel({
   },
 
   createCustomHUD(scene) {
-    // Masque explicitement le HUD par défaut de engine.js
     if (scene.hudContainer) {
       scene.hudContainer.setVisible(false);
     }
 
     scene.levelState.customHUD = scene.add.container(0, 0).setScrollFactor(0).setDepth(100);
 
-    // --- 1. HAUT GAUCHE : PORTRAIT, NOM & CŒURS (x: 10 -> 218) ---
+    // --- 1. HAUT GAUCHE : PORTRAIT, NOM & CŒURS ---
     const cardBg = scene.add.rectangle(114, 35, 208, 52, 0x140d28, 0.94)
       .setStrokeStyle(2, 0xffbe0b);
     const pBox = scene.add.rectangle(34, 35, 42, 42, 0x090514)
@@ -228,7 +371,7 @@ registerLevel({
 
     scene.levelState.customHUD.add([cardBg, pBox, portrait, nameTxt, heartsLabel, ...scene.levelState.hudHearts]);
 
-    // --- 2. HAUT CENTRE : OBJECTIF (x: 224 -> 564) ---
+    // --- 2. HAUT CENTRE : OBJECTIF ---
     const objCenterX = 394;
     const objW = 340;
     const objBg = scene.add.rectangle(objCenterX, 35, objW, 52, 0x140d28, 0.94)
@@ -247,7 +390,7 @@ registerLevel({
 
     scene.levelState.customHUD.add([objBg, objHeader, scene.levelState.objText]);
 
-    // --- 3. HAUT DROITE : DISTANCE (x: 570 -> 738, juste à gauche de PAUSE) ---
+    // --- 3. HAUT DROITE : DISTANCE ---
     const progCenterX = 654;
     const progBg = scene.add.rectangle(progCenterX, 35, 168, 52, 0x140d28, 0.94)
       .setStrokeStyle(2, 0xffbe0b);
@@ -301,11 +444,12 @@ registerLevel({
 
     if (hasCombinedSprite) {
       scene.player.setTexture('timio_coccinelle', 0);
-      fitSpriteHeight(scene.player, 125);
+      // Agrandi à 165 px de haut pour une meilleure visibilité en vol
+      fitSpriteHeight(scene.player, 165);
       const w = Math.max(32, scene.player.width);
       const h = Math.max(32, scene.player.height);
-      scene.player.body.setSize(w * 0.56, h * 0.56);
-      scene.player.body.setOffset(w * 0.22, h * 0.26);
+      scene.player.body.setSize(w * 0.52, h * 0.52);
+      scene.player.body.setOffset(w * 0.24, h * 0.26);
       scene.player.anims.play('timio_coccinelle_fly', true);
     } else {
       const w = Math.max(24, scene.player.width);
@@ -339,50 +483,51 @@ registerLevel({
 
   spawnObstacleWave(scene, progress) {
     const spawnX = scene.levelState.scrollX + GAME_WIDTH + 90;
-    // Laisse les dernières secondes calmes pour admirer l'arrivée devant la cité
-    if (spawnX >= scene.levelState.palaceX - 950) return;
+    if (spawnX >= scene.levelState.palaceX - 850) return;
 
     scene.levelState.waveCount += 1;
 
-    // Au début (progress < 0.22), uniquement des coccinelles douces pour prendre en main le vol
-    const allowBirds = progress >= 0.22;
-    const birdChance = Math.min(0.42, Math.max(0, (progress - 0.22) * 0.55));
+    const allowBirds = progress >= 0.20;
+    const birdChance = Math.min(0.45, Math.max(0, (progress - 0.20) * 0.6));
     const isBird = allowBirds && ((scene.levelState.waveCount % 4 === 0) || Math.random() < birdChance);
 
-    const laneY = Phaser.Math.Between(115, 405);
-    const speedScale = 0.72 + progress * 0.58;
+    const laneY = Phaser.Math.Between(118, 405);
+    const speedScale = 0.75 + progress * 0.55;
 
     if (isBird) {
-      const bird = scene.levelState.hazards.create(spawnX, laneY, 'terraria_bird').setDepth(11);
-      fitSpriteHeight(bird, 62);
+      const bird = scene.levelState.hazards.create(spawnX, laneY, 'terraria_bird_sheet', 0).setDepth(11);
+      bird.anims.play('terraria_bird_fly', true);
+      fitSpriteHeight(bird, 68);
       const bw = Math.max(24, bird.width);
       const bh = Math.max(24, bird.height);
       bird.body.allowGravity = false;
-      bird.body.setSize(bw * 0.65, bh * 0.48);
-      bird.body.setOffset(bw * 0.16, bh * 0.26);
+      bird.body.setSize(bw * 0.62, bh * 0.44);
+      bird.body.setOffset(bw * 0.16, bh * 0.28);
       bird.setData('type', 'bird');
       bird.setData('baseY', laneY);
       bird.setData('phase', Math.random() * Math.PI * 2);
       bird.setData('ampY', 16 + progress * 14);
-      bird.setData('speedX', -Phaser.Math.Between(110, 155) * speedScale);
+      bird.setData('speedX', -Phaser.Math.Between(115, 160) * speedScale);
     } else if (scene.textures.exists('wild_ladybugs')) {
       const colors = ['orange', 'green', 'violet'];
       const chosenColor = colors[scene.levelState.waveCount % colors.length];
 
       const bug = scene.levelState.hazards.create(spawnX, laneY, 'wild_ladybugs').setDepth(11);
       bug.anims.play('wild_fly_' + chosenColor, true);
-      fitSpriteHeight(bug, 84);
+      // Retournée horizontalement pour voler tête vers la gauche
+      bug.setFlipX(true);
+      fitSpriteHeight(bug, 88);
 
       const bw = Math.max(24, bug.width);
       const bh = Math.max(24, bug.height);
       bug.body.allowGravity = false;
-      bug.body.setSize(bw * 0.58, bh * 0.52);
-      bug.body.setOffset(bw * 0.21, bh * 0.26);
+      bug.body.setSize(bw * 0.56, bh * 0.50);
+      bug.body.setOffset(bw * 0.22, bh * 0.26);
       bug.setData('type', 'ladybug');
       bug.setData('baseY', laneY);
       bug.setData('phase', Math.random() * Math.PI * 2);
       bug.setData('ampY', 10 + progress * 10);
-      bug.setData('speedX', -Phaser.Math.Between(45, 85) * speedScale);
+      bug.setData('speedX', -Phaser.Math.Between(50, 90) * speedScale);
     } else {
       const bug = scene.levelState.hazards.create(spawnX, laneY, 'wild_ladybug_fallback').setDepth(11);
       fitSpriteHeight(bug, 64);
@@ -420,18 +565,22 @@ registerLevel({
     const dt = delta / 1000;
     const progress = Math.min(1, scene.levelState.scrollX / (scene.levelState.palaceX - 180));
 
-    // Défilement panoramique unique : la cité située tout à droite n'entre dans le cadre qu'à la fin
+    // Défilement panoramique continu (droite -> gauche) + léger décalage vertical selon l'altitude
     if (scene.levelState.skyBg) {
-      if (scene.levelState.bgPanRange > 0) {
-        scene.levelState.skyBg.x = -scene.levelState.bgPanRange * progress;
+      if (scene.levelState.bgPanRangeX > 0) {
+        scene.levelState.skyBg.x = -scene.levelState.bgPanRangeX * progress;
+        if (scene.levelState.bgPanRangeY > 0 && scene.player) {
+          const altRatio = Phaser.Math.Clamp((scene.player.y - 110) / (415 - 110), 0, 1);
+          scene.levelState.skyBg.y = -scene.levelState.bgPanRangeY * altRatio;
+        }
       } else {
-        scene.levelState.skyBg.tilePositionX = scene.levelState.scrollX * 0.15;
+        scene.levelState.skyBg.tilePositionX = scene.levelState.scrollX * 0.25;
       }
     }
 
     this.updateCustomHUD(scene, progress);
 
-    // Vitesse progressive (douce au départ, un peu plus soutenue vers la fin)
+    // Vitesse progressive pour un vol nerveux d'environ 1 min 20
     const currentScrollSpeed = scene.levelState.flightSpeed + progress * 55;
     scene.levelState.scrollX = Math.min(
       scene.worldWidth - GAME_WIDTH,
@@ -443,8 +592,8 @@ registerLevel({
     const up = controls.up || (scene.cursors && scene.cursors.up.isDown);
     const down = controls.down || (scene.cursors && scene.cursors.down.isDown);
 
-    const moveSpeedX = 255;
-    const moveSpeedY = 240;
+    const moveSpeedX = 265;
+    const moveSpeedY = 245;
     let vx = currentScrollSpeed;
     let vy = 0;
 
@@ -453,10 +602,10 @@ registerLevel({
     if (up) vy -= moveSpeedY;
     if (down) vy += moveSpeedY;
 
-    const minX = scene.levelState.scrollX + 78;
-    const maxX = scene.levelState.scrollX + GAME_WIDTH - 95;
-    const minY = 108;
-    const maxY = 418;
+    const minX = scene.levelState.scrollX + 92;
+    const maxX = scene.levelState.scrollX + GAME_WIDTH - 105;
+    const minY = 112;
+    const maxY = 415;
 
     let nextX = Phaser.Math.Clamp(scene.player.x + vx * dt, minX, maxX);
     let nextY = Phaser.Math.Clamp(scene.player.y + vy * dt, minY, maxY);
@@ -471,11 +620,11 @@ registerLevel({
 
     syncMount();
 
-    // Apparition progressive : espacée au début (~2,1 s), plus rythmée vers la fin (~1,05 s)
+    // Apparition progressive des obstacles
     scene.levelState.spawnTimer -= delta;
     if (scene.levelState.spawnTimer <= 0) {
       this.spawnObstacleWave(scene, progress);
-      scene.levelState.spawnTimer = Math.max(1050, 2150 - progress * 1100);
+      scene.levelState.spawnTimer = Math.max(980, 1950 - progress * 970);
     }
 
     scene.levelState.hazards.getChildren().forEach(h => {

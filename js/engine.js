@@ -10,7 +10,10 @@ const PORTRAIT_TARGET_H = 62;
 const HUD_PORTRAIT_TARGET_H = 40;
 
 const FLOOR_Y = 356;
-const TEXT_RES = Math.min(window.devicePixelRatio || 2, 3);
+const TEXT_RES = Math.max(window.devicePixelRatio || 2, 3);
+
+const UI_FONT = "'Nunito', 'Segoe UI', Roboto, sans-serif";
+const TITLE_FONT = "'Cinzel', Georgia, serif";
 
 // Passe à true pendant tes tests si tu veux débloquer tous les niveaux d'un coup
 const DEV_UNLOCK_ALL = true;
@@ -71,11 +74,125 @@ function detectMobileDevice(scene) {
 }
 
 function makeSharpText(scene, x, y, text, style = {}) {
+  const isTitle = !!style.isTitle;
+  const cleanStyle = { ...style };
+  delete cleanStyle.isTitle;
+
+  const fontWeight = (cleanStyle.fontStyle === 'bold' || isTitle) ? '800' : '700';
+
   return scene.add.text(x, y, text, {
-    fontFamily: "'Courier New', Courier, monospace",
+    fontFamily: isTitle ? TITLE_FONT : UI_FONT,
+    fontStyle: fontWeight,
     resolution: TEXT_RES,
-    ...style
+    shadow: {
+      offsetX: 0,
+      offsetY: 2,
+      color: '#05030a',
+      blur: 3,
+      fill: true
+    },
+    ...cleanStyle
   });
+}
+
+function createHDPanelTexture(scene, key, width, height, opts = {}) {
+  if (scene.textures.exists(key)) return key;
+
+  const scale = 2; // Supersampling 2x pour des bords vectoriels ultra-nets
+  const w = Math.max(4, Math.round(width));
+  const h = Math.max(4, Math.round(height));
+  const c = document.createElement('canvas');
+  c.width = w * scale;
+  c.height = h * scale;
+  const ctx = c.getContext('2d');
+  ctx.scale(scale, scale);
+
+  const r = Math.min(opts.radius ?? 10, w / 2 - 2, h / 2 - 2);
+  const border = opts.borderColor || '#ffbe0b';
+  const topBg = opts.topColor || '#1e143b';
+  const botBg = opts.bottomColor || '#0d081d';
+  const alpha = opts.alpha ?? 0.96;
+  const borderWidth = opts.borderWidth ?? 2;
+  const inset = borderWidth / 2 + 0.5;
+
+  ctx.save();
+  ctx.globalAlpha = alpha;
+
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, topBg);
+  grad.addColorStop(1, botBg);
+
+  ctx.beginPath();
+  ctx.roundRect(inset, inset, w - inset * 2, h - inset * 2, r);
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  // Reflet vitré subtil en haut
+  if (opts.gloss !== false) {
+    ctx.save();
+    ctx.clip();
+    const gloss = ctx.createLinearGradient(0, 0, 0, h * 0.48);
+    gloss.addColorStop(0, 'rgba(255, 255, 255, 0.12)');
+    gloss.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = gloss;
+    ctx.fillRect(0, 0, w, h * 0.48);
+    ctx.restore();
+  }
+
+  // Bordure principale
+  if (borderWidth > 0) {
+    ctx.lineWidth = borderWidth;
+    ctx.strokeStyle = border;
+    ctx.stroke();
+  }
+
+  // Liseré lumineux interne
+  if (opts.innerGlow !== false && w > 16 && h > 16) {
+    ctx.beginPath();
+    ctx.roundRect(inset + 2, inset + 2, w - (inset + 2) * 2, h - (inset + 2) * 2, Math.max(2, r - 2));
+    ctx.lineWidth = 1;
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.14)';
+    ctx.stroke();
+  }
+
+  ctx.restore();
+  scene.textures.addCanvas(key, c);
+  return key;
+}
+
+function makeHDPanel(scene, x, y, width, height, opts = {}) {
+  const key = opts.key || `hd_panel_${Math.round(width)}x${Math.round(height)}_${(opts.borderColor || 'ffbe0b').replace('#', '')}_${(opts.topColor || '1e143b').replace('#', '')}_${Math.round((opts.alpha ?? 0.96) * 100)}_${opts.radius ?? 10}`;
+  createHDPanelTexture(scene, key, width, height, opts);
+  return scene.add.image(x, y, key);
+}
+
+function makeHDButton(scene, x, y, width, height, label, opts = {}) {
+  const topColor = opts.topColor || '#7b2cbf';
+  const bottomColor = opts.bottomColor || '#4a1280';
+  const borderColor = opts.borderColor || '#e9d5ff';
+  const radius = opts.radius ?? 12;
+
+  const bg = makeHDPanel(scene, x, y, width, height, {
+    topColor,
+    bottomColor,
+    borderColor,
+    borderWidth: opts.borderWidth ?? 2.2,
+    radius,
+    alpha: opts.alpha ?? 0.98
+  }).setInteractive({ useHandCursor: true });
+
+  bg.defaultTopColor = topColor;
+  bg.defaultBottomColor = bottomColor;
+  bg.defaultBorderColor = borderColor;
+  bg.hdRadius = radius;
+
+  const txt = makeSharpText(scene, x, y, label, {
+    fontSize: opts.fontSize || '16px',
+    fontStyle: 'bold',
+    color: opts.textColor || '#ffffff'
+  }).setOrigin(0.5);
+
+  return { bg, txt };
 }
 
 function fitSpriteHeight(sprite, targetHeight) {
@@ -169,7 +286,7 @@ function readGamepadSnapshot() {
 }
 
 // =========================================================
-// GESTIONNAIRE DE FOCUS & SURBRILLANCE PULSANTE POUR MENUS
+// GESTIONNAIRE DE FOCUS & SURBRILLANCE PULSANTE HD POUR MENUS
 // =========================================================
 class GamepadMenuNavigator {
   constructor(scene, items, options = {}) {
@@ -190,14 +307,20 @@ class GamepadMenuNavigator {
 
     this.items.forEach((item, idx) => {
       if (!item || !item.rect) return;
-      item.defaultStrokeWidth = item.defaultStrokeWidth || item.rect.lineWidth || 2;
-      item.defaultStrokeColor = item.defaultStrokeColor !== undefined ? item.defaultStrokeColor : item.rect.strokeColor;
+      const glowW = item.rect.width + 10;
+      const glowH = item.rect.height + 10;
+      const ringRadius = (item.rect.hdRadius ?? 10) + 3;
 
-      const glowW = item.rect.width + 8;
-      const glowH = item.rect.height + 8;
-      item.focusRing = scene.add.rectangle(item.rect.x, item.rect.y, glowW, glowH)
-        .setStrokeStyle(3, 0xffe66d, 1)
-        .setFillStyle(0xffffff, 0.06)
+      item.focusRing = makeHDPanel(scene, item.rect.x, item.rect.y, glowW, glowH, {
+        topColor: '#72efdd',
+        bottomColor: '#ffe66d',
+        borderColor: '#72efdd',
+        borderWidth: 2.5,
+        radius: ringRadius,
+        alpha: 0.25,
+        gloss: false,
+        innerGlow: false
+      })
         .setScrollFactor(item.rect.scrollFactorX, item.rect.scrollFactorY)
         .setDepth((item.rect.depth || 1) + 2)
         .setVisible(false);
@@ -247,13 +370,11 @@ class GamepadMenuNavigator {
       const isSelected = idx === this.selectedIndex;
 
       if (isSelected) {
-        item.rect.setStrokeStyle(3, 0x72efdd, 1);
         if (item.focusRing) {
           item.focusRing.setVisible(item.rect.visible);
           item.focusRing.setAlpha(0.95);
         }
       } else {
-        item.rect.setStrokeStyle(item.defaultStrokeWidth, item.defaultStrokeColor, 1);
         if (item.focusRing) item.focusRing.setVisible(false);
       }
     });
@@ -265,7 +386,7 @@ class GamepadMenuNavigator {
     this.pulseTimer += 0.08;
     const currentItem = this.items[this.selectedIndex];
     if (currentItem && currentItem.focusRing && currentItem.focusRing.visible) {
-      const wave = 0.62 + Math.sin(this.pulseTimer) * 0.34;
+      const wave = 0.65 + Math.sin(this.pulseTimer) * 0.30;
       currentItem.focusRing.setAlpha(wave);
     }
 
@@ -403,8 +524,7 @@ class BootScene extends Phaser.Scene {
     const cx = GAME_WIDTH / 2;
     const cy = GAME_HEIGHT / 2;
     makeSharpText(this, cx, cy - 24, 'Chargement des Chroniques de Terraria...', {
-      fontSize: '18px', fontStyle: 'bold', color: '#c4b0ff',
-      stroke: '#070510', strokeThickness: 3
+      fontSize: '18px', fontStyle: 'bold', color: '#c4b0ff'
     }).setOrigin(0.5);
 
     this.load.on('loaderror', (file) => {
@@ -458,8 +578,25 @@ class BootScene extends Phaser.Scene {
 
     loadUnlockedLevels();
     this.buildProceduralDetails();
+    this.applyPixelArtFilter();
     this.createAnimations();
     this.time.delayedCall(10, () => this.scene.start('TitleScene'));
+  }
+
+  applyPixelArtFilter() {
+    // Conserve un rendu Pixel Art bien net uniquement sur les sprites et tuiles du monde
+    const pixelKeys = [
+      'timio', 'galathea', 'celes', 'brutus',
+      'timio_coccinelle_raw', 'wild_ladybugs_sheet',
+      'grotte_tiles', 'rock_top', 'rock_deep', 'rune_wall',
+      'ladder_step', 'switch_off', 'switch_on', 'shoe',
+      'cave_door_closed', 'cave_door_open'
+    ];
+    pixelKeys.forEach(key => {
+      if (this.textures.exists(key)) {
+        this.textures.get(key).setFilter(Phaser.Textures.FilterMode.NEAREST);
+      }
+    });
   }
 
   sliceSheetInFour(rawKey, targetKey) {
@@ -687,22 +824,29 @@ class TitleScene extends Phaser.Scene {
       }
     }
 
-    this.add.rectangle(cx, 64, 700, 62, 0x0b0718, 0.72)
-      .setStrokeStyle(2, 0xc084fc, 0.85);
+    makeHDPanel(this, cx, 64, 710, 64, {
+      topColor: '#190f36',
+      bottomColor: '#0a0617',
+      borderColor: '#c084fc',
+      radius: 14,
+      alpha: 0.84
+    });
 
     makeSharpText(this, cx, 64, 'LES CHRONIQUES DE TERRARIA', {
-      fontSize: '28px', fontStyle: 'bold',
-      color: '#ffffff', stroke: '#14072b', strokeThickness: 6
+      isTitle: true,
+      fontSize: '26px',
+      color: '#ffffff',
+      stroke: '#14072b',
+      strokeThickness: 4
     }).setOrigin(0.5);
 
-    const startBtn = this.add.rectangle(cx, 376, 280, 58, 0x6a1b9a, 0.96)
-      .setStrokeStyle(3, 0xe9d5ff)
-      .setInteractive({ useHandCursor: true });
-
-    const startTxt = makeSharpText(this, cx, 376, '▶ DÉMARRER', {
-      fontSize: '19px', fontStyle: 'bold', color: '#ffffff',
-      stroke: '#160629', strokeThickness: 3
-    }).setOrigin(0.5);
+    const { bg: startBtn, txt: startTxt } = makeHDButton(this, cx, 376, 280, 58, '▶ DÉMARRER', {
+      topColor: '#8338ec',
+      bottomColor: '#4c1182',
+      borderColor: '#f3d9fa',
+      fontSize: '19px',
+      radius: 14
+    });
 
     const goToMenu = () => {
       if (this.isNavigating) return;
@@ -760,8 +904,11 @@ class MenuScene extends Phaser.Scene {
     drawCaveBackdrop(this, cx, cy, 0.42);
 
     makeSharpText(this, cx, 42, 'LES CHRONIQUES DE TERRARIA', {
-      fontSize: '26px', fontStyle: 'bold',
-      color: '#ffffff', stroke: '#120826', strokeThickness: 6
+      isTitle: true,
+      fontSize: '25px',
+      color: '#ffffff',
+      stroke: '#120826',
+      strokeThickness: 4
     }).setOrigin(0.5);
 
     const orderedLevels = Object.values(TERRARIA_LEVELS).sort((a, b) => (a.order || 99) - (b.order || 99));
@@ -774,17 +921,21 @@ class MenuScene extends Phaser.Scene {
       ? `▶ CONTINUER (NIV. ${resumeLevel.order})`
       : '▶ LANCER LE JEU';
 
-    const playBtn = this.add.rectangle(cx, 108, 360, 52, 0x6a1b9a, 0.96)
-      .setStrokeStyle(2.5, 0xe9d5ff)
-      .setInteractive({ useHandCursor: true });
+    const { bg: playBtn, txt: playTxt } = makeHDButton(this, cx, 108, 360, 52, playLabel, {
+      topColor: '#8338ec',
+      bottomColor: '#4c1182',
+      borderColor: '#f3d9fa',
+      fontSize: '18px',
+      radius: 13
+    });
 
-    const playTxt = makeSharpText(this, cx, 108, playLabel, {
-      fontSize: '18px', fontStyle: 'bold', color: '#ffffff',
-      stroke: '#140626', strokeThickness: 3
-    }).setOrigin(0.5);
-
-    this.add.rectangle(cx, 266, 740, 210, 0x0d091f, 0.86)
-      .setStrokeStyle(2, 0x9d4edd, 0.9);
+    makeHDPanel(this, cx, 266, 740, 210, {
+      topColor: '#160f30',
+      bottomColor: '#0b071a',
+      borderColor: '#9d4edd',
+      radius: 14,
+      alpha: 0.90
+    });
 
     const launchResumeLevel = () => {
       if (this.isLaunching || !resumeLevel) return;
@@ -807,16 +958,21 @@ class MenuScene extends Phaser.Scene {
     orderedLevels.forEach((lvl, idx) => {
       const rowY = 200 + idx * 48;
       if (lvl.unlocked) {
-        const lvlBtn = this.add.rectangle(cx, rowY, 680, 40, 0x1d1438, 0.95)
-          .setStrokeStyle(2, 0xc4b0ff)
-          .setInteractive({ useHandCursor: true });
+        const lvlBtn = makeHDPanel(this, cx, rowY, 680, 40, {
+          topColor: '#261a4a',
+          bottomColor: '#160e2e',
+          borderColor: '#c4b0ff',
+          radius: 10,
+          alpha: 0.96
+        }).setInteractive({ useHandCursor: true });
+        lvlBtn.hdRadius = 10;
 
-        const lvlLabelTxt = makeSharpText(this, cx - 320, rowY, `▶ ${lvl.menuLabel}`, {
-          fontSize: '16px', fontStyle: 'bold', color: '#ffffff'
+        const lvlLabelTxt = makeSharpText(this, cx - 318, rowY, `▶ ${lvl.menuLabel}`, {
+          fontSize: '15.5px', fontStyle: 'bold', color: '#ffffff'
         }).setOrigin(0, 0.5);
 
-        makeSharpText(this, cx + 320, rowY, 'JOUER', {
-          fontSize: '15px', fontStyle: 'bold', color: '#72efdd'
+        makeSharpText(this, cx + 318, rowY, 'JOUER', {
+          fontSize: '14.5px', fontStyle: 'bold', color: '#72efdd'
         }).setOrigin(1, 0.5);
 
         const openThisLevel = () => {
@@ -835,26 +991,33 @@ class MenuScene extends Phaser.Scene {
         lvlBtn.on('pointerup', openThisLevel);
         navItems.push({ rect: lvlBtn, text: lvlLabelTxt, onActivate: openThisLevel });
       } else {
-        this.add.rectangle(cx, rowY, 680, 38, 0x120e24, 0.72)
-          .setStrokeStyle(1.5, 0x4a3b78, 0.6);
+        makeHDPanel(this, cx, rowY, 680, 38, {
+          topColor: '#151029',
+          bottomColor: '#0e0a1c',
+          borderColor: '#4a3b78',
+          borderWidth: 1.5,
+          radius: 10,
+          alpha: 0.78
+        });
 
-        makeSharpText(this, cx - 320, rowY, `🔒 Niveau ${lvl.order || idx + 1} : ???`, {
+        makeSharpText(this, cx - 318, rowY, `🔒 Niveau ${lvl.order || idx + 1} : ???`, {
           fontSize: '15px', color: '#a79cc9'
         }).setOrigin(0, 0.5);
 
-        makeSharpText(this, cx + 320, rowY, 'VERROUILLÉ', {
-          fontSize: '14px', fontStyle: 'bold', color: '#8d7fb8'
+        makeSharpText(this, cx + 318, rowY, 'VERROUILLÉ', {
+          fontSize: '13.5px', fontStyle: 'bold', color: '#8d7fb8'
         }).setOrigin(1, 0.5);
       }
     });
 
-    const backBtn = this.add.rectangle(cx, 424, 220, 38, 0x18122e, 0.92)
-      .setStrokeStyle(1.5, 0x8b6fd6)
-      .setInteractive({ useHandCursor: true });
-
-    const backTxt = makeSharpText(this, cx, 424, '◀ ACCUEIL', {
-      fontSize: '14px', fontStyle: 'bold', color: '#ffffff'
-    }).setOrigin(0.5);
+    const { bg: backBtn, txt: backTxt } = makeHDButton(this, cx, 424, 220, 38, '◀ ACCUEIL', {
+      topColor: '#231942',
+      bottomColor: '#120c24',
+      borderColor: '#8b6fd6',
+      borderWidth: 1.8,
+      fontSize: '14px',
+      radius: 10
+    });
 
     const goBackTitle = () => {
       if (this.isLaunching) return;
@@ -873,8 +1036,7 @@ class MenuScene extends Phaser.Scene {
     navItems.push({ rect: backBtn, text: backTxt, onActivate: goBackTitle });
 
     makeSharpText(this, cx, 464, '🎮 Stick / Croix : Naviguer   |   × : Valider   |   ○ : Retour', {
-      fontSize: '11.5px', fontStyle: 'bold', color: '#c4b0ff',
-      stroke: '#06050c', strokeThickness: 2.5
+      fontSize: '12px', fontStyle: 'bold', color: '#d8cbff'
     }).setOrigin(0.5);
 
     this.menuNav = new GamepadMenuNavigator(this, navItems, {
@@ -931,12 +1093,20 @@ class IntroScene extends Phaser.Scene {
     drawCaveBackdrop(this, cx, cy, 0.48);
 
     makeSharpText(this, cx, 44, intro.header, {
-      fontSize: '20px', fontStyle: 'bold',
-      color: '#72efdd', stroke: '#070510', strokeThickness: 5
+      isTitle: true,
+      fontSize: '20px',
+      color: '#72efdd',
+      stroke: '#070510',
+      strokeThickness: 4
     }).setOrigin(0.5);
 
-    this.add.rectangle(cx, 208, 780, 232, 0x0d091f, 0.94)
-      .setStrokeStyle(2, 0x9d4edd);
+    makeHDPanel(this, cx, 208, 780, 232, {
+      topColor: '#160f30',
+      bottomColor: '#0b071a',
+      borderColor: '#9d4edd',
+      radius: 14,
+      alpha: 0.95
+    });
 
     if (this.textures.exists('portraits')) {
       fitSpriteHeight(this.add.sprite(cx - 310, 142, 'portraits', 0), PORTRAIT_TARGET_H);
@@ -945,26 +1115,26 @@ class IntroScene extends Phaser.Scene {
     }
 
     makeSharpText(this, cx - 245, 208, intro.text, {
-      fontSize: '15px', fontStyle: 'bold', color: '#ffffff',
+      fontSize: '15.5px', fontStyle: 'bold', color: '#ffffff',
       lineSpacing: 7, wordWrap: { width: 615 }
     }).setOrigin(0, 0.5);
 
-    const menuBtn = this.add.rectangle(cx - 205, 392, 230, 52, 0x18122e, 0.92)
-      .setStrokeStyle(2, 0x8b6fd6)
-      .setInteractive({ useHandCursor: true });
+    const { bg: menuBtn, txt: menuTxt } = makeHDButton(this, cx - 205, 392, 230, 52, '◀ MENU', {
+      topColor: '#231942',
+      bottomColor: '#120c24',
+      borderColor: '#8b6fd6',
+      textColor: '#e6dcff',
+      fontSize: '16px',
+      radius: 12
+    });
 
-    const menuTxt = makeSharpText(this, cx - 205, 392, '◀ MENU', {
-      fontSize: '16px', fontStyle: 'bold', color: '#e6dcff'
-    }).setOrigin(0.5);
-
-    const enterBtn = this.add.rectangle(cx + 125, 392, 340, 52, 0x6a1b9a, 0.96)
-      .setStrokeStyle(3, 0xe9d5ff)
-      .setInteractive({ useHandCursor: true });
-
-    const enterTxt = makeSharpText(this, cx + 125, 392, intro.enterLabel || '▶ ENTRER', {
-      fontSize: '17px', fontStyle: 'bold', color: '#ffffff',
-      stroke: '#120524', strokeThickness: 3
-    }).setOrigin(0.5);
+    const { bg: enterBtn, txt: enterTxt } = makeHDButton(this, cx + 125, 392, 340, 52, intro.enterLabel || '▶ ENTRER', {
+      topColor: '#8338ec',
+      bottomColor: '#4c1182',
+      borderColor: '#f3d9fa',
+      fontSize: '17px',
+      radius: 12
+    });
 
     const goMenu = () => {
       if (this.isEnteringLevel) return;
@@ -1192,8 +1362,14 @@ class LevelPlayScene extends Phaser.Scene {
     const cx = GAME_WIDTH / 2;
     const cy = GAME_HEIGHT / 2;
 
-    this.pauseBtn = this.add.rectangle(GAME_WIDTH - 58, 34, 104, 40, 0x241748, 0.98)
-      .setStrokeStyle(2.5, 0xe9d5ff)
+    this.pauseBtn = makeHDPanel(this, GAME_WIDTH - 58, 34, 104, 40, {
+      topColor: '#2e1c59',
+      bottomColor: '#190f33',
+      borderColor: '#e9d5ff',
+      borderWidth: 2,
+      radius: 10,
+      alpha: 0.96
+    })
       .setScrollFactor(0)
       .setDepth(110)
       .setInteractive(new Phaser.Geom.Rectangle(-10, -10, 124, 60), Phaser.Geom.Rectangle.Contains);
@@ -1203,8 +1379,7 @@ class LevelPlayScene extends Phaser.Scene {
     }
 
     this.pauseBtnText = makeSharpText(this, GAME_WIDTH - 58, 34, '❚❚ PAUSE', {
-      fontSize: '13px', fontStyle: 'bold', color: '#ffffff',
-      stroke: '#06050c', strokeThickness: 2.5
+      fontSize: '13px', fontStyle: 'bold', color: '#ffffff'
     }).setOrigin(0.5).setScrollFactor(0).setDepth(111);
 
     this.pauseBtn.on('pointerup', () => {
@@ -1219,37 +1394,50 @@ class LevelPlayScene extends Phaser.Scene {
       .setDepth(120)
       .setVisible(false);
 
-    this.pauseBox = this.add.rectangle(cx, cy, 380, 296, 0x100b26, 0.98)
-      .setStrokeStyle(3, 0x9d4edd)
+    this.pauseBox = makeHDPanel(this, cx, cy, 386, 302, {
+      topColor: '#181036',
+      bottomColor: '#0c071c',
+      borderColor: '#9d4edd',
+      borderWidth: 2.5,
+      radius: 16,
+      alpha: 0.98
+    })
       .setScrollFactor(0)
       .setDepth(121)
       .setVisible(false);
 
     this.pauseTitle = makeSharpText(this, cx, cy - 112, 'JEU EN PAUSE', {
-      fontSize: '21px', fontStyle: 'bold', color: '#72efdd',
-      stroke: '#06050c', strokeThickness: 3.5
+      isTitle: true,
+      fontSize: '21px',
+      color: '#72efdd'
     }).setOrigin(0.5).setScrollFactor(0).setDepth(122).setVisible(false);
 
     this.pauseModalElements = [this.pauseBackdrop, this.pauseBox, this.pauseTitle];
     const pauseNavItems = [];
 
-    const makeModalButton = (y, label, fillColor, borderColor, onClick) => {
-      const btnW = 310;
+    const makeModalButton = (y, label, topColor, bottomColor, borderColor, onClick) => {
+      const btnW = 314;
       const btnH = 44;
-      const btn = this.add.rectangle(cx, y, btnW, btnH, fillColor, 0.98)
-        .setStrokeStyle(2, borderColor)
+      const btn = makeHDPanel(this, cx, y, btnW, btnH, {
+        topColor,
+        bottomColor,
+        borderColor,
+        borderWidth: 2,
+        radius: 11,
+        alpha: 0.98
+      })
         .setScrollFactor(0)
         .setDepth(123)
         .setVisible(false)
         .setInteractive(new Phaser.Geom.Rectangle(0, 0, btnW, btnH), Phaser.Geom.Rectangle.Contains);
+      btn.hdRadius = 11;
 
       if (btn.input) {
         btn.input.cursor = 'pointer';
       }
 
       const txt = makeSharpText(this, cx, y, label, {
-        fontSize: '15px', fontStyle: 'bold', color: '#ffffff',
-        stroke: '#06050c', strokeThickness: 2.5
+        fontSize: '15px', fontStyle: 'bold', color: '#ffffff'
       }).setOrigin(0.5).setScrollFactor(0).setDepth(124).setVisible(false);
 
       const trigger = () => {
@@ -1265,23 +1453,21 @@ class LevelPlayScene extends Phaser.Scene {
       pauseNavItems.push({
         rect: btn,
         text: txt,
-        defaultStrokeWidth: 2,
-        defaultStrokeColor: borderColor,
         onActivate: trigger
       });
       return btn;
     };
 
-    makeModalButton(cy - 54, '▶ REPRENDRE', 0x2d1b69, 0xe9d5ff, () => {
+    makeModalButton(cy - 54, '▶ REPRENDRE', '#3b2485', '#21134f', '#e9d5ff', () => {
       this.setPaused(false);
     });
 
-    makeModalButton(cy - 2, '⚑ CHECKPOINT', 0x14365d, 0x72efdd, () => {
+    makeModalButton(cy - 2, '⚑ CHECKPOINT', '#194575', '#0f2947', '#72efdd', () => {
       this.setPaused(false);
       this.goToCheckpoint('Retour au checkpoint !');
     });
 
-    makeModalButton(cy + 50, '↺ REDÉMARRER LE NIVEAU', 0x5a189a, 0xe0aaff, () => {
+    makeModalButton(cy + 50, '↺ REDÉMARRER LE NIVEAU', '#7b2cbf', '#48127a', '#e0aaff', () => {
       if (this.isLeavingScene) return;
       this.isLeavingScene = true;
       this.isPaused = false;
@@ -1294,7 +1480,7 @@ class LevelPlayScene extends Phaser.Scene {
       });
     });
 
-    makeModalButton(cy + 102, '✕ QUITTER', 0x4a1525, 0xff758f, () => {
+    makeModalButton(cy + 102, '✕ QUITTER', '#691b32', '#3d0e1c', '#ff758f', () => {
       if (this.isLeavingScene) return;
       this.isLeavingScene = true;
       this.isPaused = false;
@@ -1390,24 +1576,34 @@ class LevelPlayScene extends Phaser.Scene {
     this.hudContainer = this.add.container(0, 0).setScrollFactor(0).setDepth(100);
 
     // --- 1. HAUT GAUCHE : PORTRAIT, NOM & CŒURS (x: 10 -> 218) ---
-    const cardBg = this.add.rectangle(114, 35, 208, 52, 0x140d28, 0.94)
-      .setStrokeStyle(2, 0xffbe0b);
+    const cardBg = makeHDPanel(this, 114, 35, 208, 52, {
+      topColor: '#211642',
+      bottomColor: '#100a24',
+      borderColor: '#ffbe0b',
+      radius: 11,
+      alpha: 0.95
+    });
 
-    this.heroPortraitFrame = this.add.rectangle(34, 35, 42, 42, 0x090514)
-      .setStrokeStyle(2, 0x72efdd);
+    this.heroPortraitFrame = makeHDPanel(this, 34, 35, 42, 42, {
+      topColor: '#140e29',
+      bottomColor: '#080512',
+      borderColor: '#72efdd',
+      borderWidth: 1.8,
+      radius: 8,
+      gloss: false
+    });
+
     this.heroPortrait = fitSpriteHeight(
       this.add.sprite(34, 35, 'portraits', cfg.initialPortrait || 0),
       HUD_PORTRAIT_TARGET_H
     );
 
-    this.heroNameText = makeSharpText(this, 62, 14, cfg.hudTitle || 'TIMIO', {
-      fontSize: '12.5px', fontStyle: 'bold', color: '#ffd166',
-      stroke: '#06050c', strokeThickness: 2.5
+    this.heroNameText = makeSharpText(this, 62, 13, cfg.hudTitle || 'TIMIO', {
+      fontSize: '13px', fontStyle: 'bold', color: '#ffd166'
     });
 
     const heartsLabel = makeSharpText(this, 62, 34, 'VIE :', {
-      fontSize: '11.5px', fontStyle: 'bold', color: '#ff758f',
-      stroke: '#06050c', strokeThickness: 2.5
+      fontSize: '12px', fontStyle: 'bold', color: '#ff758f'
     });
 
     this.heartSprites = [];
@@ -1418,30 +1614,48 @@ class LevelPlayScene extends Phaser.Scene {
 
     // --- 2. HAUT CENTRE : OBJECTIF (x: 224 -> 564) ---
     const objCenterX = 394;
-    const objBg = this.add.rectangle(objCenterX, 35, 340, 52, 0x140d28, 0.94)
-      .setStrokeStyle(2, 0xffbe0b);
-    const objHeader = makeSharpText(this, objCenterX, 17, '◆ OBJECTIF ◆', {
-      fontSize: '10.5px', fontStyle: 'bold', color: '#ffd166',
-      stroke: '#06050c', strokeThickness: 2.5
+    const objBg = makeHDPanel(this, objCenterX, 35, 340, 52, {
+      topColor: '#211642',
+      bottomColor: '#100a24',
+      borderColor: '#ffbe0b',
+      radius: 11,
+      alpha: 0.95
+    });
+
+    const objHeader = makeSharpText(this, objCenterX, 16, '◆ OBJECTIF ◆', {
+      fontSize: '10.5px', fontStyle: 'bold', color: '#ffd166'
     }).setOrigin(0.5);
 
-    this.objectiveText = makeSharpText(this, objCenterX, 38, cfg.initialObjective || '', {
-      fontSize: '12px', fontStyle: 'bold', color: '#ffffff',
-      stroke: '#06050c', strokeThickness: 2.5,
+    this.objectiveText = makeSharpText(this, objCenterX, 37, cfg.initialObjective || '', {
+      fontSize: '12.5px', fontStyle: 'bold', color: '#ffffff',
       align: 'center',
       wordWrap: { width: 324 }
     }).setOrigin(0.5);
 
     // --- 3A. HAUT DROITE (MODE AQUATIQUE) : OXYGÈNE (x: 570 -> 738) ---
     const rightCenterX = 654;
-    this.oxygenPanel = this.add.rectangle(rightCenterX, 35, 168, 52, 0x140d28, 0.94)
-      .setStrokeStyle(2, 0x72efdd).setVisible(false);
-    this.oxygenLabel = makeSharpText(this, rightCenterX, 18, 'OXYGÈNE', {
-      fontSize: '11.5px', fontStyle: 'bold', color: '#72efdd',
-      stroke: '#06050c', strokeThickness: 2.5
+    this.oxygenPanel = makeHDPanel(this, rightCenterX, 35, 168, 52, {
+      topColor: '#162642',
+      bottomColor: '#0b1426',
+      borderColor: '#72efdd',
+      radius: 11,
+      alpha: 0.95
+    }).setVisible(false);
+
+    this.oxygenLabel = makeSharpText(this, rightCenterX, 17, 'OXYGÈNE', {
+      fontSize: '11.5px', fontStyle: 'bold', color: '#72efdd'
     }).setOrigin(0.5).setVisible(false);
-    this.oxygenBg = this.add.rectangle(rightCenterX, 41, 140, 10, 0x090514)
-      .setStrokeStyle(1.5, 0x4a3b78).setVisible(false);
+
+    this.oxygenBg = makeHDPanel(this, rightCenterX, 41, 140, 10, {
+      topColor: '#090514',
+      bottomColor: '#090514',
+      borderColor: '#4a3b78',
+      borderWidth: 1.5,
+      radius: 5,
+      gloss: false,
+      innerGlow: false
+    }).setVisible(false);
+
     this.oxygenBar = this.add.rectangle(rightCenterX - 68, 41, 136, 6, 0x72efdd)
       .setOrigin(0, 0.5).setVisible(false);
 
@@ -1451,14 +1665,28 @@ class LevelPlayScene extends Phaser.Scene {
     this.progBarStartX = barStartX;
     this.progBarMaxW = barWidth;
 
-    this.progressPanel = this.add.rectangle(rightCenterX, 35, 168, 52, 0x140d28, 0.94)
-      .setStrokeStyle(2, 0xffbe0b).setVisible(false);
-    this.progText = makeSharpText(this, rightCenterX, 18, 'DISTANCE : 0%', {
-      fontSize: '11.5px', fontStyle: 'bold', color: '#ffd166',
-      stroke: '#06050c', strokeThickness: 2.5
+    this.progressPanel = makeHDPanel(this, rightCenterX, 35, 168, 52, {
+      topColor: '#211642',
+      bottomColor: '#100a24',
+      borderColor: '#ffbe0b',
+      radius: 11,
+      alpha: 0.95
+    }).setVisible(false);
+
+    this.progText = makeSharpText(this, rightCenterX, 17, 'DISTANCE : 0%', {
+      fontSize: '11.5px', fontStyle: 'bold', color: '#ffd166'
     }).setOrigin(0.5).setVisible(false);
-    this.progBarBg = this.add.rectangle(barStartX + barWidth / 2, 41, barWidth, 8, 0x090514)
-      .setStrokeStyle(1.5, 0x4a3b78).setVisible(false);
+
+    this.progBarBg = makeHDPanel(this, barStartX + barWidth / 2, 41, barWidth, 8, {
+      topColor: '#090514',
+      bottomColor: '#090514',
+      borderColor: '#4a3b78',
+      borderWidth: 1.5,
+      radius: 4,
+      gloss: false,
+      innerGlow: false
+    }).setVisible(false);
+
     this.progBar = this.add.rectangle(barStartX, 41, 0, 6, 0x72efdd)
       .setOrigin(0, 0.5).setVisible(false);
 
@@ -1484,26 +1712,40 @@ class LevelPlayScene extends Phaser.Scene {
       this.setProgressBarVisible(true);
     }
 
-    // --- BOÎTE DE DIALOGUE ---
+    // --- BOÎTE DE DIALOGUE HD ---
     const nextHint = this.isMobile ? '[Touchez ▶]' : '[Clic / ESPACE / × ▶]';
     this.dialogueBox = this.add.container(GAME_WIDTH / 2, 146).setScrollFactor(0).setDepth(105).setVisible(false);
-    const dBg = this.add.rectangle(0, 0, 790, 114, 0x0d091f, 0.98).setStrokeStyle(2.5, 0x9d4edd);
-    const pBg = this.add.rectangle(-342, 0, 72, 72, 0x1d163d).setStrokeStyle(2, 0x72efdd);
+
+    const dBg = makeHDPanel(this, 0, 0, 790, 114, {
+      topColor: '#191138',
+      bottomColor: '#0b071a',
+      borderColor: '#9d4edd',
+      borderWidth: 2.5,
+      radius: 15,
+      alpha: 0.97
+    });
+
+    const pBg = makeHDPanel(this, -342, 0, 74, 74, {
+      topColor: '#251c4f',
+      bottomColor: '#120d29',
+      borderColor: '#72efdd',
+      borderWidth: 2,
+      radius: 12,
+      gloss: false
+    });
+
     this.dPortrait = fitSpriteHeight(this.add.sprite(-342, 0, 'portraits', 0), PORTRAIT_TARGET_H);
 
-    this.dSpeaker = makeSharpText(this, -292, -44, '', {
-      fontSize: '16px', fontStyle: 'bold', color: '#72efdd',
-      stroke: '#06050c', strokeThickness: 3
+    this.dSpeaker = makeSharpText(this, -290, -45, '', {
+      fontSize: '16.5px', fontStyle: 'bold', color: '#72efdd'
     });
-    this.dText = makeSharpText(this, -292, -20, '', {
+    this.dText = makeSharpText(this, -290, -21, '', {
       fontSize: '15px', fontStyle: 'bold', color: '#ffffff',
-      stroke: '#06050c', strokeThickness: 2.5,
       lineSpacing: 4,
       wordWrap: { width: 655 }
     });
-    this.dNext = makeSharpText(this, 376, 40, nextHint, {
-      fontSize: '14px', fontStyle: 'bold', color: '#e0cfff',
-      stroke: '#06050c', strokeThickness: 2.5
+    this.dNext = makeSharpText(this, 374, 41, nextHint, {
+      fontSize: '13.5px', fontStyle: 'bold', color: '#e0cfff'
     }).setOrigin(1, 0.5);
 
     dBg.setInteractive().on('pointerup', () => {
@@ -1590,37 +1832,48 @@ class LevelPlayScene extends Phaser.Scene {
     this.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x05040c, 0.86)
       .setScrollFactor(0).setDepth(130);
 
-    this.add.rectangle(cx, cy, 500, 246, 0x160924, 0.98)
-      .setStrokeStyle(3, 0xff3b5c)
-      .setScrollFactor(0).setDepth(131);
+    makeHDPanel(this, cx, cy, 504, 250, {
+      topColor: '#260e38',
+      bottomColor: '#12061c',
+      borderColor: '#ff3b5c',
+      borderWidth: 2.8,
+      radius: 16,
+      alpha: 0.98
+    }).setScrollFactor(0).setDepth(131);
 
     makeSharpText(this, cx, cy - 78, 'PLUS DE VIES !', {
-      fontSize: '28px', fontStyle: 'bold', color: '#ff595e',
-      stroke: '#06050c', strokeThickness: 4
+      isTitle: true,
+      fontSize: '27px',
+      color: '#ff595e'
     }).setOrigin(0.5).setScrollFactor(0).setDepth(132);
 
     makeSharpText(this, cx, cy - 22, 'Tu as perdu tes 3 cœurs...\nAppuie sur × ou clique pour recommencer.', {
-      fontSize: '14.5px', fontStyle: 'bold', color: '#ffffff',
-      align: 'center', lineSpacing: 6,
-      stroke: '#06050c', strokeThickness: 2.5
+      fontSize: '15px', fontStyle: 'bold', color: '#ffffff',
+      align: 'center', lineSpacing: 6
     }).setOrigin(0.5).setScrollFactor(0).setDepth(132);
 
     const btnW = 330;
     const btnH = 52;
     const btnY = cy + 62;
-    const restartBtn = this.add.rectangle(cx, btnY, btnW, btnH, 0x6a1b9a, 0.98)
-      .setStrokeStyle(2.5, 0xe9d5ff)
+    const restartBtn = makeHDPanel(this, cx, btnY, btnW, btnH, {
+      topColor: '#8338ec',
+      bottomColor: '#4c1182',
+      borderColor: '#f3d9fa',
+      borderWidth: 2.2,
+      radius: 13,
+      alpha: 0.98
+    })
       .setScrollFactor(0)
       .setDepth(133)
       .setInteractive(new Phaser.Geom.Rectangle(0, 0, btnW, btnH), Phaser.Geom.Rectangle.Contains);
+    restartBtn.hdRadius = 13;
 
     if (restartBtn.input) {
       restartBtn.input.cursor = 'pointer';
     }
 
     const restartTxt = makeSharpText(this, cx, btnY, '↺ RECOMMENCER LE NIVEAU', {
-      fontSize: '16px', fontStyle: 'bold', color: '#ffffff',
-      stroke: '#120524', strokeThickness: 3
+      fontSize: '16px', fontStyle: 'bold', color: '#ffffff'
     }).setOrigin(0.5).setScrollFactor(0).setDepth(134);
 
     const confirmRestart = () => {
@@ -1753,12 +2006,18 @@ class LevelPlayScene extends Phaser.Scene {
     this.joystickPointerId = null;
 
     if (!this.isMobile) {
-      this.add.rectangle(GAME_WIDTH - 320, GAME_HEIGHT - 22, 620, 28, 0x090717, 0.88)
-        .setStrokeStyle(1.5, 0x7b2cbf, 0.85)
-        .setScrollFactor(0).setDepth(uiDepth);
+      makeHDPanel(this, GAME_WIDTH - 320, GAME_HEIGHT - 22, 620, 30, {
+        topColor: '#181133',
+        bottomColor: '#090617',
+        borderColor: '#7b2cbf',
+        borderWidth: 1.5,
+        radius: 9,
+        alpha: 0.90,
+        gloss: false
+      }).setScrollFactor(0).setDepth(uiDepth);
 
       this.controlsHintText = makeSharpText(this, GAME_WIDTH - 320, GAME_HEIGHT - 22, '◀ ▶ / Stick | × Saut | □ Action | △ Ultime | 🎮 Appuie sur PS / ×', {
-        fontSize: '11.5px', fontStyle: 'bold', color: '#ffffff'
+        fontSize: '12px', fontStyle: 'bold', color: '#f2ebff'
       }).setOrigin(0.5).setScrollFactor(0).setDepth(uiDepth + 1);
       return;
     }
@@ -1790,8 +2049,6 @@ class LevelPlayScene extends Phaser.Scene {
         fontSize: '12.5px',
         fontStyle: 'bold',
         color: '#ffffff',
-        stroke: '#06050c',
-        strokeThickness: 2.5,
         align: 'center'
       }).setOrigin(0.5).setScrollFactor(0).setDepth(uiDepth + 1).setAlpha(1);
     });
@@ -2402,14 +2659,24 @@ class VictoryScene extends Phaser.Scene {
     fitSpriteHeight(this.add.sprite(cx + 90, GAME_HEIGHT - 102, 'celes', 0), 76);
 
     makeSharpText(this, cx, 46, victoryCfg.title, {
-      fontSize: '26px', fontStyle: 'bold',
-      color: '#72efdd', stroke: '#090717', strokeThickness: 6
+      isTitle: true,
+      fontSize: '25px',
+      color: '#72efdd',
+      stroke: '#090717',
+      strokeThickness: 4
     }).setOrigin(0.5);
 
-    this.add.rectangle(cx, 176, 760, 146, 0x100c24, 0.92).setStrokeStyle(2.5, 0x72efdd);
+    makeHDPanel(this, cx, 176, 760, 146, {
+      topColor: '#161033',
+      bottomColor: '#0b081c',
+      borderColor: '#72efdd',
+      borderWidth: 2.5,
+      radius: 15,
+      alpha: 0.94
+    });
+
     makeSharpText(this, cx, 176, victoryCfg.text, {
-      fontSize: '15px', fontStyle: 'bold', color: '#ffffff',
-      stroke: '#06050c', strokeThickness: 2,
+      fontSize: '15.5px', fontStyle: 'bold', color: '#ffffff',
       align: 'center', lineSpacing: 5, wordWrap: { width: 720 }
     }).setOrigin(0.5);
 
@@ -2429,63 +2696,68 @@ class VictoryScene extends Phaser.Scene {
     const btnY = 294;
 
     if (nextLevel) {
-      const nextBtn = this.add.rectangle(cx, btnY, 360, 52, 0x6a1b9a, 0.98)
-        .setStrokeStyle(3, 0x72efdd)
-        .setInteractive({ useHandCursor: true });
-
-      const nextTxt = makeSharpText(this, cx, btnY, victoryCfg.nextLabel || `▶ ${nextLevel.menuLabel.toUpperCase()}`, {
-        fontSize: '16px', fontStyle: 'bold', color: '#ffffff',
-        stroke: '#120524', strokeThickness: 3
-      }).setOrigin(0.5);
+      const { bg: nextBtn, txt: nextTxt } = makeHDButton(this, cx, btnY, 360, 52, victoryCfg.nextLabel || `▶ ${nextLevel.menuLabel.toUpperCase()}`, {
+        topColor: '#8338ec',
+        bottomColor: '#4c1182',
+        borderColor: '#72efdd',
+        borderWidth: 2.5,
+        fontSize: '16px',
+        radius: 13
+      });
 
       const goNext = () => navigateTo('IntroScene', { levelId: nextLevel.id });
       nextBtn.on('pointerup', goNext);
       navItems.push({ rect: nextBtn, text: nextTxt, onActivate: goNext });
 
-      const replayBtn = this.add.rectangle(cx - 125, 356, 220, 40, 0x1d1438, 0.95)
-        .setStrokeStyle(2, 0xe0aaff)
-        .setInteractive({ useHandCursor: true });
-
-      const replayTxt = makeSharpText(this, cx - 125, 356, victoryCfg.replayLabel || '↺ REJOUER', {
-        fontSize: '14px', fontStyle: 'bold', color: '#ffffff'
-      }).setOrigin(0.5);
+      const { bg: replayBtn, txt: replayTxt } = makeHDButton(this, cx - 125, 356, 220, 40, victoryCfg.replayLabel || '↺ REJOUER', {
+        topColor: '#281c4d',
+        bottomColor: '#150e2b',
+        borderColor: '#e0aaff',
+        borderWidth: 2,
+        fontSize: '14px',
+        radius: 10
+      });
 
       const goReplay = () => navigateTo('IntroScene', { levelId: lvl.id });
       replayBtn.on('pointerup', goReplay);
       navItems.push({ rect: replayBtn, text: replayTxt, onActivate: goReplay });
 
-      const menuBtn = this.add.rectangle(cx + 125, 356, 220, 40, 0x18122e, 0.95)
-        .setStrokeStyle(2, 0x8b6fd6)
-        .setInteractive({ useHandCursor: true });
-
-      const menuTxt = makeSharpText(this, cx + 125, 356, '☰ MENU', {
-        fontSize: '14px', fontStyle: 'bold', color: '#e6dcff'
-      }).setOrigin(0.5);
+      const { bg: menuBtn, txt: menuTxt } = makeHDButton(this, cx + 125, 356, 220, 40, '☰ MENU', {
+        topColor: '#231942',
+        bottomColor: '#120c24',
+        borderColor: '#8b6fd6',
+        textColor: '#e6dcff',
+        borderWidth: 2,
+        fontSize: '14px',
+        radius: 10
+      });
 
       const goMenu = () => navigateTo('MenuScene');
       menuBtn.on('pointerup', goMenu);
       navItems.push({ rect: menuBtn, text: menuTxt, onActivate: goMenu });
     } else {
-      const replayBtn = this.add.rectangle(cx - 135, btnY, 240, 50, 0x5a189a, 0.98)
-        .setStrokeStyle(3, 0xe0aaff)
-        .setInteractive({ useHandCursor: true });
-
-      const replayTxt = makeSharpText(this, cx - 135, btnY, victoryCfg.replayLabel || '↺ REJOUER', {
-        fontSize: '16px', fontStyle: 'bold', color: '#ffffff',
-        stroke: '#120524', strokeThickness: 3
-      }).setOrigin(0.5);
+      const { bg: replayBtn, txt: replayTxt } = makeHDButton(this, cx - 135, btnY, 240, 50, victoryCfg.replayLabel || '↺ REJOUER', {
+        topColor: '#7b2cbf',
+        bottomColor: '#48127a',
+        borderColor: '#e0aaff',
+        borderWidth: 2.5,
+        fontSize: '16px',
+        radius: 12
+      });
 
       const goReplay = () => navigateTo('IntroScene', { levelId: lvl.id });
       replayBtn.on('pointerup', goReplay);
       navItems.push({ rect: replayBtn, text: replayTxt, onActivate: goReplay });
 
-      const menuBtn = this.add.rectangle(cx + 135, btnY, 240, 50, 0x18122e, 0.95)
-        .setStrokeStyle(2, 0x8b6fd6)
-        .setInteractive({ useHandCursor: true });
-
-      const menuTxt = makeSharpText(this, cx + 135, btnY, '☰ MENU', {
-        fontSize: '16px', fontStyle: 'bold', color: '#e6dcff'
-      }).setOrigin(0.5);
+      const { bg: menuBtn, txt: menuTxt } = makeHDButton(this, cx + 135, btnY, 240, 50, '☰ MENU', {
+        topColor: '#231942',
+        bottomColor: '#120c24',
+        borderColor: '#8b6fd6',
+        textColor: '#e6dcff',
+        borderWidth: 2,
+        fontSize: '16px',
+        radius: 12
+      });
 
       const goMenu = () => navigateTo('MenuScene');
       menuBtn.on('pointerup', goMenu);

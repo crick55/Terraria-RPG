@@ -47,42 +47,113 @@ registerLevel({
         {
           speaker: 'LE GRAND MAÎTRE',
           color: '#ffd166',
-          text: "Sans lui, un dôme magique nous retient prisonniers. Vous seuls, en tant que Terriens, pouvez le traverser !"
+          text: "Sans lui, un dôme magique nous retient prisonniers. En retrouvant les 4 fragments du Codex, vous pourrez nous aider."
+        },
+        {
+          speaker: 'LE GRAND MAÎTRE',
+          color: '#ffd166',
+          text: "Je vous présente Griffin ! Experte en magie et en survie, elle connaît presque tous les secrets de Terraria. Le devoir m'appelle !"
+        },
+        {
+          speaker: 'NARRATION',
+          color: '#d8cbff',
+          text: "Émerveillés par la pièce, Galathéa touche un livre qui lui souffle de la suie au visage. Ses amis se retiennent de rire."
         },
         {
           speaker: 'GALATHÉA',
           portraitFrame: 2,
           color: '#ff9ebb',
-          text: "Mais nous ne sommes que trois face à toute une armée ! Comment pourrait-on vous aider ?"
+          text: "Ça commence bien !"
         },
         {
-          speaker: 'LE GRAND MAÎTRE',
+          speaker: 'GRIFFINE',
           color: '#ffd166',
-          text: "En retrouvant les 4 fragments du Codex. Avant de partir, entrez dans l'arène pour prendre vos armes en main !"
+          text: "On va vous proposer de choisir un objet magique, mais choisissez bien, vous ne pourrez en avoir qu'un chacun !"
+        },
+        {
+          speaker: 'GALATHÉA',
+          portraitFrame: 2,
+          color: '#ff9ebb',
+          text: "Bon les amis, je vous propose qu'on prenne quelques minutes pour y réfléchir !"
         }
       ]
     },
     {
-      title: 'LA SALLE D\'ARMES DU PALAIS',
+      title: 'LA SALLE DES RELIQUES — ISEULT & CATALINA',
       imageKey: 'cine_armes',
       lines: [
         {
-          speaker: 'TIMIO',
-          portraitFrame: 0,
-          color: '#72efdd',
-          text: "Ces doubles pointes à rubis verts reliées par une chaîne sont légères et redoutables à mi-distance."
+          speaker: 'NARRATION',
+          color: '#d8cbff',
+          text: "Conduits dans une salle encore plus belle, ils découvrent trois jeunes femmes. L'une s'avance vers Galathéa, tandis qu'Iseult rejoint Célès."
+        },
+        {
+          speaker: 'ISEULT',
+          color: '#e0aaff',
+          text: "Spécialiste de l'âme et de l'esprit, je te propose ceci : la dague de vérité, le bracelet de l'esprit, ou le diadème de raison."
         },
         {
           speaker: 'CÉLÈS',
           portraitFrame: 1,
           color: '#e0aaff',
-          text: "Une dague vive à lancer pour moi. Pas encore besoin de pousser les pouvoirs à fond pendant l'entraînement."
+          text: "Le choix n'est pas simple du tout... Je choisis le bracelet."
+        },
+        {
+          speaker: 'GRIFFINE',
+          color: '#ffd166',
+          text: "Tu as le choix entre un collier qui te permet de comprendre le langage de la faune, un talisman pour devenir invisible ou des graines de lumière pour vaincre des monstres de l'ombre."
+        },
+        {
+          speaker: 'GALATHÉA',
+          portraitFrame: 2,
+          color: '#ff9ebb',
+          text: "Je choisis le collier qui permet de comprendre la faune ! J'adore les animaux, surtout les cerfs !"
+        },
+        {
+          speaker: 'TIMIO',
+          portraitFrame: 0,
+          color: '#72efdd',
+          text: "Catalina s'approche de moi avec un seul objet ? Mais pourquoi qu'un seul ? C'est de la triche !"
+        },
+        {
+          speaker: 'CATALINA',
+          color: '#72efdd',
+          text: "La Pierre de l'Esprit : voir et contrôler ce qui nous entoure. Elle vaut plus que votre vie, prenez-en soin !"
+        },
+        {
+          speaker: 'TIMIO',
+          portraitFrame: 0,
+          color: '#72efdd',
+          text: "Ah d'accord, ça me va du coup... vu que j'ai pas trop le choix... mais ça a l'air sympa cette petite pierre blanche."
+        },
+        {
+          speaker: 'NARRATION',
+          color: '#d8cbff',
+          text: "Catalina pose la pierre sur le front de Timio : une lumière bleue et blanche envahit la pièce, puis la pierre disparaît de sa main."
+        },
+        {
+          speaker: 'TIMIO',
+          portraitFrame: 0,
+          color: '#72efdd',
+          text: "Euuuh, elle est où la pierre ?... Elle est... en moi ? Coooooooool, comme ça je la perdrais pas."
         },
         {
           speaker: 'GALATHÉA',
           portraitFrame: 2,
           color: '#ff9ebb',
           text: "Wahou, cette arbalète est superbe ! Et promis, je mets de vraies bottes avant l'expédition !"
+        },
+        {
+          speaker: 'CÉLÈS',
+          portraitFrame: 1,
+          color: '#e0aaff',
+          text: "Je prends la dague. Mes ennemis n'auront qu'à bien se tenir !"
+        },
+        {
+          speaker: 'TIMIO',
+          portraitFrame: 0,
+          color: '#72efdd',
+          text: "Je prends les chaînes aux pointes serties de rubis ! Je vais pouvoir les attaquer ou me balancer à la Spider-Man !"
         }
       ]
     }

@@ -76,7 +76,7 @@ registerLevel({
           speaker: 'CÉLÈS',
           portraitFrame: 1,
           color: '#e0aaff',
-          text: "Une dague vive pour moi, et mon Bracelet de l'Esprit me permet de filer entre les gardes."
+          text: "Une dague vive à lancer pour moi. Pas encore besoin de pousser les pouvoirs à fond pendant l'entraînement."
         },
         {
           speaker: 'GALATHÉA',
@@ -108,7 +108,6 @@ registerLevel({
     scene.levelState.waveSpawning = false;
     scene.levelState.waveCleared = false;
     scene.levelState.lastAttackTime = 0;
-    scene.levelState.dashUntil = 0;
     scene.levelState.enemies = scene.physics.add.group();
     scene.levelState.projectiles = scene.physics.add.group();
     scene.levelState.slashGraphics = scene.add.graphics().setDepth(18);
@@ -125,17 +124,8 @@ registerLevel({
 
   onUltimate(scene) {
     if (!scene.levelState.heroChosen || scene.dialogueActive) return;
-    const now = scene.time.now;
-    if (scene.levelState.selectedHero === 'celes') {
-      scene.levelState.dashUntil = now + 380;
-      scene.invulnerableUntil = Math.max(scene.invulnerableUntil, now + 450);
-      const dir = scene.player.flipX ? -1 : 1;
-      scene.player.setVelocityX(dir * 440);
-      sfx.flash();
-      scene.objectiveText.setText("Célès — Spiritus Evasio ! (Esquive fantôme)");
-    } else {
-      performHeroAttack(scene);
-    }
+    sfx.locked();
+    scene.objectiveText.setText("Les pouvoirs ultimes ne sont pas encore débloqués — utilise ton attaque principale !");
   },
 
   onUpdate(scene, time, delta, isDialogue) {
@@ -146,18 +136,13 @@ registerLevel({
       st.slashGraphics.clear();
       const dir = scene.player.flipX ? -1 : 1;
       if (st.activeChainAnimUntil && time < st.activeChainAnimUntil) {
-        const reach = 92;
+        const reach = 98;
         const tipX = scene.player.x + dir * reach;
         const tipY = scene.player.y - 4;
         st.slashGraphics.lineStyle(2.5, 0x72efdd, 0.95);
         st.slashGraphics.lineBetween(scene.player.x, tipY, tipX, tipY);
         st.slashGraphics.fillStyle(0x2ec4b6, 1);
         st.slashGraphics.fillCircle(tipX, tipY, 7);
-      } else if (st.activeSlashUntil && time < st.activeSlashUntil) {
-        const arcX = scene.player.x + dir * 36;
-        const arcY = scene.player.y - 4;
-        st.slashGraphics.lineStyle(4, 0xffe66d, 0.95);
-        st.slashGraphics.strokeCircle(arcX, arcY, 22);
       }
     }
 
@@ -188,8 +173,7 @@ registerLevel({
           enemy.anims.play('brutus_charge', true);
         }
 
-        const isDashing = time < st.dashUntil;
-        if (!isDashing && Phaser.Geom.Intersects.RectangleToRectangle(scene.player.getBounds(), enemy.getBounds())) {
+        if (Phaser.Geom.Intersects.RectangleToRectangle(scene.player.getBounds(), enemy.getBounds())) {
           scene.respawnAtCheckpoint("Un soldat d'entraînement t'a touché !");
         }
       });
@@ -239,7 +223,7 @@ function openHeroSelectionModal(scene) {
     alpha: 0.98
   });
 
-  const title = makeSharpText(scene, cx, cy - 112, 'CHOISIS TON HÉROS POUR L\'ENTRAÎNEMENT', {
+  const title = makeSharpText(scene, cx, cy - 112, "CHOISIS TON HÉROS POUR L'ENTRAÎNEMENT", {
     isTitle: true,
     fontSize: '20px',
     color: '#72efdd'
@@ -251,8 +235,8 @@ function openHeroSelectionModal(scene) {
       frame: 0,
       x: cx - 225,
       name: 'TIMIO',
-      weapon: 'Lames à chaîne',
-      desc: 'Portée moyenne\nRubis verts',
+      weapon: 'Chaînes à rubis',
+      desc: 'Portée moyenne\n2 dégâts / coup',
       color: '#72efdd'
     },
     {
@@ -261,7 +245,7 @@ function openHeroSelectionModal(scene) {
       x: cx,
       name: 'GALATHÉA',
       weapon: 'Arbalète',
-      desc: 'Tir à distance\nCarreaux rapides',
+      desc: 'Tir à distance\n1 dégât / carreau',
       color: '#ff9ebb'
     },
     {
@@ -269,8 +253,8 @@ function openHeroSelectionModal(scene) {
       frame: 1,
       x: cx + 225,
       name: 'CÉLÈS',
-      weapon: 'Dague + Esprit',
-      desc: 'Corps-à-corps vif\nDash fantôme (F)',
+      weapon: 'Lancé de dague',
+      desc: 'Projectile vif\n2 dégâts / dague',
       color: '#e0aaff'
     }
   ];
@@ -346,7 +330,11 @@ function spawnTrainingWave(scene, waveNum) {
     const guard = st.enemies.create(spawnX, scene.floorY - 46, 'brutus', 0);
     fitSpriteHeight(guard, BRUTUS_TARGET_H * 0.85);
     guard.setCollideWorldBounds(true);
-    guard.setData('hp', waveNum >= 3 && i === 0 ? 2 : 1);
+
+    // Garde de base : 3 PV (3 carreaux d'arbalète, ou 2 coups de chaînes / dagues)
+    // Soldat renforcé à partir de la vague 3 : 6 PV
+    const baseHp = waveNum >= 3 && i === 0 ? 6 : 3;
+    guard.setData('hp', baseHp);
     guard.setData('speed', speed);
     scene.physics.add.collider(guard, scene.platforms);
   }
@@ -374,14 +362,14 @@ function performHeroAttack(scene) {
   if (st.selectedHero === 'galathea') {
     sfx.throwShoe();
     const bolt = st.projectiles.create(scene.player.x + dir * 24, scene.player.y - 4, 'shoe');
-    bolt.setVelocityX(dir * 520);
+    bolt.setVelocityX(dir * 540);
     bolt.setFlipX(dir < 0);
     bolt.body.setAllowGravity(false);
 
     scene.physics.add.overlap(bolt, st.enemies, (proj, enemy) => {
       if (!proj.active || !enemy.active) return;
       proj.destroy();
-      damageGuard(enemy, 1);
+      damageGuard(enemy, 1); // 1 dégât -> 3 carreaux pour un garde à 3 PV
     });
     return;
   }
@@ -394,21 +382,24 @@ function performHeroAttack(scene) {
     st.enemies.getChildren().forEach((enemy) => {
       if (!enemy.active) return;
       if (Math.abs(enemy.x - hitCenterX) <= reach * 0.65 && Math.abs(enemy.y - scene.player.y) <= 52) {
-        damageGuard(enemy, 1);
+        damageGuard(enemy, 2); // 2 dégâts -> 2 coups pour un garde à 3 PV
       }
     });
     return;
   }
 
-  // Célès : dague vive au corps-à-corps
-  sfx.blip();
-  st.activeSlashUntil = now + 150;
-  const hitCenterX = scene.player.x + dir * 38;
-  st.enemies.getChildren().forEach((enemy) => {
-    if (!enemy.active) return;
-    if (Math.abs(enemy.x - hitCenterX) <= 46 && Math.abs(enemy.y - scene.player.y) <= 48) {
-      damageGuard(enemy, 1);
-    }
+  // Célès : lancé de dague rapide (2 dégâts -> 2 dagues pour un garde à 3 PV)
+  sfx.throwShoe();
+  const dagger = st.projectiles.create(scene.player.x + dir * 22, scene.player.y - 4, 'sparkle');
+  dagger.setDisplaySize(16, 8);
+  dagger.setTint(0xe0aaff);
+  dagger.setVelocityX(dir * 580);
+  dagger.body.setAllowGravity(false);
+
+  scene.physics.add.overlap(dagger, st.enemies, (proj, enemy) => {
+    if (!proj.active || !enemy.active) return;
+    proj.destroy();
+    damageGuard(enemy, 2);
   });
 }
 

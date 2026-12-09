@@ -545,6 +545,10 @@ class BootScene extends Phaser.Scene {
     this.load.image('timio_coccinelle_raw', './images/jeu/level2/timio_coccinelle_sheet.png');
     this.load.image('wild_ladybugs_sheet', './images/jeu/level2/wild_ladybugs_sheet.png');
     this.load.image('octavius_portrait_raw', './images/jeu/level2/octavius_portrait.jpg');
+
+    // Cinématiques du Niveau 3 (Illustrations Pixel Art)
+    this.load.image('cine_grand_maitre', './images/jeu/level3/cinematique_grand_maitre.jpg');
+    this.load.image('cine_armes', './images/jeu/level3/cinematique_armes.jpg');
   }
 
   create() {
@@ -583,13 +587,13 @@ class BootScene extends Phaser.Scene {
   }
 
   applyPixelArtFilter() {
-    // Conserve un rendu Pixel Art bien net uniquement sur les sprites et tuiles du monde
     const pixelKeys = [
       'timio', 'galathea', 'celes', 'brutus',
       'timio_coccinelle_raw', 'wild_ladybugs_sheet',
       'grotte_tiles', 'rock_top', 'rock_deep', 'rune_wall',
       'ladder_step', 'switch_off', 'switch_on', 'shoe',
-      'cave_door_closed', 'cave_door_open'
+      'cave_door_closed', 'cave_door_open',
+      'cine_grand_maitre', 'cine_armes'
     ];
     pixelKeys.forEach(key => {
       if (this.textures.exists(key)) {
@@ -699,7 +703,6 @@ class BootScene extends Phaser.Scene {
         ctx.closePath();
       };
 
-      // Ombre portée douce
       ctx.save();
       ctx.shadowColor = 'rgba(0, 0, 0, 0.65)';
       ctx.shadowBlur = 5;
@@ -709,7 +712,6 @@ class BootScene extends Phaser.Scene {
       ctx.fill();
       ctx.restore();
 
-      // Remplissage avec dégradé bombé
       drawHeartPath();
       const grad = ctx.createRadialGradient(23, 18, 3, 32, 30, 32);
       if (isFull) {
@@ -725,12 +727,10 @@ class BootScene extends Phaser.Scene {
       ctx.fillStyle = grad;
       ctx.fill();
 
-      // Contour net
       ctx.lineWidth = 3;
       ctx.strokeStyle = isFull ? '#ffd6e0' : '#4a3b78';
       ctx.stroke();
 
-      // Reflet glossy sur le lobe gauche
       if (isFull) {
         ctx.save();
         ctx.beginPath();
@@ -823,7 +823,7 @@ class TitleScene extends Phaser.Scene {
       }
     }
 
-    // Bandeau titre compact au niveau des pieds du petit garçon (libère tous les visages)
+    // Bandeau titre compact au niveau des pieds du petit garçon
     makeHDPanel(this, cx, 404, 540, 44, {
       topColor: '#190f36',
       bottomColor: '#0a0617',
@@ -887,6 +887,7 @@ class TitleScene extends Phaser.Scene {
     }
   }
 }
+
 // =========================================================
 // SCÈNE 2B : MENU PRINCIPAL DYNAMIQUE (LIT TERRARIA_LEVELS)
 // =========================================================
@@ -1159,7 +1160,12 @@ class IntroScene extends Phaser.Scene {
       sfx.blip();
       this.time.delayedCall(15, () => {
         if (this.sys && this.sys.isActive()) {
-          this.scene.start('LevelPlayScene', { levelId: lvl.id });
+          // Si le niveau possède une cinématique d'intro (images + bulles), on la joue avant le niveau
+          if (Array.isArray(lvl.cutscenes) && lvl.cutscenes.length > 0 && this.scene.get('CutsceneScene')) {
+            this.scene.start('CutsceneScene', { levelId: lvl.id });
+          } else {
+            this.scene.start('LevelPlayScene', { levelId: lvl.id });
+          }
         }
       });
     };
@@ -1194,6 +1200,343 @@ class IntroScene extends Phaser.Scene {
         confirm: this.cursors.space.isDown
       });
     }
+  }
+}
+
+// =========================================================
+// SCÈNE 2D : CINÉMATIQUE INTERACTIVE (IMAGES PIXEL ART + BULLES)
+// =========================================================
+class CutsceneScene extends Phaser.Scene {
+  constructor() { super('CutsceneScene'); }
+
+  init(data) {
+    this.levelId = (data && data.levelId) || 'level3';
+  }
+
+  create() {
+    this.input.addPointer(2);
+    this.isTransitioning = false;
+    this.isFinishing = false;
+    this.prevConfirm = true;
+    this.prevBack = true;
+    this.confirmReleased = false;
+    this.backReleased = false;
+
+    const lvl = getLevelConfig(this.levelId);
+    this.slides = Array.isArray(lvl.cutscenes) ? lvl.cutscenes : [];
+
+    if (this.slides.length === 0) {
+      this.scene.start('LevelPlayScene', { levelId: lvl.id });
+      return;
+    }
+
+    const cx = GAME_WIDTH / 2;
+    const cy = GAME_HEIGHT / 2;
+    this.isMobile = detectMobileDevice(this);
+
+    // Fond sombre + image de la diapositive courante
+    this.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x06040f);
+    this.slideImage = this.add.image(cx, cy - 28, 'fond_grotte').setAlpha(0);
+
+    // Vignette légère pour faire ressortir la boîte de dialogue en bas
+    const topVignette = this.add.rectangle(cx, 26, GAME_WIDTH, 52, 0x06040f, 0.45);
+    const botVignette = this.add.rectangle(cx, GAME_HEIGHT - 74, GAME_WIDTH, 148, 0x06040f, 0.55);
+    topVignette.setDepth(5);
+    botVignette.setDepth(5);
+
+    // En-tête discret en haut à gauche (ex: "LE PALAIS DE TERRARIA")
+    this.chapterTag = makeHDPanel(this, 168, 28, 308, 34, {
+      topColor: '#1a113b',
+      bottomColor: '#0b071a',
+      borderColor: '#72efdd',
+      borderWidth: 1.8,
+      radius: 9,
+      alpha: 0.90
+    }).setDepth(15);
+
+    this.chapterText = makeSharpText(this, 168, 28, '', {
+      fontSize: '13px',
+      fontStyle: 'bold',
+      color: '#72efdd'
+    }).setOrigin(0.5).setDepth(16);
+
+    // Bouton PASSER en haut à droite
+    const { bg: skipBtn, txt: skipTxt } = makeHDButton(this, GAME_WIDTH - 78, 28, 132, 34, 'PASSER ▶▶', {
+      topColor: '#2a1b54',
+      bottomColor: '#150d2e',
+      borderColor: '#c4b0ff',
+      borderWidth: 1.8,
+      fontSize: '12.5px',
+      radius: 9,
+      alpha: 0.92
+    });
+    skipBtn.setDepth(20);
+    skipTxt.setDepth(21);
+
+    // Boîte de dialogue HD en bas de l'écran
+    const boxY = GAME_HEIGHT - 76;
+    this.dialogueBox = this.add.container(cx, boxY).setDepth(18);
+
+    const dBg = makeHDPanel(this, 0, 0, 810, 128, {
+      topColor: '#191138',
+      bottomColor: '#0b071a',
+      borderColor: '#ffbe0b',
+      borderWidth: 2.5,
+      radius: 15,
+      alpha: 0.96
+    }).setInteractive({ useHandCursor: true });
+
+    const pBg = makeHDPanel(this, -348, 0, 82, 82, {
+      topColor: '#251c4f',
+      bottomColor: '#120d29',
+      borderColor: '#72efdd',
+      borderWidth: 2,
+      radius: 12,
+      gloss: false
+    });
+
+    this.dPortrait = fitSpriteHeight(this.add.sprite(-348, 0, 'portraits', 0), 68);
+
+    this.dSpeaker = makeSharpText(this, -292, -49, '', {
+      fontSize: '16.5px',
+      fontStyle: 'bold',
+      color: '#ffd166'
+    });
+
+    this.dText = makeSharpText(this, -292, -23, '', {
+      fontSize: '15px',
+      fontStyle: 'bold',
+      color: '#ffffff',
+      lineSpacing: 5,
+      wordWrap: { width: 670 }
+    });
+
+    const nextHint = this.isMobile ? '[Touchez pour continuer ▶]' : '[Clic / ESPACE / × ▶]';
+    this.dNext = makeSharpText(this, 386, 47, nextHint, {
+      fontSize: '13px',
+      fontStyle: 'bold',
+      color: '#72efdd'
+    }).setOrigin(1, 0.5);
+
+    this.slideCounter = makeSharpText(this, -292, 47, '', {
+      fontSize: '12px',
+      fontStyle: 'bold',
+      color: '#b8a9e6'
+    }).setOrigin(0, 0.5);
+
+    this.dialogueBox.add([dBg, pBg, this.dPortrait, this.dSpeaker, this.dText, this.dNext, this.slideCounter]);
+
+    // Rideau de fondu pour les transitions d'image
+    this.fadeOverlay = this.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x05030a, 1)
+      .setDepth(30);
+
+    // Navigation dans les diapositives et bulles
+    this.slideIdx = 0;
+    this.lineIdx = 0;
+
+    const advance = () => {
+      if (this.isTransitioning || this.isFinishing) return;
+      sfx.init();
+      sfx.blip();
+      this.nextStep();
+    };
+
+    const skipAll = () => {
+      if (this.isFinishing) return;
+      sfx.init();
+      sfx.blip();
+      this.finishCutscene();
+    };
+
+    dBg.on('pointerup', advance);
+    skipBtn.on('pointerup', skipAll);
+
+    // Clic n'importe où sur l'image avance aussi la bulle
+    this.input.on('pointerup', (pointer) => {
+      if (pointer.y > 54) {
+        advance();
+      }
+    });
+
+    this.cursors = this.input.keyboard.createCursorKeys();
+    this.input.keyboard.on('keydown-SPACE', advance);
+    this.input.keyboard.on('keydown-ENTER', advance);
+    this.input.keyboard.on('keydown-RIGHT', advance);
+    this.input.keyboard.on('keydown-ESC', skipAll);
+
+    this.events.once('shutdown', () => {
+      this.isFinishing = true;
+    });
+
+    this.loadSlide(0, true);
+  }
+
+  applyPortrait(line) {
+    if (!this.dPortrait) return;
+    if (line.portraitKey && this.textures.exists(line.portraitKey) && this.textures.get(line.portraitKey).key !== '__MISSING') {
+      this.dPortrait.setVisible(true);
+      this.dPortrait.setTexture(line.portraitKey);
+      fitSpriteHeight(this.dPortrait, 68);
+    } else if (line.portraitFrame !== undefined && this.textures.exists('portraits')) {
+      this.dPortrait.setVisible(true);
+      this.dPortrait.setTexture('portraits', line.portraitFrame);
+      fitSpriteHeight(this.dPortrait, 68);
+    } else {
+      // Si aucun portrait spécifique (ex: Narrateur ou Grand Maître sans portrait dédié), on affiche une étoile magique
+      this.dPortrait.setVisible(true);
+      this.dPortrait.setTexture('sparkle');
+      this.dPortrait.setDisplaySize(34, 34);
+    }
+  }
+
+  loadSlide(index, instant = false) {
+    const slide = this.slides[index];
+    if (!slide) {
+      this.finishCutscene();
+      return;
+    }
+
+    this.isTransitioning = true;
+    this.slideIdx = index;
+    this.lineIdx = 0;
+
+    const applySlideVisuals = () => {
+      const cx = GAME_WIDTH / 2;
+      const imgCenterY = GAME_HEIGHT / 2 - 38;
+
+      const hasValidImg = slide.imageKey &&
+        this.textures.exists(slide.imageKey) &&
+        this.textures.get(slide.imageKey).key !== '__MISSING';
+
+      const texKey = hasValidImg ? slide.imageKey : 'fond_grotte';
+      this.slideImage.setTexture(texKey);
+      this.slideImage.setPosition(cx, imgCenterY);
+      this.slideImage.setAlpha(hasValidImg ? 1 : 0.45);
+
+      if (this.slideImage.width > 0 && this.slideImage.height > 0) {
+        const targetH = GAME_HEIGHT - 110;
+        const scaleX = GAME_WIDTH / this.slideImage.width;
+        const scaleY = targetH / this.slideImage.height;
+        const baseScale = Math.max(scaleX, scaleY);
+        this.slideImage.setScale(baseScale);
+
+        this.tweens.killTweensOf(this.slideImage);
+        this.tweens.add({
+          targets: this.slideImage,
+          scaleX: baseScale * 1.035,
+          scaleY: baseScale * 1.035,
+          duration: 9000,
+          ease: 'Sine.easeOut'
+        });
+      }
+
+      this.chapterText.setText(slide.title || `SCÈNE ${index + 1} / ${this.slides.length}`);
+      this.renderCurrentLine();
+
+      this.tweens.add({
+        targets: this.fadeOverlay,
+        alpha: 0,
+        duration: instant ? 260 : 340,
+        onComplete: () => {
+          this.isTransitioning = false;
+        }
+      });
+    };
+
+    if (instant) {
+      this.fadeOverlay.setAlpha(1);
+      applySlideVisuals();
+    } else {
+      this.tweens.add({
+        targets: this.fadeOverlay,
+        alpha: 1,
+        duration: 260,
+        onComplete: applySlideVisuals
+      });
+    }
+  }
+
+  renderCurrentLine() {
+    const slide = this.slides[this.slideIdx];
+    const lines = slide && Array.isArray(slide.lines) ? slide.lines : [];
+    const line = lines[this.lineIdx] || { speaker: '', text: '' };
+
+    this.dSpeaker.setText(line.speaker || '').setColor(line.color || '#ffd166');
+    this.dText.setText(line.text || '');
+    this.applyPortrait(line);
+
+    const isLastSlide = this.slideIdx >= this.slides.length - 1;
+    const isLastLine = this.lineIdx >= lines.length - 1;
+
+    this.slideCounter.setText(`Scène ${this.slideIdx + 1}/${this.slides.length}  •  ${this.lineIdx + 1}/${lines.length}`);
+
+    if (isLastSlide && isLastLine) {
+      this.dNext.setText(this.isMobile ? '[Touchez pour jouer ▶]' : '[ESPACE / × : Jouer ▶]');
+      this.dNext.setColor('#ffe66d');
+    } else {
+      this.dNext.setText(this.isMobile ? '[Touchez ▶]' : '[Clic / ESPACE / × ▶]');
+      this.dNext.setColor('#72efdd');
+    }
+  }
+
+  nextStep() {
+    const slide = this.slides[this.slideIdx];
+    const lines = slide && Array.isArray(slide.lines) ? slide.lines : [];
+
+    if (this.lineIdx + 1 < lines.length) {
+      this.lineIdx++;
+      this.renderCurrentLine();
+      return;
+    }
+
+    if (this.slideIdx + 1 < this.slides.length) {
+      this.loadSlide(this.slideIdx + 1, false);
+      return;
+    }
+
+    this.finishCutscene();
+  }
+
+  finishCutscene() {
+    if (this.isFinishing) return;
+    this.isFinishing = true;
+
+    this.tweens.add({
+      targets: this.fadeOverlay,
+      alpha: 1,
+      duration: 280,
+      onComplete: () => {
+        if (this.sys && this.sys.isActive()) {
+          this.scene.start('LevelPlayScene', { levelId: this.levelId });
+        }
+      }
+    });
+  }
+
+  update() {
+    if (this.isTransitioning || this.isFinishing) return;
+
+    const pad = readGamepadSnapshot();
+    const confirmHeld = pad.confirm || (this.cursors && this.cursors.space.isDown);
+    const backHeld = pad.back;
+
+    if (!confirmHeld) this.confirmReleased = true;
+    if (!backHeld) this.backReleased = true;
+
+    if (confirmHeld && !this.prevConfirm && this.confirmReleased) {
+      this.confirmReleased = false;
+      sfx.init();
+      sfx.blip();
+      this.nextStep();
+    } else if (backHeld && !this.prevBack && this.backReleased) {
+      this.backReleased = false;
+      sfx.init();
+      sfx.blip();
+      this.finishCutscene();
+    }
+
+    this.prevConfirm = confirmHeld;
+    this.prevBack = backHeld;
   }
 }
 

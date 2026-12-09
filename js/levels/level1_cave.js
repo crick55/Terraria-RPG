@@ -105,9 +105,21 @@ registerLevel({
     const switchX = 6240;
     const switchY = wallTopY - 14;
     scene.levelState.doorSwitch = scene.add.image(switchX, switchY, 'switch_off').setDepth(10);
+
+    // Badge HD lisible au-dessus du levier
+    scene.levelState.switchBadge = makeHDPanel(scene, switchX, switchY - 28, 86, 24, {
+      topColor: '#25194a',
+      bottomColor: '#110a26',
+      borderColor: '#ffbe0b',
+      borderWidth: 1.8,
+      radius: 8,
+      alpha: 0.96,
+      innerGlow: false
+    }).setDepth(11);
+
     scene.levelState.switchPrompt = makeSharpText(
-      scene, switchX, switchY - 26, scene.isMobile ? '[ACTION]' : '[E / □]',
-      { fontSize: '14px', fontStyle: 'bold', color: '#ffbe0b', stroke: '#06050c', strokeThickness: 3.5 }
+      scene, switchX, switchY - 28, scene.isMobile ? 'ACTION' : 'E / □',
+      { fontSize: '12px', fontStyle: 'bold', color: '#ffd166' }
     ).setOrigin(0.5).setDepth(12);
     scene.levelState.doorOpen = false;
 
@@ -119,7 +131,17 @@ registerLevel({
         sfx.switchOn();
         scene.levelState.doorOpen = true;
         scene.levelState.doorSwitch.setTexture('switch_on');
-        scene.levelState.switchPrompt.setText('OUVERT').setColor('#72efdd');
+        scene.levelState.switchBadge.destroy();
+        scene.levelState.switchBadge = makeHDPanel(scene, switchX, switchY - 28, 92, 24, {
+          topColor: '#13384a',
+          bottomColor: '#091d26',
+          borderColor: '#72efdd',
+          borderWidth: 1.8,
+          radius: 8,
+          alpha: 0.96,
+          innerGlow: false
+        }).setDepth(11);
+        scene.levelState.switchPrompt.setText('✓ OUVERT').setColor('#72efdd');
         scene.levelState.secretDoor.setTexture('cave_door_open');
         scene.levelState.doorGlow.setVisible(true);
         scene.tweens.add({

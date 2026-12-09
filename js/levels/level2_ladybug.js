@@ -61,7 +61,7 @@ registerLevel({
     // 3. Variables d'état du vol
     scene.levelState.scrollX = 0;
     scene.levelState.flightSpeed = 235;
-    scene.levelState.spawnTimer = 900;
+    scene.levelState.spawnTimer = 950;
     scene.levelState.waveCount = 0;
     scene.levelState.midBanterDone = false;
     scene.levelState.lateBanterDone = false;
@@ -300,11 +300,11 @@ registerLevel({
 
     if (hasCombinedSprite) {
       scene.player.setTexture('timio_coccinelle', 0);
-      fitSpriteHeight(scene.player, 86);
+      fitSpriteHeight(scene.player, 125);
       const w = Math.max(32, scene.player.width);
       const h = Math.max(32, scene.player.height);
-      scene.player.body.setSize(w * 0.62, h * 0.64);
-      scene.player.body.setOffset(w * 0.19, h * 0.22);
+      scene.player.body.setSize(w * 0.56, h * 0.56);
+      scene.player.body.setOffset(w * 0.22, h * 0.26);
       scene.player.anims.play('timio_coccinelle_fly', true);
     } else {
       const w = Math.max(24, scene.player.width);
@@ -337,20 +337,23 @@ registerLevel({
   },
 
   spawnObstacleWave(scene) {
-    const spawnX = scene.levelState.scrollX + GAME_WIDTH + 70;
+    const spawnX = scene.levelState.scrollX + GAME_WIDTH + 90;
     if (spawnX >= scene.levelState.palaceX - 320) return;
 
     const progress = scene.levelState.scrollX / scene.worldWidth;
     scene.levelState.waveCount += 1;
 
     const isBird = (scene.levelState.waveCount % 3 === 0) || (progress > 0.45 && Math.random() < 0.45);
-    const laneY = Phaser.Math.Between(115, 395);
+    const laneY = Phaser.Math.Between(115, 405);
 
     if (isBird) {
       const bird = scene.levelState.hazards.create(spawnX, laneY, 'terraria_bird').setDepth(11);
+      fitSpriteHeight(bird, 62);
+      const bw = Math.max(24, bird.width);
+      const bh = Math.max(24, bird.height);
       bird.body.allowGravity = false;
-      bird.body.setSize(44, 22);
-      bird.body.setOffset(10, 10);
+      bird.body.setSize(bw * 0.65, bh * 0.48);
+      bird.body.setOffset(bw * 0.16, bh * 0.26);
       bird.setData('type', 'bird');
       bird.setData('baseY', laneY);
       bird.setData('phase', Math.random() * Math.PI * 2);
@@ -361,19 +364,20 @@ registerLevel({
 
       const bug = scene.levelState.hazards.create(spawnX, laneY, 'wild_ladybugs').setDepth(11);
       bug.anims.play('wild_fly_' + chosenColor, true);
-      fitSpriteHeight(bug, 54);
+      fitSpriteHeight(bug, 84);
 
       const bw = Math.max(24, bug.width);
       const bh = Math.max(24, bug.height);
       bug.body.allowGravity = false;
-      bug.body.setSize(bw * 0.62, bh * 0.56);
-      bug.body.setOffset(bw * 0.19, bh * 0.24);
+      bug.body.setSize(bw * 0.58, bh * 0.52);
+      bug.body.setOffset(bw * 0.21, bh * 0.26);
       bug.setData('type', 'ladybug');
       bug.setData('baseY', laneY);
       bug.setData('phase', Math.random() * Math.PI * 2);
       bug.setData('speedX', -Phaser.Math.Between(55, 105));
     } else {
       const bug = scene.levelState.hazards.create(spawnX, laneY, 'wild_ladybug_fallback').setDepth(11);
+      fitSpriteHeight(bug, 64);
       bug.body.allowGravity = false;
       bug.body.setSize(36, 22);
       bug.body.setOffset(8, 10);
@@ -383,6 +387,7 @@ registerLevel({
       bug.setData('speedX', -Phaser.Math.Between(65, 115));
     }
   },
+
   onUpdate(scene, time, delta, isDialogueOnly) {
     const hasCombinedSprite = scene.textures.exists('timio_coccinelle');
 
@@ -433,10 +438,10 @@ registerLevel({
     if (up) vy -= moveSpeedY;
     if (down) vy += moveSpeedY;
 
-    const minX = scene.levelState.scrollX + 68;
-    const maxX = scene.levelState.scrollX + GAME_WIDTH - 90;
-    const minY = 104;
-    const maxY = 408;
+    const minX = scene.levelState.scrollX + 78;
+    const maxX = scene.levelState.scrollX + GAME_WIDTH - 95;
+    const minY = 108;
+    const maxY = 418;
 
     let nextX = Phaser.Math.Clamp(scene.player.x + vx * dt, minX, maxX);
     let nextY = Phaser.Math.Clamp(scene.player.y + vy * dt, minY, maxY);
@@ -476,7 +481,7 @@ registerLevel({
     scene.levelState.spawnTimer -= delta;
     if (scene.levelState.spawnTimer <= 0) {
       this.spawnObstacleWave(scene);
-      scene.levelState.spawnTimer = Math.max(680, 1380 - progress * 560);
+      scene.levelState.spawnTimer = Math.max(850, 1550 - progress * 560);
     }
 
     scene.levelState.hazards.getChildren().forEach(h => {
@@ -489,7 +494,7 @@ registerLevel({
       h.x += sx * dt;
       h.y = baseY + Math.sin(time * (isBird ? 0.007 : 0.004) + phase) * (isBird ? 26 : 16);
 
-      if (h.x < scene.levelState.scrollX - 90) {
+      if (h.x < scene.levelState.scrollX - 110) {
         h.destroy();
       }
     });

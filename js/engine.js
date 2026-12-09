@@ -2236,10 +2236,20 @@ class VictoryScene extends Phaser.Scene {
 
   create() {
     this.input.addPointer(2);
-    this.isRestarting = false;
+    this.isNavigating = false;
     this.cursors = this.input.keyboard.createCursorKeys();
 
     const lvl = getLevelConfig(this.levelId);
+    const orderedLevels = Object.values(TERRARIA_LEVELS).sort((a, b) => (a.order || 99) - (b.order || 99));
+    const currentIndex = orderedLevels.findIndex(l => l.id === lvl.id);
+    const nextLevel = (currentIndex !== -1 && currentIndex + 1 < orderedLevels.length)
+      ? orderedLevels[currentIndex + 1]
+      : null;
+
+    if (nextLevel) {
+      nextLevel.unlocked = true;
+    }
+
     const victoryCfg = lvl.victory || {
       title: `${lvl.menuLabel.toUpperCase()} TERMINÉ !`,
       text: 'Bravo ! Tu as terminé cette étape.',
@@ -2261,50 +2271,105 @@ class VictoryScene extends Phaser.Scene {
     fitSpriteHeight(this.add.sprite(cx, GAME_HEIGHT - 104, 'timio', 0), 80);
     fitSpriteHeight(this.add.sprite(cx + 90, GAME_HEIGHT - 102, 'celes', 0), 76);
 
-    makeSharpText(this, cx, 50, victoryCfg.title, {
+    makeSharpText(this, cx, 46, victoryCfg.title, {
       fontSize: '26px', fontStyle: 'bold',
       color: '#72efdd', stroke: '#090717', strokeThickness: 6
     }).setOrigin(0.5);
 
-    this.add.rectangle(cx, 186, 760, 152, 0x100c24, 0.92).setStrokeStyle(2.5, 0x72efdd);
-    makeSharpText(this, cx, 186, victoryCfg.text, {
+    this.add.rectangle(cx, 176, 760, 146, 0x100c24, 0.92).setStrokeStyle(2.5, 0x72efdd);
+    makeSharpText(this, cx, 176, victoryCfg.text, {
       fontSize: '15px', fontStyle: 'bold', color: '#ffffff',
       stroke: '#06050c', strokeThickness: 2,
       align: 'center', lineSpacing: 5, wordWrap: { width: 720 }
     }).setOrigin(0.5);
 
-    const replayBtn = this.add.rectangle(cx, 304, 310, 54, 0x5a189a)
-      .setStrokeStyle(3, 0xe0aaff)
-      .setInteractive({ useHandCursor: true });
-
-    const replayTxt = makeSharpText(this, cx, 304, victoryCfg.replayLabel || '↺ REJOUER', {
-      fontSize: '17px', fontStyle: 'bold', color: '#ffffff',
-      stroke: '#120524', strokeThickness: 3
-    }).setOrigin(0.5);
-
-    const restart = () => {
-      if (this.isRestarting) return;
-      this.isRestarting = true;
+    const navigateTo = (targetScene, params) => {
+      if (this.isNavigating) return;
+      this.isNavigating = true;
       sfx.init();
       sfx.blip();
       this.time.delayedCall(15, () => {
         if (this.sys && this.sys.isActive()) {
-          this.scene.start('IntroScene', { levelId: lvl.id });
+          this.scene.start(targetScene, params);
         }
       });
     };
 
-    replayBtn.on('pointerup', restart);
-    this.input.on('pointerdown', (pointer) => {
-      if (Math.abs(pointer.x - cx) < 165 && Math.abs(pointer.y - 304) < 36) restart();
+    const navItems = [];
+    const btnY = 294;
+
+    if (nextLevel) {
+      const nextBtn = this.add.rectangle(cx, btnY, 360, 52, 0x6a1b9a, 0.98)
+        .setStrokeStyle(3, 0x72efdd)
+        .setInteractive({ useHandCursor: true });
+
+      const nextTxt = makeSharpText(this, cx, btnY, victoryCfg.nextLabel || `▶ ${nextLevel.menuLabel.toUpperCase()}`, {
+        fontSize: '16px', fontStyle: 'bold', color: '#ffffff',
+        stroke: '#120524', strokeThickness: 3
+      }).setOrigin(0.5);
+
+      const goNext = () => navigateTo('IntroScene', { levelId: nextLevel.id });
+      nextBtn.on('pointerup', goNext);
+      navItems.push({ rect: nextBtn, text: nextTxt, onActivate: goNext });
+
+      const replayBtn = this.add.rectangle(cx - 125, 356, 220, 40, 0x1d1438, 0.95)
+        .setStrokeStyle(2, 0xe0aaff)
+        .setInteractive({ useHandCursor: true });
+
+      const replayTxt = makeSharpText(this, cx - 125, 356, victoryCfg.replayLabel || '↺ REJOUER', {
+        fontSize: '14px', fontStyle: 'bold', color: '#ffffff'
+      }).setOrigin(0.5);
+
+      const goReplay = () => navigateTo('IntroScene', { levelId: lvl.id });
+      replayBtn.on('pointerup', goReplay);
+      navItems.push({ rect: replayBtn, text: replayTxt, onActivate: goReplay });
+
+      const menuBtn = this.add.rectangle(cx + 125, 356, 220, 40, 0x18122e, 0.95)
+        .setStrokeStyle(2, 0x8b6fd6)
+        .setInteractive({ useHandCursor: true });
+
+      const menuTxt = makeSharpText(this, cx + 125, 356, '☰ MENU', {
+        fontSize: '14px', fontStyle: 'bold', color: '#e6dcff'
+      }).setOrigin(0.5);
+
+      const goMenu = () => navigateTo('MenuScene');
+      menuBtn.on('pointerup', goMenu);
+      navItems.push({ rect: menuBtn, text: menuTxt, onActivate: goMenu });
+    } else {
+      const replayBtn = this.add.rectangle(cx - 135, btnY, 240, 50, 0x5a189a, 0.98)
+        .setStrokeStyle(3, 0xe0aaff)
+        .setInteractive({ useHandCursor: true });
+
+      const replayTxt = makeSharpText(this, cx - 135, btnY, victoryCfg.replayLabel || '↺ REJOUER', {
+        fontSize: '16px', fontStyle: 'bold', color: '#ffffff',
+        stroke: '#120524', strokeThickness: 3
+      }).setOrigin(0.5);
+
+      const goReplay = () => navigateTo('IntroScene', { levelId: lvl.id });
+      replayBtn.on('pointerup', goReplay);
+      navItems.push({ rect: replayBtn, text: replayTxt, onActivate: goReplay });
+
+      const menuBtn = this.add.rectangle(cx + 135, btnY, 240, 50, 0x18122e, 0.95)
+        .setStrokeStyle(2, 0x8b6fd6)
+        .setInteractive({ useHandCursor: true });
+
+      const menuTxt = makeSharpText(this, cx + 135, btnY, '☰ MENU', {
+        fontSize: '16px', fontStyle: 'bold', color: '#e6dcff'
+      }).setOrigin(0.5);
+
+      const goMenu = () => navigateTo('MenuScene');
+      menuBtn.on('pointerup', goMenu);
+      navItems.push({ rect: menuBtn, text: menuTxt, onActivate: goMenu });
+    }
+
+    this.menuNav = new GamepadMenuNavigator(this, navItems, {
+      axis: 'vertical',
+      initialIndex: 0,
+      onBack: () => navigateTo('MenuScene')
     });
 
-    this.menuNav = new GamepadMenuNavigator(this, [
-      { rect: replayBtn, text: replayTxt, onActivate: restart }
-    ]);
-
     this.events.once('shutdown', () => {
-      this.isRestarting = true;
+      this.isNavigating = true;
       if (this.menuNav) {
         this.menuNav.destroy();
         this.menuNav = null;
@@ -2313,8 +2378,10 @@ class VictoryScene extends Phaser.Scene {
   }
 
   update() {
-    if (this.menuNav && !this.isRestarting) {
+    if (this.menuNav && !this.isNavigating) {
       this.menuNav.update({
+        up: this.cursors.up.isDown || this.cursors.left.isDown,
+        down: this.cursors.down.isDown || this.cursors.right.isDown,
         confirm: this.cursors.space.isDown
       });
     }

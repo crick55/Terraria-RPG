@@ -12,6 +12,10 @@ const HUD_PORTRAIT_TARGET_H = 40;
 const FLOOR_Y = 356;
 const TEXT_RES = Math.min(window.devicePixelRatio || 2, 3);
 
+// Passe à true pendant tes tests si tu veux débloquer tous les niveaux d'un coup
+const DEV_UNLOCK_ALL = false;
+const SAVE_STORAGE_KEY = 'terraria_rpg_unlocked_levels_v1';
+
 // Registre central des niveaux (rempli par chaque fichier dans js/levels/)
 const TERRARIA_LEVELS = {};
 
@@ -22,6 +26,37 @@ function registerLevel(levelConfig) {
 
 function getLevelConfig(levelId) {
   return TERRARIA_LEVELS[levelId] || TERRARIA_LEVELS['level1'] || Object.values(TERRARIA_LEVELS)[0];
+}
+
+function loadUnlockedLevels() {
+  try {
+    const raw = localStorage.getItem(SAVE_STORAGE_KEY);
+    const savedIds = raw ? JSON.parse(raw) : ['level1'];
+    Object.values(TERRARIA_LEVELS).forEach(lvl => {
+      if (DEV_UNLOCK_ALL || lvl.order === 1 || savedIds.includes(lvl.id)) {
+        lvl.unlocked = true;
+      } else {
+        lvl.unlocked = false;
+      }
+    });
+  } catch (e) {
+    Object.values(TERRARIA_LEVELS).forEach(lvl => {
+      if (DEV_UNLOCK_ALL || lvl.order === 1) {
+        lvl.unlocked = true;
+      }
+    });
+  }
+}
+
+function unlockAndSaveLevel(levelId) {
+  if (!levelId || !TERRARIA_LEVELS[levelId]) return;
+  TERRARIA_LEVELS[levelId].unlocked = true;
+  try {
+    const unlockedIds = Object.values(TERRARIA_LEVELS)
+      .filter(l => l.unlocked)
+      .map(l => l.id);
+    localStorage.setItem(SAVE_STORAGE_KEY, JSON.stringify(unlockedIds));
+  } catch (e) {}
 }
 
 function detectMobileDevice(scene) {
@@ -421,6 +456,7 @@ class BootScene extends Phaser.Scene {
       }
     }
 
+    loadUnlockedLevels();
     this.buildProceduralDetails();
     this.createAnimations();
     this.time.delayedCall(10, () => this.scene.start('TitleScene'));
@@ -716,6 +752,8 @@ class MenuScene extends Phaser.Scene {
     this.isLaunching = false;
     this.cursors = this.input.keyboard.createCursorKeys();
 
+    loadUnlockedLevels();
+
     const cx = GAME_WIDTH / 2;
     const cy = GAME_HEIGHT / 2;
 
@@ -726,11 +764,21 @@ class MenuScene extends Phaser.Scene {
       color: '#ffffff', stroke: '#120826', strokeThickness: 6
     }).setOrigin(0.5);
 
-    const playBtn = this.add.rectangle(cx, 108, 340, 52, 0x6a1b9a, 0.96)
+    const orderedLevels = Object.values(TERRARIA_LEVELS).sort((a, b) => (a.order || 99) - (b.order || 99));
+    const unlockedLevels = orderedLevels.filter(l => l.unlocked);
+    const resumeLevel = unlockedLevels.length > 0
+      ? unlockedLevels[unlockedLevels.length - 1]
+      : orderedLevels[0];
+
+    const playLabel = (resumeLevel && resumeLevel.order > 1)
+      ? `▶ CONTINUER (NIV. ${resumeLevel.order})`
+      : '▶ LANCER LE JEU';
+
+    const playBtn = this.add.rectangle(cx, 108, 360, 52, 0x6a1b9a, 0.96)
       .setStrokeStyle(2.5, 0xe9d5ff)
       .setInteractive({ useHandCursor: true });
 
-    const playTxt = makeSharpText(this, cx, 108, '▶ LANCER LE JEU', {
+    const playTxt = makeSharpText(this, cx, 108, playLabel, {
       fontSize: '18px', fontStyle: 'bold', color: '#ffffff',
       stroke: '#140626', strokeThickness: 3
     }).setOrigin(0.5);
@@ -738,26 +786,22 @@ class MenuScene extends Phaser.Scene {
     this.add.rectangle(cx, 266, 740, 210, 0x0d091f, 0.86)
       .setStrokeStyle(2, 0x9d4edd, 0.9);
 
-    const orderedLevels = Object.values(TERRARIA_LEVELS).sort((a, b) => (a.order || 99) - (b.order || 99));
-
-    const launchFirstLevel = () => {
-      if (this.isLaunching) return;
-      const firstUnlocked = orderedLevels.find(l => l.unlocked);
-      if (!firstUnlocked) return;
+    const launchResumeLevel = () => {
+      if (this.isLaunching || !resumeLevel) return;
       this.isLaunching = true;
       sfx.init();
       sfx.blip();
       this.time.delayedCall(15, () => {
         if (this.sys && this.sys.isActive()) {
-          this.scene.start('IntroScene', { levelId: firstUnlocked.id });
+          this.scene.start('IntroScene', { levelId: resumeLevel.id });
         }
       });
     };
 
-    playBtn.on('pointerup', launchFirstLevel);
+    playBtn.on('pointerup', launchResumeLevel);
 
     const navItems = [
-      { rect: playBtn, text: playTxt, onActivate: launchFirstLevel }
+      { rect: playBtn, text: playTxt, onActivate: launchResumeLevel }
     ];
 
     orderedLevels.forEach((lvl, idx) => {
@@ -794,11 +838,11 @@ class MenuScene extends Phaser.Scene {
         this.add.rectangle(cx, rowY, 680, 38, 0x120e24, 0.72)
           .setStrokeStyle(1.5, 0x4a3b78, 0.6);
 
-        makeSharpText(this, cx - 320, rowY, `• ${lvl.menuLabel}`, {
+        makeSharpText(this, cx - 320, rowY, `🔒 Niveau ${lvl.order || idx + 1} : ???`, {
           fontSize: '15px', color: '#a79cc9'
         }).setOrigin(0, 0.5);
 
-        makeSharpText(this, cx + 320, rowY, 'BIENTÔT', {
+        makeSharpText(this, cx + 320, rowY, 'VERROUILLÉ', {
           fontSize: '14px', fontStyle: 'bold', color: '#8d7fb8'
         }).setOrigin(1, 0.5);
       }
@@ -2247,7 +2291,7 @@ class VictoryScene extends Phaser.Scene {
       : null;
 
     if (nextLevel) {
-      nextLevel.unlocked = true;
+      unlockAndSaveLevel(nextLevel.id);
     }
 
     const victoryCfg = lvl.victory || {

@@ -390,7 +390,7 @@ class BootScene extends Phaser.Scene {
     this.load.image('terraria_bg', './images/jeu/level2/fond_niveau2.jpg');
     this.load.image('timio_coccinelle_raw', './images/jeu/level2/timio_coccinelle_sheet.png');
     this.load.image('wild_ladybugs_sheet', './images/jeu/level2/wild_ladybugs_sheet.png');
-    this.load.image('octavius_portrait_raw', './images/jeu/octavius_portrait.jpg');
+    this.load.image('octavius_portrait_raw', './images/jeu/level2/octavius_portrait.jpg');
   }
 
   create() {

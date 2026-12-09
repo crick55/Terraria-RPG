@@ -361,10 +361,13 @@ registerLevel({
 
       const bug = scene.levelState.hazards.create(spawnX, laneY, 'wild_ladybugs').setDepth(11);
       bug.anims.play('wild_fly_' + chosenColor, true);
+      fitSpriteHeight(bug, 54);
 
+      const bw = Math.max(24, bug.width);
+      const bh = Math.max(24, bug.height);
       bug.body.allowGravity = false;
-      bug.body.setSize(62, 38);
-      bug.body.setOffset(36, 20);
+      bug.body.setSize(bw * 0.62, bh * 0.56);
+      bug.body.setOffset(bw * 0.19, bh * 0.24);
       bug.setData('type', 'ladybug');
       bug.setData('baseY', laneY);
       bug.setData('phase', Math.random() * Math.PI * 2);
@@ -380,7 +383,6 @@ registerLevel({
       bug.setData('speedX', -Phaser.Math.Between(65, 115));
     }
   },
-
   onUpdate(scene, time, delta, isDialogueOnly) {
     const hasCombinedSprite = scene.textures.exists('timio_coccinelle');
 

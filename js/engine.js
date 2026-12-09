@@ -98,14 +98,12 @@ function makeSharpText(scene, x, y, text, style = {}) {
 function createHDPanelTexture(scene, key, width, height, opts = {}) {
   if (scene.textures.exists(key)) return key;
 
-  const scale = 2; // Supersampling 2x pour des bords vectoriels ultra-nets
   const w = Math.max(4, Math.round(width));
   const h = Math.max(4, Math.round(height));
   const c = document.createElement('canvas');
-  c.width = w * scale;
-  c.height = h * scale;
+  c.width = w;
+  c.height = h;
   const ctx = c.getContext('2d');
-  ctx.scale(scale, scale);
 
   const r = Math.min(opts.radius ?? 10, w / 2 - 2, h / 2 - 2);
   const border = opts.borderColor || '#ffbe0b';
@@ -127,7 +125,6 @@ function createHDPanelTexture(scene, key, width, height, opts = {}) {
   ctx.fillStyle = grad;
   ctx.fill();
 
-  // Reflet vitré subtil en haut
   if (opts.gloss !== false) {
     ctx.save();
     ctx.clip();
@@ -139,14 +136,12 @@ function createHDPanelTexture(scene, key, width, height, opts = {}) {
     ctx.restore();
   }
 
-  // Bordure principale
   if (borderWidth > 0) {
     ctx.lineWidth = borderWidth;
     ctx.strokeStyle = border;
     ctx.stroke();
   }
 
-  // Liseré lumineux interne
   if (opts.innerGlow !== false && w > 16 && h > 16) {
     ctx.beginPath();
     ctx.roundRect(inset + 2, inset + 2, w - (inset + 2) * 2, h - (inset + 2) * 2, Math.max(2, r - 2));
@@ -165,7 +160,7 @@ function makeHDPanel(scene, x, y, width, height, opts = {}) {
   const h = Math.max(4, Math.round(height));
   const key = opts.key || `hd_panel_${w}x${h}_${(opts.borderColor || 'ffbe0b').replace('#', '')}_${(opts.topColor || '1e143b').replace('#', '')}_${Math.round((opts.alpha ?? 0.96) * 100)}_${opts.radius ?? 10}`;
   createHDPanelTexture(scene, key, w, h, opts);
-  return scene.add.image(x, y, key).setDisplaySize(w, h);
+  return scene.add.image(x, y, key);
 }
 
 function makeHDButton(scene, x, y, width, height, label, opts = {}) {

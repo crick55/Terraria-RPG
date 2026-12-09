@@ -33,7 +33,7 @@ registerLevel({
 
   victory: {
     title: 'ARRIVÉE AU PALAIS DE TERRARIA !',
-    text: "Après un vol spectaculaire au-dessus des rivières cristallines et des arbres en fleurs, Timio, Galathea et Célès posent leurs coccinelles devant un splendide palais d'or et d'ivoire.\n\nUn majestueux griffon veille sur l'entrée... Le Grand Maître les attend !\nFin du Chapitre 1 — Prochaine étape : Les Archives du Grand Maître.",
+    text: "Après un vol spectaculaire au-dessus des rivières cristallines et des arbres en fleurs, Timio, Galathea et Célès posent leurs coccinelles devant un splendide palais d'or et d'ivoire.",
     replayLabel: '↺ REJOUER LE VOL'
   },
 

@@ -1462,13 +1462,15 @@ class LevelPlayScene extends Phaser.Scene {
     this.progBar = this.add.rectangle(barStartX, 41, 0, 6, 0x72efdd)
       .setOrigin(0, 0.5).setVisible(false);
 
-    const startIconKey = (cfg.progressIcons && cfg.progressIcons.start && this.textures.exists(cfg.progressIcons.start))
+    const isValidTex = (k) => !!(k && this.textures.exists(k) && this.textures.get(k).key !== '__MISSING');
+
+    const startIconKey = (cfg.progressIcons && isValidTex(cfg.progressIcons.start))
       ? cfg.progressIcons.start : 'sparkle';
-    const endIconKey = (cfg.progressIcons && cfg.progressIcons.end && this.textures.exists(cfg.progressIcons.end))
+    const endIconKey = (cfg.progressIcons && isValidTex(cfg.progressIcons.end))
       ? cfg.progressIcons.end : 'sparkle';
 
-    this.progIcon = this.add.image(barStartX, 41, startIconKey).setVisible(false);
-    this.progEndIcon = this.add.image(barStartX + barWidth + 12, 41, endIconKey).setVisible(false);
+    this.progIcon = this.add.image(barStartX, 41, startIconKey).setDisplaySize(22, 22).setVisible(false);
+    this.progEndIcon = this.add.image(barStartX + barWidth + 12, 41, endIconKey).setDisplaySize(22, 22).setVisible(false);
 
     this.hudContainer.add([
       cardBg, this.heroPortraitFrame, this.heroPortrait,
@@ -1528,11 +1530,12 @@ class LevelPlayScene extends Phaser.Scene {
     if (!this.progressPanel.visible) {
       this.setProgressBarVisible(true);
     }
-    if (startIconKey && this.textures.exists(startIconKey) && this.progIcon.texture.key !== startIconKey) {
-      this.progIcon.setTexture(startIconKey);
+    const isValidTex = (k) => !!(k && this.textures.exists(k) && this.textures.get(k).key !== '__MISSING');
+    if (isValidTex(startIconKey) && this.progIcon.texture.key !== startIconKey) {
+      this.progIcon.setTexture(startIconKey).setDisplaySize(22, 22);
     }
-    if (endIconKey && this.textures.exists(endIconKey) && this.progEndIcon.texture.key !== endIconKey) {
-      this.progEndIcon.setTexture(endIconKey);
+    if (isValidTex(endIconKey) && this.progEndIcon.texture.key !== endIconKey) {
+      this.progEndIcon.setTexture(endIconKey).setDisplaySize(22, 22);
     }
 
     const clamped = Phaser.Math.Clamp(progress || 0, 0, 1);

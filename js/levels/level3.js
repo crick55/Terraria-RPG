@@ -160,28 +160,33 @@ registerLevel({
   ],
 
   buildLevel(scene) {
-    // Sol fixe de l'arène (854 px de large)
+    const st = scene.levelState;
+    st.enemyGround = scene.physics.add.staticGroup();
+
+    // Sol fixe de l'arène (854 px de large) — utilisé pour le joueur ET les soldats
     for (let x = 0; x < scene.worldWidth + 32; x += 32) {
       scene.platforms.create(x + 16, scene.floorY + 16, 'rock_top');
       scene.platforms.create(x + 16, scene.floorY + 48, 'rock_deep');
       scene.platforms.create(x + 16, scene.floorY + 80, 'rock_deep');
+      st.enemyGround.create(x + 16, scene.floorY + 16, 'rock_top').setVisible(false);
     }
 
-    // Deux petites plateformes tactiques à gauche et à droite
+    // Deux petites plateformes tactiques à gauche et à droite (uniquement pour le joueur, jamais bloquantes pour les soldats)
     [150, 182, 214, 640, 672, 704].forEach((px) => {
       scene.platforms.create(px, scene.floorY - 76, 'rock_top');
     });
 
-    scene.levelState.selectedHero = null;
-    scene.levelState.heroChosen = false;
-    scene.levelState.waveIndex = 0;
-    scene.levelState.totalWaves = 3;
-    scene.levelState.waveSpawning = false;
-    scene.levelState.waveCleared = false;
-    scene.levelState.lastAttackTime = 0;
-    scene.levelState.enemies = scene.physics.add.group();
-    scene.levelState.projectiles = scene.physics.add.group();
-    scene.levelState.slashGraphics = scene.add.graphics().setDepth(18);
+    st.selectedHero = null;
+    st.heroChosen = false;
+    st.waveIndex = 0;
+    st.totalWaves = 3;
+    st.waveSpawning = false;
+    st.waveCleared = false;
+    st.victoryTriggered = false;
+    st.lastAttackTime = 0;
+    st.enemies = scene.physics.add.group();
+    st.projectiles = scene.physics.add.group();
+    st.slashGraphics = scene.add.graphics().setDepth(18);
   },
 
   onStart(scene) {
@@ -410,30 +415,39 @@ function selectHeroAndStartTraining(scene, choice) {
   spawnTrainingWave(scene, 1);
 }
 
+function createTrainingGuard(scene, spawnX, speed, hp) {
+  const st = scene.levelState;
+  const guard = st.enemies.create(spawnX, scene.floorY - 46, 'brutus', 0);
+  fitSpriteHeight(guard, BRUTUS_TARGET_H * 0.85);
+  guard.setCollideWorldBounds(true);
+  guard.setData('hp', hp);
+  guard.setData('speed', speed);
+  scene.physics.add.collider(guard, st.enemyGround);
+  return guard;
+}
+
 function spawnTrainingWave(scene, waveNum) {
   const st = scene.levelState;
   st.waveSpawning = true;
   st.waveCleared = false;
 
-  const count = Math.min(2 + waveNum, 5);
   const speed = 68 + waveNum * 12;
 
-  for (let i = 0; i < count; i++) {
-    const fromLeft = i % 2 === 0;
-    const spawnX = fromLeft ? 48 + i * 26 : scene.worldWidth - 48 - i * 26;
-    const guard = st.enemies.create(spawnX, scene.floorY - 46, 'brutus', 0);
-    fitSpriteHeight(guard, BRUTUS_TARGET_H * 0.85);
-    guard.setCollideWorldBounds(true);
-
-    // Garde de base : 3 PV (3 carreaux d'arbalète, ou 2 coups de chaînes / dagues)
-    // Soldat renforcé à partir de la vague 3 : 6 PV
-    const baseHp = waveNum >= 3 && i === 0 ? 6 : 3;
-    guard.setData('hp', baseHp);
-    guard.setData('speed', speed);
-    scene.physics.add.collider(guard, scene.platforms);
+  if (waveNum === 1) {
+    // Vague 1 : 1 seul soldat à gauche
+    createTrainingGuard(scene, 48, speed, 3);
+    scene.objectiveText.setText(`Vague 1/${st.totalWaves} : repousse le soldat de gauche !`);
+  } else if (waveNum === 2) {
+    // Vague 2 : 1 seul soldat à droite
+    createTrainingGuard(scene, scene.worldWidth - 48, speed, 3);
+    scene.objectiveText.setText(`Vague 2/${st.totalWaves} : repousse le soldat de droite !`);
+  } else {
+    // Vague 3 : 2 soldats d'un coup, un de chaque côté
+    createTrainingGuard(scene, 48, speed, 6);
+    createTrainingGuard(scene, scene.worldWidth - 48, speed, 3);
+    scene.objectiveText.setText(`Vague 3/${st.totalWaves} : repousse les 2 soldats des deux côtés !`);
   }
 
-  scene.objectiveText.setText(`Vague ${waveNum}/${st.totalWaves} : repousse les soldats (${count}) !`);
   st.waveSpawning = false;
 }
 

@@ -1133,9 +1133,6 @@ class LevelPlayScene extends Phaser.Scene {
       this.lightBrush = this.make.graphics({ x: 0, y: 0, add: false });
 
       this.createHUD();
-      if (cfg.hideDefaultHUD && this.hudContainer) {
-        this.hudContainer.setVisible(false);
-      }
 
       this.createPauseButtonAndModal();
       this.createPlatformControls();
@@ -1390,53 +1387,104 @@ class LevelPlayScene extends Phaser.Scene {
 
   createHUD() {
     const cfg = this.levelConfig;
-    this.hudContainer = this.add.container(0, 0).setScrollFactor(0).setDepth(50);
+    this.hudContainer = this.add.container(0, 0).setScrollFactor(0).setDepth(100);
 
-    const panel = this.add.rectangle(242, 36, 460, 58, 0x100c24, 0.95)
-      .setStrokeStyle(2, 0x9d4edd);
+    // --- 1. HAUT GAUCHE : PORTRAIT, NOM & CŒURS (x: 10 -> 218) ---
+    const cardBg = this.add.rectangle(114, 35, 208, 52, 0x140d28, 0.94)
+      .setStrokeStyle(2, 0xffbe0b);
 
-    this.heroPortraitFrame = this.add.rectangle(38, 36, 42, 42, 0x1d163d).setStrokeStyle(2, 0x72efdd);
-    this.heroPortrait = fitSpriteHeight(this.add.sprite(38, 36, 'portraits', cfg.initialPortrait || 0), HUD_PORTRAIT_TARGET_H);
+    this.heroPortraitFrame = this.add.rectangle(34, 35, 42, 42, 0x090514)
+      .setStrokeStyle(2, 0x72efdd);
+    this.heroPortrait = fitSpriteHeight(
+      this.add.sprite(34, 35, 'portraits', cfg.initialPortrait || 0),
+      HUD_PORTRAIT_TARGET_H
+    );
 
-    this.heroNameText = makeSharpText(this, 66, 12, cfg.hudTitle || 'TIMIO', {
-      fontSize: '14px', fontStyle: 'bold', color: '#c4b0ff',
+    this.heroNameText = makeSharpText(this, 62, 14, cfg.hudTitle || 'TIMIO', {
+      fontSize: '12.5px', fontStyle: 'bold', color: '#ffd166',
       stroke: '#06050c', strokeThickness: 2.5
     });
 
-    this.objectiveText = makeSharpText(this, 66, 33, cfg.initialObjective || '', {
-      fontSize: '13.5px', fontStyle: 'bold', color: '#ffffff',
-      stroke: '#06050c', strokeThickness: 2.5, wordWrap: { width: 395 }
+    const heartsLabel = makeSharpText(this, 62, 34, 'VIE :', {
+      fontSize: '11.5px', fontStyle: 'bold', color: '#ff758f',
+      stroke: '#06050c', strokeThickness: 2.5
     });
-
-    const livesCenterX = 608;
-    const livesBg = this.add.rectangle(livesCenterX, 34, 146, 40, 0x100c24, 0.95)
-      .setStrokeStyle(2, 0x9d4edd);
 
     this.heartSprites = [];
     for (let i = 0; i < this.maxLives; i++) {
-      const hx = livesCenterX - 40 + i * 40;
-      const heart = this.add.image(hx, 34, 'heart_full').setScale(0.46);
+      const heart = this.add.image(110 + i * 26, 40, 'heart_full').setScale(0.40);
       this.heartSprites.push(heart);
     }
 
-    this.oxygenBg = this.add.rectangle(livesCenterX, 66, 146, 14, 0x090717, 0.95)
+    // --- 2. HAUT CENTRE : OBJECTIF (x: 224 -> 564) ---
+    const objCenterX = 394;
+    const objBg = this.add.rectangle(objCenterX, 35, 340, 52, 0x140d28, 0.94)
+      .setStrokeStyle(2, 0xffbe0b);
+    const objHeader = makeSharpText(this, objCenterX, 17, '◆ OBJECTIF ◆', {
+      fontSize: '10.5px', fontStyle: 'bold', color: '#ffd166',
+      stroke: '#06050c', strokeThickness: 2.5
+    }).setOrigin(0.5);
+
+    this.objectiveText = makeSharpText(this, objCenterX, 38, cfg.initialObjective || '', {
+      fontSize: '12px', fontStyle: 'bold', color: '#ffffff',
+      stroke: '#06050c', strokeThickness: 2.5,
+      align: 'center',
+      wordWrap: { width: 324 }
+    }).setOrigin(0.5);
+
+    // --- 3A. HAUT DROITE (MODE AQUATIQUE) : OXYGÈNE (x: 570 -> 738) ---
+    const rightCenterX = 654;
+    this.oxygenPanel = this.add.rectangle(rightCenterX, 35, 168, 52, 0x140d28, 0.94)
       .setStrokeStyle(2, 0x72efdd).setVisible(false);
-    this.oxygenBar = this.add.rectangle(livesCenterX - 70, 66, 140, 8, 0x72efdd)
-      .setOrigin(0, 0.5).setVisible(false);
-    this.oxygenLabel = makeSharpText(this, livesCenterX, 82, 'OXYGÈNE', {
-      fontSize: '11px', fontStyle: 'bold', color: '#72efdd',
+    this.oxygenLabel = makeSharpText(this, rightCenterX, 18, 'OXYGÈNE', {
+      fontSize: '11.5px', fontStyle: 'bold', color: '#72efdd',
       stroke: '#06050c', strokeThickness: 2.5
     }).setOrigin(0.5).setVisible(false);
+    this.oxygenBg = this.add.rectangle(rightCenterX, 41, 140, 10, 0x090514)
+      .setStrokeStyle(1.5, 0x4a3b78).setVisible(false);
+    this.oxygenBar = this.add.rectangle(rightCenterX - 68, 41, 136, 6, 0x72efdd)
+      .setOrigin(0, 0.5).setVisible(false);
+
+    // --- 3B. HAUT DROITE (MODE PARCOURS / VOL) : DISTANCE (x: 570 -> 738) ---
+    const barWidth = 124;
+    const barStartX = rightCenterX - 68;
+    this.progBarStartX = barStartX;
+    this.progBarMaxW = barWidth;
+
+    this.progressPanel = this.add.rectangle(rightCenterX, 35, 168, 52, 0x140d28, 0.94)
+      .setStrokeStyle(2, 0xffbe0b).setVisible(false);
+    this.progText = makeSharpText(this, rightCenterX, 18, 'DISTANCE : 0%', {
+      fontSize: '11.5px', fontStyle: 'bold', color: '#ffd166',
+      stroke: '#06050c', strokeThickness: 2.5
+    }).setOrigin(0.5).setVisible(false);
+    this.progBarBg = this.add.rectangle(barStartX + barWidth / 2, 41, barWidth, 8, 0x090514)
+      .setStrokeStyle(1.5, 0x4a3b78).setVisible(false);
+    this.progBar = this.add.rectangle(barStartX, 41, 0, 6, 0x72efdd)
+      .setOrigin(0, 0.5).setVisible(false);
+
+    const startIconKey = (cfg.progressIcons && cfg.progressIcons.start && this.textures.exists(cfg.progressIcons.start))
+      ? cfg.progressIcons.start : 'sparkle';
+    const endIconKey = (cfg.progressIcons && cfg.progressIcons.end && this.textures.exists(cfg.progressIcons.end))
+      ? cfg.progressIcons.end : 'sparkle';
+
+    this.progIcon = this.add.image(barStartX, 41, startIconKey).setVisible(false);
+    this.progEndIcon = this.add.image(barStartX + barWidth + 12, 41, endIconKey).setVisible(false);
 
     this.hudContainer.add([
-      panel, this.heroPortraitFrame, this.heroPortrait,
-      this.heroNameText, this.objectiveText,
-      livesBg, ...this.heartSprites,
-      this.oxygenBg, this.oxygenBar, this.oxygenLabel
+      cardBg, this.heroPortraitFrame, this.heroPortrait,
+      this.heroNameText, heartsLabel, ...this.heartSprites,
+      objBg, objHeader, this.objectiveText,
+      this.oxygenPanel, this.oxygenLabel, this.oxygenBg, this.oxygenBar,
+      this.progressPanel, this.progText, this.progBarBg, this.progBar, this.progIcon, this.progEndIcon
     ]);
 
+    if (cfg.showProgressBar) {
+      this.setProgressBarVisible(true);
+    }
+
+    // --- BOÎTE DE DIALOGUE ---
     const nextHint = this.isMobile ? '[Touchez ▶]' : '[Clic / ESPACE / × ▶]';
-    this.dialogueBox = this.add.container(GAME_WIDTH / 2, 146).setScrollFactor(0).setDepth(60).setVisible(false);
+    this.dialogueBox = this.add.container(GAME_WIDTH / 2, 146).setScrollFactor(0).setDepth(105).setVisible(false);
     const dBg = this.add.rectangle(0, 0, 790, 114, 0x0d091f, 0.98).setStrokeStyle(2.5, 0x9d4edd);
     const pBg = this.add.rectangle(-342, 0, 72, 72, 0x1d163d).setStrokeStyle(2, 0x72efdd);
     this.dPortrait = fitSpriteHeight(this.add.sprite(-342, 0, 'portraits', 0), PORTRAIT_TARGET_H);
@@ -1465,6 +1513,39 @@ class LevelPlayScene extends Phaser.Scene {
     this.dialogueBox.add([dBg, pBg, this.dPortrait, this.dSpeaker, this.dText, this.dNext]);
   }
 
+  setProgressBarVisible(visible) {
+    if (!this.progressPanel) return;
+    this.progressPanel.setVisible(visible);
+    this.progText.setVisible(visible);
+    this.progBarBg.setVisible(visible);
+    this.progBar.setVisible(visible);
+    this.progIcon.setVisible(visible);
+    this.progEndIcon.setVisible(visible);
+  }
+
+  updateLevelProgress(progress, startIconKey = null, endIconKey = null) {
+    if (!this.progressPanel) return;
+    if (!this.progressPanel.visible) {
+      this.setProgressBarVisible(true);
+    }
+    if (startIconKey && this.textures.exists(startIconKey) && this.progIcon.texture.key !== startIconKey) {
+      this.progIcon.setTexture(startIconKey);
+    }
+    if (endIconKey && this.textures.exists(endIconKey) && this.progEndIcon.texture.key !== endIconKey) {
+      this.progEndIcon.setTexture(endIconKey);
+    }
+
+    const clamped = Phaser.Math.Clamp(progress || 0, 0, 1);
+    const percent = Math.floor(clamped * 100);
+    this.progText.setText(`DISTANCE : ${percent}%`);
+
+    const maxW = this.progBarMaxW || 124;
+    const startX = this.progBarStartX || 586;
+    const barW = Math.max(0, Math.min(maxW, maxW * clamped));
+    this.progBar.width = barW;
+    this.progIcon.x = startX + barW;
+  }
+
   updateHeartsUI(lostIndex = -1) {
     if (!this.heartSprites) return;
     this.heartSprites.forEach((heart, idx) => {
@@ -1473,8 +1554,8 @@ class LevelPlayScene extends Phaser.Scene {
       if (idx === lostIndex) {
         this.tweens.add({
           targets: heart,
-          scaleX: 0.62,
-          scaleY: 0.62,
+          scaleX: 0.56,
+          scaleY: 0.56,
           duration: 130,
           yoyo: true
         });
@@ -2211,10 +2292,12 @@ class LevelPlayScene extends Phaser.Scene {
   }
 
   updateOxygenUI(visible) {
+    if (!this.oxygenPanel) return;
+    this.oxygenPanel.setVisible(visible);
     this.oxygenBg.setVisible(visible);
     this.oxygenBar.setVisible(visible);
     this.oxygenLabel.setVisible(visible);
-    if (visible) this.oxygenBar.width = 140 * (this.oxygen / 100);
+    if (visible) this.oxygenBar.width = 136 * (this.oxygen / 100);
   }
 
   spawnBubble(x, y) {

@@ -1234,7 +1234,7 @@ class CutsceneScene extends Phaser.Scene {
     const cy = GAME_HEIGHT / 2;
     this.isMobile = detectMobileDevice(this);
 
-    // Fond sombre + image de la diapositive courante
+    // Fond sombre + image fixe de la diapositive courante
     this.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x06040f);
     this.slideImage = this.add.image(cx, cy - 28, 'fond_grotte').setAlpha(0);
 
@@ -1244,7 +1244,7 @@ class CutsceneScene extends Phaser.Scene {
     topVignette.setDepth(5);
     botVignette.setDepth(5);
 
-    // En-tête discret en haut à gauche (ex: "LE PALAIS DE TERRARIA")
+    // En-tête discret en haut à gauche
     this.chapterTag = makeHDPanel(this, 168, 28, 308, 34, {
       topColor: '#1a113b',
       bottomColor: '#0b071a',
@@ -1318,13 +1318,7 @@ class CutsceneScene extends Phaser.Scene {
       color: '#72efdd'
     }).setOrigin(1, 0.5);
 
-    this.slideCounter = makeSharpText(this, -292, 47, '', {
-      fontSize: '12px',
-      fontStyle: 'bold',
-      color: '#b8a9e6'
-    }).setOrigin(0, 0.5);
-
-    this.dialogueBox.add([dBg, pBg, this.dPortrait, this.dSpeaker, this.dText, this.dNext, this.slideCounter]);
+    this.dialogueBox.add([dBg, pBg, this.dPortrait, this.dSpeaker, this.dText, this.dNext]);
 
     // Rideau de fondu pour les transitions d'image
     this.fadeOverlay = this.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x05030a, 1)
@@ -1418,16 +1412,8 @@ class CutsceneScene extends Phaser.Scene {
         const scaleX = GAME_WIDTH / this.slideImage.width;
         const scaleY = targetH / this.slideImage.height;
         const baseScale = Math.max(scaleX, scaleY);
-        this.slideImage.setScale(baseScale);
-
         this.tweens.killTweensOf(this.slideImage);
-        this.tweens.add({
-          targets: this.slideImage,
-          scaleX: baseScale * 1.035,
-          scaleY: baseScale * 1.035,
-          duration: 9000,
-          ease: 'Sine.easeOut'
-        });
+        this.slideImage.setScale(baseScale);
       }
 
       this.chapterText.setText(slide.title || `SCÈNE ${index + 1} / ${this.slides.length}`);
@@ -1467,8 +1453,6 @@ class CutsceneScene extends Phaser.Scene {
 
     const isLastSlide = this.slideIdx >= this.slides.length - 1;
     const isLastLine = this.lineIdx >= lines.length - 1;
-
-    this.slideCounter.setText(`Scène ${this.slideIdx + 1}/${this.slides.length}  •  ${this.lineIdx + 1}/${lines.length}`);
 
     if (isLastSlide && isLastLine) {
       this.dNext.setText(this.isMobile ? '[Touchez pour jouer ▶]' : '[ESPACE / × : Jouer ▶]');

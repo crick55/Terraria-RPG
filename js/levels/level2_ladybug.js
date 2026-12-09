@@ -14,7 +14,7 @@ registerLevel({
   initialHero: 'timio',
   initialPortrait: 0,
   hudTitle: 'TIMIO — Ch.1 Niv.2',
-  initialObjective: 'Esquive les coccinelles et les oiseaux vers le Palais !',
+  initialObjective: 'Esquive les coccinelles et rejoins le Palais !',
   showActionOnStart: false,
   hasDarkness: false,
 
@@ -31,67 +31,20 @@ registerLevel({
   },
 
   buildLevel(scene) {
-    // 1. Génération des textures pixel-art dédiées au vol
+    // 1. Désactivation et masquage du HUD générique par défaut
+    if (scene.hudContainer) {
+      scene.hudContainer.setVisible(false);
+    }
+
+    // 2. Chargement des textures du niveau
     this.ensureFlightTextures(scene);
 
-    // 2. Arrière-plan céleste de Terraria
-    scene.add.rectangle(GAME_WIDTH / 2, GAME_HEIGHT / 2, GAME_WIDTH, GAME_HEIGHT, 0x1b4965)
-      .setScrollFactor(0).setDepth(1);
-    scene.add.rectangle(GAME_WIDTH / 2, 130, GAME_WIDTH, 260, 0x3a86ff, 0.45)
-      .setScrollFactor(0).setDepth(1);
-    scene.add.circle(GAME_WIDTH - 140, 88, 54, 0xfff3b0, 0.25)
-      .setScrollFactor(0).setDepth(1);
-    scene.add.circle(GAME_WIDTH - 140, 88, 28, 0xffe66d, 0.75)
-      .setScrollFactor(0).setDepth(1);
-
-    // Montagnes lointaines en parallaxe lente
-    scene.levelState.mountains = [];
-    for (let mx = -100; mx < scene.worldWidth + 400; mx += 260) {
-      const mh = Phaser.Math.Between(110, 185);
-      const peak = scene.add.triangle(mx, 415, 0, mh, 140, 0, 280, mh, 0x274c77, 0.85)
-        .setOrigin(0, 1).setScrollFactor(0.25).setDepth(2);
-      scene.levelState.mountains.push(peak);
-    }
-
-    // Nuages flottants en parallaxe
-    scene.levelState.clouds = [];
-    for (let i = 0; i < 38; i++) {
-      const cx = Phaser.Math.Between(60, scene.worldWidth);
-      const cy = Phaser.Math.Between(42, 230);
-      const cloud = scene.add.image(cx, cy, 'terraria_cloud')
-        .setScrollFactor(Phaser.Math.FloatBetween(0.35, 0.65))
-        .setScale(Phaser.Math.FloatBetween(0.8, 1.5))
-        .setAlpha(Phaser.Math.FloatBetween(0.55, 0.9))
-        .setDepth(3);
-      scene.levelState.clouds.push(cloud);
-    }
-
-    // Paysage défilant au sol : prairies fleuries, arbres roses & rivière cristalline
-    for (let gx = 0; gx < scene.worldWidth + 64; gx += 64) {
-      scene.add.rectangle(gx + 32, 434, 66, 26, 0x2b9348).setDepth(4);
-      scene.add.rectangle(gx + 32, 458, 66, 44, 0x0096c7).setDepth(4);
-      scene.add.rectangle(gx + 32, 446, 42, 3, 0x90e0ef, 0.85).setDepth(5);
-    }
-
-    for (let tx = 140; tx < scene.worldWidth - 450; tx += Phaser.Math.Between(170, 280)) {
-      scene.add.image(tx, 410, 'terraria_tree')
-        .setScale(Phaser.Math.FloatBetween(0.85, 1.25))
-        .setDepth(5);
-    }
-
-    // 3. Palais Impérial de Terraria à la fin du niveau
-    const palaceX = scene.worldWidth - 220;
-    scene.levelState.palaceX = palaceX;
-    scene.add.image(palaceX, 275, 'terraria_palace').setDepth(6);
-    scene.levelState.palaceAura = scene.add.circle(palaceX, 260, 120, 0x72efdd, 0.14).setDepth(5);
-    scene.tweens.add({
-      targets: scene.levelState.palaceAura,
-      scale: 1.15,
-      alpha: 0.26,
-      duration: 1200,
-      yoyo: true,
-      repeat: -1
-    });
+    // 3. Arrière-plan du décor (Scrolling parallaxe lent)
+    scene.levelState.bgWidth = 2048;
+    scene.levelState.skyBg = scene.add.tileSprite(0, 0, GAME_WIDTH, GAME_HEIGHT, 'terraria_bg')
+      .setOrigin(0, 0)
+      .setScrollFactor(0)
+      .setDepth(1);
 
     // 4. Variables d'état du vol
     scene.levelState.scrollX = 0;
@@ -101,166 +54,179 @@ registerLevel({
     scene.levelState.midBanterDone = false;
     scene.levelState.lateBanterDone = false;
     scene.levelState.arrived = false;
+    scene.levelState.palaceX = scene.worldWidth - 280;
 
     scene.levelState.hazards = scene.physics.add.group();
+
+    // 5. Création du HUD personnalisé (exactement comme le mockup)
+    this.createCustomHUD(scene);
   },
 
   ensureFlightTextures(scene) {
     const g = scene.make.graphics({ x: 0, y: 0, add: false });
 
-    // Si la planche PNG custom 'timio_coccinelle_raw' est chargée, on la découpe en 4 frames
+    // Timio sur Coccinelle (4 frames)
     if (scene.textures.exists('timio_coccinelle_raw') && !scene.textures.exists('timio_coccinelle')) {
       const src = scene.textures.get('timio_coccinelle_raw').getSourceImage();
-      if (src && src.width > 0 && src.height > 0) {
-        scene.textures.addSpriteSheet('timio_coccinelle', src, {
-          frameWidth: Math.max(1, Math.floor(src.width / 4)),
-          frameHeight: Math.max(1, src.height)
-        });
-      }
-    }
-
-    // Repli provisoire en attendant le PNG custom : coccinelle géante à 4 phases d'ailes
-    if (!scene.textures.exists('timio_coccinelle') && !scene.textures.exists('mount_ladybug')) {
-      g.clear();
-      const wingOffsets = [14, 20, 28, 20];
-      wingOffsets.forEach((wy, idx) => {
-        const ox = idx * 96;
-        g.fillStyle(0xe0fbfc, 0.75);
-        g.fillEllipse(ox + 44, wy, 44, 15);
-        g.fillEllipse(ox + 56, wy + 4, 38, 13);
-
-        g.fillStyle(0x1b1528, 1);
-        g.fillRect(ox + 28, 48, 4, 10);
-        g.fillRect(ox + 46, 50, 4, 10);
-        g.fillRect(ox + 64, 48, 4, 10);
-
-        g.fillStyle(0xe63946, 1);
-        g.fillEllipse(ox + 48, 36, 62, 34);
-        g.fillStyle(0xff758f, 0.85);
-        g.fillEllipse(ox + 44, 28, 44, 12);
-
-        g.fillStyle(0x140d1f, 1);
-        g.fillCircle(ox + 32, 34, 4);
-        g.fillCircle(ox + 48, 30, 5);
-        g.fillCircle(ox + 60, 38, 4);
-        g.fillCircle(ox + 42, 43, 3.5);
-
-        g.fillStyle(0x181226, 1);
-        g.fillCircle(ox + 78, 36, 12);
-        g.fillStyle(0xffffff, 1);
-        g.fillCircle(ox + 82, 33, 3);
-        g.fillStyle(0x181226, 1);
-        g.fillRect(ox + 84, 20, 2, 8);
-        g.fillRect(ox + 88, 22, 2, 8);
+      scene.textures.addSpriteSheet('timio_coccinelle', src, {
+        frameWidth: Math.max(1, Math.floor(src.width / 4)),
+        frameHeight: Math.max(1, src.height)
       });
-      g.generateTexture('mount_ladybug_raw', 384, 64);
-      const src = scene.textures.get('mount_ladybug_raw').getSourceImage();
-      scene.textures.addSpriteSheet('mount_ladybug', src, { frameWidth: 96, frameHeight: 64 });
     }
 
-    // Coccinelles sauvages
-    const wildColors = [
-      { key: 'wild_ladybug_orange', shell: 0xf77f00, spot: 0x2b0902 },
-      { key: 'wild_ladybug_green', shell: 0x52b788, spot: 0x081c15 },
-      { key: 'wild_ladybug_violet', shell: 0x9d4edd, spot: 0x10002b }
-    ];
-    wildColors.forEach(({ key, shell, spot }) => {
-      if (scene.textures.exists(key)) return;
-      g.clear();
-      g.fillStyle(0xffffff, 0.65);
-      g.fillEllipse(34, 10, 30, 12);
-      g.fillStyle(shell, 1);
-      g.fillEllipse(34, 24, 44, 26);
-      g.fillStyle(spot, 1);
-      g.fillCircle(26, 22, 3.5);
-      g.fillCircle(38, 20, 4);
-      g.fillCircle(44, 28, 3);
-      g.fillStyle(0x140d1f, 1);
-      g.fillCircle(12, 25, 9);
-      g.fillStyle(0xffe66d, 1);
-      g.fillCircle(9, 23, 2.5);
-      g.generateTexture(key, 62, 42);
-    });
+    // Coccinelles sauvages (3 lignes x 3 frames = 9 frames)
+    if (scene.textures.exists('wild_ladybugs_sheet') && !scene.textures.exists('wild_ladybugs')) {
+      const src = scene.textures.get('wild_ladybugs_sheet').getSourceImage();
+      scene.textures.addSpriteSheet('wild_ladybugs', src, {
+        frameWidth: Math.max(1, Math.floor(src.width / 3)),
+        frameHeight: Math.max(1, Math.floor(src.height / 3))
+      });
+    }
 
-    // Oiseaux de Terraria
+    // Oiseau
     if (!scene.textures.exists('terraria_bird')) {
       g.clear();
-      g.fillStyle(0x00b4d8, 1);
-      g.fillEllipse(30, 22, 38, 16);
-      g.fillStyle(0x0077b6, 1);
-      g.fillTriangle(46, 20, 62, 12, 58, 26);
-      g.fillStyle(0x90e0ef, 1);
-      g.fillTriangle(24, 18, 36, 2, 42, 18);
-      g.fillTriangle(26, 24, 38, 38, 42, 24);
-      g.fillStyle(0x0096c7, 1);
-      g.fillCircle(12, 19, 7);
-      g.fillStyle(0xffbe0b, 1);
-      g.fillTriangle(6, 18, 0, 21, 6, 23);
-      g.fillStyle(0xffffff, 1);
-      g.fillCircle(10, 17, 2);
+      g.fillStyle(0x00b4d8, 1); g.fillEllipse(30, 22, 38, 16);
+      g.fillStyle(0x0077b6, 1); g.fillTriangle(46, 20, 62, 12, 58, 26);
+      g.fillStyle(0x90e0ef, 1); g.fillTriangle(24, 18, 36, 2, 42, 18); g.fillTriangle(26, 24, 38, 38, 42, 24);
+      g.fillStyle(0x0096c7, 1); g.fillCircle(12, 19, 7);
+      g.fillStyle(0xffbe0b, 1); g.fillTriangle(6, 18, 0, 21, 6, 23);
+      g.fillStyle(0xffffff, 1); g.fillCircle(10, 17, 2);
       g.generateTexture('terraria_bird', 64, 42);
     }
 
-    // Nuage
-    if (!scene.textures.exists('terraria_cloud')) {
+    // Mini-icônes pour le HUD
+    if (!scene.textures.exists('hud_mini_ladybug')) {
       g.clear();
-      g.fillStyle(0xffffff, 0.9);
-      g.fillCircle(24, 24, 16);
-      g.fillCircle(44, 20, 20);
-      g.fillCircle(66, 24, 15);
-      g.fillRect(22, 22, 44, 18);
-      g.generateTexture('terraria_cloud', 90, 44);
+      g.fillStyle(0xe63946, 1); g.fillCircle(8, 8, 7);
+      g.fillStyle(0x140d1f, 1); g.fillCircle(12, 8, 3); g.fillRect(5, 7, 2, 2); g.fillRect(8, 5, 2, 2); g.fillRect(7, 10, 2, 2);
+      g.generateTexture('hud_mini_ladybug', 16, 16);
     }
 
-    // Arbre en fleurs
-    if (!scene.textures.exists('terraria_tree')) {
+    if (!scene.textures.exists('hud_mini_palace')) {
       g.clear();
-      g.fillStyle(0x6f4518, 1);
-      g.fillRect(26, 36, 12, 36);
-      g.fillStyle(0xff8fab, 1);
-      g.fillCircle(32, 26, 22);
-      g.fillStyle(0xffb3c6, 1);
-      g.fillCircle(22, 22, 14);
-      g.fillCircle(42, 24, 14);
-      g.generateTexture('terraria_tree', 64, 72);
-    }
-
-    // Palais impérial de Terraria + Tour Ivoire
-    if (!scene.textures.exists('terraria_palace')) {
-      g.clear();
-      g.fillStyle(0xf8f9fa, 1);
-      g.fillRect(88, 24, 44, 216);
-      g.fillStyle(0xffd166, 1);
-      g.fillTriangle(84, 24, 110, 0, 136, 24);
-      g.fillStyle(0xe9ecef, 1);
-      g.fillRect(30, 110, 160, 130);
-      g.fillStyle(0xffb703, 1);
-      g.fillRect(26, 104, 168, 10);
-      g.fillRect(54, 76, 112, 34);
-      g.fillStyle(0x72efdd, 0.85);
-      g.fillRect(72, 140, 22, 42);
-      g.fillRect(126, 140, 22, 42);
-      g.fillStyle(0x3a0ca3, 1);
-      g.fillRect(96, 176, 28, 64);
-      g.fillCircle(110, 176, 14);
-      g.generateTexture('terraria_palace', 220, 240);
+      g.fillStyle(0xffd166, 1); g.fillRect(4, 8, 12, 12); g.fillTriangle(3, 8, 10, 2, 17, 8);
+      g.fillStyle(0x72efdd, 1); g.fillRect(8, 10, 4, 6);
+      g.generateTexture('hud_mini_palace', 20, 20);
     }
 
     g.destroy();
 
+    // Animations
     if (scene.textures.exists('timio_coccinelle') && !scene.anims.exists('timio_coccinelle_fly')) {
       scene.anims.create({
         key: 'timio_coccinelle_fly',
         frames: scene.anims.generateFrameNumbers('timio_coccinelle', { start: 0, end: 3 }),
-        frameRate: 12,
+        frameRate: 11,
         repeat: -1
       });
-    } else if (scene.textures.exists('mount_ladybug') && !scene.anims.exists('mount_ladybug_fly')) {
-      scene.anims.create({
-        key: 'mount_ladybug_fly',
-        frames: scene.anims.generateFrameNumbers('mount_ladybug', { start: 0, end: 3 }),
-        frameRate: 12,
-        repeat: -1
+    }
+
+    if (scene.textures.exists('wild_ladybugs')) {
+      if (!scene.anims.exists('wild_fly_orange')) {
+        scene.anims.create({
+          key: 'wild_fly_orange',
+          frames: scene.anims.generateFrameNumbers('wild_ladybugs', { start: 0, end: 2 }),
+          frameRate: 10,
+          repeat: -1
+        });
+      }
+      if (!scene.anims.exists('wild_fly_green')) {
+        scene.anims.create({
+          key: 'wild_fly_green',
+          frames: scene.anims.generateFrameNumbers('wild_ladybugs', { start: 3, end: 5 }),
+          frameRate: 10,
+          repeat: -1
+        });
+      }
+      if (!scene.anims.exists('wild_fly_violet')) {
+        scene.anims.create({
+          key: 'wild_fly_violet',
+          frames: scene.anims.generateFrameNumbers('wild_ladybugs', { start: 6, end: 8 }),
+          frameRate: 10,
+          repeat: -1
+        });
+      }
+    }
+  },
+
+  createCustomHUD(scene) {
+    scene.levelState.customHUD = scene.add.container(0, 0).setScrollFactor(0).setDepth(100);
+
+    // --- HAUT GAUCHE : VIE, NOM & PORTRAIT ---
+    const cardBg = scene.add.rectangle(110, 36, 192, 52, 0x140d28, 0.94).setStrokeStyle(2.5, 0xffbe0b);
+    const pBox = scene.add.rectangle(34, 36, 42, 42, 0x090514).setStrokeStyle(2, 0x72efdd);
+    const portrait = fitSpriteHeight(scene.add.sprite(34, 36, 'portraits', 0), 40);
+
+    const nameTxt = makeSharpText(scene, 64, 15, 'TIMIO — Ch.1 Niv.2', {
+      fontSize: '13px', fontStyle: 'bold', color: '#ffd166',
+      stroke: '#06050c', strokeThickness: 2.5
+    });
+
+    const heartsLabel = makeSharpText(scene, 64, 34, 'VIE: ', {
+      fontSize: '12px', fontStyle: 'bold', color: '#ff758f',
+      stroke: '#06050c', strokeThickness: 2.5
+    });
+
+    scene.levelState.hudHearts = [];
+    for (let i = 0; i < scene.maxLives; i++) {
+      const h = scene.add.image(102 + i * 22, 42, 'heart_full').setScale(0.72);
+      scene.levelState.hudHearts.push(h);
+    }
+
+    scene.levelState.customHUD.add([cardBg, pBox, portrait, nameTxt, heartsLabel, ...scene.levelState.hudHearts]);
+
+    // --- HAUT CENTRE : OBJECTIF ---
+    const objW = 420;
+    const objBg = scene.add.rectangle(GAME_WIDTH / 2, 34, objW, 42, 0x140d28, 0.94)
+      .setStrokeStyle(2, 0xffbe0b);
+    const objHeader = makeSharpText(scene, GAME_WIDTH / 2, 21, '◆ OBJECTIF ◆', {
+      fontSize: '10.5px', fontStyle: 'bold', color: '#ffd166',
+      stroke: '#06050c', strokeThickness: 2.5
+    }).setOrigin(0.5);
+
+    scene.levelState.objText = makeSharpText(scene, GAME_WIDTH / 2, 39, 'Esquive les coccinelles et rejoins le Palais !', {
+      fontSize: '13.5px', fontStyle: 'bold', color: '#ffffff',
+      stroke: '#06050c', strokeThickness: 2.5
+    }).setOrigin(0.5);
+
+    scene.levelState.customHUD.add([objBg, objHeader, scene.levelState.objText]);
+
+    // --- HAUT DROITE : PROGRESSION / DISTANCE ---
+    const progBg = scene.add.rectangle(GAME_WIDTH - 110, 36, 182, 46, 0x140d28, 0.94)
+      .setStrokeStyle(2, 0xffbe0b);
+
+    scene.levelState.progText = makeSharpText(scene, GAME_WIDTH - 186, 21, 'DISTANCE: 0%', {
+      fontSize: '12px', fontStyle: 'bold', color: '#ffd166',
+      stroke: '#06050c', strokeThickness: 2.5
+    });
+
+    const barBg = scene.add.rectangle(GAME_WIDTH - 112, 44, 150, 8, 0x090514)
+      .setStrokeStyle(1.5, 0x4a3b78);
+    scene.levelState.progBar = scene.add.rectangle(GAME_WIDTH - 187, 44, 0, 6, 0x72efdd)
+      .setOrigin(0, 0.5);
+
+    scene.levelState.progIcon = scene.add.image(GAME_WIDTH - 187, 44, 'hud_mini_ladybug');
+    const palaceIcon = scene.add.image(GAME_WIDTH - 32, 44, 'hud_mini_palace');
+
+    scene.levelState.customHUD.add([progBg, scene.levelState.progText, barBg, scene.levelState.progBar, scene.levelState.progIcon, palaceIcon]);
+  },
+
+  updateCustomHUD(scene, progress) {
+    if (!scene.levelState.customHUD) return;
+
+    // Mise à jour de la distance et de la jauge
+    const percent = Math.floor(progress * 100);
+    scene.levelState.progText.setText(`DISTANCE: ${percent}%`);
+
+    const barW = Math.max(0, Math.min(150, 150 * progress));
+    scene.levelState.progBar.width = barW;
+    scene.levelState.progIcon.x = (GAME_WIDTH - 187) + barW;
+
+    // Mise à jour des cœurs
+    if (scene.levelState.hudHearts) {
+      scene.levelState.hudHearts.forEach((h, idx) => {
+        h.setTexture(idx < scene.lives ? 'heart_full' : 'heart_empty');
       });
     }
   },
@@ -327,31 +293,20 @@ registerLevel({
       bird.setData('baseY', laneY);
       bird.setData('phase', Math.random() * Math.PI * 2);
       bird.setData('speedX', -Phaser.Math.Between(140, 210));
-    } else {
-      const keys = ['wild_ladybug_orange', 'wild_ladybug_green', 'wild_ladybug_violet'];
-      const texKey = keys[scene.levelState.waveCount % keys.length];
-      const bug = scene.levelState.hazards.create(spawnX, laneY, texKey).setDepth(11);
+    } else if (scene.textures.exists('wild_ladybugs')) {
+      const colors = ['orange', 'green', 'violet'];
+      const chosenColor = colors[scene.levelState.waveCount % colors.length];
+
+      const bug = scene.levelState.hazards.create(spawnX, laneY, 'wild_ladybugs').setDepth(11);
+      bug.anims.play('wild_fly_' + chosenColor, true);
+
       bug.body.allowGravity = false;
-      bug.body.setSize(42, 24);
-      bug.body.setOffset(10, 9);
+      bug.body.setSize(62, 38);
+      bug.body.setOffset(36, 20);
       bug.setData('type', 'ladybug');
       bug.setData('baseY', laneY);
       bug.setData('phase', Math.random() * Math.PI * 2);
       bug.setData('speedX', -Phaser.Math.Between(55, 105));
-    }
-
-    if (progress > 0.35 && Math.random() < 0.55) {
-      const secondY = laneY > 255 ? Phaser.Math.Between(115, 200) : Phaser.Math.Between(300, 395);
-      const keys = ['wild_ladybug_orange', 'wild_ladybug_green', 'wild_ladybug_violet'];
-      const bug2 = scene.levelState.hazards.create(spawnX + 110, secondY, keys[(scene.levelState.waveCount + 1) % keys.length])
-        .setDepth(11);
-      bug2.body.allowGravity = false;
-      bug2.body.setSize(42, 24);
-      bug2.body.setOffset(10, 9);
-      bug2.setData('type', 'ladybug');
-      bug2.setData('baseY', secondY);
-      bug2.setData('phase', Math.random() * Math.PI * 2);
-      bug2.setData('speedX', -Phaser.Math.Between(65, 115));
     }
   },
 
@@ -381,6 +336,14 @@ registerLevel({
 
     const dt = delta / 1000;
     const progress = Math.min(1, scene.levelState.scrollX / (scene.levelState.palaceX - 180));
+
+    // Défilement du fond en parallaxe ultra lente
+    if (scene.levelState.skyBg) {
+      scene.levelState.skyBg.tilePositionX = scene.levelState.scrollX * 0.15;
+    }
+
+    // Mise à jour du HUD
+    this.updateCustomHUD(scene, progress);
 
     const currentScrollSpeed = scene.levelState.flightSpeed + progress * 75;
     scene.levelState.scrollX = Math.min(

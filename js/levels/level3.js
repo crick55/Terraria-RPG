@@ -226,7 +226,7 @@ function openHeroSelectionModal(scene) {
   const group = scene.add.container(0, 0).setScrollFactor(0).setDepth(115);
 
   const backdrop = scene.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x05030d, 0.86);
-  const panel = makeHDPanel(scene, cx, cy, 740, 290, {
+  const panel = makeHDPanel(scene, cx, cy, 760, 316, {
     topColor: '#191038',
     bottomColor: '#0b061c',
     borderColor: '#ffbe0b',
@@ -235,7 +235,7 @@ function openHeroSelectionModal(scene) {
     alpha: 0.98
   });
 
-  const title = makeSharpText(scene, cx, cy - 112, "CHOISIS TON HÉROS POUR L'ENTRAÎNEMENT", {
+  const title = makeSharpText(scene, cx, cy - 126, "CHOISIS TON HÉROS POUR L'ENTRAÎNEMENT", {
     isTitle: true,
     fontSize: '20px',
     color: '#72efdd'
@@ -245,36 +245,39 @@ function openHeroSelectionModal(scene) {
     {
       key: 'timio',
       frame: 0,
-      x: cx - 225,
+      x: cx - 235,
       name: 'TIMIO',
-      weapon: 'Chaînes à rubis',
-      desc: 'Portée moyenne\n2 dmg (3 dmg CàC)',
+      weapon: 'Pointes à chaîne',
+      range: 'Portée : courte',
+      power: 'Puissance : forte',
       color: '#72efdd'
-    },
-    {
-      key: 'galathea',
-      frame: 2,
-      x: cx,
-      name: 'GALATHÉA',
-      weapon: 'Arbalète',
-      desc: 'Grande portée\n1 dmg / carreau',
-      color: '#ff9ebb'
     },
     {
       key: 'celes',
       frame: 1,
-      x: cx + 225,
+      x: cx,
       name: 'CÉLÈS',
-      weapon: 'Lancé de dague',
-      desc: '2 dmg près / 1 dmg\nChute à mi-distance',
+      weapon: 'Dague',
+      range: 'Portée : moyenne',
+      power: 'Forte près / moyenne',
       color: '#e0aaff'
+    },
+    {
+      key: 'galathea',
+      frame: 2,
+      x: cx + 235,
+      name: 'GALATHÉA',
+      weapon: 'Arbalète',
+      range: 'Portée : longue',
+      power: 'Tir sûr à distance',
+      color: '#ff9ebb'
     }
   ];
 
   group.add([backdrop, panel, title]);
 
   choices.forEach((ch) => {
-    const card = makeHDPanel(scene, ch.x, cy + 12, 206, 186, {
+    const card = makeHDPanel(scene, ch.x, cy + 16, 214, 212, {
       topColor: '#25194d',
       bottomColor: '#130c2b',
       borderColor: ch.color,
@@ -283,16 +286,24 @@ function openHeroSelectionModal(scene) {
       alpha: 0.96
     }).setInteractive({ useHandCursor: true });
 
-    const portrait = fitSpriteHeight(scene.add.sprite(ch.x, cy - 42, 'portraits', ch.frame), 54);
-    const nameTxt = makeSharpText(scene, ch.x, cy + 2, ch.name, {
+    const portrait = fitSpriteHeight(scene.add.sprite(ch.x, cy - 52, 'portraits', ch.frame), 54);
+    const nameTxt = makeSharpText(scene, ch.x, cy - 8, ch.name, {
       fontSize: '15px', fontStyle: 'bold', color: ch.color
     }).setOrigin(0.5);
-    const weaponTxt = makeSharpText(scene, ch.x, cy + 24, ch.weapon, {
-      fontSize: '13px', fontStyle: 'bold', color: '#ffffff'
-    }).setOrigin(0.5);
-    const descTxt = makeSharpText(scene, ch.x, cy + 56, ch.desc, {
-      fontSize: '12px', color: '#d8cbff', align: 'center', lineSpacing: 3
-    }).setOrigin(0.5);
+
+    const detailsTxt = makeSharpText(
+      scene,
+      ch.x,
+      cy + 48,
+      `Arme : ${ch.weapon}\n${ch.range}\n${ch.power}`,
+      {
+        fontSize: '12px',
+        fontStyle: 'bold',
+        color: '#ffffff',
+        align: 'center',
+        lineSpacing: 4
+      }
+    ).setOrigin(0.5);
 
     card.on('pointerup', () => {
       sfx.init();
@@ -301,7 +312,7 @@ function openHeroSelectionModal(scene) {
       selectHeroAndStartTraining(scene, ch);
     });
 
-    group.add([card, portrait, nameTxt, weaponTxt, descTxt]);
+    group.add([card, portrait, nameTxt, detailsTxt]);
   });
 }
 
@@ -371,7 +382,7 @@ function performHeroAttack(scene) {
     scene.actionAnimLock = false;
   });
 
-  // 1. Arbalète de Galathéa : grande portée, faible dégât (1 dmg)
+  // 1. Arbalète de Galathéa : grande portée, tir sûr à distance (1 dmg)
   if (st.selectedHero === 'galathea') {
     sfx.throwShoe();
     const bolt = st.projectiles.create(scene.player.x + dir * 24, scene.player.y - 4, 'shoe');
@@ -387,7 +398,7 @@ function performHeroAttack(scene) {
     return;
   }
 
-  // 2. Pointes à chaîne de Timio : portée moyenne, dégâts renforcés au corps-à-corps (3 dmg) vs mi-distance (2 dmg)
+  // 2. Pointes à chaîne de Timio : portée courte/mi-distance, puissance forte (3 dmg CàC / 2 dmg)
   if (st.selectedHero === 'timio') {
     sfx.throwShoe();
     st.activeChainAnimUntil = now + 180;
@@ -406,7 +417,7 @@ function performHeroAttack(scene) {
     return;
   }
 
-  // 3. Dague de Célès : portée moyenne, bon dégât à courte portée (2 dmg) puis faible dégât (1 dmg) et chute au sol
+  // 3. Dague de Célès : portée moyenne, forte près (2 dmg) / moyenne (1 dmg) puis chute au sol
   sfx.throwShoe();
   const startX = scene.player.x + dir * 22;
   const dagger = st.projectiles.create(startX, scene.player.y - 4, 'sparkle');

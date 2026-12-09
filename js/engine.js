@@ -7,7 +7,7 @@ const GAME_HEIGHT = 480;
 const HERO_TARGET_H = 64;
 const BRUTUS_TARGET_H = 86;
 const PORTRAIT_TARGET_H = 62;
-const HUD_PORTRAIT_TARGET_H = 40;
+const HUD_PORTRAIT_TARGET_H = 34;
 
 const FLOOR_Y = 356;
 const TEXT_RES = Math.max(window.devicePixelRatio || 2, 3);
@@ -823,28 +823,32 @@ class TitleScene extends Phaser.Scene {
       }
     }
 
-    makeHDPanel(this, cx, 64, 710, 64, {
+    // Bandeau titre compact au niveau des pieds du petit garçon (libère tous les visages)
+    makeHDPanel(this, cx, 404, 540, 44, {
       topColor: '#190f36',
       bottomColor: '#0a0617',
       borderColor: '#c084fc',
-      radius: 14,
-      alpha: 0.84
+      borderWidth: 2,
+      radius: 11,
+      alpha: 0.88
     });
 
-    makeSharpText(this, cx, 64, 'LES CHRONIQUES DE TERRARIA', {
+    makeSharpText(this, cx, 404, 'LES CHRONIQUES DE TERRARIA', {
       isTitle: true,
-      fontSize: '26px',
+      fontSize: '20px',
       color: '#ffffff',
       stroke: '#14072b',
       strokeThickness: 4
     }).setOrigin(0.5);
 
-    const { bg: startBtn, txt: startTxt } = makeHDButton(this, cx, 376, 280, 58, '▶ DÉMARRER', {
+    // Petit bouton Démarrer centré juste sous le titre
+    const { bg: startBtn, txt: startTxt } = makeHDButton(this, cx, 450, 196, 36, '▶ DÉMARRER', {
       topColor: '#8338ec',
       bottomColor: '#4c1182',
       borderColor: '#f3d9fa',
-      fontSize: '19px',
-      radius: 14
+      borderWidth: 2,
+      fontSize: '14.5px',
+      radius: 10
     });
 
     const goToMenu = () => {
@@ -883,7 +887,6 @@ class TitleScene extends Phaser.Scene {
     }
   }
 }
-
 // =========================================================
 // SCÈNE 2B : MENU PRINCIPAL DYNAMIQUE (LIT TERRARIA_LEVELS)
 // =========================================================
@@ -1575,7 +1578,7 @@ class LevelPlayScene extends Phaser.Scene {
       alpha: 0.95
     });
 
-    this.heroPortraitFrame = makeHDPanel(this, 34, 35, 42, 42, {
+    this.heroPortraitFrame = makeHDPanel(this, 34, 35, 40, 40, {
       topColor: '#140e29',
       bottomColor: '#080512',
       borderColor: '#72efdd',
@@ -1613,11 +1616,11 @@ class LevelPlayScene extends Phaser.Scene {
       alpha: 0.95
     });
 
-    const objHeader = makeSharpText(this, objCenterX, 16, '◆ OBJECTIF ◆', {
+    const objHeader = makeSharpText(this, objCenterX, 20, '◆ OBJECTIF ◆', {
       fontSize: '10.5px', fontStyle: 'bold', color: '#ffd166'
     }).setOrigin(0.5);
 
-    this.objectiveText = makeSharpText(this, objCenterX, 37, cfg.initialObjective || '', {
+    this.objectiveText = makeSharpText(this, objCenterX, 39, cfg.initialObjective || '', {
       fontSize: '12.5px', fontStyle: 'bold', color: '#ffffff',
       align: 'center',
       wordWrap: { width: 324 }
@@ -2683,7 +2686,7 @@ class VictoryScene extends Phaser.Scene {
     const btnY = 294;
 
     if (nextLevel) {
-      const { bg: nextBtn, txt: nextTxt } = makeHDButton(this, cx, btnY, 360, 52, victoryCfg.nextLabel || `▶ ${nextLevel.menuLabel.toUpperCase()}`, {
+      const { bg: nextBtn, txt: nextTxt } = makeHDButton(this, cx, btnY, 360, 52, '▶ NIVEAU SUIVANT', {
         topColor: '#8338ec',
         bottomColor: '#4c1182',
         borderColor: '#72efdd',

@@ -13,7 +13,7 @@ const FLOOR_Y = 356;
 const TEXT_RES = Math.min(window.devicePixelRatio || 2, 3);
 
 // Passe à true pendant tes tests si tu veux débloquer tous les niveaux d'un coup
-const DEV_UNLOCK_ALL = false;
+const DEV_UNLOCK_ALL = true;
 const SAVE_STORAGE_KEY = 'terraria_rpg_unlocked_levels_v1';
 
 // Registre central des niveaux (rempli par chaque fichier dans js/levels/)

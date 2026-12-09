@@ -221,7 +221,7 @@ registerLevel({
 
     scene.levelState.hudHearts = [];
     for (let i = 0; i < scene.maxLives; i++) {
-      const h = scene.add.image(110 + i * 26, 40, 'heart_full').setScale(0.74);
+      const h = scene.add.image(110 + i * 26, 40, 'heart_full').setScale(0.40);
       scene.levelState.hudHearts.push(h);
     }
 

@@ -392,7 +392,7 @@ class BootScene extends Phaser.Scene {
     this.load.image('wild_ladybugs_sheet', './images/jeu/level2/wild_ladybugs_sheet.png');
   }
 
- create() {
+  create() {
     if (Phaser.Input && Phaser.Input.Gamepad && Phaser.Input.Gamepad.GamepadPlugin) {
       Phaser.Input.Gamepad.GamepadPlugin.prototype.stopListeners = function () {};
       Phaser.Input.Gamepad.GamepadPlugin.prototype.startListeners = function () {};
@@ -989,17 +989,19 @@ class LevelPlayScene extends Phaser.Scene {
 
       this.physics.world.setBounds(0, 0, this.worldWidth, this.worldHeight);
 
-      if (this.textures.exists('fond_grotte')) {
-        const bgTex = this.textures.get('fond_grotte').getSourceImage();
-        const bgScale = bgTex && bgTex.height ? (GAME_HEIGHT / bgTex.height) : 1;
-        this.bgCave = this.add.tileSprite(0, 0, GAME_WIDTH, GAME_HEIGHT, 'fond_grotte')
-          .setOrigin(0, 0)
-          .setScrollFactor(0)
-          .setTileScale(bgScale, bgScale);
-      } else {
-        this.bgCave = this.add.tileSprite(0, 0, GAME_WIDTH, GAME_HEIGHT, 'rune_wall')
-          .setOrigin(0, 0)
-          .setScrollFactor(0);
+      if (!cfg.noDefaultBg) {
+        if (this.textures.exists('fond_grotte')) {
+          const bgTex = this.textures.get('fond_grotte').getSourceImage();
+          const bgScale = bgTex && bgTex.height ? (GAME_HEIGHT / bgTex.height) : 1;
+          this.bgCave = this.add.tileSprite(0, 0, GAME_WIDTH, GAME_HEIGHT, 'fond_grotte')
+            .setOrigin(0, 0)
+            .setScrollFactor(0)
+            .setTileScale(bgScale, bgScale);
+        } else {
+          this.bgCave = this.add.tileSprite(0, 0, GAME_WIDTH, GAME_HEIGHT, 'rune_wall')
+            .setOrigin(0, 0)
+            .setScrollFactor(0);
+        }
       }
 
       this.waterZones = (cfg.waterZones || []).map(
@@ -1026,13 +1028,19 @@ class LevelPlayScene extends Phaser.Scene {
       }
 
       this.cameras.main.setBounds(0, 0, this.worldWidth, this.worldHeight);
-      this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
+      if (!cfg.noCameraFollow) {
+        this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
+      }
 
       this.darknessRT = this.add.renderTexture(0, 0, GAME_WIDTH, GAME_HEIGHT)
         .setOrigin(0, 0).setScrollFactor(0).setDepth(25);
       this.lightBrush = this.make.graphics({ x: 0, y: 0, add: false });
 
       this.createHUD();
+      if (cfg.hideDefaultHUD && this.hudContainer) {
+        this.hudContainer.setVisible(false);
+      }
+
       this.createPauseButtonAndModal();
       this.createPlatformControls();
       this.setupKeyboard();
@@ -1885,7 +1893,9 @@ class LevelPlayScene extends Phaser.Scene {
     this.dialogueQueue = [...lines];
     this.onDialogueComplete = onComplete || null;
     this.player.setVelocityX(0);
-    this.player.anims.play(`${this.activeHeroKey}_idle`, true);
+    if (this.anims.exists(`${this.activeHeroKey}_idle`)) {
+      this.player.anims.play(`${this.activeHeroKey}_idle`, true);
+    }
     if (typeof this.levelConfig.onDialogueStart === 'function') {
       this.levelConfig.onDialogueStart(this);
     }
@@ -1929,6 +1939,22 @@ class LevelPlayScene extends Phaser.Scene {
     if (this.dialogueActive) {
       if (typeof this.levelConfig.onUpdate === 'function') {
         this.levelConfig.onUpdate(this, time, delta, true);
+      }
+      this.updateDarknessMask();
+      this.resetJustPressed();
+      return;
+    }
+
+    // Si le niveau gère entièrement sa propre physique/déplacement (ex: niveau de vol)
+    if (this.levelConfig.customMovement) {
+      if (typeof this.levelConfig.onUpdate === 'function') {
+        this.levelConfig.onUpdate(this, time, delta, false);
+      }
+      if (controls.actionJustPressed && typeof this.levelConfig.onAction === 'function') {
+        this.levelConfig.onAction(this);
+      }
+      if (controls.ultimateJustPressed && typeof this.levelConfig.onUltimate === 'function') {
+        this.levelConfig.onUltimate(this);
       }
       this.updateDarknessMask();
       this.resetJustPressed();

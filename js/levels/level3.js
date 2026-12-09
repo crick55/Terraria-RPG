@@ -25,8 +25,9 @@ registerLevel({
   cutscenes: [
     {
       title: 'LA BIBLIOTHÈQUE — LE GRAND MAÎTRE',
-      imageKey: 'cine_grand_maitre',
-      lines: [
+    imageKey: 'cine_grand_maitre',
+    imagePath: './images/jeu/level3/cinematique_grand_maitre.jpeg',
+    lines: [
         {
           speaker: 'LE GRAND MAÎTRE',
           color: '#ffd166',

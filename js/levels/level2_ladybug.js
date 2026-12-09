@@ -98,7 +98,7 @@ registerLevel({
       g.generateTexture('terraria_sky_fallback', 512, GAME_HEIGHT);
     }
 
-    // Timio sur Coccinelle (4 frames)
+    // Timio sur Coccinelle (4 frames — rendu pixel art net)
     const timioRawTex = scene.textures.exists('timio_coccinelle_raw') ? scene.textures.get('timio_coccinelle_raw') : null;
     if (timioRawTex && timioRawTex.key !== '__MISSING' && !scene.textures.exists('timio_coccinelle')) {
       const src = timioRawTex.getSourceImage();
@@ -107,10 +107,11 @@ registerLevel({
           frameWidth: Math.max(1, Math.floor(src.width / 4)),
           frameHeight: Math.max(1, src.height)
         });
+        scene.textures.get('timio_coccinelle').setFilter(Phaser.Textures.FilterMode.NEAREST);
       }
     }
 
-    // Coccinelles sauvages (3 lignes x 3 frames = 9 frames)
+    // Coccinelles sauvages (3 lignes x 3 frames = 9 frames — rendu pixel art net)
     const wildRawTex = scene.textures.exists('wild_ladybugs_sheet') ? scene.textures.get('wild_ladybugs_sheet') : null;
     if (wildRawTex && wildRawTex.key !== '__MISSING' && !scene.textures.exists('wild_ladybugs')) {
       const src = wildRawTex.getSourceImage();
@@ -119,6 +120,7 @@ registerLevel({
           frameWidth: Math.max(1, Math.floor(src.width / 3)),
           frameHeight: Math.max(1, Math.floor(src.height / 3))
         });
+        scene.textures.get('wild_ladybugs').setFilter(Phaser.Textures.FilterMode.NEAREST);
       }
     }
 
@@ -130,16 +132,18 @@ registerLevel({
       g.fillCircle(22, 18, 3); g.fillCircle(30, 24, 3); g.fillCircle(24, 27, 2.5);
       g.fillStyle(0xffffff, 0.7); g.fillEllipse(28, 11, 18, 8);
       g.generateTexture('wild_ladybug_fallback', 52, 42);
+      scene.textures.get('wild_ladybug_fallback').setFilter(Phaser.Textures.FilterMode.NEAREST);
     }
 
     g.destroy();
 
-    // Mini-icônes nettes sur canvas pour la barre de distance
+    // Mini-icônes HD supersamplées (48x48 -> affichées en 22x22) pour la barre de distance
     if (!scene.textures.exists('hud_mini_ladybug')) {
       const c = document.createElement('canvas');
-      c.width = 24;
-      c.height = 24;
+      c.width = 48;
+      c.height = 48;
       const ctx = c.getContext('2d');
+      ctx.scale(2, 2);
 
       // Carapace rouge
       ctx.beginPath();
@@ -170,9 +174,10 @@ registerLevel({
 
     if (!scene.textures.exists('hud_mini_palace')) {
       const c = document.createElement('canvas');
-      c.width = 24;
-      c.height = 24;
+      c.width = 48;
+      c.height = 48;
       const ctx = c.getContext('2d');
+      ctx.scale(2, 2);
 
       // Tours latérales ivoire & or
       ctx.fillStyle = '#f8edeb';

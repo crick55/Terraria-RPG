@@ -18,11 +18,12 @@ registerLevel({
   showActionOnStart: false,
   hasDarkness: false,
 
-  // Options moteur pour le vol libre & HUD personnalisé
+  // Options moteur pour le vol libre & barre de progression unifiée
   noDefaultBg: true,
   noCameraFollow: true,
-  hideDefaultHUD: true,
   customMovement: true,
+  showProgressBar: true,
+  progressIcons: { start: 'hud_mini_ladybug', end: 'hud_mini_palace' },
 
   intro: {
     header: 'CHAPITRE 1 — NIVEAU 2 : VOL EN COCCINELLE',
@@ -37,7 +38,7 @@ registerLevel({
   },
 
   buildLevel(scene) {
-    // 1. Chargement des textures du niveau
+    // 1. Chargement des textures du niveau (icônes HUD incluses avant createHUD)
     this.ensureFlightTextures(scene);
 
     // 2. Arrière-plan zoomé (x1.32) pour garantir un défilement horizontal et vertical marqué
@@ -76,9 +77,6 @@ registerLevel({
     scene.levelState.palaceX = scene.worldWidth - 360;
 
     scene.levelState.hazards = scene.physics.add.group();
-
-    // 4. Création du HUD personnalisé
-    this.createCustomHUD(scene);
   },
 
   ensureFlightTextures(scene) {
@@ -135,6 +133,81 @@ registerLevel({
     }
 
     g.destroy();
+
+    // Mini-icônes nettes sur canvas pour la barre de distance
+    if (!scene.textures.exists('hud_mini_ladybug')) {
+      const c = document.createElement('canvas');
+      c.width = 24;
+      c.height = 24;
+      const ctx = c.getContext('2d');
+
+      // Carapace rouge
+      ctx.beginPath();
+      ctx.ellipse(11, 12, 8.5, 7, 0, 0, Math.PI * 2);
+      ctx.fillStyle = '#e63946';
+      ctx.fill();
+      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = '#140d1f';
+      ctx.stroke();
+
+      // Tête noire à droite
+      ctx.beginPath();
+      ctx.arc(18.5, 12, 3.8, 0, Math.PI * 2);
+      ctx.fillStyle = '#140d1f';
+      ctx.fill();
+
+      // Points noirs + reflet
+      ctx.fillStyle = '#140d1f';
+      ctx.beginPath(); ctx.arc(8, 9.5, 1.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(12.5, 9, 1.4, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(9.5, 14.5, 1.5, 0, Math.PI * 2); ctx.fill();
+
+      ctx.fillStyle = 'rgba(255,255,255,0.65)';
+      ctx.beginPath(); ctx.ellipse(9, 7.5, 2.5, 1.2, -0.3, 0, Math.PI * 2); ctx.fill();
+
+      scene.textures.addCanvas('hud_mini_ladybug', c);
+    }
+
+    if (!scene.textures.exists('hud_mini_palace')) {
+      const c = document.createElement('canvas');
+      c.width = 24;
+      c.height = 24;
+      const ctx = c.getContext('2d');
+
+      // Tours latérales ivoire & or
+      ctx.fillStyle = '#f8edeb';
+      ctx.strokeStyle = '#3d2c00';
+      ctx.lineWidth = 1.5;
+      ctx.fillRect(3, 10, 4, 11);
+      ctx.strokeRect(3, 10, 4, 11);
+      ctx.fillRect(17, 10, 4, 11);
+      ctx.strokeRect(17, 10, 4, 11);
+
+      // Corps central du palais
+      ctx.fillStyle = '#ffd166';
+      ctx.fillRect(7, 8, 10, 13);
+      ctx.strokeRect(7, 8, 10, 13);
+
+      // Dôme central doré
+      ctx.beginPath();
+      ctx.moveTo(6, 8);
+      ctx.quadraticCurveTo(12, 1, 18, 8);
+      ctx.closePath();
+      ctx.fillStyle = '#ffb703';
+      ctx.fill();
+      ctx.stroke();
+
+      // Flèche & porte turquoise
+      ctx.beginPath();
+      ctx.moveTo(12, 1);
+      ctx.lineTo(12, 4);
+      ctx.stroke();
+
+      ctx.fillStyle = '#72efdd';
+      ctx.fillRect(10, 14, 4, 7);
+
+      scene.textures.addCanvas('hud_mini_palace', c);
+    }
 
     // Oiseau lisse haute résolution (3 frames d'animation des ailes : haut / milieu / bas)
     if (!scene.textures.exists('terraria_bird_sheet')) {
@@ -248,17 +321,14 @@ registerLevel({
         // Aile avant articulée
         ctx.beginPath();
         if (frameIdx === 0) {
-          // Aile levée
           ctx.moveTo(52, 47);
           ctx.bezierCurveTo(56, 16, 78, 8, 92, 16);
           ctx.bezierCurveTo(84, 34, 74, 45, 68, 50);
         } else if (frameIdx === 1) {
-          // Aile déployée horizontale
           ctx.moveTo(52, 48);
           ctx.bezierCurveTo(64, 34, 86, 34, 98, 42);
           ctx.bezierCurveTo(84, 52, 72, 53, 66, 52);
         } else {
-          // Aile abaissée
           ctx.moveTo(52, 50);
           ctx.bezierCurveTo(58, 76, 78, 86, 90, 78);
           ctx.bezierCurveTo(82, 62, 74, 54, 68, 50);
@@ -339,102 +409,6 @@ registerLevel({
     }
   },
 
-  createCustomHUD(scene) {
-    if (scene.hudContainer) {
-      scene.hudContainer.setVisible(false);
-    }
-
-    scene.levelState.customHUD = scene.add.container(0, 0).setScrollFactor(0).setDepth(100);
-
-    // --- 1. HAUT GAUCHE : PORTRAIT, NOM & CŒURS ---
-    const cardBg = scene.add.rectangle(114, 35, 208, 52, 0x140d28, 0.94)
-      .setStrokeStyle(2, 0xffbe0b);
-    const pBox = scene.add.rectangle(34, 35, 42, 42, 0x090514)
-      .setStrokeStyle(2, 0x72efdd);
-    const portrait = fitSpriteHeight(scene.add.sprite(34, 35, 'portraits', 0), 40);
-
-    const nameTxt = makeSharpText(scene, 62, 14, 'TIMIO — Ch.1 Niv.2', {
-      fontSize: '12.5px', fontStyle: 'bold', color: '#ffd166',
-      stroke: '#06050c', strokeThickness: 2.5
-    });
-
-    const heartsLabel = makeSharpText(scene, 62, 34, 'VIE :', {
-      fontSize: '11.5px', fontStyle: 'bold', color: '#ff758f',
-      stroke: '#06050c', strokeThickness: 2.5
-    });
-
-    scene.levelState.hudHearts = [];
-    for (let i = 0; i < scene.maxLives; i++) {
-      const h = scene.add.image(110 + i * 26, 40, 'heart_full').setScale(0.40);
-      scene.levelState.hudHearts.push(h);
-    }
-
-    scene.levelState.customHUD.add([cardBg, pBox, portrait, nameTxt, heartsLabel, ...scene.levelState.hudHearts]);
-
-    // --- 2. HAUT CENTRE : OBJECTIF ---
-    const objCenterX = 394;
-    const objW = 340;
-    const objBg = scene.add.rectangle(objCenterX, 35, objW, 52, 0x140d28, 0.94)
-      .setStrokeStyle(2, 0xffbe0b);
-    const objHeader = makeSharpText(scene, objCenterX, 17, '◆ OBJECTIF ◆', {
-      fontSize: '10.5px', fontStyle: 'bold', color: '#ffd166',
-      stroke: '#06050c', strokeThickness: 2.5
-    }).setOrigin(0.5);
-
-    scene.levelState.objText = makeSharpText(scene, objCenterX, 38, 'Esquive les coccinelles et rejoins le Palais !', {
-      fontSize: '12px', fontStyle: 'bold', color: '#ffffff',
-      stroke: '#06050c', strokeThickness: 2.5,
-      align: 'center',
-      wordWrap: { width: 324 }
-    }).setOrigin(0.5);
-
-    scene.levelState.customHUD.add([objBg, objHeader, scene.levelState.objText]);
-
-    // --- 3. HAUT DROITE : DISTANCE ---
-    const progCenterX = 654;
-    const progBg = scene.add.rectangle(progCenterX, 35, 168, 52, 0x140d28, 0.94)
-      .setStrokeStyle(2, 0xffbe0b);
-
-    scene.levelState.progText = makeSharpText(scene, progCenterX, 18, 'DISTANCE : 0%', {
-      fontSize: '11.5px', fontStyle: 'bold', color: '#ffd166',
-      stroke: '#06050c', strokeThickness: 2.5
-    }).setOrigin(0.5);
-
-    const barWidth = 124;
-    const barStartX = progCenterX - 68;
-    const barBg = scene.add.rectangle(barStartX + barWidth / 2, 41, barWidth, 8, 0x090514)
-      .setStrokeStyle(1.5, 0x4a3b78);
-    scene.levelState.progBar = scene.add.rectangle(barStartX, 41, 0, 6, 0x72efdd)
-      .setOrigin(0, 0.5);
-
-    scene.levelState.progBarStartX = barStartX;
-    scene.levelState.progBarMaxW = barWidth;
-
-    scene.levelState.progIcon = scene.add.image(barStartX, 41, 'hud_mini_ladybug');
-    const palaceIcon = scene.add.image(barStartX + barWidth + 12, 41, 'hud_mini_palace');
-
-    scene.levelState.customHUD.add([progBg, scene.levelState.progText, barBg, scene.levelState.progBar, scene.levelState.progIcon, palaceIcon]);
-  },
-
-  updateCustomHUD(scene, progress) {
-    if (!scene.levelState.customHUD) return;
-
-    const percent = Math.floor(progress * 100);
-    scene.levelState.progText.setText(`DISTANCE : ${percent}%`);
-
-    const maxW = scene.levelState.progBarMaxW || 124;
-    const startX = scene.levelState.progBarStartX || 586;
-    const barW = Math.max(0, Math.min(maxW, maxW * progress));
-    scene.levelState.progBar.width = barW;
-    scene.levelState.progIcon.x = startX + barW;
-
-    if (scene.levelState.hudHearts) {
-      scene.levelState.hudHearts.forEach((h, idx) => {
-        h.setTexture(idx < scene.lives ? 'heart_full' : 'heart_empty');
-      });
-    }
-  },
-
   onAfterPlayerCreate(scene) {
     scene.player.body.allowGravity = false;
     scene.player.setCollideWorldBounds(false);
@@ -464,16 +438,11 @@ registerLevel({
         hazard.destroy();
       }
       scene.respawnAtCheckpoint("Collision en plein vol ! Évite les coccinelles et les oiseaux !");
-      if (scene.levelState.objText) {
-        scene.levelState.objText.setText("Aïe ! Évite les coccinelles et les oiseaux !");
-      }
     });
   },
 
   onStart(scene) {
-    if (scene.hudContainer) {
-      scene.hudContainer.setVisible(false);
-    }
+    scene.updateLevelProgress(0, 'hud_mini_ladybug', 'hud_mini_palace');
     scene.startDialogue([
       { speaker: 'GALATHEA', portraitFrame: 1, color: '#72efdd', text: "Timio ! Tu nous as fait une peur bleue au-dessus de la falaise ! Heureusement qu'Octavius t'a rattrapé en plein vol !" },
       { speaker: 'OCTAVIUS', portraitFrame: 0, color: '#ffe66d', text: "Accroche-toi bien à ta coccinelle, jeune homme ! Nous mettons le cap sur la Cité de Terraria." },
@@ -578,7 +547,8 @@ registerLevel({
       }
     }
 
-    this.updateCustomHUD(scene, progress);
+    // Mise à jour de la barre de progression du HUD unifié
+    scene.updateLevelProgress(progress);
 
     // Vitesse progressive pour un vol nerveux d'environ 1 min 20
     const currentScrollSpeed = scene.levelState.flightSpeed + progress * 55;

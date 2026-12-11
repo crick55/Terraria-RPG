@@ -370,7 +370,6 @@ registerLevel({
 
 // --- Textures fines & soignées des armes du Niveau 3 ---
 function buildLevel3WeaponsTextures(scene) {
-  // Pointe à chaîne effilée sertie de rubis (Timio)
   if (!scene.textures.exists('chain_tip_ruby')) {
     const cTip = document.createElement('canvas');
     cTip.width = 34;
@@ -378,13 +377,11 @@ function buildLevel3WeaponsTextures(scene) {
     const ctx = cTip.getContext('2d');
     ctx.imageSmoothingEnabled = false;
 
-    // Anneau de liaison à gauche
     ctx.fillStyle = '#0d0914';
     ctx.fillRect(0, 5, 6, 6);
     ctx.fillStyle = '#cbd5e1';
     ctx.fillRect(1, 6, 4, 4);
 
-    // Lame effilée pointant vers la droite (+X)
     ctx.fillStyle = '#0d0914';
     ctx.beginPath();
     ctx.moveTo(5, 3);
@@ -393,7 +390,6 @@ function buildLevel3WeaponsTextures(scene) {
     ctx.closePath();
     ctx.fill();
 
-    // Facette supérieure acier clair
     ctx.fillStyle = '#e2e8f0';
     ctx.beginPath();
     ctx.moveTo(6, 4);
@@ -402,7 +398,6 @@ function buildLevel3WeaponsTextures(scene) {
     ctx.closePath();
     ctx.fill();
 
-    // Facette inférieure gris bleuté
     ctx.fillStyle = '#7c8ba1';
     ctx.beginPath();
     ctx.moveTo(6, 8);
@@ -411,7 +406,6 @@ function buildLevel3WeaponsTextures(scene) {
     ctx.closePath();
     ctx.fill();
 
-    // Rubis rouge vif serti près de la base de la pointe
     ctx.fillStyle = '#26030f';
     ctx.fillRect(8, 5, 6, 6);
     ctx.fillStyle = '#ff1654';
@@ -425,7 +419,6 @@ function buildLevel3WeaponsTextures(scene) {
     scene.textures.get('chain_tip_ruby').setFilter(Phaser.Textures.FilterMode.NEAREST);
   }
 
-  // Carreau d'arbalète (Galathéa) — orienté vers la droite (+X)
   if (!scene.textures.exists('crossbow_bolt')) {
     const cBolt = document.createElement('canvas');
     cBolt.width = 26;
@@ -476,7 +469,6 @@ function buildLevel3WeaponsTextures(scene) {
     scene.textures.get('crossbow_bolt').setFilter(Phaser.Textures.FilterMode.NEAREST);
   }
 
-  // Dague de Célès — orientée vers la droite (+X)
   if (!scene.textures.exists('celes_dagger')) {
     const cDag = document.createElement('canvas');
     cDag.width = 24;
@@ -551,7 +543,6 @@ function drawWhipChain(scene, gfx, x0, y0, x1, y1, dir, whipAmp) {
     const tB = (i + 1) / steps;
     const tMid = (tA + tB) * 0.5;
 
-    // Ondulation en fouet qui s'amplifie vers l'extrémité
     const waveA = Math.sin(tA * Math.PI * 1.5) * whipAmp * tA;
     const waveB = Math.sin(tB * Math.PI * 1.5) * whipAmp * tB;
 
@@ -563,21 +554,18 @@ function drawWhipChain(scene, gfx, x0, y0, x1, y1, dir, whipAmp) {
     const isHorizontalLink = i % 2 === 0;
     const thickness = isHorizontalLink ? 3 : 4.5;
 
-    // Contour sombre net
     gfx.lineStyle(thickness + 2, 0x0d0914, 0.95);
     gfx.beginPath();
     gfx.moveTo(ax, ay);
     gfx.lineTo(bx, by);
     gfx.strokePath();
 
-    // Maillon métallique clair
     gfx.lineStyle(thickness, isHorizontalLink ? 0xcbd5e1 : 0x8fa1b8, 1);
     gfx.beginPath();
     gfx.moveTo(ax, ay);
     gfx.lineTo(bx, by);
     gfx.strokePath();
 
-    // Petit éclat blanc sur le sommet de l'onde
     if (i === Math.floor(steps * 0.65) || tMid > 0.8) {
       gfx.fillStyle(0xffffff, 0.9);
       gfx.fillCircle((ax + bx) * 0.5, (ay + by) * 0.5 - 1, 1.5);
@@ -688,6 +676,13 @@ function selectHeroAndStartTraining(scene, choice) {
   st.heroChosen = true;
 
   scene.applyHeroScaleAndHitbox(choice.key);
+  // Échelle agrandie uniquement pour l'arène du Niveau 3
+  fitSpriteHeight(scene.player, 114);
+  const pw = Math.max(24, scene.player.width);
+  const ph = Math.max(32, scene.player.height);
+  scene.player.body.setSize(pw * 0.36, ph * 0.86);
+  scene.player.body.setOffset(pw * 0.32, ph * 0.10);
+
   scene.player.setPosition(scene.levelConfig.spawn.x, scene.levelConfig.spawn.y);
   scene.player.setVelocity(0, 0);
 
@@ -708,9 +703,8 @@ function selectHeroAndStartTraining(scene, choice) {
 function createTrainingGuard(scene, spawnX, speed, hp, soldierKey = 'recrue') {
   const st = scene.levelState;
   const texKey = scene.textures.exists(soldierKey) ? soldierKey : 'brutus';
-  const targetH = typeof SOLDIER_TARGET_H !== 'undefined' ? SOLDIER_TARGET_H : BRUTUS_TARGET_H * 0.92;
+  const targetH = 122;
 
-  // Positionne le soldat bien au-dessus de scene.floorY pour éviter tout passage sous le sol au spawn
   const spawnY = scene.floorY - targetH * 0.72;
   const guard = st.enemies.create(spawnX, spawnY, texKey, 0);
   fitSpriteHeight(guard, targetH);
@@ -728,7 +722,6 @@ function createTrainingGuard(scene, spawnX, speed, hp, soldierKey = 'recrue') {
   guard.setData('hp', hp);
   guard.setData('speed', speed);
   scene.physics.add.collider(guard, st.enemyGround);
-  scene.physics.add.collider(guard, scene.platforms);
   return guard;
 }
 

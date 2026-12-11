@@ -265,8 +265,8 @@ function readGamepadSnapshot() {
       if (Math.abs(pov - (-1.0)) < 0.15) povUp = true;
       else if (Math.abs(pov - (-0.714)) < 0.15) { povUp = true; povRight = true; }
       else if (Math.abs(pov - (-0.428)) < 0.15) povRight = true;
-      else if (Math.abs(pov - (-0.143)) < 0.15) { povDown = true; povRight = true; }
-      else if (Math.abs(pov - 0.143) < 0.15) povDown = true;
+      else if (Math.abs(pov - (-0.143)) < 0.15) povDown = true; povRight = true;
+      if (Math.abs(pov - 0.143) < 0.15) { povDown = true; povRight = true; }
       else if (Math.abs(pov - 0.428) < 0.15) { povDown = true; povLeft = true; }
       else if (Math.abs(pov - 0.714) < 0.15) povLeft = true;
       else if (Math.abs(pov - 1.0) < 0.15) { povUp = true; povLeft = true; }
@@ -572,16 +572,16 @@ class BootScene extends Phaser.Scene {
     this.sliceSheetInFour('brutus_raw', 'brutus');
     this.sliceSheetInFour('portraits_raw', 'portraits');
 
-    // Planche définitive des héros (6 colonnes x 3 lignes : Timio, Celes, Galathea) + rognage haut pour étiquettes
-    this.sliceGridRow('timio_celes_galathea_def_raw', 'timio_def', 0, 3, 6, 0.14);
-    this.sliceGridRow('timio_celes_galathea_def_raw', 'celes_def', 1, 3, 6, 0.14);
-    this.sliceGridRow('timio_celes_galathea_def_raw', 'galathea_def', 2, 3, 6, 0.14);
+    // Planche définitive des héros (6 colonnes x 3 lignes : Timio, Celes, Galathea)
+    this.sliceGridRow('timio_celes_galathea_def_raw', 'timio_def', 0, 3, 6, 0);
+    this.sliceGridRow('timio_celes_galathea_def_raw', 'celes_def', 1, 3, 6, 0);
+    this.sliceGridRow('timio_celes_galathea_def_raw', 'galathea_def', 2, 3, 6, 0);
 
-    // Planche des soldats d'entraînement (6 colonnes x 4 lignes) + rognage haut pour étiquettes
-    this.sliceGridRow('soldats_raw', 'recrue', 0, 4, 6, 0.14);
-    this.sliceGridRow('soldats_raw', 'spearman', 1, 4, 6, 0.14);
-    this.sliceGridRow('soldats_raw', 'heavy_guard', 2, 4, 6, 0.14);
-    this.sliceGridRow('soldats_raw', 'royal_guard', 3, 4, 6, 0.14);
+    // Planche des soldats d'entraînement (6 colonnes x 4 lignes)
+    this.sliceGridRow('soldats_raw', 'recrue', 0, 4, 6, 0);
+    this.sliceGridRow('soldats_raw', 'spearman', 1, 4, 6, 0);
+    this.sliceGridRow('soldats_raw', 'heavy_guard', 2, 4, 6, 0);
+    this.sliceGridRow('soldats_raw', 'royal_guard', 3, 4, 6, 0);
 
     if (this.textures.exists('octavius_portrait_raw')) {
       const octTex = this.textures.get('octavius_portrait_raw');
@@ -614,6 +614,7 @@ class BootScene extends Phaser.Scene {
       'timio_coccinelle_raw', 'wild_ladybugs_sheet',
       'grotte_tiles', 'rock_top', 'rock_deep', 'rune_wall',
       'ladder_step', 'switch_off', 'switch_on', 'shoe',
+      'chain_link', 'chain_tip',
       'cave_door_closed', 'cave_door_open',
       'cine_grand_maitre', 'cine_armes'
     ];
@@ -729,6 +730,32 @@ class BootScene extends Phaser.Scene {
     g.fillStyle(0xff758f); g.fillRect(4, 1, 8, 3);
     g.fillStyle(0xffffff); g.fillRect(12, 6, 5, 3);
     g.generateTexture('shoe', 18, 10);
+
+    // Maillon de chaîne métallique (orienté horizontalement)
+    g.clear();
+    g.fillStyle(0x14121d);
+    g.fillRoundedRect(0, 2, 12, 6, 3);
+    g.fillStyle(0x94a3b8);
+    g.fillRoundedRect(1, 3, 10, 4, 2);
+    g.fillStyle(0xe2e8f0);
+    g.fillRect(3, 3, 6, 1);
+    g.generateTexture('chain_link', 12, 10);
+
+    // Pointe à chaîne sertie de rubis (orientée vers la droite +X)
+    g.clear();
+    g.fillStyle(0x14121d);
+    g.fillRect(0, 3, 6, 6);
+    g.fillStyle(0xcbd5e1);
+    g.fillRect(1, 4, 4, 4);
+    g.fillStyle(0x14121d);
+    g.fillTriangle(5, 0, 20, 6, 5, 12);
+    g.fillStyle(0xe2e8f0);
+    g.fillTriangle(6, 2, 18, 6, 6, 10);
+    g.fillStyle(0xff2a55);
+    g.fillRect(8, 4, 4, 4);
+    g.fillStyle(0xffb3c1);
+    g.fillRect(9, 4, 2, 2);
+    g.generateTexture('chain_tip', 20, 12);
 
     g.clear();
     g.fillStyle(0x72efdd); g.fillCircle(4, 4, 3);
@@ -862,8 +889,8 @@ class BootScene extends Phaser.Scene {
     if (this.textures.exists('brutus')) {
       this.anims.create({ key: 'brutus_idle', frames: [{ key: 'brutus', frame: 0 }], frameRate: 1 });
       this.anims.create({ key: 'brutus_charge', frames: this.anims.generateFrameNumbers('brutus', { start: 0, end: 1 }), frameRate: 6, repeat: -1 });
-      this.anims.create({ key: 'brutus_stun', frames: [{ key: 'brutus', frame: 2 }], frameRate: 1 });
-      this.anims.create({ key: 'brutus_blind', frames: [{ key: 'brutus', frame: 3 }], frameRate: 1 });
+      this.anims.create({ key: 'brutus_stun', frames: this.anims.generateFrameNumbers('brutus', { start: 2, end: 2 }), frameRate: 1 });
+      this.anims.create({ key: 'brutus_blind', frames: this.anims.generateFrameNumbers('brutus', { start: 3, end: 3 }), frameRate: 1 });
     }
   }
 }
@@ -1676,6 +1703,7 @@ class LevelPlayScene extends Phaser.Scene {
       );
       this.waterGraphics = this.add.graphics().setDepth(15);
       this.platforms = this.physics.add.staticGroup();
+      this.oneWayPlatforms = this.physics.add.staticGroup();
       this.shoes = this.physics.add.group();
 
       if (typeof cfg.buildLevel === 'function') {
@@ -1689,6 +1717,15 @@ class LevelPlayScene extends Phaser.Scene {
       this.player.setDepth(10);
 
       this.physics.add.collider(this.player, this.platforms);
+
+      // Passerelles one-way : traversables latéralement, par en dessous, et en maintenant Bas
+      this.physics.add.collider(this.player, this.oneWayPlatforms, null, (player, plat) => {
+        if (this.isClimbing) return false;
+        const downHeld = controls.down || (this.cursors && this.cursors.down.isDown);
+        if (downHeld) return false;
+        if (!player || !player.body || !plat || !plat.body) return false;
+        return player.body.velocity.y >= 0 && player.body.bottom <= plat.body.top + 14;
+      }, this);
 
       if (typeof cfg.onAfterPlayerCreate === 'function') {
         cfg.onAfterPlayerCreate(this);
@@ -1731,6 +1768,17 @@ class LevelPlayScene extends Phaser.Scene {
         fontSize: '16px', color: '#ff6b6b', backgroundColor: '#12091f', padding: { x: 14, y: 14 }
       }).setOrigin(0.5).setScrollFactor(0).setDepth(100);
     }
+  }
+
+  addOneWayPlatform(x, y, textureKey = 'rock_top') {
+    if (!this.oneWayPlatforms) return null;
+    const plat = this.oneWayPlatforms.create(x, y, textureKey);
+    if (plat && plat.body) {
+      plat.body.checkCollision.left = false;
+      plat.body.checkCollision.right = false;
+      plat.body.checkCollision.down = false;
+    }
+    return plat;
   }
 
   resolveSpriteKey(heroKey) {

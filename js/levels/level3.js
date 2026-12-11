@@ -13,10 +13,10 @@ registerLevel({
   maxLives: 3,
   worldWidth: 854,
   worldHeight: 480,
-  floorY: 356,
+  floorY: 374,
   noCameraFollow: true,
-  cameraZoom: 1.22,
-  spawn: { x: 427, y: 276 },
+  cameraZoom: 1,
+  spawn: { x: 427, y: 294 },
 
   intro: {
     header: 'NIVEAU 3 : LA SALLE D\'ENTRAÎNEMENT',
@@ -175,17 +175,16 @@ registerLevel({
     const st = scene.levelState;
     st.enemyGround = scene.physics.add.staticGroup();
 
-    // Sol fixe de l'arène (854 px de large) — utilisé pour le joueur ET les soldats
+    // Sol compact de l'arène (2 rangées au lieu de 3 pour éviter un bloc trop épais en bas)
     for (let x = 0; x < scene.worldWidth + 32; x += 32) {
       scene.platforms.create(x + 16, scene.floorY + 16, 'rock_top');
       scene.platforms.create(x + 16, scene.floorY + 48, 'rock_deep');
-      scene.platforms.create(x + 16, scene.floorY + 80, 'rock_deep');
       st.enemyGround.create(x + 16, scene.floorY + 16, 'rock_top').setVisible(false);
     }
 
     // Deux passerelles one-way surélevées (uniquement pour le joueur, jamais bloquantes pour les soldats)
     [150, 182, 214, 640, 672, 704].forEach((px) => {
-      scene.addOneWayPlatform(px, scene.floorY - 96, 'rock_top');
+      scene.addOneWayPlatform(px, scene.floorY - 102, 'rock_top');
     });
 
     st.selectedHero = null;
@@ -449,11 +448,9 @@ function buildLevel3WeaponsTextures(scene) {
     const ctx = cBolt.getContext('2d');
     ctx.imageSmoothingEnabled = false;
 
-    // Contour sombre global
     ctx.fillStyle = '#120e1c';
     ctx.fillRect(1, 3, 18, 4);
 
-    // Empennage (plumes turquoise/rose à l'arrière gauche)
     ctx.fillStyle = '#ff758f';
     ctx.fillRect(0, 1, 5, 2);
     ctx.fillRect(0, 7, 5, 2);
@@ -461,13 +458,11 @@ function buildLevel3WeaponsTextures(scene) {
     ctx.fillRect(1, 1, 3, 1);
     ctx.fillRect(1, 7, 3, 1);
 
-    // Hampe en bois clair
     ctx.fillStyle = '#b07d4f';
     ctx.fillRect(2, 4, 16, 2);
     ctx.fillStyle = '#deb080';
     ctx.fillRect(2, 4, 16, 1);
 
-    // Pointe métallique triangulaire à droite
     ctx.fillStyle = '#120e1c';
     ctx.beginPath();
     ctx.moveTo(17, 1);
@@ -504,23 +499,19 @@ function buildLevel3WeaponsTextures(scene) {
     const ctx = cDag.getContext('2d');
     ctx.imageSmoothingEnabled = false;
 
-    // Pommeau serti améthyste à gauche
     ctx.fillStyle = '#140c24';
     ctx.fillRect(0, 4, 4, 4);
     ctx.fillStyle = '#e0aaff';
     ctx.fillRect(1, 5, 2, 2);
 
-    // Poignée
     ctx.fillStyle = '#4a1d6e';
     ctx.fillRect(3, 5, 4, 2);
 
-    // Garde dorée verticale
     ctx.fillStyle = '#140c24';
     ctx.fillRect(6, 2, 4, 8);
     ctx.fillStyle = '#ffd166';
     ctx.fillRect(7, 3, 2, 6);
 
-    // Lame effilée à droite
     ctx.fillStyle = '#140c24';
     ctx.beginPath();
     ctx.moveTo(9, 3);

@@ -540,6 +540,14 @@ class BootScene extends Phaser.Scene {
     this.load.image('brutus_raw', './images/jeu/brutus_sheet.png');
     this.load.image('portraits_raw', './images/jeu/dialogue_sheet.png');
 
+    // Portraits & sprites définitifs (Niveau 3 et suivants) - dossier persodef
+    this.load.image('grand_maitre', './images/jeu/persodef/grand_maitre.jpeg');
+    this.load.image('griffin_portrait', './images/jeu/persodef/Griffin.jpeg');
+    this.load.image('iseult_portrait', './images/jeu/persodef/Iseult.jpeg');
+    this.load.image('catalina_portrait', './images/jeu/persodef/Catalina.jpeg');
+    this.load.image('timio_celes_galathea_def_raw', './images/jeu/persodef/Timio_celes_galatheav2.png');
+    this.load.image('soldats_raw', './images/jeu/persodef/soldats.png');
+
     // Images du Niveau 2
     this.load.image('terraria_bg', './images/jeu/level2/fond_niveau2.jpg');
     this.load.image('timio_coccinelle_raw', './images/jeu/level2/timio_coccinelle_sheet.png');
@@ -562,6 +570,17 @@ class BootScene extends Phaser.Scene {
     this.sliceSheetInFour('celes_raw', 'celes');
     this.sliceSheetInFour('brutus_raw', 'brutus');
     this.sliceSheetInFour('portraits_raw', 'portraits');
+
+    // Planche définitive des héros (6 colonnes x 3 lignes : Timio, Celes, Galathea)
+    this.sliceGridRow('timio_celes_galathea_def_raw', 'timio_def', 0, 3, 6);
+    this.sliceGridRow('timio_celes_galathea_def_raw', 'celes_def', 1, 3, 6);
+    this.sliceGridRow('timio_celes_galathea_def_raw', 'galathea_def', 2, 3, 6);
+
+    // Planche des soldats d'entraînement (6 colonnes x 4 lignes)
+    this.sliceGridRow('soldats_raw', 'recrue', 0, 4, 6);
+    this.sliceGridRow('soldats_raw', 'spearman', 1, 4, 6);
+    this.sliceGridRow('soldats_raw', 'heavy_guard', 2, 4, 6);
+    this.sliceGridRow('soldats_raw', 'royal_guard', 3, 4, 6);
 
     if (this.textures.exists('octavius_portrait_raw')) {
       const octTex = this.textures.get('octavius_portrait_raw');
@@ -589,6 +608,8 @@ class BootScene extends Phaser.Scene {
   applyPixelArtFilter() {
     const pixelKeys = [
       'timio', 'galathea', 'celes', 'brutus',
+      'timio_def', 'celes_def', 'galathea_def',
+      'recrue', 'spearman', 'heavy_guard', 'royal_guard',
       'timio_coccinelle_raw', 'wild_ladybugs_sheet',
       'grotte_tiles', 'rock_top', 'rock_deep', 'rune_wall',
       'ladder_step', 'switch_off', 'switch_on', 'shoe',
@@ -614,6 +635,31 @@ class BootScene extends Phaser.Scene {
         frameHeight: frameH
       });
     }
+  }
+
+  sliceGridRow(rawKey, targetKey, rowIndex, totalRows, totalCols) {
+    if (!this.textures.exists(rawKey) || this.textures.exists(targetKey)) return;
+    const tex = this.textures.get(rawKey);
+    if (!tex || tex.key === '__MISSING') return;
+    const source = tex.getSourceImage();
+    if (!source || !source.width || !source.height || totalRows < 1 || totalCols < 1) return;
+
+    const frameW = Math.max(1, Math.floor(source.width / totalCols));
+    const frameH = Math.max(1, Math.floor(source.height / totalRows));
+    const sy = Math.min(source.height - frameH, Math.max(0, rowIndex * frameH));
+    const rowW = frameW * totalCols;
+
+    const rowCanvas = document.createElement('canvas');
+    rowCanvas.width = rowW;
+    rowCanvas.height = frameH;
+    const ctx = rowCanvas.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(source, 0, sy, rowW, frameH, 0, 0, rowW, frameH);
+
+    this.textures.addSpriteSheet(targetKey, rowCanvas, {
+      frameWidth: frameW,
+      frameHeight: frameH
+    });
   }
 
   buildProceduralDetails() {
@@ -783,11 +829,32 @@ class BootScene extends Phaser.Scene {
   }
 
   createAnimations() {
+    // Sprites niveaux 1 & 2 (4 frames : 0 idle, 1-2 run, 3 action)
     ['timio', 'galathea', 'celes'].forEach((hero) => {
       if (!this.textures.exists(hero)) return;
       this.anims.create({ key: `${hero}_idle`, frames: [{ key: hero, frame: 0 }], frameRate: 1 });
       this.anims.create({ key: `${hero}_run`, frames: this.anims.generateFrameNumbers(hero, { start: 1, end: 2 }), frameRate: 8, repeat: -1 });
       this.anims.create({ key: `${hero}_action`, frames: [{ key: hero, frame: 3 }], frameRate: 1 });
+    });
+
+    // Sprites définitifs héros à partir du niveau 3 (6 frames : 0 idle, 1-2 run, 3 attack, 4 hit, 5 victory)
+    ['timio_def', 'celes_def', 'galathea_def'].forEach((defKey) => {
+      if (!this.textures.exists(defKey)) return;
+      this.anims.create({ key: `${defKey}_idle`, frames: [{ key: defKey, frame: 0 }], frameRate: 1 });
+      this.anims.create({ key: `${defKey}_run`, frames: this.anims.generateFrameNumbers(defKey, { start: 1, end: 2 }), frameRate: 8, repeat: -1 });
+      this.anims.create({ key: `${defKey}_action`, frames: [{ key: defKey, frame: 3 }], frameRate: 1 });
+      this.anims.create({ key: `${defKey}_hit`, frames: [{ key: defKey, frame: 4 }], frameRate: 1 });
+      this.anims.create({ key: `${defKey}_victory`, frames: [{ key: defKey, frame: 5 }], frameRate: 1 });
+    });
+
+    // Sprites soldats d'entraînement (6 frames : 0 idle, 1-2 run, 3 attack, 4 hit, 5 stun/bloqué)
+    ['recrue', 'spearman', 'heavy_guard', 'royal_guard'].forEach((soldierKey) => {
+      if (!this.textures.exists(soldierKey)) return;
+      this.anims.create({ key: `${soldierKey}_idle`, frames: [{ key: soldierKey, frame: 0 }], frameRate: 1 });
+      this.anims.create({ key: `${soldierKey}_run`, frames: this.anims.generateFrameNumbers(soldierKey, { start: 1, end: 2 }), frameRate: 7, repeat: -1 });
+      this.anims.create({ key: `${soldierKey}_attack`, frames: [{ key: soldierKey, frame: 3 }], frameRate: 1 });
+      this.anims.create({ key: `${soldierKey}_hit`, frames: [{ key: soldierKey, frame: 4 }], frameRate: 1 });
+      this.anims.create({ key: `${soldierKey}_stun`, frames: [{ key: soldierKey, frame: 5 }], frameRate: 1 });
     });
 
     if (this.textures.exists('brutus')) {
@@ -823,7 +890,6 @@ class TitleScene extends Phaser.Scene {
       }
     }
 
-    // Bandeau titre compact au niveau des pieds du petit garçon
     makeHDPanel(this, cx, 404, 540, 44, {
       topColor: '#190f36',
       bottomColor: '#0a0617',
@@ -841,7 +907,6 @@ class TitleScene extends Phaser.Scene {
       strokeThickness: 4
     }).setOrigin(0.5);
 
-    // Petit bouton Démarrer centré juste sous le titre
     const { bg: startBtn, txt: startTxt } = makeHDButton(this, cx, 450, 196, 36, '▶ DÉMARRER', {
       topColor: '#8338ec',
       bottomColor: '#4c1182',
@@ -1160,7 +1225,6 @@ class IntroScene extends Phaser.Scene {
       sfx.blip();
       this.time.delayedCall(15, () => {
         if (this.sys && this.sys.isActive()) {
-          // Si le niveau possède une cinématique d'intro (images + bulles), on la joue avant le niveau
           if (Array.isArray(lvl.cutscenes) && lvl.cutscenes.length > 0 && this.scene.get('CutsceneScene')) {
             this.scene.start('CutsceneScene', { levelId: lvl.id });
           } else {
@@ -1234,17 +1298,14 @@ class CutsceneScene extends Phaser.Scene {
     const cy = GAME_HEIGHT / 2;
     this.isMobile = detectMobileDevice(this);
 
-    // Fond sombre + image fixe de la diapositive courante
     this.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x06040f);
     this.slideImage = this.add.image(cx, cy - 28, 'fond_grotte').setAlpha(0);
 
-    // Vignette légère pour faire ressortir la boîte de dialogue en bas
     const topVignette = this.add.rectangle(cx, 26, GAME_WIDTH, 52, 0x06040f, 0.45);
     const botVignette = this.add.rectangle(cx, GAME_HEIGHT - 74, GAME_WIDTH, 148, 0x06040f, 0.55);
     topVignette.setDepth(5);
     botVignette.setDepth(5);
 
-    // En-tête discret en haut à gauche
     this.chapterTag = makeHDPanel(this, 168, 28, 308, 34, {
       topColor: '#1a113b',
       bottomColor: '#0b071a',
@@ -1260,7 +1321,6 @@ class CutsceneScene extends Phaser.Scene {
       color: '#72efdd'
     }).setOrigin(0.5).setDepth(16);
 
-    // Bouton PASSER en haut à droite
     const { bg: skipBtn, txt: skipTxt } = makeHDButton(this, GAME_WIDTH - 78, 28, 132, 34, 'PASSER ▶▶', {
       topColor: '#2a1b54',
       bottomColor: '#150d2e',
@@ -1273,7 +1333,6 @@ class CutsceneScene extends Phaser.Scene {
     skipBtn.setDepth(20);
     skipTxt.setDepth(21);
 
-    // Boîte de dialogue HD en bas de l'écran
     const boxY = GAME_HEIGHT - 76;
     this.dialogueBox = this.add.container(cx, boxY).setDepth(18);
 
@@ -1320,11 +1379,9 @@ class CutsceneScene extends Phaser.Scene {
 
     this.dialogueBox.add([dBg, pBg, this.dPortrait, this.dSpeaker, this.dText, this.dNext]);
 
-    // Rideau de fondu pour les transitions d'image
     this.fadeOverlay = this.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x05030a, 1)
       .setDepth(30);
 
-    // Navigation dans les diapositives et bulles
     this.slideIdx = 0;
     this.lineIdx = 0;
 
@@ -1345,7 +1402,6 @@ class CutsceneScene extends Phaser.Scene {
     dBg.on('pointerup', advance);
     skipBtn.on('pointerup', skipAll);
 
-    // Clic n'importe où sur l'image avance aussi la bulle
     this.input.on('pointerup', (pointer) => {
       if (pointer.y > 54) {
         advance();
@@ -1365,18 +1421,31 @@ class CutsceneScene extends Phaser.Scene {
     this.loadSlide(0, true);
   }
 
+  resolveNamedPortraitKey(speaker, portraitKey) {
+    if (portraitKey && this.textures.exists(portraitKey) && this.textures.get(portraitKey).key !== '__MISSING') {
+      return portraitKey;
+    }
+    const s = (speaker || '').toLowerCase();
+    if ((s.includes('grand ma') || s.includes('grand_ma')) && this.textures.exists('grand_maitre')) return 'grand_maitre';
+    if (s.includes('griffin') && this.textures.exists('griffin_portrait')) return 'griffin_portrait';
+    if (s.includes('iseult') && this.textures.exists('iseult_portrait')) return 'iseult_portrait';
+    if (s.includes('catalina') && this.textures.exists('catalina_portrait')) return 'catalina_portrait';
+    if (s.includes('octavius') && this.textures.exists('octavius_portrait')) return 'octavius_portrait';
+    return null;
+  }
+
   applyPortrait(line) {
     if (!this.dPortrait) return;
-    if (line.portraitKey && this.textures.exists(line.portraitKey) && this.textures.get(line.portraitKey).key !== '__MISSING') {
+    const resolvedKey = this.resolveNamedPortraitKey(line.speaker, line.portraitKey);
+    if (resolvedKey) {
       this.dPortrait.setVisible(true);
-      this.dPortrait.setTexture(line.portraitKey);
+      this.dPortrait.setTexture(resolvedKey);
       fitSpriteHeight(this.dPortrait, 68);
     } else if (line.portraitFrame !== undefined && this.textures.exists('portraits')) {
       this.dPortrait.setVisible(true);
       this.dPortrait.setTexture('portraits', line.portraitFrame);
       fitSpriteHeight(this.dPortrait, 68);
     } else {
-      // Si aucun portrait spécifique (ex: Narrateur ou Grand Maître sans portrait dédié), on affiche une étoile magique
       this.dPortrait.setVisible(true);
       this.dPortrait.setTexture('sparkle');
       this.dPortrait.setDisplaySize(34, 34);
@@ -1576,6 +1645,7 @@ class LevelPlayScene extends Phaser.Scene {
       this.worldHeight = cfg.worldHeight || 480;
       this.floorY = cfg.floorY || FLOOR_Y;
       this.currentAct = 1;
+      this.useDefinitiveHeroes = !!(cfg.useDefinitiveHeroes || (cfg.order && cfg.order >= 3));
       this.activeHeroKey = cfg.initialHero || 'timio';
 
       const initialSpawn = cfg.spawn || { x: 80, y: this.floorY - 60 };
@@ -1610,7 +1680,7 @@ class LevelPlayScene extends Phaser.Scene {
         cfg.buildLevel(this);
       }
 
-      this.player = this.physics.add.sprite(initialSpawn.x, initialSpawn.y, this.activeHeroKey, 0);
+      this.player = this.physics.add.sprite(initialSpawn.x, initialSpawn.y, this.resolveSpriteKey(this.activeHeroKey), 0);
       this.applyHeroScaleAndHitbox(this.activeHeroKey);
       this.player.setCollideWorldBounds(true);
       this.player.setBounce(0.02);
@@ -1661,6 +1731,25 @@ class LevelPlayScene extends Phaser.Scene {
     }
   }
 
+  resolveSpriteKey(heroKey) {
+    if (this.useDefinitiveHeroes) {
+      const defKey = heroKey.endsWith('_def') ? heroKey : `${heroKey}_def`;
+      if (this.textures.exists(defKey)) {
+        return defKey;
+      }
+    }
+    return heroKey;
+  }
+
+  playHeroAnim(actionSuffix, ignoreIfPlaying = true) {
+    if (!this.player || !this.player.anims) return;
+    const baseKey = this.resolveSpriteKey(this.activeHeroKey);
+    const animKey = `${baseKey}_${actionSuffix}`;
+    if (this.anims.exists(animKey)) {
+      this.player.anims.play(animKey, ignoreIfPlaying);
+    }
+  }
+
   hasGroundAt(x, probeY) {
     if (!this.platforms) return false;
     const children = this.platforms.getChildren();
@@ -1677,8 +1766,9 @@ class LevelPlayScene extends Phaser.Scene {
 
   applyHeroScaleAndHitbox(heroKey) {
     this.activeHeroKey = heroKey;
-    if (this.textures.exists(heroKey)) {
-      this.player.setTexture(heroKey, 0);
+    const texKey = this.resolveSpriteKey(heroKey);
+    if (this.textures.exists(texKey)) {
+      this.player.setTexture(texKey, 0);
     }
     fitSpriteHeight(this.player, HERO_TARGET_H);
     const w = Math.max(24, this.player.width);
@@ -1896,7 +1986,6 @@ class LevelPlayScene extends Phaser.Scene {
     const cfg = this.levelConfig;
     this.hudContainer = this.add.container(0, 0).setScrollFactor(0).setDepth(100);
 
-    // --- 1. HAUT GAUCHE : PORTRAIT, NOM & CŒURS (x: 10 -> 218) ---
     const cardBg = makeHDPanel(this, 114, 35, 208, 52, {
       topColor: '#211642',
       bottomColor: '#100a24',
@@ -1933,7 +2022,6 @@ class LevelPlayScene extends Phaser.Scene {
       this.heartSprites.push(heart);
     }
 
-    // --- 2. HAUT CENTRE : OBJECTIF (x: 224 -> 564) ---
     const objCenterX = 394;
     const objBg = makeHDPanel(this, objCenterX, 35, 340, 52, {
       topColor: '#211642',
@@ -1953,7 +2041,6 @@ class LevelPlayScene extends Phaser.Scene {
       wordWrap: { width: 324 }
     }).setOrigin(0.5);
 
-    // --- 3A. HAUT DROITE (MODE AQUATIQUE) : OXYGÈNE (x: 570 -> 738) ---
     const rightCenterX = 654;
     this.oxygenPanel = makeHDPanel(this, rightCenterX, 35, 168, 52, {
       topColor: '#162642',
@@ -1980,7 +2067,6 @@ class LevelPlayScene extends Phaser.Scene {
     this.oxygenBar = this.add.rectangle(rightCenterX - 68, 41, 136, 6, 0x72efdd)
       .setOrigin(0, 0.5).setVisible(false);
 
-    // --- 3B. HAUT DROITE (MODE PARCOURS / VOL) : DISTANCE (x: 570 -> 738) ---
     const barWidth = 124;
     const barStartX = rightCenterX - 68;
     this.progBarStartX = barStartX;
@@ -2033,7 +2119,6 @@ class LevelPlayScene extends Phaser.Scene {
       this.setProgressBarVisible(true);
     }
 
-    // --- BOÎTE DE DIALOGUE HD ---
     const nextHint = this.isMobile ? '[Touchez ▶]' : '[Clic / ESPACE / × ▶]';
     this.dialogueBox = this.add.container(GAME_WIDTH / 2, 146).setScrollFactor(0).setDepth(105).setVisible(false);
 
@@ -2283,8 +2368,23 @@ class LevelPlayScene extends Phaser.Scene {
 
   applyDialoguePortrait(speaker, portraitFrame, portraitKey) {
     if (!this.dPortrait) return;
-    if (portraitKey && this.textures.exists(portraitKey)) {
+    if (portraitKey && this.textures.exists(portraitKey) && this.textures.get(portraitKey).key !== '__MISSING') {
       this.dPortrait.setTexture(portraitKey);
+      fitSpriteHeight(this.dPortrait, PORTRAIT_TARGET_H);
+      return;
+    }
+    const s = (speaker || '').toLowerCase();
+    if ((s.includes('grand ma') || s.includes('grand_ma')) && this.textures.exists('grand_maitre')) {
+      this.dPortrait.setTexture('grand_maitre');
+      fitSpriteHeight(this.dPortrait, PORTRAIT_TARGET_H);
+    } else if (s.includes('griffin') && this.textures.exists('griffin_portrait')) {
+      this.dPortrait.setTexture('griffin_portrait');
+      fitSpriteHeight(this.dPortrait, PORTRAIT_TARGET_H);
+    } else if (s.includes('iseult') && this.textures.exists('iseult_portrait')) {
+      this.dPortrait.setTexture('iseult_portrait');
+      fitSpriteHeight(this.dPortrait, PORTRAIT_TARGET_H);
+    } else if (s.includes('catalina') && this.textures.exists('catalina_portrait')) {
+      this.dPortrait.setTexture('catalina_portrait');
       fitSpriteHeight(this.dPortrait, PORTRAIT_TARGET_H);
     } else if (speaker === 'OCTAVIUS' && this.textures.exists('octavius_portrait')) {
       this.dPortrait.setTexture('octavius_portrait');
@@ -2659,9 +2759,7 @@ class LevelPlayScene extends Phaser.Scene {
     this.dialogueQueue = [...lines];
     this.onDialogueComplete = onComplete || null;
     this.player.setVelocityX(0);
-    if (this.anims.exists(`${this.activeHeroKey}_idle`)) {
-      this.player.anims.play(`${this.activeHeroKey}_idle`, true);
-    }
+    this.playHeroAnim('idle', true);
     if (typeof this.levelConfig.onDialogueStart === 'function') {
       this.levelConfig.onDialogueStart(this);
     }
@@ -2820,13 +2918,13 @@ class LevelPlayScene extends Phaser.Scene {
 
     if (!this.actionAnimLock) {
       if (this.isClimbing) {
-        this.player.anims.play(isMoving ? `${this.activeHeroKey}_run` : `${this.activeHeroKey}_idle`, true);
+        this.playHeroAnim(isMoving ? 'run' : 'idle', true);
       } else if (!this.player.body.blocked.down && !isUnderwater) {
-        this.player.anims.play(`${this.activeHeroKey}_action`, true);
+        this.playHeroAnim('action', true);
       } else if (isMoving) {
-        this.player.anims.play(`${this.activeHeroKey}_run`, true);
+        this.playHeroAnim('run', true);
       } else {
-        this.player.anims.play(`${this.activeHeroKey}_idle`, true);
+        this.playHeroAnim('idle', true);
       }
     }
 
@@ -2971,9 +3069,14 @@ class VictoryScene extends Phaser.Scene {
       this.add.image(x + 16, GAME_HEIGHT - 16, 'rock_deep');
     }
 
-    fitSpriteHeight(this.add.sprite(cx - 90, GAME_HEIGHT - 102, 'galathea', 0), 76);
-    fitSpriteHeight(this.add.sprite(cx, GAME_HEIGHT - 104, 'timio', 0), 80);
-    fitSpriteHeight(this.add.sprite(cx + 90, GAME_HEIGHT - 102, 'celes', 0), 76);
+    const useDefVictory = !!(lvl.useDefinitiveHeroes || (lvl.order && lvl.order >= 3));
+    const galKey = (useDefVictory && this.textures.exists('galathea_def')) ? 'galathea_def' : 'galathea';
+    const timKey = (useDefVictory && this.textures.exists('timio_def')) ? 'timio_def' : 'timio';
+    const celKey = (useDefVictory && this.textures.exists('celes_def')) ? 'celes_def' : 'celes';
+
+    fitSpriteHeight(this.add.sprite(cx - 90, GAME_HEIGHT - 102, galKey, 0), 76);
+    fitSpriteHeight(this.add.sprite(cx, GAME_HEIGHT - 104, timKey, 0), 80);
+    fitSpriteHeight(this.add.sprite(cx + 90, GAME_HEIGHT - 102, celKey, 0), 76);
 
     makeSharpText(this, cx, 46, victoryCfg.title, {
       isTitle: true,

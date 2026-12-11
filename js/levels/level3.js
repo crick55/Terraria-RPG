@@ -15,7 +15,7 @@ registerLevel({
   worldHeight: 480,
   floorY: 356,
   noCameraFollow: true,
-  spawn: { x: 427, y: 290 },
+  spawn: { x: 427, y: 276 },
 
   intro: {
     header: 'NIVEAU 3 : LA SALLE D\'ENTRAÎNEMENT',
@@ -221,7 +221,7 @@ registerLevel({
       st.slashGraphics.clear();
       const dir = scene.player.flipX ? -1 : 1;
       if (st.activeChainAnimUntil && time < st.activeChainAnimUntil) {
-        const reach = 105;
+        const reach = 115;
         const tipX = scene.player.x + dir * reach;
         const tipY = scene.player.y - 4;
         st.slashGraphics.lineStyle(2.5, 0x72efdd, 0.95);
@@ -359,7 +359,6 @@ function openHeroSelectionModal(scene) {
   const choices = [
     {
       key: 'timio',
-      defKey: 'timio_def',
       frame: 0,
       x: cx - 235,
       name: 'TIMIO',
@@ -370,7 +369,6 @@ function openHeroSelectionModal(scene) {
     },
     {
       key: 'celes',
-      defKey: 'celes_def',
       frame: 1,
       x: cx,
       name: 'CÉLÈS',
@@ -381,7 +379,6 @@ function openHeroSelectionModal(scene) {
     },
     {
       key: 'galathea',
-      defKey: 'galathea_def',
       frame: 2,
       x: cx + 235,
       name: 'GALATHÉA',
@@ -404,9 +401,7 @@ function openHeroSelectionModal(scene) {
       alpha: 0.96
     }).setInteractive({ useHandCursor: true });
 
-    const previewTex = scene.textures.exists(ch.defKey) ? ch.defKey : 'portraits';
-    const previewFrame = scene.textures.exists(ch.defKey) ? 0 : ch.frame;
-    const portrait = fitSpriteHeight(scene.add.sprite(ch.x, cy - 52, previewTex, previewFrame), 62);
+    const portrait = fitSpriteHeight(scene.add.sprite(ch.x, cy - 52, 'portraits', ch.frame), 54);
     const nameTxt = makeSharpText(scene, ch.x, cy - 8, ch.name, {
       fontSize: '15px', fontStyle: 'bold', color: ch.color
     }).setOrigin(0.5);
@@ -446,13 +441,8 @@ function selectHeroAndStartTraining(scene, choice) {
   scene.player.setVelocity(0, 0);
 
   if (scene.heroNameText) scene.heroNameText.setText(`${choice.name} — Niv.3`);
-  if (scene.heroPortrait) {
-    const defKey = `${choice.key}_def`;
-    if (scene.textures.exists(defKey)) {
-      scene.heroPortrait.setTexture(defKey, 0);
-    } else if (scene.textures.exists('portraits')) {
-      scene.heroPortrait.setTexture('portraits', choice.frame);
-    }
+  if (scene.heroPortrait && scene.textures.exists('portraits')) {
+    scene.heroPortrait.setTexture('portraits', choice.frame);
     fitSpriteHeight(scene.heroPortrait, HUD_PORTRAIT_TARGET_H);
   }
   if (scene.setActionButtonVisible) {
@@ -467,8 +457,9 @@ function selectHeroAndStartTraining(scene, choice) {
 function createTrainingGuard(scene, spawnX, speed, hp, soldierKey = 'recrue') {
   const st = scene.levelState;
   const texKey = scene.textures.exists(soldierKey) ? soldierKey : 'brutus';
-  const guard = st.enemies.create(spawnX, scene.floorY - 46, texKey, 0);
-  fitSpriteHeight(guard, BRUTUS_TARGET_H * 0.82);
+  const guard = st.enemies.create(spawnX, scene.floorY - 52, texKey, 0);
+  const targetH = typeof SOLDIER_TARGET_H !== 'undefined' ? SOLDIER_TARGET_H : BRUTUS_TARGET_H * 0.92;
+  fitSpriteHeight(guard, targetH);
   guard.setCollideWorldBounds(true);
   guard.setData('soldierKey', texKey);
   guard.setData('hp', hp);
@@ -533,14 +524,14 @@ function performHeroAttack(scene) {
   if (st.selectedHero === 'timio') {
     sfx.throwShoe();
     st.activeChainAnimUntil = now + 180;
-    const reach = 105;
-    const closeThreshold = 56;
+    const reach = 115;
+    const closeThreshold = 62;
     const hitCenterX = scene.player.x + dir * (reach * 0.55);
 
     st.enemies.getChildren().forEach((enemy) => {
       if (!enemy.active) return;
       const distToEnemy = Math.abs(enemy.x - scene.player.x);
-      if (Math.abs(enemy.x - hitCenterX) <= reach * 0.65 && Math.abs(enemy.y - scene.player.y) <= 52) {
+      if (Math.abs(enemy.x - hitCenterX) <= reach * 0.65 && Math.abs(enemy.y - scene.player.y) <= 56) {
         const dmg = distToEnemy <= closeThreshold ? 3 : 2;
         damageGuard(enemy, dmg);
       }

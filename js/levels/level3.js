@@ -15,6 +15,7 @@ registerLevel({
   worldHeight: 480,
   floorY: 356,
   noCameraFollow: true,
+  cameraZoom: 1.22,
   spawn: { x: 427, y: 276 },
 
   intro: {
@@ -169,6 +170,8 @@ registerLevel({
   ],
 
   buildLevel(scene) {
+    buildLevel3WeaponsTextures(scene);
+
     const st = scene.levelState;
     st.enemyGround = scene.physics.add.staticGroup();
 
@@ -218,13 +221,13 @@ registerLevel({
 
     const st = scene.levelState;
 
-    // Mise à jour de la chaîne + pointe à chaîne de Timio (depuis la main/poignet)
+    // Mise à jour fluide de la chaîne fine et de la pointe rubis depuis la main/poignet
     if (st.chainSprites && st.chainSprites.length > 0) {
       if (st.activeChainAnimUntil && time < st.activeChainAnimUntil) {
         const dir = st.chainDir || (scene.player.flipX ? -1 : 1);
-        const reach = st.chainReach || 108;
-        const handX = scene.player.x + dir * (scene.player.body.width * 0.42);
-        const handY = scene.player.y + scene.player.body.height * 0.14;
+        const reach = st.chainReach || 98;
+        const handX = scene.player.x + dir * (scene.player.body.width * 0.40);
+        const handY = scene.player.y + scene.player.body.height * 0.10;
         const tipX = handX + dir * reach;
 
         const links = st.chainSprites.filter(s => s && s.active && s.getData('isLink'));
@@ -233,7 +236,8 @@ registerLevel({
 
         links.forEach((lnk, idx) => {
           const t = (idx + 1) / (linkCount + 1);
-          lnk.setPosition(handX + (tipX - handX) * t, handY);
+          const arch = Math.sin(t * Math.PI) * -4;
+          lnk.setPosition(handX + (tipX - handX) * t, handY + arch);
           lnk.setFlipX(dir < 0);
         });
 
@@ -254,14 +258,19 @@ registerLevel({
       st.projectiles.getChildren().forEach((proj) => {
         if (!proj.active) return;
 
-        if (proj.getData('isDagger') && !proj.getData('falling')) {
-          const startX = proj.getData('startX') || proj.x;
-          const maxCarry = proj.getData('maxCarry') || 210;
-          if (Math.abs(proj.x - startX) >= maxCarry) {
-            proj.setData('falling', true);
-            proj.body.setAllowGravity(true);
-            proj.setVelocityX(proj.body.velocity.x * 0.35);
-            proj.setVelocityY(-40);
+        if (proj.getData('isDagger')) {
+          if (!proj.getData('falling')) {
+            const startX = proj.getData('startX') || proj.x;
+            const maxCarry = proj.getData('maxCarry') || 210;
+            if (Math.abs(proj.x - startX) >= maxCarry) {
+              proj.setData('falling', true);
+              proj.body.setAllowGravity(true);
+              proj.setVelocityX(proj.body.velocity.x * 0.35);
+              proj.setVelocityY(-40);
+            }
+          } else {
+            const spinDir = proj.getData('dir') || 1;
+            proj.angle += spinDir * 14;
           }
         }
 
@@ -351,6 +360,195 @@ registerLevel({
     replayLabel: '↺ REJOUER L\'ARÈNE'
   }
 });
+
+// --- Textures fines & soignées des armes du Niveau 3 ---
+function buildLevel3WeaponsTextures(scene) {
+  // 1. Maillon de chaîne fin (Timio)
+  if (!scene.textures.exists('chain_link_fine')) {
+    const cLink = document.createElement('canvas');
+    cLink.width = 16;
+    cLink.height = 10;
+    const ctx = cLink.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+
+    ctx.fillStyle = '#120e1c';
+    ctx.beginPath();
+    ctx.roundRect(1, 2, 14, 6, 3);
+    ctx.fill();
+
+    ctx.fillStyle = '#9aa8bd';
+    ctx.beginPath();
+    ctx.roundRect(2, 3, 12, 4, 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#eef4ff';
+    ctx.fillRect(3, 3, 10, 1);
+
+    ctx.fillStyle = '#5a667a';
+    ctx.fillRect(3, 6, 10, 1);
+
+    scene.textures.addCanvas('chain_link_fine', cLink);
+    scene.textures.get('chain_link_fine').setFilter(Phaser.Textures.FilterMode.NEAREST);
+  }
+
+  // 2. Pointe à chaîne sertie de rubis (Timio)
+  if (!scene.textures.exists('chain_tip_fine')) {
+    const cTip = document.createElement('canvas');
+    cTip.width = 28;
+    cTip.height = 16;
+    const ctx = cTip.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+
+    ctx.fillStyle = '#120e1c';
+    ctx.fillRect(0, 5, 6, 6);
+    ctx.fillStyle = '#b8c4d8';
+    ctx.fillRect(1, 6, 4, 4);
+
+    ctx.fillStyle = '#120e1c';
+    ctx.beginPath();
+    ctx.moveTo(5, 2);
+    ctx.lineTo(27, 8);
+    ctx.lineTo(5, 14);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#dce6f5';
+    ctx.beginPath();
+    ctx.moveTo(6, 4);
+    ctx.lineTo(24, 8);
+    ctx.lineTo(6, 8);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#8d9bb0';
+    ctx.beginPath();
+    ctx.moveTo(6, 8);
+    ctx.lineTo(24, 8);
+    ctx.lineTo(6, 12);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#2b0512';
+    ctx.fillRect(8, 5, 6, 6);
+    ctx.fillStyle = '#ff1e56';
+    ctx.fillRect(9, 6, 4, 4);
+    ctx.fillStyle = '#ff85a1';
+    ctx.fillRect(9, 6, 2, 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(9, 6, 1, 1);
+
+    scene.textures.addCanvas('chain_tip_fine', cTip);
+    scene.textures.get('chain_tip_fine').setFilter(Phaser.Textures.FilterMode.NEAREST);
+  }
+
+  // 3. Carreau d'arbalète (Galathéa) — orienté vers la droite (+X)
+  if (!scene.textures.exists('crossbow_bolt')) {
+    const cBolt = document.createElement('canvas');
+    cBolt.width = 26;
+    cBolt.height = 10;
+    const ctx = cBolt.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+
+    // Contour sombre global
+    ctx.fillStyle = '#120e1c';
+    ctx.fillRect(1, 3, 18, 4);
+
+    // Empennage (plumes turquoise/rose à l'arrière gauche)
+    ctx.fillStyle = '#ff758f';
+    ctx.fillRect(0, 1, 5, 2);
+    ctx.fillRect(0, 7, 5, 2);
+    ctx.fillStyle = '#ffd6e0';
+    ctx.fillRect(1, 1, 3, 1);
+    ctx.fillRect(1, 7, 3, 1);
+
+    // Hampe en bois clair
+    ctx.fillStyle = '#b07d4f';
+    ctx.fillRect(2, 4, 16, 2);
+    ctx.fillStyle = '#deb080';
+    ctx.fillRect(2, 4, 16, 1);
+
+    // Pointe métallique triangulaire à droite
+    ctx.fillStyle = '#120e1c';
+    ctx.beginPath();
+    ctx.moveTo(17, 1);
+    ctx.lineTo(26, 5);
+    ctx.lineTo(17, 9);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#e2e8f0';
+    ctx.beginPath();
+    ctx.moveTo(18, 2);
+    ctx.lineTo(24, 5);
+    ctx.lineTo(18, 5);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.beginPath();
+    ctx.moveTo(18, 5);
+    ctx.lineTo(24, 5);
+    ctx.lineTo(18, 8);
+    ctx.closePath();
+    ctx.fill();
+
+    scene.textures.addCanvas('crossbow_bolt', cBolt);
+    scene.textures.get('crossbow_bolt').setFilter(Phaser.Textures.FilterMode.NEAREST);
+  }
+
+  // 4. Dague de Célès — orientée vers la droite (+X)
+  if (!scene.textures.exists('celes_dagger')) {
+    const cDag = document.createElement('canvas');
+    cDag.width = 24;
+    cDag.height = 12;
+    const ctx = cDag.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+
+    // Pommeau serti améthyste à gauche
+    ctx.fillStyle = '#140c24';
+    ctx.fillRect(0, 4, 4, 4);
+    ctx.fillStyle = '#e0aaff';
+    ctx.fillRect(1, 5, 2, 2);
+
+    // Poignée
+    ctx.fillStyle = '#4a1d6e';
+    ctx.fillRect(3, 5, 4, 2);
+
+    // Garde dorée verticale
+    ctx.fillStyle = '#140c24';
+    ctx.fillRect(6, 2, 4, 8);
+    ctx.fillStyle = '#ffd166';
+    ctx.fillRect(7, 3, 2, 6);
+
+    // Lame effilée à droite
+    ctx.fillStyle = '#140c24';
+    ctx.beginPath();
+    ctx.moveTo(9, 3);
+    ctx.lineTo(24, 6);
+    ctx.lineTo(9, 9);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#f8fafc';
+    ctx.beginPath();
+    ctx.moveTo(10, 4);
+    ctx.lineTo(22, 6);
+    ctx.lineTo(10, 6);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#cbd5e1';
+    ctx.beginPath();
+    ctx.moveTo(10, 6);
+    ctx.lineTo(22, 6);
+    ctx.lineTo(10, 8);
+    ctx.closePath();
+    ctx.fill();
+
+    scene.textures.addCanvas('celes_dagger', cDag);
+    scene.textures.get('celes_dagger').setFilter(Phaser.Textures.FilterMode.NEAREST);
+  }
+}
 
 // --- Fonctions locales au Niveau 3 ---
 function openHeroSelectionModal(scene) {
@@ -517,12 +715,16 @@ function spawnChainAttackVisual(scene, dir, reach, handX, handY) {
   }
   st.chainSprites = [];
 
-  const linkCount = 6;
+  const linkTex = scene.textures.exists('chain_link_fine') ? 'chain_link_fine' : 'chain_link';
+  const tipTex = scene.textures.exists('chain_tip_fine') ? 'chain_tip_fine' : 'chain_tip';
+
+  const linkCount = 7;
   for (let i = 0; i < linkCount; i++) {
     const t = (i + 1) / (linkCount + 1);
+    const arch = Math.sin(t * Math.PI) * -4;
     const lx = handX + dir * reach * t;
-    const link = scene.add.image(lx, handY, 'chain_link')
-      .setScale(1.45)
+    const link = scene.add.image(lx, handY + arch, linkTex)
+      .setScale(1.05)
       .setFlipX(dir < 0)
       .setDepth(18)
       .setData('isLink', true);
@@ -530,8 +732,8 @@ function spawnChainAttackVisual(scene, dir, reach, handX, handY) {
   }
 
   const tipX = handX + dir * reach;
-  const tip = scene.add.image(tipX, handY, 'chain_tip')
-    .setScale(1.65)
+  const tip = scene.add.image(tipX, handY, tipTex)
+    .setScale(1.15)
     .setFlipX(dir < 0)
     .setDepth(19)
     .setData('isTip', true);
@@ -555,8 +757,10 @@ function performHeroAttack(scene) {
   // 1. Arbalète de Galathéa : grande portée, tir sûr à distance (1 dmg)
   if (st.selectedHero === 'galathea') {
     sfx.throwShoe();
-    const bolt = st.projectiles.create(scene.player.x + dir * 24, scene.player.y - 4, 'shoe');
-    bolt.setVelocityX(dir * 540);
+    const boltTex = scene.textures.exists('crossbow_bolt') ? 'crossbow_bolt' : 'shoe';
+    const bolt = st.projectiles.create(scene.player.x + dir * 26, scene.player.y + 4, boltTex);
+    bolt.setScale(1.15);
+    bolt.setVelocityX(dir * 560);
     bolt.setFlipX(dir < 0);
     bolt.body.setAllowGravity(false);
 
@@ -571,10 +775,10 @@ function performHeroAttack(scene) {
   // 2. Pointes à chaîne de Timio : portée courte/mi-distance, puissance forte (3 dmg CàC / 2 dmg)
   if (st.selectedHero === 'timio') {
     sfx.throwShoe();
-    const reach = 108;
-    const closeThreshold = 62;
-    const handX = scene.player.x + dir * (scene.player.body.width * 0.42);
-    const handY = scene.player.y + scene.player.body.height * 0.14;
+    const reach = 98;
+    const closeThreshold = 58;
+    const handX = scene.player.x + dir * (scene.player.body.width * 0.40);
+    const handY = scene.player.y + scene.player.body.height * 0.10;
 
     st.activeChainAnimUntil = now + 180;
     st.chainDir = dir;
@@ -596,13 +800,15 @@ function performHeroAttack(scene) {
 
   // 3. Dague de Célès : portée moyenne, forte près (2 dmg) / moyenne (1 dmg) puis chute au sol
   sfx.throwShoe();
-  const startX = scene.player.x + dir * 22;
-  const dagger = st.projectiles.create(startX, scene.player.y - 4, 'sparkle');
-  dagger.setDisplaySize(16, 8);
-  dagger.setTint(0xe0aaff);
-  dagger.setVelocityX(dir * 480);
+  const startX = scene.player.x + dir * 24;
+  const daggerTex = scene.textures.exists('celes_dagger') ? 'celes_dagger' : 'sparkle';
+  const dagger = st.projectiles.create(startX, scene.player.y + 4, daggerTex);
+  dagger.setScale(1.15);
+  dagger.setFlipX(dir < 0);
+  dagger.setVelocityX(dir * 490);
   dagger.body.setAllowGravity(false);
   dagger.setData('isDagger', true);
+  dagger.setData('dir', dir);
   dagger.setData('startX', startX);
   dagger.setData('maxCarry', 210);
 

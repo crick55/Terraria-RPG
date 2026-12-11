@@ -197,7 +197,8 @@ registerLevel({
     st.lastAttackTime = 0;
     st.enemies = scene.physics.add.group();
     st.projectiles = scene.physics.add.group();
-    st.chainSprites = [];
+    st.chainGraphics = null;
+    st.chainTipSprite = null;
   },
 
   onStart(scene) {
@@ -220,35 +221,32 @@ registerLevel({
 
     const st = scene.levelState;
 
-    // Mise à jour fluide de la chaîne fine et de la pointe rubis depuis la main/poignet
-    if (st.chainSprites && st.chainSprites.length > 0) {
+    // Mise à jour fluide de la chaîne articulée (fouet fin + pointe rubis) depuis la main/poignet
+    if (st.chainGraphics || st.chainTipSprite) {
       if (st.activeChainAnimUntil && time < st.activeChainAnimUntil) {
         const dir = st.chainDir || (scene.player.flipX ? -1 : 1);
-        const reach = st.chainReach || 98;
-        const handX = scene.player.x + dir * (scene.player.body.width * 0.40);
-        const handY = scene.player.y + scene.player.body.height * 0.10;
-        const tipX = handX + dir * reach;
+        const reach = st.chainReach || 138;
+        const handX = scene.player.x + dir * (scene.player.body.width * 0.42);
+        const handY = scene.player.y + scene.player.body.height * 0.08;
 
-        const links = st.chainSprites.filter(s => s && s.active && s.getData('isLink'));
-        const tip = st.chainSprites.find(s => s && s.active && s.getData('isTip'));
-        const linkCount = Math.max(1, links.length);
+        const totalDuration = 190;
+        const remaining = Math.max(0, st.activeChainAnimUntil - time);
+        const progress = 1 - Math.min(1, remaining / totalDuration);
+        const currentReach = reach * Math.min(1, progress * 1.45);
+        const whipAmp = Math.sin(progress * Math.PI) * 14;
 
-        links.forEach((lnk, idx) => {
-          const t = (idx + 1) / (linkCount + 1);
-          const arch = Math.sin(t * Math.PI) * -4;
-          lnk.setPosition(handX + (tipX - handX) * t, handY + arch);
-          lnk.setFlipX(dir < 0);
-        });
+        const tipX = handX + dir * currentReach;
+        const tipY = handY - Math.sin(progress * Math.PI) * 6;
 
-        if (tip) {
-          tip.setPosition(tipX, handY);
-          tip.setFlipX(dir < 0);
+        drawWhipChain(scene, st.chainGraphics, handX, handY, tipX, tipY, dir, whipAmp);
+
+        if (st.chainTipSprite && st.chainTipSprite.active) {
+          st.chainTipSprite.setPosition(tipX, tipY);
+          st.chainTipSprite.setFlipX(dir < 0);
+          st.chainTipSprite.setAngle(dir * Math.sin(progress * Math.PI) * -10);
         }
       } else {
-        st.chainSprites.forEach((sp) => {
-          if (sp && sp.active) sp.destroy();
-        });
-        st.chainSprites = [];
+        clearChainVisual(scene);
       }
     }
 
@@ -283,6 +281,16 @@ registerLevel({
     if (st.enemies) {
       st.enemies.getChildren().forEach((enemy) => {
         if (!enemy.active) return;
+
+        // Sécurité anti-passage sous le sol de l'arène
+        if (enemy.body && enemy.body.bottom > scene.floorY + 2) {
+          const offsetFromBottom = enemy.body.bottom - enemy.y;
+          enemy.setY(scene.floorY - offsetFromBottom);
+          if (enemy.body.velocity.y > 0) {
+            enemy.setVelocityY(0);
+          }
+        }
+
         const soldierKey = enemy.getData('soldierKey') || 'recrue';
         const stunUntil = enemy.getData('stunUntil') || 0;
         const hitUntil = enemy.getData('hitUntil') || 0;
@@ -362,85 +370,62 @@ registerLevel({
 
 // --- Textures fines & soignées des armes du Niveau 3 ---
 function buildLevel3WeaponsTextures(scene) {
-  // 1. Maillon de chaîne fin (Timio)
-  if (!scene.textures.exists('chain_link_fine')) {
-    const cLink = document.createElement('canvas');
-    cLink.width = 16;
-    cLink.height = 10;
-    const ctx = cLink.getContext('2d');
-    ctx.imageSmoothingEnabled = false;
-
-    ctx.fillStyle = '#120e1c';
-    ctx.beginPath();
-    ctx.roundRect(1, 2, 14, 6, 3);
-    ctx.fill();
-
-    ctx.fillStyle = '#9aa8bd';
-    ctx.beginPath();
-    ctx.roundRect(2, 3, 12, 4, 2);
-    ctx.fill();
-
-    ctx.fillStyle = '#eef4ff';
-    ctx.fillRect(3, 3, 10, 1);
-
-    ctx.fillStyle = '#5a667a';
-    ctx.fillRect(3, 6, 10, 1);
-
-    scene.textures.addCanvas('chain_link_fine', cLink);
-    scene.textures.get('chain_link_fine').setFilter(Phaser.Textures.FilterMode.NEAREST);
-  }
-
-  // 2. Pointe à chaîne sertie de rubis (Timio)
-  if (!scene.textures.exists('chain_tip_fine')) {
+  // Pointe à chaîne effilée sertie de rubis (Timio)
+  if (!scene.textures.exists('chain_tip_ruby')) {
     const cTip = document.createElement('canvas');
-    cTip.width = 28;
+    cTip.width = 34;
     cTip.height = 16;
     const ctx = cTip.getContext('2d');
     ctx.imageSmoothingEnabled = false;
 
-    ctx.fillStyle = '#120e1c';
+    // Anneau de liaison à gauche
+    ctx.fillStyle = '#0d0914';
     ctx.fillRect(0, 5, 6, 6);
-    ctx.fillStyle = '#b8c4d8';
+    ctx.fillStyle = '#cbd5e1';
     ctx.fillRect(1, 6, 4, 4);
 
-    ctx.fillStyle = '#120e1c';
+    // Lame effilée pointant vers la droite (+X)
+    ctx.fillStyle = '#0d0914';
     ctx.beginPath();
-    ctx.moveTo(5, 2);
-    ctx.lineTo(27, 8);
-    ctx.lineTo(5, 14);
+    ctx.moveTo(5, 3);
+    ctx.lineTo(33, 8);
+    ctx.lineTo(5, 13);
     ctx.closePath();
     ctx.fill();
 
-    ctx.fillStyle = '#dce6f5';
+    // Facette supérieure acier clair
+    ctx.fillStyle = '#e2e8f0';
     ctx.beginPath();
     ctx.moveTo(6, 4);
-    ctx.lineTo(24, 8);
+    ctx.lineTo(30, 8);
     ctx.lineTo(6, 8);
     ctx.closePath();
     ctx.fill();
 
-    ctx.fillStyle = '#8d9bb0';
+    // Facette inférieure gris bleuté
+    ctx.fillStyle = '#7c8ba1';
     ctx.beginPath();
     ctx.moveTo(6, 8);
-    ctx.lineTo(24, 8);
+    ctx.lineTo(30, 8);
     ctx.lineTo(6, 12);
     ctx.closePath();
     ctx.fill();
 
-    ctx.fillStyle = '#2b0512';
+    // Rubis rouge vif serti près de la base de la pointe
+    ctx.fillStyle = '#26030f';
     ctx.fillRect(8, 5, 6, 6);
-    ctx.fillStyle = '#ff1e56';
+    ctx.fillStyle = '#ff1654';
     ctx.fillRect(9, 6, 4, 4);
     ctx.fillStyle = '#ff85a1';
     ctx.fillRect(9, 6, 2, 2);
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(9, 6, 1, 1);
 
-    scene.textures.addCanvas('chain_tip_fine', cTip);
-    scene.textures.get('chain_tip_fine').setFilter(Phaser.Textures.FilterMode.NEAREST);
+    scene.textures.addCanvas('chain_tip_ruby', cTip);
+    scene.textures.get('chain_tip_ruby').setFilter(Phaser.Textures.FilterMode.NEAREST);
   }
 
-  // 3. Carreau d'arbalète (Galathéa) — orienté vers la droite (+X)
+  // Carreau d'arbalète (Galathéa) — orienté vers la droite (+X)
   if (!scene.textures.exists('crossbow_bolt')) {
     const cBolt = document.createElement('canvas');
     cBolt.width = 26;
@@ -491,7 +476,7 @@ function buildLevel3WeaponsTextures(scene) {
     scene.textures.get('crossbow_bolt').setFilter(Phaser.Textures.FilterMode.NEAREST);
   }
 
-  // 4. Dague de Célès — orientée vers la droite (+X)
+  // Dague de Célès — orientée vers la droite (+X)
   if (!scene.textures.exists('celes_dagger')) {
     const cDag = document.createElement('canvas');
     cDag.width = 24;
@@ -541,6 +526,65 @@ function buildLevel3WeaponsTextures(scene) {
   }
 }
 
+function clearChainVisual(scene) {
+  const st = scene.levelState;
+  if (st.chainGraphics) {
+    st.chainGraphics.destroy();
+    st.chainGraphics = null;
+  }
+  if (st.chainTipSprite) {
+    st.chainTipSprite.destroy();
+    st.chainTipSprite = null;
+  }
+}
+
+function drawWhipChain(scene, gfx, x0, y0, x1, y1, dir, whipAmp) {
+  if (!gfx || !gfx.active) return;
+  gfx.clear();
+
+  const totalLen = Math.hypot(x1 - x0, y1 - y0);
+  if (totalLen < 6) return;
+
+  const steps = 11;
+  for (let i = 0; i < steps; i++) {
+    const tA = i / steps;
+    const tB = (i + 1) / steps;
+    const tMid = (tA + tB) * 0.5;
+
+    // Ondulation en fouet qui s'amplifie vers l'extrémité
+    const waveA = Math.sin(tA * Math.PI * 1.5) * whipAmp * tA;
+    const waveB = Math.sin(tB * Math.PI * 1.5) * whipAmp * tB;
+
+    const ax = Phaser.Math.Linear(x0, x1, tA);
+    const ay = Phaser.Math.Linear(y0, y1, tA) + waveA;
+    const bx = Phaser.Math.Linear(x0, x1, tB);
+    const by = Phaser.Math.Linear(y0, y1, tB) + waveB;
+
+    const isHorizontalLink = i % 2 === 0;
+    const thickness = isHorizontalLink ? 3 : 4.5;
+
+    // Contour sombre net
+    gfx.lineStyle(thickness + 2, 0x0d0914, 0.95);
+    gfx.beginPath();
+    gfx.moveTo(ax, ay);
+    gfx.lineTo(bx, by);
+    gfx.strokePath();
+
+    // Maillon métallique clair
+    gfx.lineStyle(thickness, isHorizontalLink ? 0xcbd5e1 : 0x8fa1b8, 1);
+    gfx.beginPath();
+    gfx.moveTo(ax, ay);
+    gfx.lineTo(bx, by);
+    gfx.strokePath();
+
+    // Petit éclat blanc sur le sommet de l'onde
+    if (i === Math.floor(steps * 0.65) || tMid > 0.8) {
+      gfx.fillStyle(0xffffff, 0.9);
+      gfx.fillCircle((ax + bx) * 0.5, (ay + by) * 0.5 - 1, 1.5);
+    }
+  }
+}
+
 // --- Fonctions locales au Niveau 3 ---
 function openHeroSelectionModal(scene) {
   const cx = GAME_WIDTH / 2;
@@ -570,7 +614,7 @@ function openHeroSelectionModal(scene) {
       x: cx - 235,
       name: 'TIMIO',
       weapon: 'Pointes à chaîne',
-      range: 'Portée : courte',
+      range: 'Portée : moyenne',
       power: 'Puissance : forte',
       color: '#72efdd'
     },
@@ -664,14 +708,27 @@ function selectHeroAndStartTraining(scene, choice) {
 function createTrainingGuard(scene, spawnX, speed, hp, soldierKey = 'recrue') {
   const st = scene.levelState;
   const texKey = scene.textures.exists(soldierKey) ? soldierKey : 'brutus';
-  const guard = st.enemies.create(spawnX, scene.floorY - 52, texKey, 0);
   const targetH = typeof SOLDIER_TARGET_H !== 'undefined' ? SOLDIER_TARGET_H : BRUTUS_TARGET_H * 0.92;
+
+  // Positionne le soldat bien au-dessus de scene.floorY pour éviter tout passage sous le sol au spawn
+  const spawnY = scene.floorY - targetH * 0.72;
+  const guard = st.enemies.create(spawnX, spawnY, texKey, 0);
   fitSpriteHeight(guard, targetH);
+
+  const rawW = Math.max(24, guard.width);
+  const rawH = Math.max(32, guard.height);
+  if (guard.body) {
+    guard.body.setSize(rawW * 0.36, rawH * 0.84);
+    guard.body.setOffset(rawW * 0.32, rawH * 0.12);
+    guard.body.setGravityY(0);
+  }
+
   guard.setCollideWorldBounds(true);
   guard.setData('soldierKey', texKey);
   guard.setData('hp', hp);
   guard.setData('speed', speed);
   scene.physics.add.collider(guard, st.enemyGround);
+  scene.physics.add.collider(guard, scene.platforms);
   return guard;
 }
 
@@ -683,52 +740,18 @@ function spawnTrainingWave(scene, waveNum) {
   const speed = 68 + waveNum * 12;
 
   if (waveNum === 1) {
-    createTrainingGuard(scene, 48, speed, 3, 'recrue');
+    createTrainingGuard(scene, 64, speed, 3, 'recrue');
     scene.objectiveText.setText(`Vague 1/${st.totalWaves} : repousse la recrue de gauche !`);
   } else if (waveNum === 2) {
-    createTrainingGuard(scene, scene.worldWidth - 48, speed, 4, 'spearman');
+    createTrainingGuard(scene, scene.worldWidth - 64, speed, 4, 'spearman');
     scene.objectiveText.setText(`Vague 2/${st.totalWaves} : repousse le lancier de droite !`);
   } else {
-    createTrainingGuard(scene, 48, speed, 6, 'heavy_guard');
-    createTrainingGuard(scene, scene.worldWidth - 48, speed, 5, 'royal_guard');
+    createTrainingGuard(scene, 64, speed, 6, 'heavy_guard');
+    createTrainingGuard(scene, scene.worldWidth - 64, speed, 5, 'royal_guard');
     scene.objectiveText.setText(`Vague 3/${st.totalWaves} : repousse le garde lourd et le garde royal !`);
   }
 
   st.waveSpawning = false;
-}
-
-function spawnChainAttackVisual(scene, dir, reach, handX, handY) {
-  const st = scene.levelState;
-  if (st.chainSprites) {
-    st.chainSprites.forEach((sp) => {
-      if (sp && sp.active) sp.destroy();
-    });
-  }
-  st.chainSprites = [];
-
-  const linkTex = scene.textures.exists('chain_link_fine') ? 'chain_link_fine' : 'chain_link';
-  const tipTex = scene.textures.exists('chain_tip_fine') ? 'chain_tip_fine' : 'chain_tip';
-
-  const linkCount = 7;
-  for (let i = 0; i < linkCount; i++) {
-    const t = (i + 1) / (linkCount + 1);
-    const arch = Math.sin(t * Math.PI) * -4;
-    const lx = handX + dir * reach * t;
-    const link = scene.add.image(lx, handY + arch, linkTex)
-      .setScale(1.05)
-      .setFlipX(dir < 0)
-      .setDepth(18)
-      .setData('isLink', true);
-    st.chainSprites.push(link);
-  }
-
-  const tipX = handX + dir * reach;
-  const tip = scene.add.image(tipX, handY, tipTex)
-    .setScale(1.15)
-    .setFlipX(dir < 0)
-    .setDepth(19)
-    .setData('isTip', true);
-  st.chainSprites.push(tip);
 }
 
 function performHeroAttack(scene) {
@@ -763,25 +786,35 @@ function performHeroAttack(scene) {
     return;
   }
 
-  // 2. Pointes à chaîne de Timio : portée courte/mi-distance, puissance forte (3 dmg CàC / 2 dmg)
+  // 2. Pointes à chaîne de Timio : portée étendue et articulée, puissance forte (3 dmg CàC / 2 dmg)
   if (st.selectedHero === 'timio') {
     sfx.throwShoe();
-    const reach = 98;
-    const closeThreshold = 58;
-    const handX = scene.player.x + dir * (scene.player.body.width * 0.40);
-    const handY = scene.player.y + scene.player.body.height * 0.10;
+    clearChainVisual(scene);
 
-    st.activeChainAnimUntil = now + 180;
+    const reach = 138;
+    const closeThreshold = 68;
+    const handX = scene.player.x + dir * (scene.player.body.width * 0.42);
+    const handY = scene.player.y + scene.player.body.height * 0.08;
+
+    st.activeChainAnimUntil = now + 190;
     st.chainDir = dir;
     st.chainReach = reach;
-    spawnChainAttackVisual(scene, dir, reach, handX, handY);
 
-    const hitCenterX = handX + dir * (reach * 0.55);
+    st.chainGraphics = scene.add.graphics().setDepth(18);
+    const tipTex = scene.textures.exists('chain_tip_ruby') ? 'chain_tip_ruby' : 'chain_tip';
+    st.chainTipSprite = scene.add.image(handX + dir * reach, handY, tipTex)
+      .setScale(1.15)
+      .setFlipX(dir < 0)
+      .setDepth(19);
+
+    drawWhipChain(scene, st.chainGraphics, handX, handY, handX + dir * reach, handY, dir, 6);
+
+    const hitCenterX = handX + dir * (reach * 0.58);
 
     st.enemies.getChildren().forEach((enemy) => {
       if (!enemy.active) return;
       const distToEnemy = Math.abs(enemy.x - scene.player.x);
-      if (Math.abs(enemy.x - hitCenterX) <= reach * 0.65 && Math.abs(enemy.y - scene.player.y) <= 56) {
+      if (Math.abs(enemy.x - hitCenterX) <= reach * 0.72 && Math.abs(enemy.y - scene.player.y) <= 64) {
         const dmg = distToEnemy <= closeThreshold ? 3 : 2;
         damageGuard(enemy, dmg);
       }

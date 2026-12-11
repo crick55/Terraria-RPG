@@ -269,7 +269,7 @@ function readGamepadSnapshot() {
       else if (Math.abs(pov - 0.143) < 0.15) { povDown = true; povRight = true; }
       else if (Math.abs(pov - 0.428) < 0.15) { povDown = true; povLeft = true; }
       else if (Math.abs(pov - 0.714) < 0.15) povLeft = true;
-      else if (Math.abs(pov - 1.0) < 0.15) { povUp = true; povLeft = true; }
+      else if (Math.abs(pov - 1.0) < 0.15) povUp = true;
     }
   }
 
@@ -731,7 +731,6 @@ class BootScene extends Phaser.Scene {
     g.fillStyle(0xffffff); g.fillRect(12, 6, 5, 3);
     g.generateTexture('shoe', 18, 10);
 
-    // Maillon de chaîne métallique (orienté horizontalement)
     g.clear();
     g.fillStyle(0x14121d);
     g.fillRoundedRect(0, 2, 12, 6, 3);
@@ -741,7 +740,6 @@ class BootScene extends Phaser.Scene {
     g.fillRect(3, 3, 6, 1);
     g.generateTexture('chain_link', 12, 10);
 
-    // Pointe à chaîne sertie de rubis (orientée vers la droite +X)
     g.clear();
     g.fillStyle(0x14121d);
     g.fillRect(0, 3, 6, 6);
@@ -1732,12 +1730,12 @@ class LevelPlayScene extends Phaser.Scene {
       }
 
       this.cameras.main.setBounds(0, 0, this.worldWidth, this.worldHeight);
-      const camZoom = cfg.cameraZoom || 1.22;
+      const camZoom = cfg.cameraZoom || 1;
       this.cameras.main.setZoom(camZoom);
       if (!cfg.noCameraFollow) {
         this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
       } else {
-        this.cameras.main.centerOn(GAME_WIDTH / 2, this.floorY - 96);
+        this.cameras.main.centerOn(GAME_WIDTH / 2, this.worldHeight / 2);
       }
 
       this.darknessRT = this.add.renderTexture(0, 0, GAME_WIDTH, GAME_HEIGHT)
@@ -2736,7 +2734,7 @@ class LevelPlayScene extends Phaser.Scene {
         else if (Math.abs(pov - 0.143) < 0.15) { povDown = true; povRight = true; }
         else if (Math.abs(pov - 0.428) < 0.15) { povDown = true; povLeft = true; }
         else if (Math.abs(pov - 0.714) < 0.15) povLeft = true;
-        else if (Math.abs(pov - 1.0) < 0.15) { povUp = true; povLeft = true; }
+        else if (Math.abs(pov - 1.0) < 0.15) povUp = true;
       }
     }
 

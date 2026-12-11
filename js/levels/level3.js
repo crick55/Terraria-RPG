@@ -180,9 +180,9 @@ registerLevel({
       st.enemyGround.create(x + 16, scene.floorY + 16, 'rock_top').setVisible(false);
     }
 
-    // Deux petites plateformes tactiques à gauche et à droite (uniquement pour le joueur, jamais bloquantes pour les soldats)
+    // Deux passerelles one-way surélevées (uniquement pour le joueur, jamais bloquantes pour les soldats)
     [150, 182, 214, 640, 672, 704].forEach((px) => {
-      scene.platforms.create(px, scene.floorY - 76, 'rock_top');
+      scene.addOneWayPlatform(px, scene.floorY - 96, 'rock_top');
     });
 
     st.selectedHero = null;
@@ -195,7 +195,7 @@ registerLevel({
     st.lastAttackTime = 0;
     st.enemies = scene.physics.add.group();
     st.projectiles = scene.physics.add.group();
-    st.slashGraphics = scene.add.graphics().setDepth(18);
+    st.chainSprites = [];
   },
 
   onStart(scene) {
@@ -217,17 +217,35 @@ registerLevel({
     if (isDialogue || !scene.levelState.heroChosen) return;
 
     const st = scene.levelState;
-    if (st.slashGraphics) {
-      st.slashGraphics.clear();
-      const dir = scene.player.flipX ? -1 : 1;
+
+    // Mise à jour de la chaîne + pointe à chaîne de Timio (depuis la main/poignet)
+    if (st.chainSprites && st.chainSprites.length > 0) {
       if (st.activeChainAnimUntil && time < st.activeChainAnimUntil) {
-        const reach = 115;
-        const tipX = scene.player.x + dir * reach;
-        const tipY = scene.player.y - 4;
-        st.slashGraphics.lineStyle(2.5, 0x72efdd, 0.95);
-        st.slashGraphics.lineBetween(scene.player.x, tipY, tipX, tipY);
-        st.slashGraphics.fillStyle(0x2ec4b6, 1);
-        st.slashGraphics.fillCircle(tipX, tipY, 7);
+        const dir = st.chainDir || (scene.player.flipX ? -1 : 1);
+        const reach = st.chainReach || 108;
+        const handX = scene.player.x + dir * (scene.player.body.width * 0.42);
+        const handY = scene.player.y + scene.player.body.height * 0.14;
+        const tipX = handX + dir * reach;
+
+        const links = st.chainSprites.filter(s => s && s.active && s.getData('isLink'));
+        const tip = st.chainSprites.find(s => s && s.active && s.getData('isTip'));
+        const linkCount = Math.max(1, links.length);
+
+        links.forEach((lnk, idx) => {
+          const t = (idx + 1) / (linkCount + 1);
+          lnk.setPosition(handX + (tipX - handX) * t, handY);
+          lnk.setFlipX(dir < 0);
+        });
+
+        if (tip) {
+          tip.setPosition(tipX, handY);
+          tip.setFlipX(dir < 0);
+        }
+      } else {
+        st.chainSprites.forEach((sp) => {
+          if (sp && sp.active) sp.destroy();
+        });
+        st.chainSprites = [];
       }
     }
 
@@ -490,6 +508,36 @@ function spawnTrainingWave(scene, waveNum) {
   st.waveSpawning = false;
 }
 
+function spawnChainAttackVisual(scene, dir, reach, handX, handY) {
+  const st = scene.levelState;
+  if (st.chainSprites) {
+    st.chainSprites.forEach((sp) => {
+      if (sp && sp.active) sp.destroy();
+    });
+  }
+  st.chainSprites = [];
+
+  const linkCount = 6;
+  for (let i = 0; i < linkCount; i++) {
+    const t = (i + 1) / (linkCount + 1);
+    const lx = handX + dir * reach * t;
+    const link = scene.add.image(lx, handY, 'chain_link')
+      .setScale(1.45)
+      .setFlipX(dir < 0)
+      .setDepth(18)
+      .setData('isLink', true);
+    st.chainSprites.push(link);
+  }
+
+  const tipX = handX + dir * reach;
+  const tip = scene.add.image(tipX, handY, 'chain_tip')
+    .setScale(1.65)
+    .setFlipX(dir < 0)
+    .setDepth(19)
+    .setData('isTip', true);
+  st.chainSprites.push(tip);
+}
+
 function performHeroAttack(scene) {
   const st = scene.levelState;
   const now = scene.time.now;
@@ -523,10 +571,17 @@ function performHeroAttack(scene) {
   // 2. Pointes à chaîne de Timio : portée courte/mi-distance, puissance forte (3 dmg CàC / 2 dmg)
   if (st.selectedHero === 'timio') {
     sfx.throwShoe();
-    st.activeChainAnimUntil = now + 180;
-    const reach = 115;
+    const reach = 108;
     const closeThreshold = 62;
-    const hitCenterX = scene.player.x + dir * (reach * 0.55);
+    const handX = scene.player.x + dir * (scene.player.body.width * 0.42);
+    const handY = scene.player.y + scene.player.body.height * 0.14;
+
+    st.activeChainAnimUntil = now + 180;
+    st.chainDir = dir;
+    st.chainReach = reach;
+    spawnChainAttackVisual(scene, dir, reach, handX, handY);
+
+    const hitCenterX = handX + dir * (reach * 0.55);
 
     st.enemies.getChildren().forEach((enemy) => {
       if (!enemy.active) return;

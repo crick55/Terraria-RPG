@@ -4,9 +4,9 @@
 const GAME_WIDTH = 854;
 const GAME_HEIGHT = 480;
 
-const HERO_TARGET_H = 88;
-const BRUTUS_TARGET_H = 104;
-const SOLDIER_TARGET_H = 94;
+const HERO_TARGET_H = 114;
+const BRUTUS_TARGET_H = 132;
+const SOLDIER_TARGET_H = 122;
 const PORTRAIT_TARGET_H = 62;
 const HUD_PORTRAIT_TARGET_H = 34;
 
@@ -265,8 +265,8 @@ function readGamepadSnapshot() {
       if (Math.abs(pov - (-1.0)) < 0.15) povUp = true;
       else if (Math.abs(pov - (-0.714)) < 0.15) { povUp = true; povRight = true; }
       else if (Math.abs(pov - (-0.428)) < 0.15) povRight = true;
-      else if (Math.abs(pov - (-0.143)) < 0.15) povDown = true; povRight = true;
-      if (Math.abs(pov - 0.143) < 0.15) { povDown = true; povRight = true; }
+      else if (Math.abs(pov - (-0.143)) < 0.15) { povDown = true; povRight = true; }
+      else if (Math.abs(pov - 0.143) < 0.15) { povDown = true; povRight = true; }
       else if (Math.abs(pov - 0.428) < 0.15) { povDown = true; povLeft = true; }
       else if (Math.abs(pov - 0.714) < 0.15) povLeft = true;
       else if (Math.abs(pov - 1.0) < 0.15) { povUp = true; povLeft = true; }
@@ -1732,8 +1732,12 @@ class LevelPlayScene extends Phaser.Scene {
       }
 
       this.cameras.main.setBounds(0, 0, this.worldWidth, this.worldHeight);
+      const camZoom = cfg.cameraZoom || 1.22;
+      this.cameras.main.setZoom(camZoom);
       if (!cfg.noCameraFollow) {
         this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
+      } else {
+        this.cameras.main.centerOn(GAME_WIDTH / 2, this.floorY - 96);
       }
 
       this.darknessRT = this.add.renderTexture(0, 0, GAME_WIDTH, GAME_HEIGHT)
@@ -2729,7 +2733,7 @@ class LevelPlayScene extends Phaser.Scene {
         else if (Math.abs(pov - (-0.714)) < 0.15) { povUp = true; povRight = true; }
         else if (Math.abs(pov - (-0.428)) < 0.15) povRight = true;
         else if (Math.abs(pov - (-0.143)) < 0.15) { povDown = true; povRight = true; }
-        else if (Math.abs(pov - 0.143) < 0.15) povDown = true;
+        else if (Math.abs(pov - 0.143) < 0.15) { povDown = true; povRight = true; }
         else if (Math.abs(pov - 0.428) < 0.15) { povDown = true; povLeft = true; }
         else if (Math.abs(pov - 0.714) < 0.15) povLeft = true;
         else if (Math.abs(pov - 1.0) < 0.15) { povUp = true; povLeft = true; }
@@ -3057,19 +3061,20 @@ class LevelPlayScene extends Phaser.Scene {
 
     this.darknessRT.fill(0x05040d, 0.86);
 
-    const camX = this.cameras.main.scrollX;
-    const screenX = this.player.x - camX;
-    const screenY = this.player.y;
+    const cam = this.cameras.main;
+    const zoom = cam.zoom || 1;
+    const screenX = (this.player.x - cam.worldView.x) * zoom;
+    const screenY = (this.player.y - cam.worldView.y) * zoom;
     const dir = this.player.flipX ? -1 : 1;
 
     this.lightBrush.clear();
     this.lightBrush.fillStyle(0xffffff, 1);
-    this.lightBrush.fillCircle(screenX, screenY, 54);
+    this.lightBrush.fillCircle(screenX, screenY, 54 * zoom);
 
     this.lightBrush.fillTriangle(
-      screenX + dir * 10, screenY - 4,
-      screenX + dir * 265, screenY - 92,
-      screenX + dir * 265, screenY + 92
+      screenX + dir * 10 * zoom, screenY - 4 * zoom,
+      screenX + dir * 265 * zoom, screenY - 92 * zoom,
+      screenX + dir * 265 * zoom, screenY + 92 * zoom
     );
 
     this.darknessRT.erase(this.lightBrush, 0, 0);

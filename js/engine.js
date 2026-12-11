@@ -4,9 +4,9 @@
 const GAME_WIDTH = 854;
 const GAME_HEIGHT = 480;
 
-const HERO_TARGET_H = 114;
-const BRUTUS_TARGET_H = 132;
-const SOLDIER_TARGET_H = 122;
+const HERO_TARGET_H = 96;
+const BRUTUS_TARGET_H = 112;
+const SOLDIER_TARGET_H = 104;
 const PORTRAIT_TARGET_H = 62;
 const HUD_PORTRAIT_TARGET_H = 34;
 
@@ -1825,8 +1825,8 @@ class LevelPlayScene extends Phaser.Scene {
     fitSpriteHeight(this.player, HERO_TARGET_H);
     const w = Math.max(24, this.player.width);
     const h = Math.max(32, this.player.height);
-    this.player.body.setSize(w * 0.38, h * 0.86);
-    this.player.body.setOffset(w * 0.31, h * 0.10);
+    this.player.body.setSize(w * 0.36, h * 0.88);
+    this.player.body.setOffset(w * 0.32, h * 0.08);
   }
 
   createPauseButtonAndModal() {

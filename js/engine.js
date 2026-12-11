@@ -4,8 +4,9 @@
 const GAME_WIDTH = 854;
 const GAME_HEIGHT = 480;
 
-const HERO_TARGET_H = 64;
-const BRUTUS_TARGET_H = 86;
+const HERO_TARGET_H = 88;
+const BRUTUS_TARGET_H = 104;
+const SOLDIER_TARGET_H = 94;
 const PORTRAIT_TARGET_H = 62;
 const HUD_PORTRAIT_TARGET_H = 34;
 
@@ -571,16 +572,16 @@ class BootScene extends Phaser.Scene {
     this.sliceSheetInFour('brutus_raw', 'brutus');
     this.sliceSheetInFour('portraits_raw', 'portraits');
 
-    // Planche définitive des héros (6 colonnes x 3 lignes : Timio, Celes, Galathea)
-    this.sliceGridRow('timio_celes_galathea_def_raw', 'timio_def', 0, 3, 6);
-    this.sliceGridRow('timio_celes_galathea_def_raw', 'celes_def', 1, 3, 6);
-    this.sliceGridRow('timio_celes_galathea_def_raw', 'galathea_def', 2, 3, 6);
+    // Planche définitive des héros (6 colonnes x 3 lignes : Timio, Celes, Galathea) + rognage haut pour étiquettes
+    this.sliceGridRow('timio_celes_galathea_def_raw', 'timio_def', 0, 3, 6, 0.14);
+    this.sliceGridRow('timio_celes_galathea_def_raw', 'celes_def', 1, 3, 6, 0.14);
+    this.sliceGridRow('timio_celes_galathea_def_raw', 'galathea_def', 2, 3, 6, 0.14);
 
-    // Planche des soldats d'entraînement (6 colonnes x 4 lignes)
-    this.sliceGridRow('soldats_raw', 'recrue', 0, 4, 6);
-    this.sliceGridRow('soldats_raw', 'spearman', 1, 4, 6);
-    this.sliceGridRow('soldats_raw', 'heavy_guard', 2, 4, 6);
-    this.sliceGridRow('soldats_raw', 'royal_guard', 3, 4, 6);
+    // Planche des soldats d'entraînement (6 colonnes x 4 lignes) + rognage haut pour étiquettes
+    this.sliceGridRow('soldats_raw', 'recrue', 0, 4, 6, 0.14);
+    this.sliceGridRow('soldats_raw', 'spearman', 1, 4, 6, 0.14);
+    this.sliceGridRow('soldats_raw', 'heavy_guard', 2, 4, 6, 0.14);
+    this.sliceGridRow('soldats_raw', 'royal_guard', 3, 4, 6, 0.14);
 
     if (this.textures.exists('octavius_portrait_raw')) {
       const octTex = this.textures.get('octavius_portrait_raw');
@@ -637,7 +638,7 @@ class BootScene extends Phaser.Scene {
     }
   }
 
-  sliceGridRow(rawKey, targetKey, rowIndex, totalRows, totalCols) {
+  sliceGridRow(rawKey, targetKey, rowIndex, totalRows, totalCols, cropTopRatio = 0) {
     if (!this.textures.exists(rawKey) || this.textures.exists(targetKey)) return;
     const tex = this.textures.get(rawKey);
     if (!tex || tex.key === '__MISSING') return;
@@ -645,8 +646,13 @@ class BootScene extends Phaser.Scene {
     if (!source || !source.width || !source.height || totalRows < 1 || totalCols < 1) return;
 
     const frameW = Math.max(1, Math.floor(source.width / totalCols));
-    const frameH = Math.max(1, Math.floor(source.height / totalRows));
-    const sy = Math.min(source.height - frameH, Math.max(0, rowIndex * frameH));
+    const cellH = Math.max(1, Math.floor(source.height / totalRows));
+    const rawRowY = Math.min(source.height - cellH, Math.max(0, rowIndex * cellH));
+
+    const clampedCrop = Math.max(0, Math.min(0.35, cropTopRatio || 0));
+    const topTrim = Math.floor(cellH * clampedCrop);
+    const sy = Math.min(source.height - 1, rawRowY + topTrim);
+    const frameH = Math.max(1, cellH - topTrim);
     const rowW = frameW * totalCols;
 
     const rowCanvas = document.createElement('canvas');
@@ -729,7 +735,6 @@ class BootScene extends Phaser.Scene {
     g.fillStyle(0xffffff); g.fillCircle(3, 3, 1);
     g.generateTexture('sparkle', 8, 8);
 
-    // Cœurs haute résolution lisses, bombés et brillants (64x64)
     const makeSmoothHeartTexture = (key, isFull) => {
       const size = 64;
       const canvas = document.createElement('canvas');
@@ -829,7 +834,6 @@ class BootScene extends Phaser.Scene {
   }
 
   createAnimations() {
-    // Sprites niveaux 1 & 2 (4 frames : 0 idle, 1-2 run, 3 action)
     ['timio', 'galathea', 'celes'].forEach((hero) => {
       if (!this.textures.exists(hero)) return;
       this.anims.create({ key: `${hero}_idle`, frames: [{ key: hero, frame: 0 }], frameRate: 1 });
@@ -837,7 +841,6 @@ class BootScene extends Phaser.Scene {
       this.anims.create({ key: `${hero}_action`, frames: [{ key: hero, frame: 3 }], frameRate: 1 });
     });
 
-    // Sprites définitifs héros à partir du niveau 3 (6 frames : 0 idle, 1-2 run, 3 attack, 4 hit, 5 victory)
     ['timio_def', 'celes_def', 'galathea_def'].forEach((defKey) => {
       if (!this.textures.exists(defKey)) return;
       this.anims.create({ key: `${defKey}_idle`, frames: [{ key: defKey, frame: 0 }], frameRate: 1 });
@@ -847,7 +850,6 @@ class BootScene extends Phaser.Scene {
       this.anims.create({ key: `${defKey}_victory`, frames: [{ key: defKey, frame: 5 }], frameRate: 1 });
     });
 
-    // Sprites soldats d'entraînement (6 frames : 0 idle, 1-2 run, 3 attack, 4 hit, 5 stun/bloqué)
     ['recrue', 'spearman', 'heavy_guard', 'royal_guard'].forEach((soldierKey) => {
       if (!this.textures.exists(soldierKey)) return;
       this.anims.create({ key: `${soldierKey}_idle`, frames: [{ key: soldierKey, frame: 0 }], frameRate: 1 });

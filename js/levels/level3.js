@@ -4,6 +4,7 @@
 registerLevel({
   id: 'level3',
   order: 3,
+  useDefinitiveHeroes: true,
   menuLabel: "Niveau 3 : L'arène d'entraînement",
   hudTitle: 'TIMIO — Niv.3',
   initialHero: 'timio',
@@ -30,6 +31,7 @@ registerLevel({
       lines: [
         {
           speaker: 'LE GRAND MAÎTRE',
+          portraitKey: 'grand_maitre',
           color: '#ffd166',
           text: "Enfin vous voilà, mes enfants... Bienvenue dans la cité de Terraria. Vous venez de la Terre, n'est-ce pas ?"
         },
@@ -41,16 +43,19 @@ registerLevel({
         },
         {
           speaker: 'LE GRAND MAÎTRE',
+          portraitKey: 'grand_maitre',
           color: '#ffd166',
           text: "Je sais que c'est la carte ancienne qui vous a menés ici. Hélas, Icy, la reine d'Omega, nous a dérobé le Cristal d'Obsidienne..."
         },
         {
           speaker: 'LE GRAND MAÎTRE',
+          portraitKey: 'grand_maitre',
           color: '#ffd166',
           text: "Sans lui, un dôme magique nous retient prisonniers. En retrouvant les 4 fragments du Codex, vous pourrez nous aider."
         },
         {
           speaker: 'LE GRAND MAÎTRE',
+          portraitKey: 'grand_maitre',
           color: '#ffd166',
           text: "Je vous présente Griffin ! Experte en magie et en survie, elle connaît presque tous les secrets de Terraria. Le devoir m'appelle !"
         },
@@ -66,7 +71,8 @@ registerLevel({
           text: "Ça commence bien !"
         },
         {
-          speaker: 'GRIFFINE',
+          speaker: 'GRIFFIN',
+          portraitKey: 'griffin_portrait',
           color: '#ffd166',
           text: "On va vous proposer de choisir un objet magique, mais choisissez bien, vous ne pourrez en avoir qu'un chacun !"
         },
@@ -89,6 +95,7 @@ registerLevel({
         },
         {
           speaker: 'ISEULT',
+          portraitKey: 'iseult_portrait',
           color: '#e0aaff',
           text: "Spécialiste de l'âme et de l'esprit, je te propose ceci : la dague de vérité, le bracelet de l'esprit, ou le diadème de raison."
         },
@@ -99,7 +106,8 @@ registerLevel({
           text: "Le choix n'est pas simple du tout... Je choisis le bracelet."
         },
         {
-          speaker: 'GRIFFINE',
+          speaker: 'GRIFFIN',
+          portraitKey: 'griffin_portrait',
           color: '#ffd166',
           text: "Tu as le choix entre un collier qui te permet de comprendre le langage de la faune, un talisman pour devenir invisible ou des graines de lumière pour vaincre des monstres de l'ombre."
         },
@@ -117,6 +125,7 @@ registerLevel({
         },
         {
           speaker: 'CATALINA',
+          portraitKey: 'catalina_portrait',
           color: '#72efdd',
           text: "La Pierre de l'Esprit : voir et contrôler ce qui nous entoure. Elle vaut plus que votre vie, prenez-en soin !"
         },
@@ -248,20 +257,49 @@ registerLevel({
     if (st.enemies) {
       st.enemies.getChildren().forEach((enemy) => {
         if (!enemy.active) return;
+        const soldierKey = enemy.getData('soldierKey') || 'recrue';
+        const stunUntil = enemy.getData('stunUntil') || 0;
+        const hitUntil = enemy.getData('hitUntil') || 0;
+
+        if (time < stunUntil) {
+          enemy.setVelocityX(0);
+          const stunAnim = `${soldierKey}_stun`;
+          if (enemy.anims && scene.anims.exists(stunAnim)) {
+            enemy.anims.play(stunAnim, true);
+          }
+          return;
+        }
+
+        if (time < hitUntil) {
+          const hitAnim = `${soldierKey}_hit`;
+          if (enemy.anims && scene.anims.exists(hitAnim)) {
+            enemy.anims.play(hitAnim, true);
+          }
+          return;
+        }
+
         const dx = scene.player.x - enemy.x;
         const moveSpeed = enemy.getData('speed') || 78;
         if (Math.abs(dx) > 12) {
           enemy.setVelocityX(dx > 0 ? moveSpeed : -moveSpeed);
           enemy.setFlipX(dx < 0);
+          const runAnim = `${soldierKey}_run`;
+          if (enemy.anims && scene.anims.exists(runAnim)) {
+            enemy.anims.play(runAnim, true);
+          }
         } else {
           enemy.setVelocityX(0);
-        }
-
-        if (enemy.anims && scene.anims.exists('brutus_charge')) {
-          enemy.anims.play('brutus_charge', true);
+          const idleAnim = `${soldierKey}_idle`;
+          if (enemy.anims && scene.anims.exists(idleAnim)) {
+            enemy.anims.play(idleAnim, true);
+          }
         }
 
         if (Phaser.Geom.Intersects.RectangleToRectangle(scene.player.getBounds(), enemy.getBounds())) {
+          const atkAnim = `${soldierKey}_attack`;
+          if (enemy.anims && scene.anims.exists(atkAnim)) {
+            enemy.anims.play(atkAnim, true);
+          }
           scene.respawnAtCheckpoint("Un soldat d'entraînement t'a touché !");
         }
       });
@@ -279,8 +317,9 @@ registerLevel({
       });
     } else if (!st.waveSpawning && aliveCount === 0 && st.waveIndex >= st.totalWaves && !st.victoryTriggered) {
       st.victoryTriggered = true;
+      scene.playHeroAnim('victory', true);
       sfx.victory();
-      scene.time.delayedCall(500, () => {
+      scene.time.delayedCall(650, () => {
         if (scene.sys && scene.sys.isActive()) {
           scene.scene.start('VictoryScene', { levelId: 'level3' });
         }
@@ -320,6 +359,7 @@ function openHeroSelectionModal(scene) {
   const choices = [
     {
       key: 'timio',
+      defKey: 'timio_def',
       frame: 0,
       x: cx - 235,
       name: 'TIMIO',
@@ -330,6 +370,7 @@ function openHeroSelectionModal(scene) {
     },
     {
       key: 'celes',
+      defKey: 'celes_def',
       frame: 1,
       x: cx,
       name: 'CÉLÈS',
@@ -340,6 +381,7 @@ function openHeroSelectionModal(scene) {
     },
     {
       key: 'galathea',
+      defKey: 'galathea_def',
       frame: 2,
       x: cx + 235,
       name: 'GALATHÉA',
@@ -362,7 +404,9 @@ function openHeroSelectionModal(scene) {
       alpha: 0.96
     }).setInteractive({ useHandCursor: true });
 
-    const portrait = fitSpriteHeight(scene.add.sprite(ch.x, cy - 52, 'portraits', ch.frame), 54);
+    const previewTex = scene.textures.exists(ch.defKey) ? ch.defKey : 'portraits';
+    const previewFrame = scene.textures.exists(ch.defKey) ? 0 : ch.frame;
+    const portrait = fitSpriteHeight(scene.add.sprite(ch.x, cy - 52, previewTex, previewFrame), 62);
     const nameTxt = makeSharpText(scene, ch.x, cy - 8, ch.name, {
       fontSize: '15px', fontStyle: 'bold', color: ch.color
     }).setOrigin(0.5);
@@ -402,8 +446,13 @@ function selectHeroAndStartTraining(scene, choice) {
   scene.player.setVelocity(0, 0);
 
   if (scene.heroNameText) scene.heroNameText.setText(`${choice.name} — Niv.3`);
-  if (scene.heroPortrait && scene.textures.exists('portraits')) {
-    scene.heroPortrait.setTexture('portraits', choice.frame);
+  if (scene.heroPortrait) {
+    const defKey = `${choice.key}_def`;
+    if (scene.textures.exists(defKey)) {
+      scene.heroPortrait.setTexture(defKey, 0);
+    } else if (scene.textures.exists('portraits')) {
+      scene.heroPortrait.setTexture('portraits', choice.frame);
+    }
     fitSpriteHeight(scene.heroPortrait, HUD_PORTRAIT_TARGET_H);
   }
   if (scene.setActionButtonVisible) {
@@ -415,11 +464,13 @@ function selectHeroAndStartTraining(scene, choice) {
   spawnTrainingWave(scene, 1);
 }
 
-function createTrainingGuard(scene, spawnX, speed, hp) {
+function createTrainingGuard(scene, spawnX, speed, hp, soldierKey = 'recrue') {
   const st = scene.levelState;
-  const guard = st.enemies.create(spawnX, scene.floorY - 46, 'brutus', 0);
-  fitSpriteHeight(guard, BRUTUS_TARGET_H * 0.85);
+  const texKey = scene.textures.exists(soldierKey) ? soldierKey : 'brutus';
+  const guard = st.enemies.create(spawnX, scene.floorY - 46, texKey, 0);
+  fitSpriteHeight(guard, BRUTUS_TARGET_H * 0.82);
   guard.setCollideWorldBounds(true);
+  guard.setData('soldierKey', texKey);
   guard.setData('hp', hp);
   guard.setData('speed', speed);
   scene.physics.add.collider(guard, st.enemyGround);
@@ -434,18 +485,15 @@ function spawnTrainingWave(scene, waveNum) {
   const speed = 68 + waveNum * 12;
 
   if (waveNum === 1) {
-    // Vague 1 : 1 seul soldat à gauche
-    createTrainingGuard(scene, 48, speed, 3);
-    scene.objectiveText.setText(`Vague 1/${st.totalWaves} : repousse le soldat de gauche !`);
+    createTrainingGuard(scene, 48, speed, 3, 'recrue');
+    scene.objectiveText.setText(`Vague 1/${st.totalWaves} : repousse la recrue de gauche !`);
   } else if (waveNum === 2) {
-    // Vague 2 : 1 seul soldat à droite
-    createTrainingGuard(scene, scene.worldWidth - 48, speed, 3);
-    scene.objectiveText.setText(`Vague 2/${st.totalWaves} : repousse le soldat de droite !`);
+    createTrainingGuard(scene, scene.worldWidth - 48, speed, 4, 'spearman');
+    scene.objectiveText.setText(`Vague 2/${st.totalWaves} : repousse le lancier de droite !`);
   } else {
-    // Vague 3 : 2 soldats d'un coup, un de chaque côté
-    createTrainingGuard(scene, 48, speed, 6);
-    createTrainingGuard(scene, scene.worldWidth - 48, speed, 3);
-    scene.objectiveText.setText(`Vague 3/${st.totalWaves} : repousse les 2 soldats des deux côtés !`);
+    createTrainingGuard(scene, 48, speed, 6, 'heavy_guard');
+    createTrainingGuard(scene, scene.worldWidth - 48, speed, 5, 'royal_guard');
+    scene.objectiveText.setText(`Vague 3/${st.totalWaves} : repousse le garde lourd et le garde royal !`);
   }
 
   st.waveSpawning = false;
@@ -460,9 +508,7 @@ function performHeroAttack(scene) {
 
   const dir = scene.player.flipX ? -1 : 1;
   scene.actionAnimLock = true;
-  if (scene.anims.exists(`${scene.activeHeroKey}_action`)) {
-    scene.player.anims.play(`${scene.activeHeroKey}_action`, true);
-  }
+  scene.playHeroAnim('action', true);
   scene.time.delayedCall(220, () => {
     scene.actionAnimLock = false;
   });
@@ -525,11 +571,13 @@ function performHeroAttack(scene) {
 
 function damageGuard(enemy, dmg) {
   const hp = (enemy.getData('hp') || 1) - dmg;
+  const now = enemy.scene && enemy.scene.time ? enemy.scene.time.now : 0;
   if (hp > 0) {
     enemy.setData('hp', hp);
+    enemy.setData('hitUntil', now + 180);
     enemy.setTint(0xffbe0b);
     enemy.setVelocityX(enemy.flipX ? 140 : -140);
-    enemy.scene.time.delayedCall(120, () => {
+    enemy.scene.time.delayedCall(150, () => {
       if (enemy.active) enemy.clearTint();
     });
     return;

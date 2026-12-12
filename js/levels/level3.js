@@ -379,7 +379,6 @@ registerLevel({
 
 // --- Textures fines & soignées des armes du Niveau 3 ---
 function buildLevel3WeaponsTextures(scene) {
-  // Pointe de chaîne fine en lance unique avec rubis serti (sans forme de grappin)
   if (!scene.textures.exists('chain_tip_ruby')) {
     const cTip = document.createElement('canvas');
     cTip.width = 24;
@@ -387,13 +386,11 @@ function buildLevel3WeaponsTextures(scene) {
     const ctx = cTip.getContext('2d');
     ctx.imageSmoothingEnabled = false;
 
-    // Petit anneau à gauche
     ctx.fillStyle = '#0d0914';
     ctx.fillRect(0, 3, 4, 4);
     ctx.fillStyle = '#cbd5e1';
     ctx.fillRect(1, 4, 2, 2);
 
-    // Pointe unique effilée vers la droite (+X)
     ctx.fillStyle = '#0d0914';
     ctx.beginPath();
     ctx.moveTo(4, 2);
@@ -402,7 +399,6 @@ function buildLevel3WeaponsTextures(scene) {
     ctx.closePath();
     ctx.fill();
 
-    // Facette supérieure acier clair
     ctx.fillStyle = '#e2e8f0';
     ctx.beginPath();
     ctx.moveTo(5, 3);
@@ -411,7 +407,6 @@ function buildLevel3WeaponsTextures(scene) {
     ctx.closePath();
     ctx.fill();
 
-    // Facette inférieure gris bleuté
     ctx.fillStyle = '#8fa1b8';
     ctx.beginPath();
     ctx.moveTo(5, 5);
@@ -420,7 +415,6 @@ function buildLevel3WeaponsTextures(scene) {
     ctx.closePath();
     ctx.fill();
 
-    // Petit rubis rouge vif serti près de la base
     ctx.fillStyle = '#26030f';
     ctx.fillRect(6, 3, 4, 4);
     ctx.fillStyle = '#ff1654';
@@ -566,14 +560,12 @@ function drawFineChain(scene, gfx, x0, y0, x1, y1, whipAmp) {
     const isFlatLink = i % 2 === 0;
     const thickness = isFlatLink ? 1.8 : 2.6;
 
-    // Contour sombre fin
     gfx.lineStyle(thickness + 1.6, 0x0d0914, 0.92);
     gfx.beginPath();
     gfx.moveTo(ax, ay);
     gfx.lineTo(bx, by);
     gfx.strokePath();
 
-    // Maillon métallique fin
     gfx.lineStyle(thickness, isFlatLink ? 0xdbeafe : 0x94a3b8, 1);
     gfx.beginPath();
     gfx.moveTo(ax, ay);
@@ -688,8 +680,8 @@ function selectHeroAndStartTraining(scene, choice) {
   fitSpriteHeight(scene.player, 114);
   const pw = Math.max(24, scene.player.width);
   const ph = Math.max(32, scene.player.height);
-  scene.player.body.setSize(pw * 0.34, ph * 0.84);
-  scene.player.body.setOffset(pw * 0.33, ph * 0.14);
+  scene.player.body.setSize(pw * 0.34, ph * 0.88);
+  scene.player.body.setOffset(pw * 0.33, ph * 0.10);
 
   scene.player.setPosition(scene.levelConfig.spawn.x, scene.levelConfig.spawn.y);
   scene.player.setVelocity(0, 0);

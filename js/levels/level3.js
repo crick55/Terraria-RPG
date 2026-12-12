@@ -408,8 +408,8 @@ function spawnBonusHeartOnPlatform(scene) {
 
   // Choisit aléatoirement le centre de la plateforme de gauche (182) ou de droite (672)
   const targetX = Phaser.Math.RND.pick([182, 672]);
-  const heart = scene.physics.add.sprite(targetX, -20, 'arena_heart');
-  heart.setScale(1.35);
+  const heart = scene.physics.add.sprite(targetX, -20, 'heart_full');
+  heart.setScale(0.45);
   heart.setDepth(20);
   heart.setBounce(0.48);
   heart.setCollideWorldBounds(true);
@@ -423,7 +423,7 @@ function spawnBonusHeartOnPlatform(scene) {
   scene.physics.add.collider(heart, st.heartPlatforms, () => {
     if (!heart.getData('landedOnce')) {
       heart.setData('landedOnce', true);
-      if (sfx && typeof sfx.blip === 'function') sfx.blip();
+      sfx.blip();
     }
   });
   scene.physics.add.collider(heart, st.enemyGround);
@@ -431,8 +431,8 @@ function spawnBonusHeartOnPlatform(scene) {
   // Petite pulsation lumineuse continue pour bien le repérer
   scene.tweens.add({
     targets: heart,
-    scaleX: 1.5,
-    scaleY: 1.5,
+    scaleX: 0.52,
+    scaleY: 0.52,
     duration: 550,
     yoyo: true,
     repeat: -1,
@@ -443,10 +443,7 @@ function spawnBonusHeartOnPlatform(scene) {
   scene.physics.add.overlap(scene.player, heart, () => {
     if (!heart.active) return;
 
-    const maxL = scene.maxLives || 3;
-    const curL = typeof scene.lives === 'number' ? scene.lives : maxL;
-
-    if (curL >= maxL) {
+    if (scene.lives >= scene.maxLives) {
       const now = scene.time.now;
       if (now - (st.lastFullHeartHint || 0) > 2500) {
         st.lastFullHeartHint = now;
@@ -455,20 +452,13 @@ function spawnBonusHeartOnPlatform(scene) {
       return;
     }
 
-    // Restaure 1 vie et met à jour l'affichage du HUD
-    scene.lives = Math.min(maxL, curL + 1);
-    if (typeof scene.updateLivesHUD === 'function') {
-      scene.updateLivesHUD();
-    } else if (typeof scene.refreshLivesUI === 'function') {
-      scene.refreshLivesUI();
-    } else if (scene.heartsGroup && scene.heartsGroup.getChildren) {
-      scene.heartsGroup.getChildren().forEach((h, idx) => {
-        if (h && typeof h.setAlpha === 'function') h.setAlpha(idx < scene.lives ? 1 : 0.25);
-      });
-    }
+    // Restaure 1 vie et met à jour l'affichage du HUD via updateHeartsUI()
+    const gainedIndex = scene.lives;
+    scene.lives = Math.min(scene.maxLives, scene.lives + 1);
+    scene.updateHeartsUI(gainedIndex);
 
-    if (sfx && typeof sfx.switchOn === 'function') sfx.switchOn();
-    scene.objectiveText.setText("Cœur récupéré ! +1 vie restaurée !");
+    sfx.switchOn();
+    scene.objectiveText.setText(`Cœur récupéré ! (${scene.lives}/${scene.maxLives} vies)`);
     heart.destroy();
     st.bonusHeart = null;
   });
@@ -476,47 +466,8 @@ function spawnBonusHeartOnPlatform(scene) {
   st.bonusHeart = heart;
 }
 
-// --- Textures fines & soignées des armes et du cœur du Niveau 3 ---
+// --- Textures fines & soignées des armes du Niveau 3 ---
 function buildLevel3WeaponsTextures(scene) {
-  if (!scene.textures.exists('arena_heart')) {
-    const cHeart = document.createElement('canvas');
-    cHeart.width = 16;
-    cHeart.height = 15;
-    const ctx = cHeart.getContext('2d');
-    ctx.imageSmoothingEnabled = false;
-
-    const pattern = [
-      '..XXXX....XXXX..',
-      '.XRRRRX..XRRRRX.',
-      'XRWWWWXXXXRRRRRX',
-      'XRWWRRRRRRRRRRRX',
-      'XRWRRRRRRRRRRRRX',
-      'XRRRRRRRRRRRRRRX',
-      'XRRRRRRRRRRRRRRX',
-      '.XRRRRRRRRRRRRX.',
-      '..XRRRRRRRRRRX..',
-      '...XRRRRRRRRX...',
-      '....XRRRRRRX....',
-      '.....XRRRRX.....',
-      '......XRRX......',
-      '.......XX.......'
-    ];
-
-    for (let y = 0; y < pattern.length; y++) {
-      for (let x = 0; x < pattern[y].length; x++) {
-        const ch = pattern[y][x];
-        if (ch === '.') continue;
-        if (ch === 'X') ctx.fillStyle = '#1a0612';
-        else if (ch === 'W') ctx.fillStyle = '#ffffff';
-        else ctx.fillStyle = '#ff2a5f';
-        ctx.fillRect(x, y, 1, 1);
-      }
-    }
-
-    scene.textures.addCanvas('arena_heart', cHeart);
-    scene.textures.get('arena_heart').setFilter(Phaser.Textures.FilterMode.NEAREST);
-  }
-
   if (!scene.textures.exists('chain_tip_ruby')) {
     const cTip = document.createElement('canvas');
     cTip.width = 24;

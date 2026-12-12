@@ -1,301 +1,464 @@
 // =========================================================
-// NIVEAU 3 : L'ARÈNE DU PALAIS — ENTRAÎNEMENT DES HÉROS
+// NIVEAU 3 : ARÈNE D'ENTRAÎNEMENT & CHOIX DU HÉROS
 // =========================================================
+registerLevel({
+  id: 'level3',
+  order: 3,
+  useDefinitiveHeroes: true,
+  heroTargetHeight: 114,
+  menuLabel: "Niveau 3 : L'arène d'entraînement",
+  hudTitle: 'TIMIO — Niv.3',
+  initialHero: 'timio',
+  initialPortrait: 0,
+  initialObjective: 'Choisis ton héros puis repousse les vagues de soldats !',
+  maxLives: 3,
+  worldWidth: 854,
+  worldHeight: 480,
+  floorY: 402,
+  noDefaultBg: true,
+  victoryBgKey: 'arene_bg',
+  noCameraFollow: true,
+  cameraZoom: 1,
+  spawn: { x: 427, y: 336 },
 
-function fitSpriteHeight(sprite, targetHeight) {
-  if (!sprite || !sprite.height || sprite.height <= 0) return sprite;
-  const scale = targetHeight / sprite.height;
-  sprite.setScale(scale);
-  return sprite;
-}
+  intro: {
+    header: 'NIVEAU 3 : LA SALLE D\'ENTRAÎNEMENT',
+    text: "Le Grand Maître t'invite à rejoindre l'arène d'entraînement du palais.\nChoisis le héros de ton choix et affronte les vagues de soldats de plus en plus coriaces pour éprouver tes nouvelles armes !",
+    enterLabel: '▶ REJOINDRE L\'ARÈNE'
+  },
 
-function getSpriteFootRatio(scene, texKey, frameIndex = 0) {
-  if (!scene || !scene.textures || !scene.textures.exists(texKey)) return 0.92;
-  const tex = scene.textures.get(texKey);
-  const frame = tex.get(frameIndex);
-  if (!frame || !frame.source || !frame.source.image) return 0.92;
-
-  const img = frame.source.image;
-  const fw = Math.max(1, Math.floor(frame.cutWidth));
-  const fh = Math.max(1, Math.floor(frame.cutHeight));
-
-  const c = document.createElement('canvas');
-  c.width = fw;
-  c.height = fh;
-  const ctx = c.getContext('2d');
-  ctx.drawImage(img, frame.cutX, frame.cutY, fw, fh, 0, 0, fw, fh);
-
-  const data = ctx.getImageData(0, 0, fw, fh).data;
-  let bottomY = fh - 1;
-  for (let y = fh - 1; y >= 0; y--) {
-    let hasPixel = false;
-    for (let x = 0; x < fw; x++) {
-      if (data[(y * fw + x) * 4 + 3] > 25) {
-        hasPixel = true;
-        break;
-      }
-    }
-    if (hasPixel) {
-      bottomY = y;
-      break;
-    }
-  }
-  return (bottomY + 1) / fh;
-}
-
-function ensureArenaTextures(scene) {
-  const g = scene.make.graphics({ x: 0, y: 0, add: false });
-
-  if (!scene.textures.exists('arena_floor_top')) {
-    g.clear();
-    g.fillStyle(0x2c2247); g.fillRect(0, 0, 32, 32);
-    g.fillStyle(0xd4a017); g.fillRect(0, 0, 32, 4);
-    g.fillStyle(0xffe66d); g.fillRect(2, 0, 12, 2); g.fillRect(18, 0, 10, 2);
-    g.fillStyle(0x1b142e); g.fillRect(2, 7, 13, 10); g.fillRect(17, 17, 13, 10);
-    g.fillStyle(0x46366e); g.fillRect(3, 8, 11, 2); g.fillRect(18, 18, 11, 2);
-    g.fillStyle(0x0c0817); g.fillRect(0, 30, 32, 2);
-    g.generateTexture('arena_floor_top', 32, 32);
-  }
-
-  if (!scene.textures.exists('arena_floor_deep')) {
-    g.clear();
-    g.fillStyle(0x1b142d); g.fillRect(0, 0, 32, 32);
-    g.fillStyle(0x120d21); g.fillRect(3, 4, 12, 10); g.fillRect(17, 16, 12, 11);
-    g.fillStyle(0x2f244d); g.fillRect(4, 5, 9, 2); g.fillRect(18, 17, 9, 2);
-    g.generateTexture('arena_floor_deep', 32, 32);
-  }
-
-  if (!scene.textures.exists('arena_ledge')) {
-    g.clear();
-    g.fillStyle(0x3a2b5e); g.fillRect(0, 0, 32, 16);
-    g.fillStyle(0xffbe0b); g.fillRect(0, 0, 32, 3);
-    g.fillStyle(0x181129); g.fillRect(2, 5, 28, 9);
-    g.fillStyle(0x564287); g.fillRect(4, 6, 24, 2);
-    g.generateTexture('arena_ledge', 32, 16);
-  }
-
-  if (!scene.textures.exists('celes_dagger')) {
-    g.clear();
-    g.fillStyle(0x120d24); g.fillRect(1, 3, 18, 6);
-    g.fillStyle(0x72efdd); g.fillRect(2, 4, 10, 4);
-    g.fillStyle(0xffffff); g.fillRect(4, 5, 8, 2);
-    g.fillStyle(0xffbe0b); g.fillRect(12, 2, 3, 8);
-    g.fillStyle(0xc77dff); g.fillRect(15, 4, 3, 4);
-    g.generateTexture('celes_dagger', 20, 12);
-  }
-
-  if (!scene.textures.exists('galathea_bolt')) {
-    g.clear();
-    g.fillStyle(0x1a102e); g.fillRect(0, 3, 22, 6);
-    g.fillStyle(0xffbe0b); g.fillRect(2, 4, 14, 4);
-    g.fillStyle(0xffe66d); g.fillRect(6, 5, 10, 2);
-    g.fillStyle(0xff595e); g.fillRect(16, 2, 5, 8);
-    g.generateTexture('galathea_bolt', 22, 12);
-  }
-
-  g.destroy();
-}
-
-function getTrainingHeroOptions() {
-  return [
+  cutscenes: [
     {
-      key: 'timio',
-      name: 'TIMIO',
-      frame: 0,
-      weapon: 'Chaînes',
-      desc: 'Allonge et contrôle : frappe avec ses chaînes (E / □).'
+      title: 'LA BIBLIOTHÈQUE — LE GRAND MAÎTRE',
+      imageKey: 'cine_grand_maitre',
+      imagePath: './images/jeu/level3/cinematique_grand_maitre.jpeg',
+      lines: [
+        {
+          speaker: 'LE GRAND MAÎTRE',
+          portraitKey: 'grand_maitre',
+          color: '#ffd166',
+          text: "Enfin vous voilà, mes enfants... Bienvenue dans la cité de Terraria. Vous venez de la Terre, n'est-ce pas ?"
+        },
+        {
+          speaker: 'TIMIO',
+          portraitFrame: 0,
+          color: '#72efdd',
+          text: "Vous... Comment vous savez ?! Et euh... On n'a jamais voulu vous envahir, on veut juste rentrer chez nous !"
+        },
+        {
+          speaker: 'LE GRAND MAÎTRE',
+          portraitKey: 'grand_maitre',
+          color: '#ffd166',
+          text: "Je sais que c'est la carte ancienne qui vous a menés ici. Mais malheureusement vous ne pouvez repartir. Icy, la reine d'Omega, nous a dérobé le Cristal d'Obsidienne et la séparé en 4 morceaux, 4 codex..."
+        },
+        {
+          speaker: 'LE GRAND MAÎTRE',
+          portraitKey: 'grand_maitre',
+          color: '#ffd166',
+          text: "Sans eux, nous ne pouvons relancer à pleine puissance les moteurs de notre cité et permettre de contrôler le dôme magique nous y retient prisonniers. En retrouvant les 4 fragments de Codex, vous pourrez nous aider et rentrer chez vous."
+        },
+        {
+          speaker: 'LE GRAND MAÎTRE',
+          portraitKey: 'grand_maitre',
+          color: '#ffd166',
+          text: "Je vous présente Griffin ! Experte en magie et en survie, elle connaît presque tous les secrets de Terraria. Je vous laisse entre ses mains. Une fois que vous vous serez familiarisés avec vos armes, vous pourrez partir en quête des codex. A très vite. !"
+        },
+        {
+          speaker: 'NARRATION',
+          color: '#d8cbff',
+          text: "Émerveillés par tous les objets posés dans la pièce, Galathéa touche un livre, qui lui souffle de la suie au visage. Ses amis se retiennent de rire."
+        },
+        {
+          speaker: 'GALATHÉA',
+          portraitFrame: 2,
+          color: '#ff9ebb',
+          text: "Ça commence bien !"
+        },
+        {
+          speaker: 'GRIFFIN',
+          portraitKey: 'griffin_portrait',
+          color: '#ffd166',
+          text: "Bonjour étrangers de la Terre. On va vous proposer de choisir un objet magique et une arme, mais choisissez bien, vous ne pourrez en avoir qu'un chacun !"
+        },
+        {
+          speaker: 'GALATHÉA',
+          portraitFrame: 2,
+          color: '#ff9ebb',
+          text: "Bon les amis, je vous propose qu'on prenne quelques minutes pour y réfléchir !"
+        }
+      ]
     },
     {
-      key: 'galathea',
-      name: 'GALATHEA',
-      frame: 2,
-      weapon: 'Arbalète',
-      desc: 'Précision à distance : tire des carreaux d\'arbalète (E / □).'
-    },
-    {
-      key: 'celes',
-      name: 'CELES',
-      frame: 1,
-      weapon: 'Dagues',
-      desc: 'Rapidité et mobilité : lance des dagues vives (E / □).'
+      title: 'LA SALLE DES RELIQUES — ISEULT & CATALINA',
+      imageKey: 'cine_armes',
+      lines: [
+        {
+          speaker: 'NARRATION',
+          color: '#d8cbff',
+          text: "Conduits dans une salle encore plus belle par Griffin, ils rejoigent deux autres jeunes femmes. Griffin s'avance vers Galathéa, Iseult vers Célès et Catalina rejoint Timio ."
+        },
+        {
+          speaker: 'ISEULT',
+          portraitKey: 'iseult_portrait',
+          color: '#e0aaff',
+          text: "Spécialiste de l'âme et de l'esprit, je te propose ceci : la dague de vérité, le bracelet de l'esprit, ou le diadème de raison."
+        },
+        {
+          speaker: 'CÉLÈS',
+          portraitFrame: 1,
+          color: '#e0aaff',
+          text: "Le choix n'est pas simple du tout... Mais... Je choisis le bracelet."
+        },
+        {
+          speaker: 'GRIFFIN',
+          portraitKey: 'griffin_portrait',
+          color: '#ffd166',
+          text: "Tu as le choix entre un collier qui te permet de comprendre le langage de la faune, un talisman pour devenir invisible ou des graines de lumière pour vaincre des monstres de l'ombre."
+        },
+        {
+          speaker: 'GALATHÉA',
+          portraitFrame: 2,
+          color: '#ff9ebb',
+          text: "Je choisis le collier qui permet de comprendre la faune ! J'adore les animaux, surtout les cerfs !"
+        },
+        {
+          speaker: 'TIMIO',
+          portraitFrame: 0,
+          color: '#72efdd',
+          text: "Catalina s'approche de moi avec un seul objet ? Mais pourquoi qu'un seul ? C'est de la triche !"
+        },
+        {
+          speaker: 'CATALINA',
+          portraitKey: 'catalina_portrait',
+          color: '#72efdd',
+          text: "La Pierre de l'Esprit : voir et contrôler ce qui nous entoure. Elle vaut plus que votre vie, prenez-en soin !"
+        },
+        {
+          speaker: 'TIMIO',
+          portraitFrame: 0,
+          color: '#72efdd',
+          text: "Ah d'accord, ça me va du coup... vu que j'ai pas trop le choix... mais ça a l'air sympa cette petite pierre blanche."
+        },
+        {
+          speaker: 'NARRATION',
+          color: '#d8cbff',
+          text: "Catalina pose la pierre sur le front de Timio : une lumière bleue et blanche envahit la pièce, puis la pierre disparaît de sa main."
+        },
+        {
+          speaker: 'TIMIO',
+          portraitFrame: 0,
+          color: '#72efdd',
+          text: "Euuuh, elle est où la pierre ?... Elle est... en moi ? Coooooooool, comme ça je la perdrais pas."
+        },
+        {
+          speaker: 'GALATHÉA',
+          portraitFrame: 2,
+          color: '#ff9ebb',
+          text: "Wahou, cette arbalète est superbe ! Je suis la future Robin des bois ! !"
+        },
+        {
+          speaker: 'CÉLÈS',
+          portraitFrame: 1,
+          color: '#e0aaff',
+          text: "Je prends la dague. Mes ennemis n'auront qu'à bien se tenir !"
+        },
+        {
+          speaker: 'TIMIO',
+          portraitFrame: 0,
+          color: '#72efdd',
+          text: "Je prends les chaînes aux pointes serties de rubis ! Je vais pouvoir les attaquer ou me balancer à la Spider-Man !"
+        }
+      ]
     }
-  ];
-}
+  ],
 
-function showHeroSelectionOverlay(scene) {
-  const st = scene.levelState;
-  if (st.heroSelectionGroup) {
-    st.heroSelectionGroup.destroy(true);
-    st.heroSelectionGroup = null;
-  }
-
-  st.heroChosen = false;
-  st.inputLocked = true;
-  if (scene.setActionButtonVisible) {
-    scene.setActionButtonVisible(false);
-  }
-
-  const cx = GAME_WIDTH / 2;
-  const cy = GAME_HEIGHT / 2;
-  const container = scene.add.container(0, 0).setScrollFactor(0).setDepth(118);
-
-  const backdrop = scene.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x05030d, 0.86);
-  const panel = makeHDPanel(scene, cx, cy, 780, 356, {
-    topColor: '#191038',
-    bottomColor: '#0b071c',
-    borderColor: '#ffbe0b',
-    borderWidth: 2.5,
-    radius: 16,
-    alpha: 0.98
-  });
-
-  const title = makeSharpText(scene, cx, cy - 144, 'CHOISIS TON HÉROS POUR L\'ENTRAÎNEMENT', {
-    isTitle: true,
-    fontSize: '20px',
-    color: '#72efdd'
-  }).setOrigin(0.5);
-
-  const subtitle = makeSharpText(scene, cx, cy - 116, 'Attaque : E / □  •  Saut : ESPACE / ×', {
-    fontSize: '12.5px',
-    fontStyle: 'bold',
-    color: '#e0cfff'
-  }).setOrigin(0.5);
-
-  container.add([backdrop, panel, title, subtitle]);
-
-  const options = getTrainingHeroOptions();
-  options.forEach((opt, idx) => {
-    const cardX = cx - 242 + idx * 242;
-    const cardY = cy + 12;
-
-    const cardBg = makeHDPanel(scene, cardX, cardY, 222, 218, {
-      topColor: '#24184d',
-      bottomColor: '#130c2b',
-      borderColor: '#9d4edd',
-      borderWidth: 2,
-      radius: 13,
-      alpha: 0.97
-    });
-
-    const portraitFrame = makeHDPanel(scene, cardX, cardY - 56, 76, 76, {
-      topColor: '#120b26',
-      bottomColor: '#090514',
-      borderColor: '#72efdd',
-      borderWidth: 1.8,
-      radius: 11,
-      gloss: false
-    });
-
-    const portrait = scene.textures.exists('portraits')
-      ? fitSpriteHeight(scene.add.sprite(cardX, cardY - 56, 'portraits', opt.frame), 62)
-      : scene.add.image(cardX, cardY - 56, 'sparkle').setDisplaySize(36, 36);
-
-    const nameTxt = makeSharpText(scene, cardX, cardY - 4, opt.name, {
-      isTitle: true,
-      fontSize: '16.5px',
-      color: '#ffd166'
-    }).setOrigin(0.5);
-
-    const weaponTxt = makeSharpText(scene, cardX, cardY + 20, opt.weapon, {
-      fontSize: '12.5px',
-      fontStyle: 'bold',
-      color: '#72efdd',
-      align: 'center',
-      wordWrap: { width: 202 }
-    }).setOrigin(0.5);
-
-    const descTxt = makeSharpText(scene, cardX, cardY + 58, opt.desc, {
-      fontSize: '11.5px',
-      fontStyle: 'bold',
-      color: '#ffffff',
-      align: 'center',
-      lineSpacing: 3,
-      wordWrap: { width: 202 }
-    }).setOrigin(0.5);
-
-    const hoverRing = scene.add.rectangle(cardX, cardY, 222, 218, 0x72efdd, 0.001)
-      .setInteractive({ useHandCursor: true });
-
-    const pickHero = () => {
-      if (st.heroChosen) return;
-      st.heroChosen = true;
-      st.inputLocked = false;
-      sfx.init();
-      sfx.switchOn();
-
-      const chosenOpt = opt;
-      if (st.heroSelectionGroup) {
-        st.heroSelectionGroup.destroy(true);
-        st.heroSelectionGroup = null;
+  buildLevel(scene) {
+    if (scene.textures.exists('arene_bg')) {
+      const bg = scene.add.image(scene.worldWidth / 2, scene.worldHeight / 2, 'arene_bg').setDepth(-10);
+      if (bg.width > 0 && bg.height > 0) {
+        bg.setScale(Math.max(scene.worldWidth / bg.width, scene.worldHeight / bg.height));
       }
-      selectHeroAndStartTraining(scene, chosenOpt);
-    };
+    }
 
-    hoverRing.on('pointerover', () => {
-      hoverRing.setFillStyle(0x72efdd, 0.08);
+    buildArenaStoneTextures(scene);
+    buildLevel3WeaponsTextures(scene);
+
+    const st = scene.levelState;
+    st.enemyGround = scene.physics.add.staticGroup();
+    st.heartPlatforms = scene.physics.add.staticGroup();
+
+    // Sol en pierre du palais : 3 rangées pour couvrir jusqu'au bord tout en bas de l'écran (480 px)
+    for (let x = 0; x < scene.worldWidth + 32; x += 32) {
+      scene.platforms.create(x + 16, scene.floorY + 16, 'arena_floor_top');
+      scene.platforms.create(x + 16, scene.floorY + 48, 'arena_floor_deep');
+      scene.platforms.create(x + 16, scene.floorY + 80, 'arena_floor_deep');
+      st.enemyGround.create(x + 16, scene.floorY + 16, 'arena_floor_top').setVisible(false);
+    }
+
+    // Deux passerelles en pierre sculptée assorties au palais (uniquement pour le joueur + cœur)
+    [150, 182, 214, 640, 672, 704].forEach((px) => {
+      scene.addOneWayPlatform(px, scene.floorY - 102, 'arena_plat');
+      st.heartPlatforms.create(px, scene.floorY - 102, 'arena_plat').setVisible(false);
     });
-    hoverRing.on('pointerout', () => {
-      hoverRing.setFillStyle(0x72efdd, 0.001);
-    });
-    hoverRing.on('pointerup', pickHero);
 
-    container.add([cardBg, portraitFrame, portrait, nameTxt, weaponTxt, descTxt, hoverRing]);
-  });
+    // Dalles piégées au sol (activées à partir de la vague 9)
+    st.floorTrapsActive = false;
+    st.floorTraps = [
+      {
+        x: 295,
+        baseOffset: 0,
+        timer: 0,
+        warning: false,
+        dangerNow: false,
+        graphic: scene.add.graphics().setDepth(14).setVisible(false),
+        label: makeSharpText(scene, 295, scene.floorY - 24, '!', {
+          fontSize: '13px',
+          fontStyle: 'bold',
+          color: '#ffbe0b',
+          stroke: '#090514',
+          strokeThickness: 3
+        }).setOrigin(0.5).setDepth(21).setVisible(false)
+      },
+      {
+        x: 559,
+        baseOffset: 1.625,
+        timer: 1.625,
+        warning: false,
+        dangerNow: false,
+        graphic: scene.add.graphics().setDepth(14).setVisible(false),
+        label: makeSharpText(scene, 559, scene.floorY - 24, '!', {
+          fontSize: '13px',
+          fontStyle: 'bold',
+          color: '#ffbe0b',
+          stroke: '#090514',
+          strokeThickness: 3
+        }).setOrigin(0.5).setDepth(21).setVisible(false)
+      }
+    ];
 
-  st.heroSelectionGroup = container;
-}
+    st.selectedHero = null;
+    st.heroChosen = false;
+    st.waveIndex = 0;
+    st.totalWaves = 12;
+    st.pendingSpawns = 0;
+    st.waveCleared = false;
+    st.victoryTriggered = false;
+    st.heartDropsDone = {};
+    st.bonusHeart = null;
+    st.lastFullHeartHint = 0;
+    st.lastAttackTime = 0;
+    st.waveTimers = [];
+    st.enemies = scene.physics.add.group();
+    st.projectiles = scene.physics.add.group();
+    st.chainGraphics = null;
+    st.chainTipSprite = null;
+    st.activeChainAnimUntil = 0;
+  },
 
-function selectHeroAndStartTraining(scene, choice) {
-  const st = scene.levelState;
-  st.selectedHero = choice.key;
-  st.heroChosen = true;
-  st.inputLocked = false;
+  onStart(scene) {
+    openHeroSelectionModal(scene);
+  },
 
-  if (typeof scene.applyHeroScaleAndHitbox === 'function') {
-    scene.applyHeroScaleAndHitbox(choice.key);
+  onAction(scene) {
+    if (!scene.levelState.heroChosen || scene.dialogueActive) return;
+    performHeroAttack(scene);
+  },
+
+  onUltimate(scene) {
+    if (!scene.levelState.heroChosen || scene.dialogueActive) return;
+    sfx.locked();
+    scene.objectiveText.setText("Les pouvoirs ultimes ne sont pas encore débloqués — utilise ton attaque principale !");
+  },
+
+  onUpdate(scene, time, delta, isDialogue) {
+    if (isDialogue || !scene.levelState.heroChosen) return;
+
+    const st = scene.levelState;
+
+    // Mise à jour des dalles piégées au sol (vague 9 et suivantes)
+    updateFloorTraps(scene, delta);
+
+    // Chaîne articulée fine partant de la main avec pointe effilée unique à rubis
+    if (st.chainGraphics || st.chainTipSprite) {
+      if (st.activeChainAnimUntil && time < st.activeChainAnimUntil) {
+        const dir = st.chainDir || (scene.player.flipX ? -1 : 1);
+        const reach = st.chainReach || 126;
+        const handX = scene.player.x + dir * (scene.player.body.width * 0.45);
+        const handY = scene.player.body.bottom - 36;
+
+        const totalDuration = 175;
+        const remaining = Math.max(0, st.activeChainAnimUntil - time);
+        const progress = 1 - Math.min(1, remaining / totalDuration);
+        const currentReach = reach * Math.min(1, progress * 1.45);
+        const whipAmp = Math.sin(progress * Math.PI) * 6;
+
+        const tipX = handX + dir * currentReach;
+        const tipY = handY - Math.sin(progress * Math.PI) * 3;
+
+        drawFineChain(scene, st.chainGraphics, handX, handY, tipX, tipY, whipAmp);
+
+        if (st.chainTipSprite && st.chainTipSprite.active) {
+          st.chainTipSprite.setPosition(tipX, tipY);
+          st.chainTipSprite.setFlipX(dir < 0);
+          st.chainTipSprite.setAngle(0);
+        }
+      } else {
+        clearChainVisual(scene);
+      }
+    }
+
+    // Nettoyage des projectiles : la dague tombe au sol après sa portée horizontale
+    if (st.projectiles) {
+      st.projectiles.getChildren().forEach((proj) => {
+        if (!proj.active) return;
+
+        if (proj.getData('isDagger')) {
+          if (!proj.getData('falling')) {
+            const startX = proj.getData('startX') || proj.x;
+            const maxCarry = proj.getData('maxCarry') || 210;
+            if (Math.abs(proj.x - startX) >= maxCarry) {
+              proj.setData('falling', true);
+              proj.body.setAllowGravity(true);
+              proj.setVelocityX(proj.body.velocity.x * 0.35);
+              proj.setVelocityY(-40);
+            }
+          } else {
+            const spinDir = proj.getData('dir') || 1;
+            proj.angle += spinDir * 14;
+          }
+        }
+
+        if (proj.x < -30 || proj.x > scene.worldWidth + 30 || proj.y > scene.floorY + 20) {
+          proj.destroy();
+        }
+      });
+    }
+
+    // Déplacement et IA des soldats d'entraînement
+    if (st.enemies) {
+      st.enemies.getChildren().forEach((enemy) => {
+        if (!enemy.active) return;
+
+        // Sécurité anti-passage sous le sol de l'arène (alignée sur floorY)
+        if (enemy.body && enemy.body.bottom > scene.floorY + 2) {
+          const offsetFromBottom = enemy.body.bottom - enemy.y;
+          enemy.setY(scene.floorY - offsetFromBottom);
+          if (enemy.body.velocity.y > 0) {
+            enemy.setVelocityY(0);
+          }
+        }
+
+        const soldierKey = enemy.getData('soldierKey') || 'recrue';
+        const stunUntil = enemy.getData('stunUntil') || 0;
+        const hitUntil = enemy.getData('hitUntil') || 0;
+
+        if (time < stunUntil) {
+          enemy.setVelocityX(0);
+          const stunAnim = `${soldierKey}_stun`;
+          if (enemy.anims && scene.anims.exists(stunAnim)) {
+            enemy.anims.play(stunAnim, true);
+          }
+          return;
+        }
+
+        if (time < hitUntil) {
+          const hitAnim = `${soldierKey}_hit`;
+          if (enemy.anims && scene.anims.exists(hitAnim)) {
+            enemy.anims.play(hitAnim, true);
+          }
+          return;
+        }
+
+        const dx = scene.player.x - enemy.x;
+        const moveSpeed = enemy.getData('speed') || 84;
+        if (Math.abs(dx) > 12) {
+          enemy.setVelocityX(dx > 0 ? moveSpeed : -moveSpeed);
+          enemy.setFlipX(dx < 0);
+          const runAnim = `${soldierKey}_run`;
+          if (enemy.anims && scene.anims.exists(runAnim)) {
+            enemy.anims.play(runAnim, true);
+          }
+        } else {
+          enemy.setVelocityX(0);
+          const idleAnim = `${soldierKey}_idle`;
+          if (enemy.anims && scene.anims.exists(idleAnim)) {
+            enemy.anims.play(idleAnim, true);
+          }
+        }
+
+        // Contact réel uniquement si les boîtes physiques se chevauchent ET sur le même niveau vertical
+        if (scene.player.body && enemy.body) {
+          const pBody = scene.player.body;
+          const eBody = enemy.body;
+          const horizOverlap = pBody.right > eBody.left + 6 && pBody.left < eBody.right - 6;
+          const vertOverlap = Math.abs(pBody.center.y - eBody.center.y) < 34;
+
+          if (horizOverlap && vertOverlap) {
+            const atkAnim = `${soldierKey}_attack`;
+            if (enemy.anims && scene.anims.exists(atkAnim)) {
+              enemy.anims.play(atkAnim, true);
+            }
+            clearChainVisual(scene);
+            scene.respawnAtCheckpoint("Un soldat d'entraînement t'a touché !");
+          }
+        }
+      });
+    }
+
+    // Passage à la vague suivante dès que tous les soldats (actifs + renforts prévus) sont vaincus
+    const aliveCount = st.enemies ? st.enemies.countActive(true) : 0;
+    const waveFinished = (st.pendingSpawns || 0) === 0 && aliveCount === 0;
+
+    if (waveFinished && st.waveIndex > 0 && st.waveIndex < st.totalWaves && !st.waveCleared) {
+      st.waveCleared = true;
+      setFloorTrapsActive(scene, false);
+      const finishedWave = st.waveIndex;
+      st.waveIndex++;
+
+      const isHeartBreak = (finishedWave === 3 || finishedWave === 6 || finishedWave === 9) && !st.heartDropsDone[finishedWave];
+      if (isHeartBreak) {
+        st.heartDropsDone[finishedWave] = true;
+        spawnBonusHeartOnPlatform(scene);
+        scene.objectiveText.setText(`Vague ${finishedWave} terminée ! Un cœur de vie est tombé sur une plateforme !`);
+      } else {
+        scene.objectiveText.setText(`Vague ${finishedWave} terminée ! Prépare-toi pour la vague ${st.waveIndex}...`);
+      }
+
+      const pauseDelay = isHeartBreak ? 2200 : 1200;
+      const nextWaveTimer = scene.time.delayedCall(pauseDelay, () => {
+        if (!scene.sys || !scene.sys.isActive() || scene.isGameOver) return;
+        spawnTrainingWave(scene, st.waveIndex);
+      });
+      st.waveTimers.push(nextWaveTimer);
+    } else if (waveFinished && st.waveIndex >= st.totalWaves && !st.victoryTriggered) {
+      st.victoryTriggered = true;
+      setFloorTrapsActive(scene, false);
+      clearChainVisual(scene);
+      clearWaveTimers(scene);
+      scene.playHeroAnim('victory', true);
+      sfx.victory();
+      scene.time.delayedCall(650, () => {
+        if (scene.sys && scene.sys.isActive()) {
+          scene.scene.start('VictoryScene', { levelId: 'level3' });
+        }
+      });
+    }
+  },
+
+  victory: {
+    title: 'ENTRAÎNEMENT RÉUSSI !',
+    text: "Tu as repoussé toutes les vagues d'entraînement du palais et déjoué les dalles piégées.\nLe trio est prêt pour la quête des 4 fragments du Codex !",
+    replayLabel: '↺ REJOUER L\'ARÈNE'
   }
+});
 
-  const targetHeight = choice.key === 'timio' ? 120 : 114;
-  fitSpriteHeight(scene.player, targetHeight);
-
-  const texKey = typeof scene.resolveSpriteKey === 'function'
-    ? scene.resolveSpriteKey(choice.key)
-    : choice.key;
-  const footRatio = getSpriteFootRatio(scene, texKey, 0);
-  const pw = Math.max(24, scene.player.width);
-  const ph = Math.max(32, scene.player.height);
-  const offsetY = ph * 0.08;
-  const boxH = Math.max(20, ph * footRatio - offsetY);
-
-  if (scene.player.body) {
-    scene.player.body.setSize(pw * 0.34, boxH);
-    scene.player.body.setOffset(pw * 0.33, offsetY);
-  }
-
-  scene.player.setPosition(scene.levelConfig.spawn.x, scene.floorY - 64);
-  scene.player.setVelocity(0, 0);
-
-  if (scene.heroNameText) scene.heroNameText.setText(`${choice.name} — Niv.3`);
-  if (scene.heroPortrait && scene.textures.exists('portraits')) {
-    scene.heroPortrait.setTexture('portraits', choice.frame);
-    fitSpriteHeight(scene.heroPortrait, HUD_PORTRAIT_TARGET_H);
-  }
-  if (scene.setActionButtonVisible) {
-    scene.setActionButtonVisible(true);
-  }
-
-  st.waveIndex = 1;
-  scene.objectiveText.setText(`Vague 1 — ${choice.name} (${choice.weapon})`);
-  spawnTrainingWave(scene, 1);
-}
-
+// --- Dalles piégées au sol (vague 9+) ---
 function setFloorTrapsActive(scene, active) {
   const st = scene.levelState;
   st.floorTrapsActive = !!active;
   if (!st.floorTraps) return;
 
   st.floorTraps.forEach((trap) => {
-    trap.active = !!active;
     trap.warning = false;
     trap.dangerNow = false;
     trap.timer = trap.baseOffset || 0;
@@ -308,6 +471,7 @@ function setFloorTrapsActive(scene, active) {
 }
 
 function spawnTrapBurst(scene, x, topY) {
+  if (!scene.textures.exists('sparkle')) return;
   for (let i = 0; i < 9; i++) {
     const spark = scene.add.image(
       x + Phaser.Math.Between(-30, 30),
@@ -358,16 +522,17 @@ function triggerTrapHitFlash(scene, trapX, hitY) {
 
 function updateFloorTraps(scene, delta) {
   const st = scene.levelState;
-  if (!st.floorTrapsActive || !st.floorTraps || st.waveClearedPending) return;
+  if (!st.floorTrapsActive || !st.floorTraps || st.waveCleared) return;
 
   const dtSec = (delta || 16) / 1000;
-  const floorTopY = scene.floorY - 16;
+  const floorTopY = scene.floorY;
   const trapW = 78;
-  const trapH = 14;
+  const trapH = 12;
 
   st.floorTraps.forEach((trap) => {
     trap.timer += dtSec;
 
+    // Cycle : 0..1.35s veille | 1.35..2.10s alerte | 2.10..3.25s actif
     const cycle = trap.timer % 3.25;
     const wasDanger = trap.dangerNow;
     trap.warning = cycle >= 1.35 && cycle < 2.10;
@@ -424,7 +589,7 @@ function updateFloorTraps(scene, delta) {
     } else {
       g.fillStyle(0x72efdd, 0.18);
       g.fillRect(left, top, trapW, trapH);
-      g.lineStyle(1.5, 0x9d4edd, 0.55);
+      g.lineStyle(1.5, 0xd4af6a, 0.7);
       g.strokeRect(left, top, trapW, trapH);
 
       if (trap.label) {
@@ -439,14 +604,538 @@ function updateFloorTraps(scene, delta) {
       scene.time.now >= scene.invulnerableUntil &&
       !scene.isClimbing
     ) {
-      const hitX = Math.abs(scene.player.x - trap.x) <= trapW * 0.42;
-      const hitY = scene.player.y >= floorTopY - 22 && scene.player.y <= floorTopY + 12;
+      const pBody = scene.player.body;
+      const hitX = Math.abs(pBody.center.x - trap.x) <= trapW * 0.42;
+      const hitY = pBody.bottom >= floorTopY - 14 && pBody.bottom <= floorTopY + 12;
       if (hitX && hitY) {
+        clearChainVisual(scene);
         triggerTrapHitFlash(scene, trap.x, top - 8);
-        scene.respawnAtCheckpoint('Dalle piégée ! Saute ou passe en hauteur !');
+        scene.respawnAtCheckpoint('Dalle piégée ! Saute ou passe par les plateformes !');
       }
     }
   });
+}
+
+// --- Textures de pierre dorée/chaude assorties à l'arène du palais ---
+function buildArenaStoneTextures(scene) {
+  if (!scene.textures.exists('arena_floor_top')) {
+    const c = document.createElement('canvas');
+    c.width = 32;
+    c.height = 32;
+    const ctx = c.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+
+    // Base pierre chaude ombrée
+    ctx.fillStyle = '#4a3d31';
+    ctx.fillRect(0, 0, 32, 32);
+
+    // Bordure supérieure dorée / calcaire éclairé par le soleil
+    ctx.fillStyle = '#d4af6a';
+    ctx.fillRect(0, 0, 32, 3);
+    ctx.fillStyle = '#f3dfa2';
+    ctx.fillRect(1, 0, 13, 1);
+    ctx.fillRect(17, 0, 14, 1);
+    ctx.fillStyle = '#8f7245';
+    ctx.fillRect(0, 3, 32, 2);
+
+    // Blocs de pierre taillée
+    ctx.fillStyle = '#5e4e3f';
+    ctx.fillRect(1, 6, 14, 11);
+    ctx.fillRect(17, 6, 14, 11);
+    ctx.fillStyle = '#73604e';
+    ctx.fillRect(2, 7, 12, 2);
+    ctx.fillRect(18, 7, 12, 2);
+
+    ctx.fillStyle = '#524436';
+    ctx.fillRect(0, 19, 7, 11);
+    ctx.fillRect(9, 19, 14, 11);
+    ctx.fillRect(25, 19, 7, 11);
+    ctx.fillStyle = '#695746';
+    ctx.fillRect(10, 20, 12, 2);
+
+    // Joints sombres
+    ctx.fillStyle = '#2e251d';
+    ctx.fillRect(15, 5, 2, 13);
+    ctx.fillRect(0, 17, 32, 2);
+    ctx.fillRect(7, 19, 2, 12);
+    ctx.fillRect(23, 19, 2, 12);
+    ctx.fillRect(0, 30, 32, 2);
+
+    scene.textures.addCanvas('arena_floor_top', c);
+    scene.textures.get('arena_floor_top').setFilter(Phaser.Textures.FilterMode.NEAREST);
+  }
+
+  if (!scene.textures.exists('arena_floor_deep')) {
+    const c = document.createElement('canvas');
+    c.width = 32;
+    c.height = 32;
+    const ctx = c.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+
+    ctx.fillStyle = '#382e25';
+    ctx.fillRect(0, 0, 32, 32);
+
+    ctx.fillStyle = '#473a2f';
+    ctx.fillRect(1, 1, 14, 14);
+    ctx.fillRect(17, 1, 14, 14);
+    ctx.fillRect(9, 17, 14, 14);
+    ctx.fillRect(0, 17, 7, 14);
+    ctx.fillRect(25, 17, 7, 14);
+
+    ctx.fillStyle = '#57483b';
+    ctx.fillRect(2, 2, 11, 2);
+    ctx.fillRect(18, 2, 11, 2);
+    ctx.fillRect(10, 18, 11, 2);
+
+    ctx.fillStyle = '#241d17';
+    ctx.fillRect(15, 0, 2, 16);
+    ctx.fillRect(0, 15, 32, 2);
+    ctx.fillRect(7, 17, 2, 15);
+    ctx.fillRect(23, 17, 2, 15);
+    ctx.fillRect(0, 30, 32, 2);
+
+    scene.textures.addCanvas('arena_floor_deep', c);
+    scene.textures.get('arena_floor_deep').setFilter(Phaser.Textures.FilterMode.NEAREST);
+  }
+
+  if (!scene.textures.exists('arena_plat')) {
+    const c = document.createElement('canvas');
+    c.width = 32;
+    c.height = 24;
+    const ctx = c.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+
+    // Corniche supérieure dorée
+    ctx.fillStyle = '#292018';
+    ctx.fillRect(0, 0, 32, 24);
+
+    ctx.fillStyle = '#e0be79';
+    ctx.fillRect(0, 0, 32, 3);
+    ctx.fillStyle = '#faecc3';
+    ctx.fillRect(1, 0, 14, 1);
+    ctx.fillRect(17, 0, 14, 1);
+
+    // Corps de corniche sculptée
+    ctx.fillStyle = '#6e5b49';
+    ctx.fillRect(1, 4, 14, 11);
+    ctx.fillRect(17, 4, 14, 11);
+    ctx.fillStyle = '#87705b';
+    ctx.fillRect(2, 5, 12, 2);
+    ctx.fillRect(18, 5, 12, 2);
+
+    // Moulure basse en bronze/pierre
+    ctx.fillStyle = '#4d3f32';
+    ctx.fillRect(0, 16, 32, 5);
+    ctx.fillStyle = '#b59154';
+    ctx.fillRect(2, 17, 12, 2);
+    ctx.fillRect(18, 17, 12, 2);
+
+    scene.textures.addCanvas('arena_plat', c);
+    scene.textures.get('arena_plat').setFilter(Phaser.Textures.FilterMode.NEAREST);
+  }
+}
+
+// --- Cœur bonus tombant du ciel entre deux vagues ---
+function spawnBonusHeartOnPlatform(scene) {
+  const st = scene.levelState;
+  if (st.bonusHeart && st.bonusHeart.active) return;
+
+  const targetX = Phaser.Math.RND.pick([182, 672]);
+  const heart = scene.physics.add.sprite(targetX, -20, 'heart_full');
+  heart.setScale(0.45);
+  heart.setDepth(20);
+  heart.setBounce(0.48);
+  heart.setCollideWorldBounds(true);
+
+  if (heart.body) {
+    heart.body.setAllowGravity(true);
+    heart.body.setDragX(40);
+  }
+
+  scene.physics.add.collider(heart, st.heartPlatforms, () => {
+    if (!heart.getData('landedOnce')) {
+      heart.setData('landedOnce', true);
+      sfx.blip();
+    }
+  });
+  scene.physics.add.collider(heart, st.enemyGround);
+
+  scene.tweens.add({
+    targets: heart,
+    scaleX: 0.52,
+    scaleY: 0.52,
+    duration: 550,
+    yoyo: true,
+    repeat: -1,
+    ease: 'Sine.easeInOut'
+  });
+
+  // Ramassage uniquement si le joueur n'a pas déjà sa vie pleine (sinon le cœur reste en place)
+  scene.physics.add.overlap(scene.player, heart, () => {
+    if (!heart.active) return;
+
+    if (scene.lives >= scene.maxLives) {
+      const now = scene.time.now;
+      if (now - (st.lastFullHeartHint || 0) > 2500) {
+        st.lastFullHeartHint = now;
+        scene.objectiveText.setText("Vie déjà au maximum ! Le cœur reste sur la plateforme si tu en as besoin.");
+      }
+      return;
+    }
+
+    const gainedIndex = scene.lives;
+    scene.lives = Math.min(scene.maxLives, scene.lives + 1);
+    scene.updateHeartsUI(gainedIndex);
+
+    sfx.switchOn();
+    scene.objectiveText.setText(`Cœur récupéré ! (${scene.lives}/${scene.maxLives} vies)`);
+    heart.destroy();
+    st.bonusHeart = null;
+  });
+
+  st.bonusHeart = heart;
+}
+
+// --- Textures fines & soignées des armes du Niveau 3 ---
+function buildLevel3WeaponsTextures(scene) {
+  if (!scene.textures.exists('chain_tip_ruby')) {
+    const cTip = document.createElement('canvas');
+    cTip.width = 24;
+    cTip.height = 10;
+    const ctx = cTip.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+
+    ctx.fillStyle = '#0d0914';
+    ctx.fillRect(0, 3, 4, 4);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(1, 4, 2, 2);
+
+    ctx.fillStyle = '#0d0914';
+    ctx.beginPath();
+    ctx.moveTo(4, 2);
+    ctx.lineTo(24, 5);
+    ctx.lineTo(4, 8);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#e2e8f0';
+    ctx.beginPath();
+    ctx.moveTo(5, 3);
+    ctx.lineTo(22, 5);
+    ctx.lineTo(5, 5);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#8fa1b8';
+    ctx.beginPath();
+    ctx.moveTo(5, 5);
+    ctx.lineTo(22, 5);
+    ctx.lineTo(5, 7);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#26030f';
+    ctx.fillRect(6, 3, 4, 4);
+    ctx.fillStyle = '#ff1654';
+    ctx.fillRect(7, 4, 2, 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(7, 4, 1, 1);
+
+    scene.textures.addCanvas('chain_tip_ruby', cTip);
+    scene.textures.get('chain_tip_ruby').setFilter(Phaser.Textures.FilterMode.NEAREST);
+  }
+
+  if (!scene.textures.exists('crossbow_bolt')) {
+    const cBolt = document.createElement('canvas');
+    cBolt.width = 26;
+    cBolt.height = 10;
+    const ctx = cBolt.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+
+    ctx.fillStyle = '#120e1c';
+    ctx.fillRect(1, 3, 18, 4);
+
+    ctx.fillStyle = '#ff758f';
+    ctx.fillRect(0, 1, 5, 2);
+    ctx.fillRect(0, 7, 5, 2);
+    ctx.fillStyle = '#ffd6e0';
+    ctx.fillRect(1, 1, 3, 1);
+    ctx.fillRect(1, 7, 3, 1);
+
+    ctx.fillStyle = '#b07d4f';
+    ctx.fillRect(2, 4, 16, 2);
+    ctx.fillStyle = '#deb080';
+    ctx.fillRect(2, 4, 16, 1);
+
+    ctx.fillStyle = '#120e1c';
+    ctx.beginPath();
+    ctx.moveTo(17, 1);
+    ctx.lineTo(26, 5);
+    ctx.lineTo(17, 9);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#e2e8f0';
+    ctx.beginPath();
+    ctx.moveTo(18, 2);
+    ctx.lineTo(24, 5);
+    ctx.lineTo(18, 5);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.beginPath();
+    ctx.moveTo(18, 5);
+    ctx.lineTo(24, 5);
+    ctx.lineTo(18, 8);
+    ctx.closePath();
+    ctx.fill();
+
+    scene.textures.addCanvas('crossbow_bolt', cBolt);
+    scene.textures.get('crossbow_bolt').setFilter(Phaser.Textures.FilterMode.NEAREST);
+  }
+
+  if (!scene.textures.exists('celes_dagger')) {
+    const cDag = document.createElement('canvas');
+    cDag.width = 24;
+    cDag.height = 12;
+    const ctx = cDag.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+
+    ctx.fillStyle = '#140c24';
+    ctx.fillRect(0, 4, 4, 4);
+    ctx.fillStyle = '#e0aaff';
+    ctx.fillRect(1, 5, 2, 2);
+
+    ctx.fillStyle = '#4a1d6e';
+    ctx.fillRect(3, 5, 4, 2);
+
+    ctx.fillStyle = '#140c24';
+    ctx.fillRect(6, 2, 4, 8);
+    ctx.fillStyle = '#ffd166';
+    ctx.fillRect(7, 3, 2, 6);
+
+    ctx.fillStyle = '#140c24';
+    ctx.beginPath();
+    ctx.moveTo(9, 3);
+    ctx.lineTo(24, 6);
+    ctx.lineTo(9, 9);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#f8fafc';
+    ctx.beginPath();
+    ctx.moveTo(10, 4);
+    ctx.lineTo(22, 6);
+    ctx.lineTo(10, 6);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#cbd5e1';
+    ctx.beginPath();
+    ctx.moveTo(10, 6);
+    ctx.lineTo(22, 6);
+    ctx.lineTo(10, 8);
+    ctx.closePath();
+    ctx.fill();
+
+    scene.textures.addCanvas('celes_dagger', cDag);
+    scene.textures.get('celes_dagger').setFilter(Phaser.Textures.FilterMode.NEAREST);
+  }
+}
+
+function clearWaveTimers(scene) {
+  const st = scene.levelState;
+  if (!st || !st.waveTimers) return;
+  st.waveTimers.forEach((t) => {
+    if (t && typeof t.remove === 'function') t.remove(false);
+  });
+  st.waveTimers = [];
+}
+
+function clearChainVisual(scene) {
+  const st = scene.levelState;
+  if (!st) return;
+  st.activeChainAnimUntil = 0;
+  if (st.chainGraphics) {
+    st.chainGraphics.destroy();
+    st.chainGraphics = null;
+  }
+  if (st.chainTipSprite) {
+    st.chainTipSprite.destroy();
+    st.chainTipSprite = null;
+  }
+}
+
+function drawFineChain(scene, gfx, x0, y0, x1, y1, whipAmp) {
+  if (!gfx || !gfx.active) return;
+  gfx.clear();
+
+  const totalLen = Math.hypot(x1 - x0, y1 - y0);
+  if (totalLen < 6) return;
+
+  const links = 14;
+  for (let i = 0; i < links; i++) {
+    const tA = i / links;
+    const tB = (i + 1) / links;
+
+    const waveA = Math.sin(tA * Math.PI) * whipAmp;
+    const waveB = Math.sin(tB * Math.PI) * whipAmp;
+
+    const ax = Phaser.Math.Linear(x0, x1, tA);
+    const ay = Phaser.Math.Linear(y0, y1, tA) + waveA;
+    const bx = Phaser.Math.Linear(x0, x1, tB);
+    const by = Phaser.Math.Linear(y0, y1, tB) + waveB;
+
+    const isFlatLink = i % 2 === 0;
+    const thickness = isFlatLink ? 1.8 : 2.6;
+
+    gfx.lineStyle(thickness + 1.6, 0x0d0914, 0.92);
+    gfx.beginPath();
+    gfx.moveTo(ax, ay);
+    gfx.lineTo(bx, by);
+    gfx.strokePath();
+
+    gfx.lineStyle(thickness, isFlatLink ? 0xdbeafe : 0x94a3b8, 1);
+    gfx.beginPath();
+    gfx.moveTo(ax, ay);
+    gfx.lineTo(bx, by);
+    gfx.strokePath();
+  }
+}
+
+// --- Fonctions locales au Niveau 3 ---
+function openHeroSelectionModal(scene) {
+  const cx = GAME_WIDTH / 2;
+  const cy = GAME_HEIGHT / 2;
+  const group = scene.add.container(0, 0).setScrollFactor(0).setDepth(115);
+
+  const backdrop = scene.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x05030d, 0.86);
+  const panel = makeHDPanel(scene, cx, cy, 760, 316, {
+    topColor: '#191038',
+    bottomColor: '#0b061c',
+    borderColor: '#ffbe0b',
+    borderWidth: 2.5,
+    radius: 16,
+    alpha: 0.98
+  });
+
+  const title = makeSharpText(scene, cx, cy - 126, "CHOISIS TON HÉROS POUR L'ENTRAÎNEMENT", {
+    isTitle: true,
+    fontSize: '20px',
+    color: '#72efdd'
+  }).setOrigin(0.5);
+
+  const choices = [
+    {
+      key: 'timio',
+      frame: 0,
+      x: cx - 235,
+      name: 'TIMIO',
+      weapon: 'Pointes à chaîne',
+      range: 'Portée : moyenne',
+      power: 'Puissance : forte',
+      color: '#72efdd'
+    },
+    {
+      key: 'celes',
+      frame: 1,
+      x: cx,
+      name: 'CÉLÈS',
+      weapon: 'Dague',
+      range: 'Portée : moyenne',
+      power: 'Forte près / moyenne',
+      color: '#e0aaff'
+    },
+    {
+      key: 'galathea',
+      frame: 2,
+      x: cx + 235,
+      name: 'GALATHÉA',
+      weapon: 'Arbalète',
+      range: 'Portée : longue',
+      power: 'Tir sûr à distance',
+      color: '#ff9ebb'
+    }
+  ];
+
+  group.add([backdrop, panel, title]);
+
+  choices.forEach((ch) => {
+    const card = makeHDPanel(scene, ch.x, cy + 16, 214, 212, {
+      topColor: '#25194d',
+      bottomColor: '#130c2b',
+      borderColor: ch.color,
+      borderWidth: 2,
+      radius: 12,
+      alpha: 0.96
+    }).setInteractive({ useHandCursor: true });
+
+    const portrait = fitSpriteHeight(scene.add.sprite(ch.x, cy - 52, 'portraits', ch.frame), 54);
+    const nameTxt = makeSharpText(scene, ch.x, cy - 8, ch.name, {
+      fontSize: '15px', fontStyle: 'bold', color: ch.color
+    }).setOrigin(0.5);
+
+    const detailsTxt = makeSharpText(
+      scene,
+      ch.x,
+      cy + 48,
+      `Arme : ${ch.weapon}\n${ch.range}\n${ch.power}`,
+      {
+        fontSize: '12px',
+        fontStyle: 'bold',
+        color: '#ffffff',
+        align: 'center',
+        lineSpacing: 4
+      }
+    ).setOrigin(0.5);
+
+    card.on('pointerup', () => {
+      sfx.init();
+      sfx.switchOn();
+      group.destroy();
+      selectHeroAndStartTraining(scene, ch);
+    });
+
+    group.add([card, portrait, nameTxt, detailsTxt]);
+  });
+}
+
+function selectHeroAndStartTraining(scene, choice) {
+  const st = scene.levelState;
+  st.selectedHero = choice.key;
+  st.heroChosen = true;
+
+  scene.applyHeroScaleAndHitbox(choice.key);
+
+  const targetHeight = choice.key === 'timio' ? 120 : 114;
+  fitSpriteHeight(scene.player, targetHeight);
+
+  const texKey = scene.resolveSpriteKey(choice.key);
+  const footRatio = getSpriteFootRatio(scene, texKey, 0);
+  const pw = Math.max(24, scene.player.width);
+  const ph = Math.max(32, scene.player.height);
+  const offsetY = ph * 0.08;
+  const boxH = Math.max(20, ph * footRatio - offsetY);
+
+  scene.player.body.setSize(pw * 0.34, boxH);
+  scene.player.body.setOffset(pw * 0.33, offsetY);
+
+  scene.player.setPosition(scene.levelConfig.spawn.x, scene.floorY - 64);
+  scene.player.setVelocity(0, 0);
+
+  if (scene.heroNameText) scene.heroNameText.setText(`${choice.name} — Niv.3`);
+  if (scene.heroPortrait && scene.textures.exists('portraits')) {
+    scene.heroPortrait.setTexture('portraits', choice.frame);
+    fitSpriteHeight(scene.heroPortrait, HUD_PORTRAIT_TARGET_H);
+  }
+  if (scene.setActionButtonVisible) {
+    scene.setActionButtonVisible(true);
+  }
+
+  st.waveIndex = 1;
+  scene.objectiveText.setText(`Vague 1 — ${choice.name} (${choice.weapon}) en action !`);
+  spawnTrainingWave(scene, 1);
 }
 
 function createTrainingGuard(scene, spawnX, speed, hp, soldierKey = 'recrue') {
@@ -482,465 +1171,248 @@ function createTrainingGuard(scene, spawnX, speed, hp, soldierKey = 'recrue') {
 
 function spawnTrainingWave(scene, waveNum) {
   const st = scene.levelState;
-  st.waveClearedPending = false;
-  st.spawnedInWave = 0;
-  st.defeatedInWave = 0;
+  clearWaveTimers(scene);
+  st.waveCleared = false;
 
+  // Activation des dalles piégées au sol à partir de la vague 9
   setFloorTrapsActive(scene, waveNum >= 9);
 
-  const wavePlans = {
-    1:  [{ key: 'recrue',      speed: 78,  hp: 2, x: 760 }, { key: 'recrue',      speed: 82,  hp: 2, x: 825 }],
-    2:  [{ key: 'recrue',      speed: 88,  hp: 2, x: 770 }, { key: 'spearman',    speed: 92,  hp: 3, x: 835 }],
-    3:  [{ key: 'spearman',    speed: 96,  hp: 3, x: 770 }, { key: 'spearman',    speed: 100, hp: 3, x: 835 }],
-    4:  [{ key: 'spearman',    speed: 102, hp: 3, x: 770 }, { key: 'heavy_guard', speed: 74,  hp: 5, x: 840 }],
-    5:  [{ key: 'recrue',      speed: 105, hp: 2, x: 765 }, { key: 'heavy_guard', speed: 78,  hp: 5, x: 825 }, { key: 'spearman', speed: 105, hp: 3, x: 875 }],
-    6:  [{ key: 'heavy_guard', speed: 82,  hp: 5, x: 770 }, { key: 'heavy_guard', speed: 85,  hp: 5, x: 840 }],
-    7:  [{ key: 'spearman',    speed: 110, hp: 3, x: 765 }, { key: 'royal_guard', speed: 96,  hp: 6, x: 835 }],
-    8:  [{ key: 'heavy_guard', speed: 86,  hp: 5, x: 765 }, { key: 'royal_guard', speed: 100, hp: 6, x: 825 }, { key: 'spearman', speed: 112, hp: 3, x: 880 }],
-    9:  [{ key: 'royal_guard', speed: 104, hp: 6, x: 770 }, { key: 'heavy_guard', speed: 88,  hp: 5, x: 840 }],
-    10: [{ key: 'spearman',    speed: 115, hp: 3, x: 765 }, { key: 'royal_guard', speed: 108, hp: 6, x: 825 }, { key: 'royal_guard', speed: 106, hp: 6, x: 880 }],
-    11: [{ key: 'heavy_guard', speed: 92,  hp: 5, x: 765 }, { key: 'royal_guard', speed: 112, hp: 6, x: 825 }, { key: 'heavy_guard', speed: 92, hp: 5, x: 880 }],
-    12: [{ key: 'royal_guard', speed: 116, hp: 7, x: 760 }, { key: 'heavy_guard', speed: 96,  hp: 6, x: 815 }, { key: 'spearman', speed: 120, hp: 4, x: 865 }, { key: 'royal_guard', speed: 118, hp: 7, x: 915 }]
+  const leftX = 56;
+  const rightX = scene.worldWidth - 56;
+
+  // Points de vie : recrue = 3, spearman = 4, heavy_guard = 5, royal_guard = 6
+  const wavesConfig = {
+    1: {
+      label: "Vague 1 — Échauffement : repousse les recrues !",
+      spawns: [
+        { delay: 0, x: leftX, speed: 84, hp: 3, key: 'recrue' },
+        { delay: 1400, x: rightX, speed: 88, hp: 3, key: 'recrue' },
+        { delay: 2700, x: leftX, speed: 88, hp: 3, key: 'recrue' }
+      ]
+    },
+    2: {
+      label: "Vague 2 — Les lanciers entrent dans l'arène !",
+      spawns: [
+        { delay: 0, x: rightX, speed: 94, hp: 4, key: 'spearman' },
+        { delay: 1350, x: leftX, speed: 88, hp: 3, key: 'recrue' },
+        { delay: 2600, x: leftX, speed: 96, hp: 4, key: 'spearman' }
+      ]
+    },
+    3: {
+      label: "Vague 3 — Attention à la garde lourde !",
+      spawns: [
+        { delay: 0, x: leftX, speed: 68, hp: 5, key: 'heavy_guard' },
+        { delay: 1400, x: rightX, speed: 94, hp: 4, key: 'spearman' },
+        { delay: 2700, x: rightX, speed: 88, hp: 3, key: 'recrue' }
+      ]
+    },
+    4: {
+      label: "Vague 4 — La garde royale passe à l'offensive !",
+      spawns: [
+        { delay: 0, x: rightX, speed: 98, hp: 6, key: 'royal_guard' },
+        { delay: 1500, x: leftX, speed: 94, hp: 4, key: 'spearman' },
+        { delay: 2900, x: rightX, speed: 96, hp: 4, key: 'spearman' }
+      ]
+    },
+    5: {
+      label: "Vague 5 — Double percée des régiments !",
+      spawns: [
+        { delay: 0, x: leftX, speed: 90, hp: 3, key: 'recrue' },
+        { delay: 450, x: rightX, speed: 96, hp: 4, key: 'spearman' },
+        { delay: 1850, x: leftX, speed: 70, hp: 5, key: 'heavy_guard' },
+        { delay: 3200, x: rightX, speed: 98, hp: 4, key: 'spearman' }
+      ]
+    },
+    6: {
+      label: "Vague 6 — Assaut combiné des gardes d'élite !",
+      spawns: [
+        { delay: 0, x: leftX, speed: 70, hp: 5, key: 'heavy_guard' },
+        { delay: 1550, x: rightX, speed: 100, hp: 6, key: 'royal_guard' },
+        { delay: 3000, x: leftX, speed: 96, hp: 4, key: 'spearman' },
+        { delay: 4200, x: rightX, speed: 92, hp: 3, key: 'recrue' }
+      ]
+    },
+    7: {
+      label: "Vague 7 — Encerclement de la garde royale !",
+      spawns: [
+        { delay: 0, x: rightX, speed: 100, hp: 6, key: 'royal_guard' },
+        { delay: 600, x: leftX, speed: 96, hp: 4, key: 'spearman' },
+        { delay: 2100, x: leftX, speed: 100, hp: 6, key: 'royal_guard' },
+        { delay: 3400, x: rightX, speed: 98, hp: 4, key: 'spearman' }
+      ]
+    },
+    8: {
+      label: "Vague 8 — Mur d'acier : double garde lourde !",
+      spawns: [
+        { delay: 0, x: leftX, speed: 72, hp: 5, key: 'heavy_guard' },
+        { delay: 1300, x: rightX, speed: 72, hp: 5, key: 'heavy_guard' },
+        { delay: 2650, x: leftX, speed: 102, hp: 6, key: 'royal_guard' },
+        { delay: 3900, x: rightX, speed: 98, hp: 4, key: 'spearman' }
+      ]
+    },
+    9: {
+      label: "Vague 9 — Attention aux dalles piégées du palais !",
+      spawns: [
+        { delay: 0, x: leftX, speed: 92, hp: 3, key: 'recrue' },
+        { delay: 450, x: rightX, speed: 98, hp: 4, key: 'spearman' },
+        { delay: 1800, x: leftX, speed: 74, hp: 5, key: 'heavy_guard' },
+        { delay: 3100, x: rightX, speed: 104, hp: 6, key: 'royal_guard' }
+      ]
+    },
+    10: {
+      label: "Vague 10 — Cadence infernale sur sol piégé !",
+      spawns: [
+        { delay: 0, x: rightX, speed: 104, hp: 6, key: 'royal_guard' },
+        { delay: 850, x: leftX, speed: 98, hp: 4, key: 'spearman' },
+        { delay: 2200, x: rightX, speed: 76, hp: 5, key: 'heavy_guard' },
+        { delay: 3450, x: leftX, speed: 104, hp: 6, key: 'royal_guard' }
+      ]
+    },
+    11: {
+      label: "Vague 11 — La phalange d'élite du Grand Maître !",
+      spawns: [
+        { delay: 0, x: leftX, speed: 76, hp: 5, key: 'heavy_guard' },
+        { delay: 550, x: rightX, speed: 76, hp: 5, key: 'heavy_guard' },
+        { delay: 1950, x: leftX, speed: 100, hp: 4, key: 'spearman' },
+        { delay: 3200, x: rightX, speed: 106, hp: 6, key: 'royal_guard' },
+        { delay: 4300, x: leftX, speed: 106, hp: 6, key: 'royal_guard' }
+      ]
+    },
+    12: {
+      label: "Vague 12 — Assaut final de la garnison royale !",
+      spawns: [
+        { delay: 0, x: leftX, speed: 96, hp: 3, key: 'recrue' },
+        { delay: 450, x: rightX, speed: 102, hp: 4, key: 'spearman' },
+        { delay: 1700, x: leftX, speed: 78, hp: 5, key: 'heavy_guard' },
+        { delay: 2950, x: rightX, speed: 106, hp: 6, key: 'royal_guard' },
+        { delay: 4100, x: leftX, speed: 108, hp: 6, key: 'royal_guard' },
+        { delay: 5100, x: rightX, speed: 102, hp: 4, key: 'spearman' }
+      ]
+    }
   };
 
-  const roster = wavePlans[waveNum] || wavePlans[12];
-  st.totalInWave = roster.length;
+  const currentWave = wavesConfig[waveNum] || wavesConfig[12];
+  scene.objectiveText.setText(currentWave.label);
+  st.pendingSpawns = currentWave.spawns.length;
 
-  roster.forEach((unit, idx) => {
-    scene.time.delayedCall(idx * 680, () => {
-      if (!scene.sys || !scene.sys.isActive() || scene.isGameOver || scene.isLeavingScene) return;
-      if (st.waveIndex !== waveNum) return;
-      createTrainingGuard(scene, unit.x, unit.speed, unit.hp, unit.key);
-      st.spawnedInWave++;
-    });
-  });
-
-  const trapNote = waveNum >= 9 ? ' — Dalles piégées au sol !' : '';
-  scene.objectiveText.setText(`Vague ${waveNum}${trapNote}`);
-}
-
-function showFloatingDamage(scene, x, y, amount, color = '#ffe66d') {
-  const dmgTxt = makeSharpText(scene, x, y, `-${amount}`, {
-    fontSize: '15px',
-    fontStyle: 'bold',
-    color,
-    stroke: '#090514',
-    strokeThickness: 3
-  }).setOrigin(0.5).setDepth(30);
-
-  scene.tweens.add({
-    targets: dmgTxt,
-    y: y - 34,
-    alpha: 0,
-    duration: 550,
-    onComplete: () => dmgTxt.destroy()
-  });
-}
-
-function damageGuard(scene, enemy, amount, knockDir = 1) {
-  if (!enemy || !enemy.active) return;
-  const st = scene.levelState;
-  const hp = (enemy.getData('hp') || 1) - amount;
-  enemy.setData('hp', hp);
-
-  showFloatingDamage(scene, enemy.x, enemy.y - 36, amount, amount >= 3 ? '#72efdd' : '#ffe66d');
-  sfx.playTone(260, 120, 0.11, 'triangle', 0.08);
-
-  if (hp <= 0) {
-    st.defeatedInWave++;
-    const p = scene.add.image(enemy.x, enemy.y - 10, 'sparkle').setDepth(24);
-    scene.tweens.add({
-      targets: p,
-      scale: 2.2,
-      alpha: 0,
-      duration: 320,
-      onComplete: () => p.destroy()
-    });
-    enemy.destroy();
-    return;
-  }
-
-  enemy.setData('hitUntil', scene.time.now + 150);
-  enemy.setTint(0xffbe0b);
-  if (enemy.body) {
-    enemy.setVelocityX(knockDir * 155);
-  }
-  const sKey = enemy.getData('soldierKey');
-  if (sKey && scene.anims.exists(`${sKey}_hit`)) {
-    enemy.anims.play(`${sKey}_hit`, true);
-  }
-  scene.time.delayedCall(150, () => {
-    if (enemy && enemy.active) {
-      enemy.clearTint();
-    }
-  });
-}
-
-function spawnHeartPickup(scene, x, y) {
-  const st = scene.levelState;
-  const heart = scene.physics.add.sprite(x, y, 'heart_full')
-    .setScale(0.46)
-    .setDepth(18);
-  heart.body.setAllowGravity(false);
-
-  scene.tweens.add({
-    targets: heart,
-    y: y - 8,
-    duration: 550,
-    yoyo: true,
-    repeat: -1,
-    ease: 'Sine.easeInOut'
-  });
-
-  const overlap = scene.physics.add.overlap(scene.player, heart, () => {
-    if (!heart.active) return;
-    overlap.destroy();
-    heart.destroy();
-    sfx.switchOn();
-    if (scene.lives < scene.maxLives) {
-      scene.lives++;
-      scene.updateHeartsUI(-1);
-      scene.objectiveText.setText('Cœur récupéré ! Vie restaurée.');
+  currentWave.spawns.forEach((s) => {
+    if (s.delay === 0) {
+      st.pendingSpawns = Math.max(0, st.pendingSpawns - 1);
+      createTrainingGuard(scene, s.x, s.speed, s.hp, s.key);
     } else {
-      scene.objectiveText.setText('Vie déjà au maximum !');
+      const timer = scene.time.delayedCall(s.delay, () => {
+        if (!scene.sys || !scene.sys.isActive() || scene.isGameOver || st.victoryTriggered) return;
+        st.pendingSpawns = Math.max(0, st.pendingSpawns - 1);
+        createTrainingGuard(scene, s.x, s.speed, s.hp, s.key);
+      });
+      st.waveTimers.push(timer);
     }
-  });
-
-  st.pickups.push(heart);
-}
-
-function launchProjectileAttack(scene, texKey, speedX, damage, dir) {
-  const st = scene.levelState;
-  const proj = scene.physics.add.sprite(scene.player.x + dir * 24, scene.player.y - 8, texKey)
-    .setDepth(18);
-  proj.body.setAllowGravity(false);
-  proj.setVelocityX(dir * speedX);
-  if (dir < 0) proj.setFlipX(true);
-
-  const checkHit = scene.time.addEvent({
-    delay: 16,
-    repeat: 28,
-    callback: () => {
-      if (!proj || !proj.active) return;
-      const hitEnemy = st.enemies.getChildren().find((enemy) =>
-        enemy && enemy.active && Phaser.Math.Distance.Between(proj.x, proj.y, enemy.x, enemy.y) < 42
-      );
-      if (hitEnemy) {
-        damageGuard(scene, hitEnemy, damage, dir);
-        proj.destroy();
-        checkHit.remove(false);
-      }
-    }
-  });
-
-  scene.time.delayedCall(480, () => {
-    if (proj && proj.active) proj.destroy();
   });
 }
 
 function performHeroAttack(scene) {
   const st = scene.levelState;
-  if (!st.heroChosen || st.inputLocked || scene.isGameOver) return;
-  if (scene.time.now < (st.attackCooldownUntil || 0)) return;
+  const now = scene.time.now;
+  const cooldown = st.selectedHero === 'galathea' ? 320 : 280;
+  if (now - st.lastAttackTime < cooldown) return;
+  st.lastAttackTime = now;
 
-  const hero = st.selectedHero || 'timio';
-  st.attackCooldownUntil = scene.time.now + (hero === 'celes' ? 230 : 320);
+  const dir = scene.player.flipX ? -1 : 1;
   scene.actionAnimLock = true;
-  scene.playHeroAnim('action', false);
-  scene.time.delayedCall(190, () => {
+  scene.playHeroAnim('action', true);
+  scene.time.delayedCall(220, () => {
     scene.actionAnimLock = false;
   });
 
-  const dir = scene.player.flipX ? -1 : 1;
-
-  if (hero === 'timio') {
-    // Chaînes de Timio
+  // 1. Arbalète de Galathéa : grande portée, tir sûr à distance (1 dmg)
+  if (st.selectedHero === 'galathea') {
     sfx.throwShoe();
-    const reach = 148;
-    const chainGfx = scene.add.graphics().setDepth(17);
-    const startX = scene.player.x + dir * 16;
-    const startY = scene.player.y - 8;
-    const endX = startX + dir * reach;
+    const boltTex = scene.textures.exists('crossbow_bolt') ? 'crossbow_bolt' : 'shoe';
+    const bolt = st.projectiles.create(scene.player.x + dir * 26, scene.player.y + 4, boltTex);
+    bolt.setScale(1.15);
+    bolt.setVelocityX(dir * 560);
+    bolt.setFlipX(dir < 0);
+    bolt.body.setAllowGravity(false);
 
-    chainGfx.lineStyle(5, 0x94a3b8, 1);
-    chainGfx.beginPath();
-    chainGfx.moveTo(startX, startY);
-    chainGfx.lineTo(endX, startY);
-    chainGfx.strokePath();
-
-    const tip = scene.textures.exists('chain_tip')
-      ? scene.add.image(endX, startY, 'chain_tip').setDepth(18)
-      : scene.add.circle(endX, startY, 8, 0xffe66d).setDepth(18);
-    if (dir < 0 && tip.setFlipX) tip.setFlipX(true);
-
-    scene.tweens.add({
-      targets: [chainGfx, tip],
-      alpha: 0,
-      duration: 180,
-      onComplete: () => {
-        chainGfx.destroy();
-        tip.destroy();
-      }
+    scene.physics.add.overlap(bolt, st.enemies, (proj, enemy) => {
+      if (!proj.active || !enemy.active) return;
+      proj.destroy();
+      damageGuard(scene, enemy, 1);
     });
+    return;
+  }
+
+  // 2. Pointes à chaîne de Timio : réduite de 1/4 (126 px) avec pointe effilée à rubis
+  if (st.selectedHero === 'timio') {
+    sfx.throwShoe();
+    clearChainVisual(scene);
+
+    const reach = 126;
+    const closeThreshold = 62;
+    const handX = scene.player.x + dir * (scene.player.body.width * 0.45);
+    const handY = scene.player.body.bottom - 36;
+
+    st.activeChainAnimUntil = now + 175;
+    st.chainDir = dir;
+    st.chainReach = reach;
+
+    st.chainGraphics = scene.add.graphics().setDepth(18);
+    const tipTex = scene.textures.exists('chain_tip_ruby') ? 'chain_tip_ruby' : 'chain_tip';
+    st.chainTipSprite = scene.add.image(handX + dir * reach, handY, tipTex)
+      .setScale(1.05)
+      .setFlipX(dir < 0)
+      .setDepth(19);
+
+    drawFineChain(scene, st.chainGraphics, handX, handY, handX + dir * reach, handY, 3);
+
+    const hitCenterX = handX + dir * (reach * 0.56);
 
     st.enemies.getChildren().forEach((enemy) => {
-      if (!enemy || !enemy.active) return;
-      const dx = enemy.x - scene.player.x;
-      const dy = Math.abs(enemy.y - scene.player.y);
-      if (dy < 64 && ((dir > 0 && dx >= 0 && dx <= reach + 24) || (dir < 0 && dx <= 0 && dx >= -(reach + 24)))) {
-        damageGuard(scene, enemy, 2, dir);
+      if (!enemy.active) return;
+      const distToEnemy = Math.abs(enemy.x - scene.player.x);
+      if (Math.abs(enemy.x - hitCenterX) <= reach * 0.68 && Math.abs(enemy.y - scene.player.y) <= 56) {
+        const dmg = distToEnemy <= closeThreshold ? 3 : 2;
+        damageGuard(scene, enemy, dmg);
       }
     });
-  } else if (hero === 'galathea') {
-    // Arbalète de Galathea
-    sfx.playTone(540, 260, 0.11, 'triangle', 0.085);
-    launchProjectileAttack(scene, 'galathea_bolt', 580, 2, dir);
-  } else if (hero === 'celes') {
-    // Dagues de Celes
-    sfx.playTone(760, 440, 0.1, 'sine', 0.08);
-    launchProjectileAttack(scene, 'celes_dagger', 520, 2, dir);
+    return;
   }
+
+  // 3. Dague de Célès : portée moyenne, forte près (2 dmg) / moyenne (1 dmg) puis chute au sol
+  sfx.throwShoe();
+  const startX = scene.player.x + dir * 24;
+  const daggerTex = scene.textures.exists('celes_dagger') ? 'celes_dagger' : 'sparkle';
+  const dagger = st.projectiles.create(startX, scene.player.y + 4, daggerTex);
+  dagger.setScale(1.15);
+  dagger.setFlipX(dir < 0);
+  dagger.setVelocityX(dir * 490);
+  dagger.body.setAllowGravity(false);
+  dagger.setData('isDagger', true);
+  dagger.setData('dir', dir);
+  dagger.setData('startX', startX);
+  dagger.setData('maxCarry', 210);
+
+  scene.physics.add.overlap(dagger, st.enemies, (proj, enemy) => {
+    if (!proj.active || !enemy.active) return;
+    const distFromThrow = Math.abs(enemy.x - (proj.getData('startX') || startX));
+    const dmg = distFromThrow <= 115 ? 2 : 1;
+    proj.destroy();
+    damageGuard(scene, enemy, dmg);
+  });
 }
 
-registerLevel({
-  id: 'level3',
-  order: 3,
-  menuLabel: 'Niveau 3 : L\'Arène du Palais',
-  hudTitle: 'ARÈNE DU PALAIS',
-  initialObjective: 'Choisis ton héros pour l\'entraînement !',
-  initialPortrait: 0,
-  maxLives: 3,
-  worldWidth: GAME_WIDTH,
-  worldHeight: GAME_HEIGHT,
-  floorY: FLOOR_Y,
-  heroTargetHeight: 116,
-  useDefinitiveHeroes: true,
-  noDefaultBg: true,
-  noCameraFollow: true,
-  showActionOnStart: false,
-  victoryBgKey: 'arene_bg',
-  spawn: { x: 140, y: FLOOR_Y - 64 },
-  checkpoint: { x: 140, y: FLOOR_Y - 64 },
-
-  intro: {
-    header: 'NIVEAU 3 — L\'ARÈNE DU PALAIS',
-    text: "Le Grand Maître a rassemblé ses troupes et renforcé le palais.\n\nAvant l'assaut final, entraîne-toi dans l'arène : choisis Timio, Galathea ou Celes, enchaîne les vagues et reste vigilant quand le sol se met à piéger l'arène !",
-    enterLabel: '▶ VOIR LA CINÉMATIQUE'
-  },
-
-  cutscenes: [
-    {
-      title: 'ACTE I — LA MENACE DU GRAND MAÎTRE',
-      imageKey: 'cine_grand_maitre',
-      lines: [
-        {
-          speaker: 'GRAND MAÎTRE',
-          portraitKey: 'grand_maitre',
-          color: '#ff595e',
-          text: 'Terraria tout entière pliera sous mon ordre. Mes gardes sont prêts à briser votre résistance.'
-        },
-        {
-          speaker: 'TIMIO',
-          portraitFrame: 0,
-          color: '#72efdd',
-          text: 'Nous ne reculerons pas. Chaque pierre de ce palais verra notre détermination.'
-        }
-      ]
-    },
-    {
-      title: 'ACTE II — L\'ARMEMENT DES HÉROS',
-      imageKey: 'cine_armes',
-      lines: [
-        {
-          speaker: 'GALATHEA',
-          portraitFrame: 2,
-          color: '#ffd166',
-          text: 'Nos armes sont prêtes. Montrons-leur ce que vaut notre alliance !'
-        },
-        {
-          speaker: 'CELES',
-          portraitFrame: 1,
-          color: '#c77dff',
-          text: 'Restons alertes et coordonnés : l\'entraînement commence maintenant.'
-        }
-      ]
-    }
-  ],
-
-  buildLevel(scene) {
-    ensureArenaTextures(scene);
-    const st = scene.levelState;
-    st.totalWaves = 12;
-    st.waveIndex = 0;
-    st.heroChosen = false;
-    st.inputLocked = true;
-    st.attackCooldownUntil = 0;
-    st.waveClearedPending = false;
-    st.pickups = [];
-    st.floorTrapsActive = false;
-
-    const cx = GAME_WIDTH / 2;
-    const cy = GAME_HEIGHT / 2;
-
-    scene.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x0b0718);
-    if (scene.textures.exists('arene_bg')) {
-      const bg = scene.add.image(cx, cy, 'arene_bg');
-      if (bg.width > 0 && bg.height > 0) {
-        bg.setScale(Math.max(GAME_WIDTH / bg.width, GAME_HEIGHT / bg.height));
-      }
-      scene.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x070412, 0.24);
-    }
-
-    const floorTopY = scene.floorY - 16;
-    for (let x = 0; x < GAME_WIDTH; x += 32) {
-      scene.platforms.create(x + 16, floorTopY + 16, 'arena_floor_top');
-      for (let y = floorTopY + 48; y <= GAME_HEIGHT + 32; y += 32) {
-        scene.platforms.create(x + 16, y, 'arena_floor_deep');
-      }
-    }
-
-    const leftLedgeY = floorTopY - 76;
-    for (let x = 150; x <= 214; x += 32) {
-      scene.addOneWayPlatform(x + 16, leftLedgeY, 'arena_ledge');
-    }
-
-    const rightLedgeY = floorTopY - 76;
-    for (let x = 640; x <= 704; x += 32) {
-      scene.addOneWayPlatform(x + 16, rightLedgeY, 'arena_ledge');
-    }
-
-    st.floorTraps = [
-      {
-        x: 290,
-        baseOffset: 0,
-        timer: 0,
-        warning: false,
-        dangerNow: false,
-        graphic: scene.add.graphics().setDepth(16).setVisible(false),
-        label: makeSharpText(scene, 290, floorTopY - 22, '!', {
-          fontSize: '13px',
-          fontStyle: 'bold',
-          color: '#ffbe0b',
-          stroke: '#090514',
-          strokeThickness: 3
-        }).setOrigin(0.5).setDepth(21).setVisible(false)
-      },
-      {
-        x: 564,
-        baseOffset: 1.625,
-        timer: 1.625,
-        warning: false,
-        dangerNow: false,
-        graphic: scene.add.graphics().setDepth(16).setVisible(false),
-        label: makeSharpText(scene, 564, floorTopY - 22, '!', {
-          fontSize: '13px',
-          fontStyle: 'bold',
-          color: '#ffbe0b',
-          stroke: '#090514',
-          strokeThickness: 3
-        }).setOrigin(0.5).setDepth(21).setVisible(false)
-      }
-    ];
-
-    st.enemyGround = scene.physics.add.staticGroup();
-    for (let x = 0; x < GAME_WIDTH; x += 32) {
-      st.enemyGround.create(x + 16, floorTopY + 16, 'arena_floor_top');
-    }
-
-    st.enemies = scene.physics.add.group();
-    scene.physics.add.collider(st.enemies, st.enemyGround);
-
-    scene.physics.add.overlap(scene.player, st.enemies, (player, enemy) => {
-      if (!enemy || !enemy.active || st.inputLocked || scene.isGameOver) return;
-      if (scene.time.now < scene.invulnerableUntil) return;
-
-      const sKey = enemy.getData('soldierKey');
-      if (sKey && scene.anims.exists(`${sKey}_attack`)) {
-        enemy.anims.play(`${sKey}_attack`, true);
-      }
-      scene.respawnAtCheckpoint(`Touché par un garde de l'arène !`);
+function damageGuard(scene, enemy, dmg) {
+  const hp = (enemy.getData('hp') || 1) - dmg;
+  const now = scene && scene.time ? scene.time.now : 0;
+  if (hp > 0) {
+    enemy.setData('hp', hp);
+    enemy.setData('hitUntil', now + 180);
+    enemy.setTint(0xffbe0b);
+    enemy.setVelocityX(enemy.flipX ? 165 : -165);
+    scene.time.delayedCall(150, () => {
+      if (enemy.active) enemy.clearTint();
     });
-  },
-
-  onStart(scene) {
-    showHeroSelectionOverlay(scene);
-  },
-
-  onAction(scene) {
-    performHeroAttack(scene);
-  },
-
-  onUltimate() {
-    // Ultime laissé inactif pour le moment
-  },
-
-  onUpdate(scene, time, delta, dialogueOpen) {
-    const st = scene.levelState;
-    if (!st || !st.heroChosen || st.inputLocked || dialogueOpen || scene.isGameOver) return;
-
-    updateFloorTraps(scene, delta);
-
-    const activeGuards = st.enemies.getChildren().filter(e => e && e.active);
-    activeGuards.forEach((guard) => {
-      if (!guard.body) return;
-      const hitUntil = guard.getData('hitUntil') || 0;
-      const sKey = guard.getData('soldierKey') || 'recrue';
-
-      if (time < hitUntil) {
-        return;
-      }
-
-      const dx = scene.player.x - guard.x;
-      const speed = guard.getData('speed') || 85;
-
-      if (Math.abs(dx) > 14) {
-        const dir = dx > 0 ? 1 : -1;
-        guard.setVelocityX(dir * speed);
-        guard.setFlipX(dir < 0);
-        if (scene.anims.exists(`${sKey}_run`)) {
-          guard.anims.play(`${sKey}_run`, true);
-        }
-      } else {
-        guard.setVelocityX(0);
-        if (scene.anims.exists(`${sKey}_idle`)) {
-          guard.anims.play(`${sKey}_idle`, true);
-        }
-      }
-    });
-
-    const allSpawned = st.spawnedInWave >= (st.totalInWave || 0);
-    if (allSpawned && activeGuards.length === 0 && !st.waveClearedPending) {
-      st.waveClearedPending = true;
-      setFloorTrapsActive(scene, false);
-
-      if (st.waveIndex < st.totalWaves) {
-        const nextWave = st.waveIndex + 1;
-        if (st.waveIndex === 4 || st.waveIndex === 8 || st.waveIndex === 11) {
-          spawnHeartPickup(scene, GAME_WIDTH / 2, scene.floorY - 46);
-        }
-        scene.objectiveText.setText(`Vague ${st.waveIndex} terminée ! Prépare-toi...`);
-        scene.time.delayedCall(900, () => {
-          if (!scene.sys || !scene.sys.isActive() || scene.isGameOver || scene.isLeavingScene) return;
-          st.waveIndex = nextWave;
-          spawnTrainingWave(scene, nextWave);
-        });
-      } else {
-        st.inputLocked = true;
-        scene.player.setVelocity(0, 0);
-        scene.objectiveText.setText('Entraînement accompli !');
-        sfx.victory();
-        scene.time.delayedCall(750, () => {
-          if (!scene.sys || !scene.sys.isActive() || scene.isLeavingScene) return;
-          scene.isLeavingScene = true;
-          scene.scene.start('VictoryScene', { levelId: 'level3' });
-        });
-      }
-    }
-  },
-
-  victory: {
-    title: 'ENTRAÎNEMENT DE L\'ARÈNE ACCOMPLI !',
-    text: 'Tu as triomphé de toutes les vagues et survécu aux dalles piégées du palais !\nL\'équipe est prête à affronter les forces du Grand Maître.',
-    replayLabel: '↺ REJOUER L\'ARÈNE'
+    return;
   }
-});
+  enemy.destroy();
+}

@@ -1196,8 +1196,9 @@ class BootScene extends Phaser.Scene {
   const cellH = Math.floor(source.height / totalRows);
   const clampedCrop = Math.max(0, Math.min(0.35, cropTopRatio || 0));
   const topTrim = Math.floor(cellH * clampedCrop);
-  const sideTrim = 2;
 
+  // Marge de sécurité latérale pour éviter tout bord de la colonne voisine
+  const sideTrim = Math.max(2, Math.round(cellW * 0.03));
   const frameW = Math.max(1, cellW - sideTrim * 2);
   const frameH = Math.max(1, cellH - topTrim - 2);
 

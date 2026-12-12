@@ -5,6 +5,7 @@ registerLevel({
   id: 'level3',
   order: 3,
   useDefinitiveHeroes: true,
+  heroTargetHeight: 114,
   menuLabel: "Niveau 3 : L'arène d'entraînement",
   hudTitle: 'TIMIO — Niv.3',
   initialHero: 'timio',
@@ -175,14 +176,14 @@ registerLevel({
     const st = scene.levelState;
     st.enemyGround = scene.physics.add.staticGroup();
 
-    // Sol compact de l'arène (2 rangées au lieu de 3 pour éviter un bloc trop épais en bas)
+    // Sol compact de l'arène (2 rangées)
     for (let x = 0; x < scene.worldWidth + 32; x += 32) {
       scene.platforms.create(x + 16, scene.floorY + 16, 'rock_top');
       scene.platforms.create(x + 16, scene.floorY + 48, 'rock_deep');
       st.enemyGround.create(x + 16, scene.floorY + 16, 'rock_top').setVisible(false);
     }
 
-    // Deux passerelles one-way surélevées (uniquement pour le joueur, jamais bloquantes pour les soldats)
+    // Deux passerelles one-way surélevées (uniquement pour le joueur)
     [150, 182, 214, 640, 672, 704].forEach((px) => {
       scene.addOneWayPlatform(px, scene.floorY - 102, 'rock_top');
     });
@@ -221,29 +222,29 @@ registerLevel({
 
     const st = scene.levelState;
 
-    // Mise à jour fluide de la chaîne articulée (fouet fin + pointe rubis) depuis la main/poignet
+    // Chaîne articulée fine partant bas (main/hanche) avec pointe effilée unique à rubis
     if (st.chainGraphics || st.chainTipSprite) {
       if (st.activeChainAnimUntil && time < st.activeChainAnimUntil) {
         const dir = st.chainDir || (scene.player.flipX ? -1 : 1);
-        const reach = st.chainReach || 138;
-        const handX = scene.player.x + dir * (scene.player.body.width * 0.42);
-        const handY = scene.player.y + scene.player.body.height * 0.08;
+        const reach = st.chainReach || 132;
+        const handX = scene.player.x + dir * (scene.player.body.width * 0.44);
+        const handY = scene.player.y + scene.player.body.height * 0.24;
 
-        const totalDuration = 190;
+        const totalDuration = 185;
         const remaining = Math.max(0, st.activeChainAnimUntil - time);
         const progress = 1 - Math.min(1, remaining / totalDuration);
         const currentReach = reach * Math.min(1, progress * 1.45);
-        const whipAmp = Math.sin(progress * Math.PI) * 14;
+        const whipAmp = Math.sin(progress * Math.PI) * 8;
 
         const tipX = handX + dir * currentReach;
-        const tipY = handY - Math.sin(progress * Math.PI) * 6;
+        const tipY = handY - Math.sin(progress * Math.PI) * 4;
 
-        drawWhipChain(scene, st.chainGraphics, handX, handY, tipX, tipY, dir, whipAmp);
+        drawFineChain(scene, st.chainGraphics, handX, handY, tipX, tipY, whipAmp);
 
         if (st.chainTipSprite && st.chainTipSprite.active) {
           st.chainTipSprite.setPosition(tipX, tipY);
           st.chainTipSprite.setFlipX(dir < 0);
-          st.chainTipSprite.setAngle(dir * Math.sin(progress * Math.PI) * -10);
+          st.chainTipSprite.setAngle(0);
         }
       } else {
         clearChainVisual(scene);
@@ -329,12 +330,20 @@ registerLevel({
           }
         }
 
-        if (Phaser.Geom.Intersects.RectangleToRectangle(scene.player.getBounds(), enemy.getBounds())) {
-          const atkAnim = `${soldierKey}_attack`;
-          if (enemy.anims && scene.anims.exists(atkAnim)) {
-            enemy.anims.play(atkAnim, true);
+        // Contact réel uniquement si les boîtes physiques se chevauchent ET sur le même niveau vertical
+        if (scene.player.body && enemy.body) {
+          const pBody = scene.player.body;
+          const eBody = enemy.body;
+          const horizOverlap = pBody.right > eBody.left + 6 && pBody.left < eBody.right - 6;
+          const vertOverlap = Math.abs(pBody.center.y - eBody.center.y) < 34;
+
+          if (horizOverlap && vertOverlap) {
+            const atkAnim = `${soldierKey}_attack`;
+            if (enemy.anims && scene.anims.exists(atkAnim)) {
+              enemy.anims.play(atkAnim, true);
+            }
+            scene.respawnAtCheckpoint("Un soldat d'entraînement t'a touché !");
           }
-          scene.respawnAtCheckpoint("Un soldat d'entraînement t'a touché !");
         }
       });
     }
@@ -370,50 +379,54 @@ registerLevel({
 
 // --- Textures fines & soignées des armes du Niveau 3 ---
 function buildLevel3WeaponsTextures(scene) {
+  // Pointe de chaîne fine en lance unique avec rubis serti (sans forme de grappin)
   if (!scene.textures.exists('chain_tip_ruby')) {
     const cTip = document.createElement('canvas');
-    cTip.width = 34;
-    cTip.height = 16;
+    cTip.width = 24;
+    cTip.height = 10;
     const ctx = cTip.getContext('2d');
     ctx.imageSmoothingEnabled = false;
 
+    // Petit anneau à gauche
     ctx.fillStyle = '#0d0914';
-    ctx.fillRect(0, 5, 6, 6);
+    ctx.fillRect(0, 3, 4, 4);
     ctx.fillStyle = '#cbd5e1';
-    ctx.fillRect(1, 6, 4, 4);
+    ctx.fillRect(1, 4, 2, 2);
 
+    // Pointe unique effilée vers la droite (+X)
     ctx.fillStyle = '#0d0914';
     ctx.beginPath();
-    ctx.moveTo(5, 3);
-    ctx.lineTo(33, 8);
-    ctx.lineTo(5, 13);
+    ctx.moveTo(4, 2);
+    ctx.lineTo(24, 5);
+    ctx.lineTo(4, 8);
     ctx.closePath();
     ctx.fill();
 
+    // Facette supérieure acier clair
     ctx.fillStyle = '#e2e8f0';
     ctx.beginPath();
-    ctx.moveTo(6, 4);
-    ctx.lineTo(30, 8);
-    ctx.lineTo(6, 8);
+    ctx.moveTo(5, 3);
+    ctx.lineTo(22, 5);
+    ctx.lineTo(5, 5);
     ctx.closePath();
     ctx.fill();
 
-    ctx.fillStyle = '#7c8ba1';
+    // Facette inférieure gris bleuté
+    ctx.fillStyle = '#8fa1b8';
     ctx.beginPath();
-    ctx.moveTo(6, 8);
-    ctx.lineTo(30, 8);
-    ctx.lineTo(6, 12);
+    ctx.moveTo(5, 5);
+    ctx.lineTo(22, 5);
+    ctx.lineTo(5, 7);
     ctx.closePath();
     ctx.fill();
 
+    // Petit rubis rouge vif serti près de la base
     ctx.fillStyle = '#26030f';
-    ctx.fillRect(8, 5, 6, 6);
+    ctx.fillRect(6, 3, 4, 4);
     ctx.fillStyle = '#ff1654';
-    ctx.fillRect(9, 6, 4, 4);
-    ctx.fillStyle = '#ff85a1';
-    ctx.fillRect(9, 6, 2, 2);
+    ctx.fillRect(7, 4, 2, 2);
     ctx.fillStyle = '#ffffff';
-    ctx.fillRect(9, 6, 1, 1);
+    ctx.fillRect(7, 4, 1, 1);
 
     scene.textures.addCanvas('chain_tip_ruby', cTip);
     scene.textures.get('chain_tip_ruby').setFilter(Phaser.Textures.FilterMode.NEAREST);
@@ -530,46 +543,42 @@ function clearChainVisual(scene) {
   }
 }
 
-function drawWhipChain(scene, gfx, x0, y0, x1, y1, dir, whipAmp) {
+function drawFineChain(scene, gfx, x0, y0, x1, y1, whipAmp) {
   if (!gfx || !gfx.active) return;
   gfx.clear();
 
   const totalLen = Math.hypot(x1 - x0, y1 - y0);
   if (totalLen < 6) return;
 
-  const steps = 11;
-  for (let i = 0; i < steps; i++) {
-    const tA = i / steps;
-    const tB = (i + 1) / steps;
-    const tMid = (tA + tB) * 0.5;
+  const links = 14;
+  for (let i = 0; i < links; i++) {
+    const tA = i / links;
+    const tB = (i + 1) / links;
 
-    const waveA = Math.sin(tA * Math.PI * 1.5) * whipAmp * tA;
-    const waveB = Math.sin(tB * Math.PI * 1.5) * whipAmp * tB;
+    const waveA = Math.sin(tA * Math.PI) * whipAmp;
+    const waveB = Math.sin(tB * Math.PI) * whipAmp;
 
     const ax = Phaser.Math.Linear(x0, x1, tA);
     const ay = Phaser.Math.Linear(y0, y1, tA) + waveA;
     const bx = Phaser.Math.Linear(x0, x1, tB);
     const by = Phaser.Math.Linear(y0, y1, tB) + waveB;
 
-    const isHorizontalLink = i % 2 === 0;
-    const thickness = isHorizontalLink ? 3 : 4.5;
+    const isFlatLink = i % 2 === 0;
+    const thickness = isFlatLink ? 1.8 : 2.6;
 
-    gfx.lineStyle(thickness + 2, 0x0d0914, 0.95);
+    // Contour sombre fin
+    gfx.lineStyle(thickness + 1.6, 0x0d0914, 0.92);
     gfx.beginPath();
     gfx.moveTo(ax, ay);
     gfx.lineTo(bx, by);
     gfx.strokePath();
 
-    gfx.lineStyle(thickness, isHorizontalLink ? 0xcbd5e1 : 0x8fa1b8, 1);
+    // Maillon métallique fin
+    gfx.lineStyle(thickness, isFlatLink ? 0xdbeafe : 0x94a3b8, 1);
     gfx.beginPath();
     gfx.moveTo(ax, ay);
     gfx.lineTo(bx, by);
     gfx.strokePath();
-
-    if (i === Math.floor(steps * 0.65) || tMid > 0.8) {
-      gfx.fillStyle(0xffffff, 0.9);
-      gfx.fillCircle((ax + bx) * 0.5, (ay + by) * 0.5 - 1, 1.5);
-    }
   }
 }
 
@@ -676,12 +685,11 @@ function selectHeroAndStartTraining(scene, choice) {
   st.heroChosen = true;
 
   scene.applyHeroScaleAndHitbox(choice.key);
-  // Échelle agrandie uniquement pour l'arène du Niveau 3
   fitSpriteHeight(scene.player, 114);
   const pw = Math.max(24, scene.player.width);
   const ph = Math.max(32, scene.player.height);
-  scene.player.body.setSize(pw * 0.36, ph * 0.86);
-  scene.player.body.setOffset(pw * 0.32, ph * 0.10);
+  scene.player.body.setSize(pw * 0.34, ph * 0.84);
+  scene.player.body.setOffset(pw * 0.33, ph * 0.14);
 
   scene.player.setPosition(scene.levelConfig.spawn.x, scene.levelConfig.spawn.y);
   scene.player.setVelocity(0, 0);
@@ -712,8 +720,8 @@ function createTrainingGuard(scene, spawnX, speed, hp, soldierKey = 'recrue') {
   const rawW = Math.max(24, guard.width);
   const rawH = Math.max(32, guard.height);
   if (guard.body) {
-    guard.body.setSize(rawW * 0.36, rawH * 0.84);
-    guard.body.setOffset(rawW * 0.32, rawH * 0.12);
+    guard.body.setSize(rawW * 0.34, rawH * 0.84);
+    guard.body.setOffset(rawW * 0.33, rawH * 0.14);
     guard.body.setGravityY(0);
   }
 
@@ -779,35 +787,35 @@ function performHeroAttack(scene) {
     return;
   }
 
-  // 2. Pointes à chaîne de Timio : portée étendue et articulée, puissance forte (3 dmg CàC / 2 dmg)
+  // 2. Pointes à chaîne de Timio : chaîne fine partant bas + pointe effilée à rubis
   if (st.selectedHero === 'timio') {
     sfx.throwShoe();
     clearChainVisual(scene);
 
-    const reach = 138;
+    const reach = 132;
     const closeThreshold = 68;
-    const handX = scene.player.x + dir * (scene.player.body.width * 0.42);
-    const handY = scene.player.y + scene.player.body.height * 0.08;
+    const handX = scene.player.x + dir * (scene.player.body.width * 0.44);
+    const handY = scene.player.y + scene.player.body.height * 0.24;
 
-    st.activeChainAnimUntil = now + 190;
+    st.activeChainAnimUntil = now + 185;
     st.chainDir = dir;
     st.chainReach = reach;
 
     st.chainGraphics = scene.add.graphics().setDepth(18);
     const tipTex = scene.textures.exists('chain_tip_ruby') ? 'chain_tip_ruby' : 'chain_tip';
     st.chainTipSprite = scene.add.image(handX + dir * reach, handY, tipTex)
-      .setScale(1.15)
+      .setScale(1.1)
       .setFlipX(dir < 0)
       .setDepth(19);
 
-    drawWhipChain(scene, st.chainGraphics, handX, handY, handX + dir * reach, handY, dir, 6);
+    drawFineChain(scene, st.chainGraphics, handX, handY, handX + dir * reach, handY, 4);
 
     const hitCenterX = handX + dir * (reach * 0.58);
 
     st.enemies.getChildren().forEach((enemy) => {
       if (!enemy.active) return;
       const distToEnemy = Math.abs(enemy.x - scene.player.x);
-      if (Math.abs(enemy.x - hitCenterX) <= reach * 0.72 && Math.abs(enemy.y - scene.player.y) <= 64) {
+      if (Math.abs(enemy.x - hitCenterX) <= reach * 0.72 && Math.abs(enemy.y - scene.player.y) <= 52) {
         const dmg = distToEnemy <= closeThreshold ? 3 : 2;
         damageGuard(enemy, dmg);
       }

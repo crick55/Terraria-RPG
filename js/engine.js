@@ -1185,52 +1185,52 @@ class BootScene extends Phaser.Scene {
     }
   }
 
- sliceGridRow(rawKey, targetKey, rowIndex, totalRows, totalCols, cropTopRatio = 0) {
-  if (!this.textures.exists(rawKey) || this.textures.exists(targetKey)) return;
-  const tex = this.textures.get(rawKey);
-  if (!tex || tex.key === '__MISSING') return;
-  const source = tex.getSourceImage();
-  if (!source || !source.width || !source.height || totalRows < 1 || totalCols < 1) return;
+  sliceGridRow(rawKey, targetKey, rowIndex, totalRows, totalCols, cropTopRatio = 0) {
+    if (!this.textures.exists(rawKey) || this.textures.exists(targetKey)) return;
+    const tex = this.textures.get(rawKey);
+    if (!tex || tex.key === '__MISSING') return;
+    const source = tex.getSourceImage();
+    if (!source || !source.width || !source.height || totalRows < 1 || totalCols < 1) return;
 
-  const cellW = Math.floor(source.width / totalCols);
-  const cellH = Math.floor(source.height / totalRows);
-  const clampedCrop = Math.max(0, Math.min(0.35, cropTopRatio || 0));
-  const topTrim = Math.floor(cellH * clampedCrop);
+    const cellW = Math.floor(source.width / totalCols);
+    const cellH = Math.floor(source.height / totalRows);
+    const clampedCrop = Math.max(0, Math.min(0.35, cropTopRatio || 0));
+    const topTrim = Math.floor(cellH * clampedCrop);
 
-  // Marge de sécurité latérale pour éviter tout bord de la colonne voisine
-  const sideTrim = Math.max(2, Math.round(cellW * 0.03));
-  const frameW = Math.max(1, cellW - sideTrim * 2);
-  const frameH = Math.max(1, cellH - topTrim - 2);
+    // Marge de sécurité latérale pour éviter tout bord de la colonne voisine
+    const sideTrim = Math.max(2, Math.round(cellW * 0.03));
+    const frameW = Math.max(1, cellW - sideTrim * 2);
+    const frameH = Math.max(1, cellH - topTrim - 2);
 
-  const stripCanvas = document.createElement('canvas');
-  stripCanvas.width = frameW * totalCols;
-  stripCanvas.height = frameH;
-  const ctx = stripCanvas.getContext('2d');
-  ctx.imageSmoothingEnabled = false;
-  ctx.clearRect(0, 0, stripCanvas.width, stripCanvas.height);
+    const stripCanvas = document.createElement('canvas');
+    stripCanvas.width = frameW * totalCols;
+    stripCanvas.height = frameH;
+    const ctx = stripCanvas.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, stripCanvas.width, stripCanvas.height);
 
-  const sy = Math.min(
-    source.height - frameH,
-    Math.max(0, rowIndex * cellH + topTrim + 1)
-  );
-
-  for (let col = 0; col < totalCols; col++) {
-    const sx = Math.min(
-      source.width - frameW,
-      Math.max(0, col * cellW + sideTrim)
+    const sy = Math.min(
+      source.height - frameH,
+      Math.max(0, rowIndex * cellH + topTrim + 1)
     );
-    const dx = col * frameW;
-    ctx.drawImage(source, sx, sy, frameW, frameH, dx, 0, frameW, frameH);
+
+    for (let col = 0; col < totalCols; col++) {
+      const sx = Math.min(
+        source.width - frameW,
+        Math.max(0, col * cellW + sideTrim)
+      );
+      const dx = col * frameW;
+      ctx.drawImage(source, sx, sy, frameW, frameH, dx, 0, frameW, frameH);
+    }
+
+    this.textures.addSpriteSheet(targetKey, stripCanvas, {
+      frameWidth: frameW,
+      frameHeight: frameH,
+      margin: 0,
+      spacing: 0
+    });
   }
 
-  this.textures.addSpriteSheet(targetKey, stripCanvas, {
-    frameWidth: frameW,
-    frameHeight: frameH,
-    margin: 0,
-    spacing: 0
-  });
-}
-  
   buildProceduralDetails() {
     const g = this.make.graphics({ x: 0, y: 0, add: false });
 
@@ -2392,6 +2392,7 @@ class LevelPlayScene extends Phaser.Scene {
     this.player.body.setSize(w * 0.36, boxH);
     this.player.body.setOffset(w * 0.32, offsetY);
   }
+
   createPauseButtonAndModal() {
     const cx = GAME_WIDTH / 2;
     const cy = GAME_HEIGHT / 2;
@@ -2602,13 +2603,51 @@ class LevelPlayScene extends Phaser.Scene {
     if (!this.waterGraphics || !this.waterZones) return;
     this.waterGraphics.clear();
     this.waterZones.forEach(z => {
-      this.waterGraphics.fillStyle(0x0077b6, 0.56);
-      this.waterGraphics.fillRect(z.x, z.y, z.width, z.height);
+      // Dégradé de profondeur en 3 strates lumineuses
+      const topH = Math.min(26, z.height * 0.26);
+      const midH = Math.min(44, z.height * 0.42);
+      this.waterGraphics.fillStyle(0x0096c7, 0.48);
+      this.waterGraphics.fillRect(z.x, z.y, z.width, topH);
+      this.waterGraphics.fillStyle(0x0077b6, 0.58);
+      this.waterGraphics.fillRect(z.x, z.y + topH, z.width, midH);
+      this.waterGraphics.fillStyle(0x023e8a, 0.72);
+      this.waterGraphics.fillRect(z.x, z.y + topH + midH, z.width, Math.max(0, z.height - topH - midH));
 
-      this.waterGraphics.fillStyle(0x72efdd, 0.9);
-      for (let wx = z.x + 2; wx < z.x + z.width - 14; wx += 16) {
-        const waveY = z.y + Math.sin(time * 0.005 + wx * 0.05) * 2;
-        this.waterGraphics.fillRect(wx, waveY, 12, 3);
+      // Rayons lumineux diagonaux doux dans l'eau
+      this.waterGraphics.fillStyle(0x90e0ef, 0.11);
+      for (let rx = z.x + 28; rx < z.x + z.width - 40; rx += 96) {
+        const sway = Math.sin(time * 0.0018 + rx * 0.02) * 8;
+        this.waterGraphics.fillTriangle(
+          rx, z.y + 4,
+          rx + 26, z.y + 4,
+          rx + 44 + sway, z.y + z.height - 6
+        );
+      }
+
+      // Petits galets cristallins au fond du bassin
+      for (let gx = z.x + 14; gx < z.x + z.width - 14; gx += 38) {
+        this.waterGraphics.fillStyle(0x1d3557, 0.85);
+        this.waterGraphics.fillEllipse(gx, z.y + z.height - 5, 16, 6);
+        this.waterGraphics.fillStyle(0x48cae4, 0.35);
+        this.waterGraphics.fillEllipse(gx + 12, z.y + z.height - 4, 10, 4);
+      }
+
+      // Petites bulles montantes animées
+      this.waterGraphics.fillStyle(0xcaf0f8, 0.55);
+      for (let bx = z.x + 24; bx < z.x + z.width - 24; bx += 64) {
+        const progress = ((time * 0.035 + bx * 1.7) % Math.max(24, z.height - 14));
+        const by = z.y + z.height - 10 - progress;
+        const driftX = bx + Math.sin(time * 0.004 + bx) * 4;
+        this.waterGraphics.fillCircle(driftX, by, 2.2);
+      }
+
+      // Écume et vaguelettes à la surface
+      for (let wx = z.x + 2; wx < z.x + z.width - 14; wx += 14) {
+        const waveY = z.y + Math.sin(time * 0.005 + wx * 0.055) * 2.2;
+        this.waterGraphics.fillStyle(0x48cae4, 0.75);
+        this.waterGraphics.fillRect(wx, waveY + 2, 12, 3);
+        this.waterGraphics.fillStyle(0xcaf0f8, 0.95);
+        this.waterGraphics.fillRect(wx + 1, waveY, 10, 2);
       }
     });
   }
@@ -3459,8 +3498,11 @@ class LevelPlayScene extends Phaser.Scene {
     const right = controls.right || this.cursors.right.isDown;
     const upHeld = controls.up || this.cursors.up.isDown;
 
-    const onLadder = this.ladderZone && this.ladderZone.contains(this.player.x, this.player.y + 10);
-    if (onLadder && this.climbCooldown <= 0 && (upHeld || controls.down || controls.jumpJustPressed)) {
+    const onLadder = this.ladderZone && this.ladderZone.contains(this.player.x, this.player.y + 8);
+    const wantsClimbUp = upHeld || controls.jumpJustPressed;
+    const wantsClimbDown = controls.down || (this.cursors && this.cursors.down.isDown);
+
+    if (onLadder && this.climbCooldown <= 0 && (wantsClimbUp || wantsClimbDown)) {
       this.isClimbing = true;
     } else if (!onLadder) {
       this.isClimbing = false;
@@ -3484,27 +3526,45 @@ class LevelPlayScene extends Phaser.Scene {
       this.player.setVelocityX(0);
       this.player.setFlipX(false);
 
-      if (upHeld || controls.jumpJustPressed) {
-        this.player.setVelocityY(-185);
+      // Aligne doucement le héros bien au centre des barreaux de l'échelle
+      if (typeof this.ladderCenterX === 'number') {
+        const diffX = this.ladderCenterX - this.player.x;
+        if (Math.abs(diffX) > 1) {
+          this.player.x += diffX * 0.35;
+        } else {
+          this.player.x = this.ladderCenterX;
+        }
+      }
+
+      if (wantsClimbUp) {
+        this.player.setVelocityY(-195);
         isMoving = true;
         if (Math.random() < 0.14) sfx.climb();
-      } else if (controls.down) {
-        this.player.setVelocityY(185);
+      } else if (wantsClimbDown) {
+        this.player.setVelocityY(195);
         isMoving = true;
       } else {
         this.player.setVelocityY(0);
       }
 
-      if (this.player.y <= this.floorY - 126) {
+      const topExit = this.ladderTopExit || { x: (this.ladderCenterX || this.player.x) + 46, y: this.floorY - 164 };
+      const topThreshold = typeof this.ladderTopY === 'number' ? this.ladderTopY : (this.floorY - 126);
+
+      if (this.player.y <= topThreshold) {
         this.isClimbing = false;
-        this.climbCooldown = 400;
+        this.climbCooldown = 420;
         this.player.body.setGravityY(0);
-        this.player.setPosition(6240, this.floorY - 164);
+        this.player.setPosition(topExit.x, topExit.y);
         this.player.setVelocity(0, 0);
         isMoving = false;
-      } else if (left && this.player.body.blocked.down) {
+      } else if (wantsClimbDown && this.player.body.blocked.down) {
         this.isClimbing = false;
         this.climbCooldown = 300;
+        this.player.body.setGravityY(0);
+        this.player.setVelocityY(0);
+      } else if ((left || right) && !wantsClimbUp && !wantsClimbDown) {
+        this.isClimbing = false;
+        this.climbCooldown = 280;
         this.player.body.setGravityY(0);
         this.player.setVelocityY(0);
       }
@@ -3685,7 +3745,7 @@ class VictoryScene extends Phaser.Scene {
   drawBackdrop(lvl, cx, cy) {
     this.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x090617);
 
-    const candidates = [lvl.victoryBgKey, 'arene_bg', 'terraria_bg', 'fond_grotte'].filter(Boolean);
+    const candidates = [lvl.victoryBgKey, 'fond_grotte'].filter(Boolean);
     const chosenBg = candidates.find(k => this.textures.exists(k) && this.textures.get(k).key !== '__MISSING');
 
     if (chosenBg) {

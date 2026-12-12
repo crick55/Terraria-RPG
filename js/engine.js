@@ -1494,80 +1494,77 @@ class CutsceneScene extends Phaser.Scene {
     this.isMobile = detectMobileDevice(this);
 
     this.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x06040f);
-    this.slideImage = this.add.image(cx, cy - 28, 'fond_grotte').setAlpha(0);
+    this.slideImage = this.add.image(cx, cy, 'fond_grotte').setAlpha(0);
 
-    const topVignette = this.add.rectangle(cx, 26, GAME_WIDTH, 52, 0x06040f, 0.45);
-    const botVignette = this.add.rectangle(cx, GAME_HEIGHT - 74, GAME_WIDTH, 148, 0x06040f, 0.55);
-    topVignette.setDepth(5);
-    botVignette.setDepth(5);
-
-    this.chapterTag = makeHDPanel(this, 168, 28, 308, 34, {
+    this.chapterTag = makeHDPanel(this, 168, 26, 308, 32, {
       topColor: '#1a113b',
       bottomColor: '#0b071a',
       borderColor: '#72efdd',
       borderWidth: 1.8,
       radius: 9,
-      alpha: 0.90
+      alpha: 0.88
     }).setDepth(15);
 
-    this.chapterText = makeSharpText(this, 168, 28, '', {
-      fontSize: '13px',
+    this.chapterText = makeSharpText(this, 168, 26, '', {
+      fontSize: '12.5px',
       fontStyle: 'bold',
       color: '#72efdd'
     }).setOrigin(0.5).setDepth(16);
 
-    const { bg: skipBtn, txt: skipTxt } = makeHDButton(this, GAME_WIDTH - 78, 28, 132, 34, 'PASSER ▶▶', {
+    const { bg: skipBtn, txt: skipTxt } = makeHDButton(this, GAME_WIDTH - 78, 26, 132, 32, 'PASSER ▶▶', {
       topColor: '#2a1b54',
       bottomColor: '#150d2e',
       borderColor: '#c4b0ff',
       borderWidth: 1.8,
-      fontSize: '12.5px',
+      fontSize: '12px',
       radius: 9,
-      alpha: 0.92
+      alpha: 0.88
     });
     skipBtn.setDepth(20);
     skipTxt.setDepth(21);
 
-    const boxY = GAME_HEIGHT - 76;
+    // Boîte de dialogue compacte (96 px de haut) et semi-transparente collée en bas
+    const boxY = GAME_HEIGHT - 54;
     this.dialogueBox = this.add.container(cx, boxY).setDepth(18);
 
-    const dBg = makeHDPanel(this, 0, 0, 810, 128, {
+    const dBg = makeHDPanel(this, 0, 0, 826, 96, {
       topColor: '#191138',
       bottomColor: '#0b071a',
       borderColor: '#ffbe0b',
-      borderWidth: 2.5,
-      radius: 15,
-      alpha: 0.96
+      borderWidth: 2,
+      radius: 13,
+      alpha: 0.84
     }).setInteractive({ useHandCursor: true });
 
-    const pBg = makeHDPanel(this, -348, 0, 82, 82, {
+    const pBg = makeHDPanel(this, -364, 0, 68, 68, {
       topColor: '#251c4f',
       bottomColor: '#120d29',
       borderColor: '#72efdd',
-      borderWidth: 2,
-      radius: 12,
+      borderWidth: 1.8,
+      radius: 10,
+      alpha: 0.94,
       gloss: false
     });
 
-    this.dPortrait = fitSpriteHeight(this.add.sprite(-348, 0, 'portraits', 0), 68);
+    this.dPortrait = fitSpriteHeight(this.add.sprite(-364, 0, 'portraits', 0), 56);
 
-    this.dSpeaker = makeSharpText(this, -292, -49, '', {
-      fontSize: '16.5px',
+    this.dSpeaker = makeSharpText(this, -318, -36, '', {
+      fontSize: '14.5px',
       fontStyle: 'bold',
       color: '#ffd166'
     });
 
-    this.dText = makeSharpText(this, -292, -23, '', {
-      fontSize: '15px',
+    this.dText = makeSharpText(this, -318, -16, '', {
+      fontSize: '13.5px',
       fontStyle: 'bold',
       color: '#ffffff',
-      lineSpacing: 5,
-      wordWrap: { width: 670 }
+      lineSpacing: 3,
+      wordWrap: { width: 705 }
     });
 
-    const nextHint = this.isMobile ? '[Touchez pour continuer ▶]' : '[Clic / ESPACE / × ▶]';
-    this.dNext = makeSharpText(this, 386, 47, nextHint, {
-      fontSize: '13px',
+    const nextHint = this.isMobile ? '[Touchez ▶]' : '[Clic / ESPACE / × ▶]';
+    this.dNext = makeSharpText(this, 398, 34, nextHint, {
+      fontSize: '11.5px',
       fontStyle: 'bold',
       color: '#72efdd'
     }).setOrigin(1, 0.5);
@@ -1598,7 +1595,7 @@ class CutsceneScene extends Phaser.Scene {
     skipBtn.on('pointerup', skipAll);
 
     this.input.on('pointerup', (pointer) => {
-      if (pointer.y > 54) {
+      if (pointer.y > 50) {
         advance();
       }
     });
@@ -1635,15 +1632,15 @@ class CutsceneScene extends Phaser.Scene {
     if (resolvedKey) {
       this.dPortrait.setVisible(true);
       this.dPortrait.setTexture(resolvedKey);
-      fitSpriteHeight(this.dPortrait, 68);
+      fitSpriteHeight(this.dPortrait, 56);
     } else if (line.portraitFrame !== undefined && this.textures.exists('portraits')) {
       this.dPortrait.setVisible(true);
       this.dPortrait.setTexture('portraits', line.portraitFrame);
-      fitSpriteHeight(this.dPortrait, 68);
+      fitSpriteHeight(this.dPortrait, 56);
     } else {
       this.dPortrait.setVisible(true);
       this.dPortrait.setTexture('sparkle');
-      this.dPortrait.setDisplaySize(34, 34);
+      this.dPortrait.setDisplaySize(30, 30);
     }
   }
 
@@ -1660,7 +1657,7 @@ class CutsceneScene extends Phaser.Scene {
 
     const applySlideVisuals = () => {
       const cx = GAME_WIDTH / 2;
-      const imgCenterY = GAME_HEIGHT / 2 - 38;
+      const cy = GAME_HEIGHT / 2;
 
       const hasValidImg = slide.imageKey &&
         this.textures.exists(slide.imageKey) &&
@@ -1668,13 +1665,12 @@ class CutsceneScene extends Phaser.Scene {
 
       const texKey = hasValidImg ? slide.imageKey : 'fond_grotte';
       this.slideImage.setTexture(texKey);
-      this.slideImage.setPosition(cx, imgCenterY);
+      this.slideImage.setPosition(cx, cy);
       this.slideImage.setAlpha(hasValidImg ? 1 : 0.45);
 
       if (this.slideImage.width > 0 && this.slideImage.height > 0) {
-        const targetH = GAME_HEIGHT - 110;
         const scaleX = GAME_WIDTH / this.slideImage.width;
-        const scaleY = targetH / this.slideImage.height;
+        const scaleY = GAME_HEIGHT / this.slideImage.height;
         const baseScale = Math.max(scaleX, scaleY);
         this.tweens.killTweensOf(this.slideImage);
         this.slideImage.setScale(baseScale);
@@ -3361,7 +3357,7 @@ class VictoryScene extends Phaser.Scene {
       wordWrap: { width: 736 }
     }).setOrigin(0.5);
 
-    // 3. LES 3 HÉROS EN POSE VICTOIRE AU CENTRE (sans passerelle en dessous)
+    // 3. LES 3 HÉROS EN POSE VICTOIRE AU CENTRE
     const stageY = 326;
     const galPose = this.getVictoryPose('galathea');
     const timPose = this.getVictoryPose('timio');

@@ -805,7 +805,8 @@ function createTrainingGuard(scene, spawnX, speed, hp, soldierKey = 'recrue') {
   const texKey = scene.textures.exists(soldierKey) ? soldierKey : 'brutus';
   const targetH = 116;
 
-  const spawnY = scene.floorY - targetH * 0.46;
+  // Fait apparaître le soldat un peu plus haut au-dessus du sol
+  const spawnY = scene.floorY - targetH * 0.65;
   const guard = st.enemies.create(spawnX, spawnY, texKey, 0);
   fitSpriteHeight(guard, targetH);
 
@@ -813,8 +814,13 @@ function createTrainingGuard(scene, spawnX, speed, hp, soldierKey = 'recrue') {
   const rawH = Math.max(32, guard.height);
   if (guard.body) {
     // Hitbox ajustée pour que les semelles des soldats reposent exactement sur floorY
-    guard.body.setSize(rawW * 0.34, rawH * 0.80);
-    guard.body.setOffset(rawW * 0.33, rawH * 0.04);
+    const boxW = rawW * 0.34;
+    const boxH = rawH * 0.78;
+    const offsetX = (rawW - boxW) * 0.5;
+    const offsetY = rawH * 0.22;
+
+    guard.body.setSize(boxW, boxH);
+    guard.body.setOffset(offsetX, offsetY);
     guard.body.setGravityY(0);
   }
 

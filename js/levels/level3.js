@@ -64,7 +64,7 @@ registerLevel({
           text: "Je vous présente Griffin ! Experte en magie et en survie, elle connaît presque tous les secrets de Terraria. Je vous laisse entre ses mains. Une fois que vous vous serez familiarisés avec vos armes, vous pourrez partir en quête des codex. À très vite !"
         },
         {
-          speaker: 'NARRATION',
+          speaker: '',
           color: '#d8cbff',
           text: "Émerveillés par tous les objets posés dans la pièce, Galathéa touche un livre, qui lui souffle de la suie au visage. Ses amis se retiennent de rire."
         },
@@ -89,11 +89,11 @@ registerLevel({
       ]
     },
     {
-      title: 'LA SALLE DES RELIQUES — GRIFFIN, ISEULT & CATALINA',
+      title: 'LA SALLE DES RELIQUES',
       imageKey: 'cine_armes',
       lines: [
         {
-          speaker: 'NARRATION',
+          speaker: '',
           color: '#d8cbff',
           text: "Conduits dans une salle encore plus belle par Griffin, ils rejoignent deux autres jeunes femmes. Griffin s'avance vers Galathéa, Iseult vers Célès et Catalina rejoint Timio."
         },
@@ -140,7 +140,7 @@ registerLevel({
           text: "Ah d'accord, ça me va du coup... vu que j'ai pas trop le choix... mais ça a l'air sympa cette petite pierre blanche."
         },
         {
-          speaker: 'NARRATION',
+          speaker: '',
           color: '#d8cbff',
           text: "Catalina pose la pierre sur le front de Timio : une lumière bleue et blanche envahit la pièce, puis la pierre disparaît de sa main."
         },
@@ -1240,7 +1240,7 @@ function openHeroSelectionModal(scene) {
   // Navigation manette PS5 (DualSense) : Stick gauche, Croix directionnelle et Bouton Croix (buttons[0])
   let prevLeft = false;
   let prevRight = false;
-  let prevConfirm = true; // Évite de déclencher immédiatement avec le bouton maintenu depuis la cinématique
+  let prevConfirm = true;
 
   const pollTimer = scene.time.addEvent({
     delay: 30,
@@ -1268,9 +1268,9 @@ function openHeroSelectionModal(scene) {
       const leftNow = dpadLeft || axisX < -0.55;
       const rightNow = dpadRight || axisX > 0.55;
       const confirmNow = !!(
-        (pad.buttons[0] && pad.buttons[0].pressed) || // Croix (×)
-        (pad.buttons[2] && pad.buttons[2].pressed) || // Carré (□)
-        (pad.buttons[9] && pad.buttons[9].pressed)    // Options
+        (pad.buttons[0] && pad.buttons[0].pressed) ||
+        (pad.buttons[2] && pad.buttons[2].pressed) ||
+        (pad.buttons[9] && pad.buttons[9].pressed)
       );
 
       if (leftNow && !prevLeft) {

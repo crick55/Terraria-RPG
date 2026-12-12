@@ -23,6 +23,7 @@ registerLevel({
   noCameraFollow: true,
   customMovement: true,
   showProgressBar: true,
+  victoryBgKey: 'terraria_bg',
   progressIcons: { start: 'hud_mini_ladybug', end: 'hud_mini_palace' },
 
   intro: {

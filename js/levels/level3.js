@@ -10,7 +10,7 @@ registerLevel({
   hudTitle: 'TIMIO — Niv.3',
   initialHero: 'timio',
   initialPortrait: 0,
-  initialObjective: 'Choisis ton héros puis repousse les 6 vagues de soldats !',
+  initialObjective: 'Choisis ton héros puis repousse les 9 vagues de soldats !',
   maxLives: 3,
   worldWidth: 854,
   worldHeight: 480,
@@ -21,7 +21,7 @@ registerLevel({
 
   intro: {
     header: 'NIVEAU 3 : LA SALLE D\'ENTRAÎNEMENT',
-    text: "Le Grand Maître t'invite à rejoindre l'arène d'entraînement du palais.\nChoisis le héros de ton choix et affronte 6 vagues de soldats de plus en plus coriaces pour éprouver tes nouvelles armes !",
+    text: "Le Grand Maître t'invite à rejoindre l'arène d'entraînement du palais.\nChoisis le héros de ton choix et affronte 9 vagues de soldats de plus en plus coriaces pour éprouver tes nouvelles armes !",
     enterLabel: '▶ REJOINDRE L\'ARÈNE'
   },
 
@@ -193,11 +193,11 @@ registerLevel({
     st.selectedHero = null;
     st.heroChosen = false;
     st.waveIndex = 0;
-    st.totalWaves = 6;
+    st.totalWaves = 9;
     st.pendingSpawns = 0;
     st.waveCleared = false;
     st.victoryTriggered = false;
-    st.heartDropped = false;
+    st.heartDropsDone = {};
     st.bonusHeart = null;
     st.lastFullHeartHint = 0;
     st.lastAttackTime = 0;
@@ -229,22 +229,22 @@ registerLevel({
 
     const st = scene.levelState;
 
-    // Chaîne articulée fine partant de la main avec pointe effilée unique à rubis
+    // Chaîne articulée fine partant de la main avec pointe effilée unique à rubis (portée réduite de 1/4 : 126 px)
     if (st.chainGraphics || st.chainTipSprite) {
       if (st.activeChainAnimUntil && time < st.activeChainAnimUntil) {
         const dir = st.chainDir || (scene.player.flipX ? -1 : 1);
-        const reach = st.chainReach || 168;
+        const reach = st.chainReach || 126;
         const handX = scene.player.x + dir * (scene.player.body.width * 0.45);
         const handY = scene.player.body.bottom - 36;
 
-        const totalDuration = 185;
+        const totalDuration = 175;
         const remaining = Math.max(0, st.activeChainAnimUntil - time);
         const progress = 1 - Math.min(1, remaining / totalDuration);
         const currentReach = reach * Math.min(1, progress * 1.45);
-        const whipAmp = Math.sin(progress * Math.PI) * 8;
+        const whipAmp = Math.sin(progress * Math.PI) * 6;
 
         const tipX = handX + dir * currentReach;
-        const tipY = handY - Math.sin(progress * Math.PI) * 4;
+        const tipY = handY - Math.sin(progress * Math.PI) * 3;
 
         drawFineChain(scene, st.chainGraphics, handX, handY, tipX, tipY, whipAmp);
 
@@ -290,10 +290,10 @@ registerLevel({
       st.enemies.getChildren().forEach((enemy) => {
         if (!enemy.active) return;
 
-        // Sécurité anti-passage sous le sol de l'arène
-        if (enemy.body && enemy.body.bottom > scene.floorY + 2) {
+        // Sécurité anti-passage sous le sol de l'arène (légèrement abaissée pour bien poser les bottes)
+        if (enemy.body && enemy.body.bottom > scene.floorY + 8) {
           const offsetFromBottom = enemy.body.bottom - enemy.y;
-          enemy.setY(scene.floorY - offsetFromBottom);
+          enemy.setY(scene.floorY + 6 - offsetFromBottom);
           if (enemy.body.velocity.y > 0) {
             enemy.setVelocityY(0);
           }
@@ -321,7 +321,7 @@ registerLevel({
         }
 
         const dx = scene.player.x - enemy.x;
-        const moveSpeed = enemy.getData('speed') || 78;
+        const moveSpeed = enemy.getData('speed') || 84;
         if (Math.abs(dx) > 12) {
           enemy.setVelocityX(dx > 0 ? moveSpeed : -moveSpeed);
           enemy.setFlipX(dx < 0);
@@ -365,16 +365,17 @@ registerLevel({
       const finishedWave = st.waveIndex;
       st.waveIndex++;
 
-      // Entre la vague 2 et la vague 3 : un cœur tombe du ciel sur une des deux plateformes !
-      if (finishedWave === 2 && !st.heartDropped) {
-        st.heartDropped = true;
+      // Un cœur bonus tombe du ciel après la vague 2 et après la vague 5 (s'il n'y en a pas déjà un en attente)
+      const isHeartBreak = (finishedWave === 2 || finishedWave === 5) && !st.heartDropsDone[finishedWave];
+      if (isHeartBreak) {
+        st.heartDropsDone[finishedWave] = true;
         spawnBonusHeartOnPlatform(scene);
-        scene.objectiveText.setText("Vague 2/6 terminée ! Un cœur de vie est tombé sur une plateforme !");
+        scene.objectiveText.setText(`Vague ${finishedWave}/${st.totalWaves} terminée ! Un cœur de vie est tombé sur une plateforme !`);
       } else {
         scene.objectiveText.setText(`Vague ${finishedWave}/${st.totalWaves} terminée ! Prépare-toi pour la vague ${st.waveIndex}...`);
       }
 
-      const pauseDelay = finishedWave === 2 ? 2200 : 1200;
+      const pauseDelay = isHeartBreak ? 2200 : 1200;
       const nextWaveTimer = scene.time.delayedCall(pauseDelay, () => {
         if (!scene.sys || !scene.sys.isActive() || scene.isGameOver) return;
         spawnTrainingWave(scene, st.waveIndex);
@@ -396,17 +397,16 @@ registerLevel({
 
   victory: {
     title: 'ENTRAÎNEMENT RÉUSSI !',
-    text: "Tu as repoussé les 6 vagues d'entraînement du palais.\nLe trio est prêt pour la quête des 4 fragments du Codex !",
+    text: "Tu as repoussé les 9 vagues d'entraînement du palais.\nLe trio est prêt pour la quête des 4 fragments du Codex !",
     replayLabel: '↺ REJOUER L\'ARÈNE'
   }
 });
 
-// --- Cœur bonus tombant du ciel entre la vague 2 et la vague 3 ---
+// --- Cœur bonus tombant du ciel entre deux vagues ---
 function spawnBonusHeartOnPlatform(scene) {
   const st = scene.levelState;
   if (st.bonusHeart && st.bonusHeart.active) return;
 
-  // Choisit aléatoirement le centre de la plateforme de gauche (182) ou de droite (672)
   const targetX = Phaser.Math.RND.pick([182, 672]);
   const heart = scene.physics.add.sprite(targetX, -20, 'heart_full');
   heart.setScale(0.45);
@@ -419,7 +419,6 @@ function spawnBonusHeartOnPlatform(scene) {
     heart.body.setDragX(40);
   }
 
-  // Rebond sur les plateformes surélevées (et sécurité sur le sol principal)
   scene.physics.add.collider(heart, st.heartPlatforms, () => {
     if (!heart.getData('landedOnce')) {
       heart.setData('landedOnce', true);
@@ -428,7 +427,6 @@ function spawnBonusHeartOnPlatform(scene) {
   });
   scene.physics.add.collider(heart, st.enemyGround);
 
-  // Petite pulsation lumineuse continue pour bien le repérer
   scene.tweens.add({
     targets: heart,
     scaleX: 0.52,
@@ -452,7 +450,6 @@ function spawnBonusHeartOnPlatform(scene) {
       return;
     }
 
-    // Restaure 1 vie et met à jour l'affichage du HUD via updateHeartsUI()
     const gainedIndex = scene.lives;
     scene.lives = Math.min(scene.maxLives, scene.lives + 1);
     scene.updateHeartsUI(gainedIndex);
@@ -644,7 +641,7 @@ function drawFineChain(scene, gfx, x0, y0, x1, y1, whipAmp) {
   const totalLen = Math.hypot(x1 - x0, y1 - y0);
   if (totalLen < 6) return;
 
-  const links = 18;
+  const links = 14;
   for (let i = 0; i < links; i++) {
     const tA = i / links;
     const tB = (i + 1) / links;
@@ -806,17 +803,17 @@ function selectHeroAndStartTraining(scene, choice) {
 function createTrainingGuard(scene, spawnX, speed, hp, soldierKey = 'recrue') {
   const st = scene.levelState;
   const texKey = scene.textures.exists(soldierKey) ? soldierKey : 'brutus';
-  const targetH = 114;
+  const targetH = 102;
 
-  const spawnY = scene.floorY - targetH * 0.52;
+  const spawnY = scene.floorY - targetH * 0.44;
   const guard = st.enemies.create(spawnX, spawnY, texKey, 0);
   fitSpriteHeight(guard, targetH);
 
   const rawW = Math.max(24, guard.width);
   const rawH = Math.max(32, guard.height);
   if (guard.body) {
-    guard.body.setSize(rawW * 0.34, rawH * 0.90);
-    guard.body.setOffset(rawW * 0.33, rawH * 0.10);
+    guard.body.setSize(rawW * 0.34, rawH * 0.84);
+    guard.body.setOffset(rawW * 0.33, rawH * 0.08);
     guard.body.setGravityY(0);
   }
 
@@ -839,56 +836,86 @@ function spawnTrainingWave(scene, waveNum) {
   // Points de vie : recrue = 3, spearman = 4, heavy_guard = 5, royal_guard = 6
   const wavesConfig = {
     1: {
-      label: "Vague 1/6 — Échauffement : repousse les recrues !",
+      label: "Vague 1/9 — Échauffement : repousse les recrues !",
       spawns: [
-        { delay: 0, x: leftX, speed: 76, hp: 3, key: 'recrue' },
-        { delay: 1700, x: rightX, speed: 80, hp: 3, key: 'recrue' }
+        { delay: 0, x: leftX, speed: 84, hp: 3, key: 'recrue' },
+        { delay: 1400, x: rightX, speed: 88, hp: 3, key: 'recrue' },
+        { delay: 2700, x: leftX, speed: 88, hp: 3, key: 'recrue' }
       ]
     },
     2: {
-      label: "Vague 2/6 — Les lanciers entrent dans l'arène !",
+      label: "Vague 2/9 — Les lanciers entrent dans l'arène !",
       spawns: [
-        { delay: 0, x: rightX, speed: 88, hp: 4, key: 'spearman' },
-        { delay: 1600, x: leftX, speed: 82, hp: 3, key: 'recrue' },
-        { delay: 3200, x: leftX, speed: 90, hp: 4, key: 'spearman' }
+        { delay: 0, x: rightX, speed: 94, hp: 4, key: 'spearman' },
+        { delay: 1350, x: leftX, speed: 88, hp: 3, key: 'recrue' },
+        { delay: 2600, x: leftX, speed: 96, hp: 4, key: 'spearman' }
       ]
     },
     3: {
-      label: "Vague 3/6 — Attention à la garde lourde !",
+      label: "Vague 3/9 — Attention à la garde lourde !",
       spawns: [
-        { delay: 0, x: leftX, speed: 62, hp: 5, key: 'heavy_guard' },
-        { delay: 1800, x: rightX, speed: 80, hp: 3, key: 'recrue' },
-        { delay: 3400, x: rightX, speed: 84, hp: 3, key: 'recrue' }
+        { delay: 0, x: leftX, speed: 68, hp: 5, key: 'heavy_guard' },
+        { delay: 1400, x: rightX, speed: 94, hp: 4, key: 'spearman' },
+        { delay: 2700, x: rightX, speed: 88, hp: 3, key: 'recrue' }
       ]
     },
     4: {
-      label: "Vague 4/6 — La garde royale passe à l'offensive !",
+      label: "Vague 4/9 — La garde royale passe à l'offensive !",
       spawns: [
-        { delay: 0, x: rightX, speed: 92, hp: 6, key: 'royal_guard' },
-        { delay: 2000, x: leftX, speed: 88, hp: 4, key: 'spearman' },
-        { delay: 3800, x: rightX, speed: 90, hp: 4, key: 'spearman' }
+        { delay: 0, x: rightX, speed: 98, hp: 6, key: 'royal_guard' },
+        { delay: 1500, x: leftX, speed: 94, hp: 4, key: 'spearman' },
+        { delay: 2900, x: rightX, speed: 96, hp: 4, key: 'spearman' }
       ]
     },
     5: {
-      label: "Vague 5/6 — Assaut combiné des gardes d'élite !",
+      label: "Vague 5/9 — Double percée des régiments !",
       spawns: [
-        { delay: 0, x: leftX, speed: 64, hp: 5, key: 'heavy_guard' },
-        { delay: 2200, x: rightX, speed: 94, hp: 6, key: 'royal_guard' },
-        { delay: 4200, x: leftX, speed: 90, hp: 4, key: 'spearman' }
+        { delay: 0, x: leftX, speed: 90, hp: 3, key: 'recrue' },
+        { delay: 450, x: rightX, speed: 96, hp: 4, key: 'spearman' },
+        { delay: 1850, x: leftX, speed: 70, hp: 5, key: 'heavy_guard' },
+        { delay: 3200, x: rightX, speed: 98, hp: 4, key: 'spearman' }
       ]
     },
     6: {
-      label: "Vague 6/6 — Épreuve finale : tous les régiments !",
+      label: "Vague 6/9 — Assaut combiné des gardes d'élite !",
       spawns: [
-        { delay: 0, x: leftX, speed: 82, hp: 3, key: 'recrue' },
-        { delay: 1500, x: rightX, speed: 90, hp: 4, key: 'spearman' },
-        { delay: 3200, x: leftX, speed: 66, hp: 5, key: 'heavy_guard' },
-        { delay: 5000, x: rightX, speed: 96, hp: 6, key: 'royal_guard' }
+        { delay: 0, x: leftX, speed: 70, hp: 5, key: 'heavy_guard' },
+        { delay: 1550, x: rightX, speed: 100, hp: 6, key: 'royal_guard' },
+        { delay: 3000, x: leftX, speed: 96, hp: 4, key: 'spearman' },
+        { delay: 4200, x: rightX, speed: 92, hp: 3, key: 'recrue' }
+      ]
+    },
+    7: {
+      label: "Vague 7/9 — Encerclement de la garde royale !",
+      spawns: [
+        { delay: 0, x: rightX, speed: 100, hp: 6, key: 'royal_guard' },
+        { delay: 600, x: leftX, speed: 96, hp: 4, key: 'spearman' },
+        { delay: 2100, x: leftX, speed: 100, hp: 6, key: 'royal_guard' },
+        { delay: 3400, x: rightX, speed: 98, hp: 4, key: 'spearman' }
+      ]
+    },
+    8: {
+      label: "Vague 8/9 — Mur d'acier : double garde lourde !",
+      spawns: [
+        { delay: 0, x: leftX, speed: 72, hp: 5, key: 'heavy_guard' },
+        { delay: 1300, x: rightX, speed: 72, hp: 5, key: 'heavy_guard' },
+        { delay: 2650, x: leftX, speed: 102, hp: 6, key: 'royal_guard' },
+        { delay: 3900, x: rightX, speed: 98, hp: 4, key: 'spearman' }
+      ]
+    },
+    9: {
+      label: "Vague 9/9 — Épreuve ultime : la garnison complète !",
+      spawns: [
+        { delay: 0, x: leftX, speed: 92, hp: 3, key: 'recrue' },
+        { delay: 450, x: rightX, speed: 98, hp: 4, key: 'spearman' },
+        { delay: 1800, x: leftX, speed: 74, hp: 5, key: 'heavy_guard' },
+        { delay: 3100, x: rightX, speed: 104, hp: 6, key: 'royal_guard' },
+        { delay: 4400, x: leftX, speed: 104, hp: 6, key: 'royal_guard' }
       ]
     }
   };
 
-  const currentWave = wavesConfig[waveNum] || wavesConfig[6];
+  const currentWave = wavesConfig[waveNum] || wavesConfig[9];
   scene.objectiveText.setText(currentWave.label);
   st.pendingSpawns = currentWave.spawns.length;
 
@@ -939,28 +966,28 @@ function performHeroAttack(scene) {
     return;
   }
 
-  // 2. Pointes à chaîne de Timio : chaîne fine allongée partant de la main + pointe effilée à rubis
+  // 2. Pointes à chaîne de Timio : réduite de 1/4 (126 px) avec pointe effilée à rubis
   if (st.selectedHero === 'timio') {
     sfx.throwShoe();
     clearChainVisual(scene);
 
-    const reach = 168;
-    const closeThreshold = 82;
+    const reach = 126;
+    const closeThreshold = 62;
     const handX = scene.player.x + dir * (scene.player.body.width * 0.45);
     const handY = scene.player.body.bottom - 36;
 
-    st.activeChainAnimUntil = now + 185;
+    st.activeChainAnimUntil = now + 175;
     st.chainDir = dir;
     st.chainReach = reach;
 
     st.chainGraphics = scene.add.graphics().setDepth(18);
     const tipTex = scene.textures.exists('chain_tip_ruby') ? 'chain_tip_ruby' : 'chain_tip';
     st.chainTipSprite = scene.add.image(handX + dir * reach, handY, tipTex)
-      .setScale(1.1)
+      .setScale(1.05)
       .setFlipX(dir < 0)
       .setDepth(19);
 
-    drawFineChain(scene, st.chainGraphics, handX, handY, handX + dir * reach, handY, 4);
+    drawFineChain(scene, st.chainGraphics, handX, handY, handX + dir * reach, handY, 3);
 
     const hitCenterX = handX + dir * (reach * 0.56);
 

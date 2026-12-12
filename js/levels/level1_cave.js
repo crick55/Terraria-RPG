@@ -36,7 +36,7 @@ registerLevel({
   },
 
   buildLevel(scene) {
-    // Texture escarpin rouge à talon aiguille pour Galathea (remplace l'ancien visuel)
+    // Texture escarpin rouge à talon aiguille pour Galathea
     const heelCanvas = document.createElement('canvas');
     heelCanvas.width = 24;
     heelCanvas.height = 18;
@@ -290,8 +290,6 @@ registerLevel({
   },
 
   onAfterPlayerCreate(scene) {
-    // Historique de déplacements du leader pour que les compagnons suivent fidèlement
-    scene.levelState.trailHistory = [];
     scene.levelState.followers = [];
 
     scene.levelState.celesNPC = fitSpriteHeight(
@@ -382,10 +380,10 @@ registerLevel({
   onRespawn(scene) {
     // Replace proprement les compagnons juste derrière le joueur au checkpoint
     if (scene.levelState.followers && scene.player) {
-      scene.levelState.trailHistory = [];
       scene.levelState.followers.forEach((f, idx) => {
         if (!f || !f.sprite) return;
-        f.sprite.setPosition(scene.player.x - (idx + 1) * 34, scene.player.y);
+        f.sprite.setPosition(scene.player.x - (idx + 1) * 28, scene.player.y);
+        if (f.sprite.body) f.sprite.setVelocity(0, 0);
         f.sprite.setFlipX(scene.player.flipX);
         f.sprite.anims.play(`${f.key}_idle`, true);
       });
@@ -453,10 +451,30 @@ registerLevel({
     const addFollower = (heroKey, startX, startY) => {
       if (!scene.levelState.followers) scene.levelState.followers = [];
       if (scene.levelState.followers.some(f => f.key === heroKey)) return;
+
       const sp = fitSpriteHeight(
-        scene.add.sprite(startX, startY, heroKey, 0).setDepth(9),
+        scene.physics.add.sprite(startX, startY, heroKey, 0).setDepth(9),
         HERO_TARGET_H
       );
+      sp.setCollideWorldBounds(true);
+
+      const w = Math.max(24, sp.width);
+      const h = Math.max(32, sp.height);
+      const footRatio = getSpriteFootRatio(scene, heroKey, 0);
+      const offsetY = h * 0.08;
+      const boxH = Math.max(20, h * footRatio - offsetY);
+      sp.body.setSize(w * 0.36, boxH);
+      sp.body.setOffset(w * 0.32, offsetY);
+
+      // Collisions avec le sol et les plateformes traversables
+      scene.physics.add.collider(sp, scene.platforms);
+      scene.physics.add.collider(sp, scene.oneWayPlatforms, null, (follower, plat) => {
+        if (!follower || !follower.body || !plat || !plat.body) return false;
+        const playerFarBelow = scene.player && (scene.player.body.top > plat.body.bottom + 18);
+        if (playerFarBelow) return false;
+        return follower.body.velocity.y >= 0 && follower.body.bottom <= plat.body.top + 10;
+      });
+
       scene.levelState.followers.push({ key: heroKey, sprite: sp });
     };
 
@@ -476,7 +494,6 @@ registerLevel({
         scene.player.setPosition(3090, scene.floorY - 60);
 
         addFollower('timio', timioOldX, timioOldY);
-        scene.levelState.trailHistory = [];
 
         scene.levelState.act2Fireflies.forEach(item => {
           item.bug.setVisible(true);
@@ -523,7 +540,6 @@ registerLevel({
         addFollower('celes', celesOldX, celesOldY);
         // Met Célès en 1re position derrière Galathea, et Timio juste derrière Célès
         scene.levelState.followers.sort((a, b) => (a.key === 'celes' ? -1 : 1));
-        scene.levelState.trailHistory = [];
 
         scene.setActionButtonVisible(true);
         scene.heroPortrait.setFrame(1);
@@ -553,47 +569,49 @@ registerLevel({
 
     // --- MISE À JOUR DES COMPAGNONS QUI SUIVENT LE PERSONNAGE ACTIF ---
     const followers = scene.levelState.followers || [];
-    if (followers.length > 0 && scene.player) {
-      const trail = scene.levelState.trailHistory;
-      const lastPt = trail[0];
-
-      // Enregistre la trace uniquement quand le personnage actif bouge
-      if (!lastPt || Math.hypot(scene.player.x - lastPt.x, scene.player.y - lastPt.y) >= 3) {
-        trail.unshift({
-          x: scene.player.x,
-          y: scene.player.y,
-          flipX: scene.player.flipX,
-          inAir: !scene.player.body.blocked.down && !scene.isClimbing
-        });
-        if (trail.length > 90) trail.pop();
-      }
+    if (followers.length > 0 && scene.player && scene.player.body) {
+      const playerMoving = Math.abs(scene.player.body.velocity.x) > 15;
+      const dir = scene.player.flipX ? -1 : 1;
 
       followers.forEach((f, idx) => {
-        if (!f || !f.sprite || !f.sprite.active) return;
-        const targetIndex = (idx + 1) * 11;
-        const sample = trail[Math.min(targetIndex, trail.length - 1)];
-        const fallbackX = scene.player.x - (scene.player.flipX ? -1 : 1) * (idx + 1) * 32;
-        const targetX = sample ? sample.x : fallbackX;
-        const targetY = sample ? sample.y : scene.player.y;
+        const sp = f && f.sprite;
+        if (!sp || !sp.active || !sp.body) return;
 
-        const dx = targetX - f.sprite.x;
-        const dy = targetY - f.sprite.y;
-        f.sprite.x += dx * 0.28;
-        f.sprite.y += dy * 0.34;
+        // Se rapproche un peu plus près quand le leader est arrêté pour tenir sur les petites plateformes
+        const spacing = playerMoving ? (idx + 1) * 34 : (idx + 1) * 24;
+        const targetX = scene.player.x - dir * spacing;
+        const dx = targetX - sp.x;
+        const dy = scene.player.y - sp.y;
 
-        if (Math.abs(dx) > 1.2) {
-          f.sprite.setFlipX(dx < 0);
-        } else if (sample) {
-          f.sprite.setFlipX(sample.flipX);
+        // Sécurité : si un compagnon reste bloqué loin derrière, il rejoint le leader dès que celui-ci est au sol
+        if (Math.hypot(scene.player.x - sp.x, dy) > 260 && scene.player.body.blocked.down && !scene.isClimbing) {
+          sp.setPosition(scene.player.x - dir * 24, scene.player.y - 4);
+          sp.setVelocity(0, 0);
+          return;
         }
 
-        const isMoving = Math.hypot(dx, dy) > 2.2;
-        if (sample && sample.inAir && Math.abs(dy) > 4) {
-          f.sprite.anims.play(`${f.key}_action`, true);
-        } else if (isMoving) {
-          f.sprite.anims.play(`${f.key}_run`, true);
+        // Déplacement horizontal fluide
+        if (Math.abs(dx) > 6) {
+          const speed = Math.min(250, Math.max(120, Math.abs(dx) * 5.5));
+          sp.setVelocityX(Math.sign(dx) * speed);
+          sp.setFlipX(dx < 0);
         } else {
-          f.sprite.anims.play(`${f.key}_idle`, true);
+          sp.setVelocityX(0);
+          sp.setFlipX(scene.player.flipX);
+        }
+
+        // Saut automatique si le leader est monté sur une plateforme plus haute ou à l'échelle
+        if (sp.body.blocked.down && dy < -34) {
+          sp.setVelocityY(-485);
+        }
+
+        // Animations synchronisées avec son état réel (sol / air / course)
+        if (!sp.body.blocked.down) {
+          sp.anims.play(`${f.key}_action`, true);
+        } else if (Math.abs(sp.body.velocity.x) > 12) {
+          sp.anims.play(`${f.key}_run`, true);
+        } else {
+          sp.anims.play(`${f.key}_idle`, true);
         }
       });
     }

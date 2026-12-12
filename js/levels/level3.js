@@ -47,7 +47,7 @@ registerLevel({
           speaker: 'LE GRAND MAÎTRE',
           portraitKey: 'grand_maitre',
           color: '#ffd166',
-          text: "Je sais que c'est la carte ancienne qui vous a menés ici. Mais malheureusement vous ne pouvez repartir. Icy, la reine d'Omega, nous a dérobé le Cristal d'Obsidienne et la séparé en 4 morceaux, 4 codex..."
+          text: "Je sais que c'est la carte ancienne qui vous a menés ici. Mais malheureusement vous ne pouvez repartir. Icy, la reine d'Omega, nous a dérobé le Cristal d'Obsidienne et l'a séparé en 4 morceaux, 4 codex..."
         },
         {
           speaker: 'LE GRAND MAÎTRE',

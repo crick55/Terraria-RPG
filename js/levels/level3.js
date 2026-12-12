@@ -755,54 +755,54 @@ function spawnTrainingWave(scene, waveNum) {
   const leftX = 56;
   const rightX = scene.worldWidth - 56;
 
-  // Plan de bataille complet sur 6 vagues avec tous les types de soldats
+  // Points de vie : recrue = 3, spearman = 4, heavy_guard = 5, royal_guard = 6
   const wavesConfig = {
     1: {
       label: "Vague 1/6 — Échauffement : repousse les recrues !",
       spawns: [
         { delay: 0, x: leftX, speed: 76, hp: 3, key: 'recrue' },
-        { delay: 1400, x: rightX, speed: 80, hp: 3, key: 'recrue' }
+        { delay: 1700, x: rightX, speed: 80, hp: 3, key: 'recrue' }
       ]
     },
     2: {
       label: "Vague 2/6 — Les lanciers entrent dans l'arène !",
       spawns: [
-        { delay: 0, x: rightX, speed: 92, hp: 4, key: 'spearman' },
-        { delay: 1100, x: leftX, speed: 84, hp: 3, key: 'recrue' },
-        { delay: 2300, x: leftX, speed: 96, hp: 4, key: 'spearman' }
+        { delay: 0, x: rightX, speed: 88, hp: 4, key: 'spearman' },
+        { delay: 1600, x: leftX, speed: 82, hp: 3, key: 'recrue' },
+        { delay: 3200, x: leftX, speed: 90, hp: 4, key: 'spearman' }
       ]
     },
     3: {
       label: "Vague 3/6 — Attention à la garde lourde !",
       spawns: [
-        { delay: 0, x: leftX, speed: 68, hp: 7, key: 'heavy_guard' },
-        { delay: 900, x: rightX, speed: 86, hp: 3, key: 'recrue' },
-        { delay: 2100, x: rightX, speed: 90, hp: 3, key: 'recrue' }
+        { delay: 0, x: leftX, speed: 62, hp: 5, key: 'heavy_guard' },
+        { delay: 1800, x: rightX, speed: 80, hp: 3, key: 'recrue' },
+        { delay: 3400, x: rightX, speed: 84, hp: 3, key: 'recrue' }
       ]
     },
     4: {
       label: "Vague 4/6 — La garde royale passe à l'offensive !",
       spawns: [
-        { delay: 0, x: rightX, speed: 106, hp: 5, key: 'royal_guard' },
-        { delay: 1000, x: leftX, speed: 96, hp: 4, key: 'spearman' },
-        { delay: 2200, x: rightX, speed: 98, hp: 4, key: 'spearman' }
+        { delay: 0, x: rightX, speed: 92, hp: 6, key: 'royal_guard' },
+        { delay: 2000, x: leftX, speed: 88, hp: 4, key: 'spearman' },
+        { delay: 3800, x: rightX, speed: 90, hp: 4, key: 'spearman' }
       ]
     },
     5: {
       label: "Vague 5/6 — Assaut combiné des gardes d'élite !",
       spawns: [
-        { delay: 0, x: leftX, speed: 72, hp: 7, key: 'heavy_guard' },
-        { delay: 800, x: rightX, speed: 108, hp: 5, key: 'royal_guard' },
-        { delay: 2200, x: leftX, speed: 100, hp: 4, key: 'spearman' }
+        { delay: 0, x: leftX, speed: 64, hp: 5, key: 'heavy_guard' },
+        { delay: 2200, x: rightX, speed: 94, hp: 6, key: 'royal_guard' },
+        { delay: 4200, x: leftX, speed: 90, hp: 4, key: 'spearman' }
       ]
     },
     6: {
       label: "Vague 6/6 — Épreuve finale : tous les régiments !",
       spawns: [
-        { delay: 0, x: leftX, speed: 92, hp: 3, key: 'recrue' },
-        { delay: 400, x: rightX, speed: 102, hp: 4, key: 'spearman' },
-        { delay: 1900, x: leftX, speed: 74, hp: 8, key: 'heavy_guard' },
-        { delay: 2600, x: rightX, speed: 112, hp: 6, key: 'royal_guard' }
+        { delay: 0, x: leftX, speed: 82, hp: 3, key: 'recrue' },
+        { delay: 1500, x: rightX, speed: 90, hp: 4, key: 'spearman' },
+        { delay: 3200, x: leftX, speed: 66, hp: 5, key: 'heavy_guard' },
+        { delay: 5000, x: rightX, speed: 96, hp: 6, key: 'royal_guard' }
       ]
     }
   };
@@ -924,7 +924,7 @@ function damageGuard(scene, enemy, dmg) {
     enemy.setData('hp', hp);
     enemy.setData('hitUntil', now + 180);
     enemy.setTint(0xffbe0b);
-    enemy.setVelocityX(enemy.flipX ? 140 : -140);
+    enemy.setVelocityX(enemy.flipX ? 165 : -165);
     scene.time.delayedCall(150, () => {
       if (enemy.active) enemy.clearTint();
     });

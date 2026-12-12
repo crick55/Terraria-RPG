@@ -3078,13 +3078,46 @@ class LevelPlayScene extends Phaser.Scene {
 }
 
 // =========================================================
-// SCÈNE DE FIN DE NIVEAU GÉNÉRIQUE
+// SCÈNE DE FIN DE NIVEAU (FOND DU NIVEAU + POSE VICTOIRE)
 // =========================================================
 class VictoryScene extends Phaser.Scene {
   constructor() { super('VictoryScene'); }
 
   init(data) {
     this.levelId = (data && data.levelId) || 'level1';
+  }
+
+  getVictoryPose(heroKey) {
+    const defKey = `${heroKey}_def`;
+    if (this.textures.exists(defKey) && this.textures.get(defKey).key !== '__MISSING') {
+      const tex = this.textures.get(defKey);
+      const maxFrame = Math.max(0, (tex.frameTotal || 1) - 1);
+      return { key: defKey, frame: Math.min(5, maxFrame) };
+    }
+    if (this.textures.exists(heroKey) && this.textures.get(heroKey).key !== '__MISSING') {
+      const tex = this.textures.get(heroKey);
+      const maxFrame = Math.max(0, (tex.frameTotal || 1) - 1);
+      return { key: heroKey, frame: maxFrame };
+    }
+    return { key: 'portraits', frame: 0 };
+  }
+
+  drawBackdrop(lvl, cx, cy) {
+    this.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x090617);
+
+    // Priorité : fond spécifique du niveau -> terraria_bg (sortie de grotte) -> fond_grotte
+    const candidates = [lvl.victoryBgKey, 'terraria_bg', 'fond_grotte'].filter(Boolean);
+    const chosenBg = candidates.find(k => this.textures.exists(k) && this.textures.get(k).key !== '__MISSING');
+
+    if (chosenBg) {
+      const bgImg = this.add.image(cx, cy, chosenBg);
+      if (bgImg.width > 0 && bgImg.height > 0) {
+        bgImg.setScale(Math.max(GAME_WIDTH / bgImg.width, GAME_HEIGHT / bgImg.height));
+      }
+    }
+
+    // Voile léger pour faire ressortir l'encadré et les personnages
+    this.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x070412, 0.36);
   }
 
   create() {
@@ -3112,45 +3145,77 @@ class VictoryScene extends Phaser.Scene {
     const cx = GAME_WIDTH / 2;
     const cy = GAME_HEIGHT / 2;
 
-    this.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x1d4e89);
-    this.add.circle(cx, 130, 140, 0x72efdd, 0.18);
+    this.drawBackdrop(lvl, cx, cy);
 
-    for (let x = 0; x < GAME_WIDTH + 32; x += 32) {
-      this.add.image(x + 16, GAME_HEIGHT - 48, 'rock_top');
-      this.add.image(x + 16, GAME_HEIGHT - 16, 'rock_deep');
-    }
-
-    const useDefVictory = !!(lvl.useDefinitiveHeroes || (lvl.order && lvl.order >= 3));
-    const galKey = (useDefVictory && this.textures.exists('galathea_def')) ? 'galathea_def' : 'galathea';
-    const timKey = (useDefVictory && this.textures.exists('timio_def')) ? 'timio_def' : 'timio';
-    const celKey = (useDefVictory && this.textures.exists('celes_def')) ? 'celes_def' : 'celes';
-
-    fitSpriteHeight(this.add.sprite(cx - 90, GAME_HEIGHT - 102, galKey, 0), 76);
-    fitSpriteHeight(this.add.sprite(cx, GAME_HEIGHT - 104, timKey, 0), 80);
-    fitSpriteHeight(this.add.sprite(cx + 90, GAME_HEIGHT - 102, celKey, 0), 76);
-
-    makeSharpText(this, cx, 46, victoryCfg.title, {
+    // 1. TITRE EN HAUT
+    makeSharpText(this, cx, 32, victoryCfg.title, {
       isTitle: true,
-      fontSize: '25px',
+      fontSize: '23px',
       color: '#72efdd',
       stroke: '#090717',
       strokeThickness: 4
     }).setOrigin(0.5);
 
-    makeHDPanel(this, cx, 176, 760, 146, {
-      topColor: '#161033',
-      bottomColor: '#0b081c',
-      borderColor: '#72efdd',
-      borderWidth: 2.5,
-      radius: 15,
-      alpha: 0.94
+    // 2. ENCADRÉ DE TEXTE (compact en haut, ne touche jamais les persos)
+    makeHDPanel(this, cx, 118, 776, 114, {
+      topColor: '#191138',
+      bottomColor: '#0b071c',
+      borderColor: '#ffbe0b',
+      borderWidth: 2.2,
+      radius: 14,
+      alpha: 0.92
     });
 
-    makeSharpText(this, cx, 176, victoryCfg.text, {
-      fontSize: '15.5px', fontStyle: 'bold', color: '#ffffff',
-      align: 'center', lineSpacing: 5, wordWrap: { width: 720 }
+    makeSharpText(this, cx, 118, victoryCfg.text, {
+      fontSize: '14.5px',
+      fontStyle: 'bold',
+      color: '#ffffff',
+      align: 'center',
+      lineSpacing: 5,
+      wordWrap: { width: 736 }
     }).setOrigin(0.5);
 
+    // 3. LES 3 HÉROS EN POSE VICTOIRE AU CENTRE (aucun bouton par-dessus)
+    const stageY = 312;
+    this.add.ellipse(cx, stageY - 6, 300, 32, 0x72efdd, 0.22);
+
+    // Petit socle rocheux sous les 3 héros
+    for (let dx = -144; dx <= 112; dx += 32) {
+      if (this.textures.exists('rock_top')) {
+        this.add.image(cx + dx + 16, stageY + 12, 'rock_top');
+      }
+    }
+
+    const galPose = this.getVictoryPose('galathea');
+    const timPose = this.getVictoryPose('timio');
+    const celPose = this.getVictoryPose('celes');
+
+    const galSprite = fitSpriteHeight(
+      this.add.sprite(cx - 95, stageY, galPose.key, galPose.frame).setOrigin(0.5, 1),
+      106
+    );
+    const timSprite = fitSpriteHeight(
+      this.add.sprite(cx, stageY, timPose.key, timPose.frame).setOrigin(0.5, 1),
+      112
+    );
+    const celSprite = fitSpriteHeight(
+      this.add.sprite(cx + 95, stageY, celPose.key, celPose.frame).setOrigin(0.5, 1),
+      106
+    );
+
+    [galSprite, timSprite, celSprite].forEach((sp, idx) => {
+      if (!sp) return;
+      this.tweens.add({
+        targets: sp,
+        y: sp.y - 4,
+        duration: 650 + idx * 100,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.easeInOut'
+      });
+    });
+
+    // 4. BOUTONS TOUT EN BAS (sous le socle des personnages)
     const navigateTo = (targetScene, params) => {
       if (this.isNavigating) return;
       this.isNavigating = true;
@@ -3164,28 +3229,27 @@ class VictoryScene extends Phaser.Scene {
     };
 
     const navItems = [];
-    const btnY = 294;
 
     if (nextLevel) {
-      const { bg: nextBtn, txt: nextTxt } = makeHDButton(this, cx, btnY, 360, 52, '▶ NIVEAU SUIVANT', {
+      const { bg: nextBtn, txt: nextTxt } = makeHDButton(this, cx, 372, 340, 44, '▶ NIVEAU SUIVANT', {
         topColor: '#8338ec',
         bottomColor: '#4c1182',
         borderColor: '#72efdd',
-        borderWidth: 2.5,
-        fontSize: '16px',
-        radius: 13
+        borderWidth: 2.2,
+        fontSize: '15px',
+        radius: 11
       });
 
       const goNext = () => navigateTo('IntroScene', { levelId: nextLevel.id });
       nextBtn.on('pointerup', goNext);
       navItems.push({ rect: nextBtn, text: nextTxt, onActivate: goNext });
 
-      const { bg: replayBtn, txt: replayTxt } = makeHDButton(this, cx - 125, 356, 220, 40, victoryCfg.replayLabel || '↺ REJOUER', {
+      const { bg: replayBtn, txt: replayTxt } = makeHDButton(this, cx - 125, 428, 220, 38, victoryCfg.replayLabel || '↺ REJOUER', {
         topColor: '#281c4d',
         bottomColor: '#150e2b',
         borderColor: '#e0aaff',
         borderWidth: 2,
-        fontSize: '14px',
+        fontSize: '13.5px',
         radius: 10
       });
 
@@ -3193,13 +3257,13 @@ class VictoryScene extends Phaser.Scene {
       replayBtn.on('pointerup', goReplay);
       navItems.push({ rect: replayBtn, text: replayTxt, onActivate: goReplay });
 
-      const { bg: menuBtn, txt: menuTxt } = makeHDButton(this, cx + 125, 356, 220, 40, '☰ MENU', {
+      const { bg: menuBtn, txt: menuTxt } = makeHDButton(this, cx + 125, 428, 220, 38, '☰ MENU', {
         topColor: '#231942',
         bottomColor: '#120c24',
         borderColor: '#8b6fd6',
         textColor: '#e6dcff',
         borderWidth: 2,
-        fontSize: '14px',
+        fontSize: '13.5px',
         radius: 10
       });
 
@@ -3207,27 +3271,27 @@ class VictoryScene extends Phaser.Scene {
       menuBtn.on('pointerup', goMenu);
       navItems.push({ rect: menuBtn, text: menuTxt, onActivate: goMenu });
     } else {
-      const { bg: replayBtn, txt: replayTxt } = makeHDButton(this, cx - 135, btnY, 240, 50, victoryCfg.replayLabel || '↺ REJOUER', {
+      const { bg: replayBtn, txt: replayTxt } = makeHDButton(this, cx - 135, 396, 240, 46, victoryCfg.replayLabel || '↺ REJOUER', {
         topColor: '#7b2cbf',
         bottomColor: '#48127a',
         borderColor: '#e0aaff',
-        borderWidth: 2.5,
-        fontSize: '16px',
-        radius: 12
+        borderWidth: 2.2,
+        fontSize: '15px',
+        radius: 11
       });
 
       const goReplay = () => navigateTo('IntroScene', { levelId: lvl.id });
       replayBtn.on('pointerup', goReplay);
       navItems.push({ rect: replayBtn, text: replayTxt, onActivate: goReplay });
 
-      const { bg: menuBtn, txt: menuTxt } = makeHDButton(this, cx + 135, btnY, 240, 50, '☰ MENU', {
+      const { bg: menuBtn, txt: menuTxt } = makeHDButton(this, cx + 135, 396, 240, 46, '☰ MENU', {
         topColor: '#231942',
         bottomColor: '#120c24',
         borderColor: '#8b6fd6',
         textColor: '#e6dcff',
-        borderWidth: 2,
-        fontSize: '16px',
-        radius: 12
+        borderWidth: 2.2,
+        fontSize: '15px',
+        radius: 11
       });
 
       const goMenu = () => navigateTo('MenuScene');

@@ -1832,8 +1832,8 @@ class LevelPlayScene extends Phaser.Scene {
     fitSpriteHeight(this.player, targetH);
     const w = Math.max(24, this.player.width);
     const h = Math.max(32, this.player.height);
-    this.player.body.setSize(w * 0.34, h * 0.88);
-    this.player.body.setOffset(w * 0.33, h * 0.10);
+    this.player.body.setSize(w * 0.34, h * 0.96);
+    this.player.body.setOffset(w * 0.33, h * 0.04);
   }
 
   createPauseButtonAndModal() {

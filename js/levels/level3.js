@@ -15,13 +15,15 @@ registerLevel({
   worldWidth: 854,
   worldHeight: 480,
   floorY: 374,
+  noDefaultBg: true,
+  victoryBgKey: 'arene_bg',
   noCameraFollow: true,
   cameraZoom: 1,
   spawn: { x: 427, y: 310 },
 
   intro: {
     header: 'NIVEAU 3 : LA SALLE D\'ENTRAÎNEMENT',
-    text: "Le Grand Maître t'invite à rejoindre l'arène d'entraînement du palais.\nChoisis le héros de ton choix et affronte 9 vagues de soldats de plus en plus coriaces pour éprouver tes nouvelles armes !",
+    text: "Le Grand Maître t'invite à rejoindre l'arène d'entraînement du palais.\nChoisis le héros de ton choix et affronte des vagues de soldats de plus en plus coriaces pour éprouver tes nouvelles armes !",
     enterLabel: '▶ REJOINDRE L\'ARÈNE'
   },
 
@@ -171,6 +173,13 @@ registerLevel({
   ],
 
   buildLevel(scene) {
+    if (scene.textures.exists('arene_bg')) {
+      const bg = scene.add.image(scene.worldWidth / 2, scene.worldHeight / 2, 'arene_bg').setDepth(-10);
+      if (bg.width > 0 && bg.height > 0) {
+        bg.setScale(Math.max(scene.worldWidth / bg.width, scene.worldHeight / bg.height));
+      }
+    }
+
     buildLevel3WeaponsTextures(scene);
 
     const st = scene.levelState;

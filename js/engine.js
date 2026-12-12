@@ -4,7 +4,7 @@
 const GAME_WIDTH = 854;
 const GAME_HEIGHT = 480;
 
-const HERO_TARGET_H = 96;
+const HERO_TARGET_H = 56;
 const BRUTUS_TARGET_H = 112;
 const SOLDIER_TARGET_H = 104;
 const PORTRAIT_TARGET_H = 62;
@@ -646,24 +646,30 @@ class BootScene extends Phaser.Scene {
     const source = tex.getSourceImage();
     if (!source || !source.width || !source.height || totalRows < 1 || totalCols < 1) return;
 
-    const frameW = Math.max(1, Math.floor(source.width / totalCols));
-    const cellH = Math.max(1, Math.floor(source.height / totalRows));
-    const rawRowY = Math.min(source.height - cellH, Math.max(0, rowIndex * cellH));
-
+    const cellW = source.width / totalCols;
+    const cellH = source.height / totalRows;
     const clampedCrop = Math.max(0, Math.min(0.35, cropTopRatio || 0));
-    const topTrim = Math.floor(cellH * clampedCrop);
-    const sy = Math.min(source.height - 1, rawRowY + topTrim);
-    const frameH = Math.max(1, cellH - topTrim);
-    const rowW = frameW * totalCols;
+    const topTrim = cellH * clampedCrop;
 
-    const rowCanvas = document.createElement('canvas');
-    rowCanvas.width = rowW;
-    rowCanvas.height = frameH;
-    const ctx = rowCanvas.getContext('2d');
+    // Retrait de 1 px sur les bords des cellules pour éviter tout résidu de sprite voisin
+    const frameW = Math.max(1, Math.floor(cellW - 2));
+    const frameH = Math.max(1, Math.floor(cellH - topTrim - 2));
+
+    const stripCanvas = document.createElement('canvas');
+    stripCanvas.width = frameW * totalCols;
+    stripCanvas.height = frameH;
+    const ctx = stripCanvas.getContext('2d');
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(source, 0, sy, rowW, frameH, 0, 0, rowW, frameH);
 
-    this.textures.addSpriteSheet(targetKey, rowCanvas, {
+    const sy = Math.min(source.height - frameH, Math.max(0, Math.round(rowIndex * cellH + topTrim + 1)));
+
+    for (let col = 0; col < totalCols; col++) {
+      const sx = Math.min(source.width - frameW, Math.max(0, Math.round(col * cellW + 1)));
+      const dx = col * frameW;
+      ctx.drawImage(source, sx, sy, frameW, frameH, dx, 0, frameW, frameH);
+    }
+
+    this.textures.addSpriteSheet(targetKey, stripCanvas, {
       frameWidth: frameW,
       frameHeight: frameH
     });
@@ -1822,11 +1828,12 @@ class LevelPlayScene extends Phaser.Scene {
     if (this.textures.exists(texKey)) {
       this.player.setTexture(texKey, 0);
     }
-    fitSpriteHeight(this.player, HERO_TARGET_H);
+    const targetH = (this.levelConfig && this.levelConfig.heroTargetHeight) || HERO_TARGET_H;
+    fitSpriteHeight(this.player, targetH);
     const w = Math.max(24, this.player.width);
     const h = Math.max(32, this.player.height);
-    this.player.body.setSize(w * 0.36, h * 0.88);
-    this.player.body.setOffset(w * 0.32, h * 0.08);
+    this.player.body.setSize(w * 0.34, h * 0.88);
+    this.player.body.setOffset(w * 0.33, h * 0.10);
   }
 
   createPauseButtonAndModal() {

@@ -41,30 +41,30 @@ registerLevel({
           speaker: 'TIMIO',
           portraitFrame: 0,
           color: '#72efdd',
-          text: "Vous... vous nous attendiez ?! On n'a jamais voulu vous envahir, on veut juste rentrer chez nous !"
+          text: "Vous... Comment vous savez ?! Et euh... On n'a jamais voulu vous envahir, on veut juste rentrer chez nous !"
         },
         {
           speaker: 'LE GRAND MAÎTRE',
           portraitKey: 'grand_maitre',
           color: '#ffd166',
-          text: "Je sais que c'est la carte ancienne qui vous a menés ici. Hélas, Icy, la reine d'Omega, nous a dérobé le Cristal d'Obsidienne..."
+          text: "Je sais que c'est la carte ancienne qui vous a menés ici. Mais malheureusement vous ne pouvez repartir. Icy, la reine d'Omega, nous a dérobé le Cristal d'Obsidienne et la séparé en 4 morceaux, 4 codex..."
         },
         {
           speaker: 'LE GRAND MAÎTRE',
           portraitKey: 'grand_maitre',
           color: '#ffd166',
-          text: "Sans lui, un dôme magique nous retient prisonniers. En retrouvant les 4 fragments du Codex, vous pourrez nous aider."
+          text: "Sans eux, nous ne pouvons relancer à pleine puissance les moteurs de notre cité et permettre de contrôler le dôme magique nous y retient prisonniers. En retrouvant les 4 fragments de Codex, vous pourrez nous aider et rentrer chez vous."
         },
         {
           speaker: 'LE GRAND MAÎTRE',
           portraitKey: 'grand_maitre',
           color: '#ffd166',
-          text: "Je vous présente Griffin ! Experte en magie et en survie, elle connaît presque tous les secrets de Terraria. Le devoir m'appelle !"
+          text: "Je vous présente Griffin ! Experte en magie et en survie, elle connaît presque tous les secrets de Terraria. Je vous laisse entre ses mains. Une fois que vous vous serez familiarisés avec vos armes, vous pourrez partir en quête des codex. A très vite. !"
         },
         {
           speaker: 'NARRATION',
           color: '#d8cbff',
-          text: "Émerveillés par la pièce, Galathéa touche un livre qui lui souffle de la suie au visage. Ses amis se retiennent de rire."
+          text: "Émerveillés par tous les objets posés dans la pièce, Galathéa touche un livre, qui lui souffle de la suie au visage. Ses amis se retiennent de rire."
         },
         {
           speaker: 'GALATHÉA',
@@ -76,7 +76,7 @@ registerLevel({
           speaker: 'GRIFFIN',
           portraitKey: 'griffin_portrait',
           color: '#ffd166',
-          text: "On va vous proposer de choisir un objet magique, mais choisissez bien, vous ne pourrez en avoir qu'un chacun !"
+          text: "Bonjour étrangers de la Terre. On va vous proposer de choisir un objet magique et une arme, mais choisissez bien, vous ne pourrez en avoir qu'un chacun !"
         },
         {
           speaker: 'GALATHÉA',
@@ -93,7 +93,7 @@ registerLevel({
         {
           speaker: 'NARRATION',
           color: '#d8cbff',
-          text: "Conduits dans une salle encore plus belle, ils découvrent trois jeunes femmes. L'une s'avance vers Galathéa, tandis qu'Iseult rejoint Célès."
+          text: "Conduits dans une salle encore plus belle par Griffin, ils rejoigent deux autres jeunes femmes. Griffin s'avance vers Galathéa, Iseult vers Célès et Catalina rejoint Timio ."
         },
         {
           speaker: 'ISEULT',
@@ -105,7 +105,7 @@ registerLevel({
           speaker: 'CÉLÈS',
           portraitFrame: 1,
           color: '#e0aaff',
-          text: "Le choix n'est pas simple du tout... Je choisis le bracelet."
+          text: "Le choix n'est pas simple du tout... Mais... Je choisis le bracelet."
         },
         {
           speaker: 'GRIFFIN',
@@ -152,7 +152,7 @@ registerLevel({
           speaker: 'GALATHÉA',
           portraitFrame: 2,
           color: '#ff9ebb',
-          text: "Wahou, cette arbalète est superbe ! Et promis, je mets de vraies bottes avant l'expédition !"
+          text: "Wahou, cette arbalète est superbe ! Je suis la future Robin des bois ! !"
         },
         {
           speaker: 'CÉLÈS',

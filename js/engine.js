@@ -636,7 +636,7 @@ class RetroSFX {
       osc1.type = 'sine';
       osc2.type = 'triangle';
       osc1.frequency.setValueAtTime(freq, now);
-      osc2.frequency.setValueAtTime(freq * 2, now); // harmonique d'octave douce
+      osc2.frequency.setValueAtTime(freq * 2, now);
 
       const overtoneGain = this.ctx.createGain();
       overtoneGain.gain.setValueAtTime(0.28, now);
@@ -678,7 +678,6 @@ class RetroSFX {
       osc.frequency.setValueAtTime(freq, now);
       subOsc.frequency.setValueAtTime(timbre === 'brass' ? freq * 0.5 : freq * 2, now);
 
-      // Vibrato subtil qui s'installe après l'attaque
       const lfo = this.ctx.createOscillator();
       const lfoGain = this.ctx.createGain();
       lfo.frequency.setValueAtTime(5.2, now);
@@ -966,18 +965,15 @@ class RetroSFX {
         const idx = this.bgmStep % len;
         const stepSec = track.stepMs / 1000;
 
-        // Accord de cordes / pad tous les 8 temps
         if (track.chords && track.chords[idx]) {
           this.playStringPad(track.chords[idx], stepSec * 8.2, track.padVol);
         }
 
-        // Arpège de harpe / célesta
         const harpNote = track.harp && track.harp[idx];
         if (harpNote) {
           this.playHarpPluck(harpNote, stepSec * 3.4, track.harpVol);
         }
 
-        // Mélodie soliste expressive (flûte ou cor héroïque)
         const leadNote = track.lead[idx];
         if (leadNote) {
           let holdSteps = 1;
@@ -991,13 +987,11 @@ class RetroSFX {
           this.playSoloLead(leadNote, stepSec * holdSteps * 1.05, track.leadVol, track.timbre);
         }
 
-        // Contrebasse orchestrale
         const bassNote = track.bass[idx];
         if (bassNote) {
           this.playOrchestralBass(bassNote, stepSec * 3.6, track.bassVol);
         }
 
-        // Timbales / percussions douces
         if (track.timpani && track.timpani[idx]) {
           this.playTimpani(track.timpani[idx], 0.042);
         }
@@ -1106,6 +1100,19 @@ class BootScene extends Phaser.Scene {
     this.load.image('cine_grand_maitre', './images/jeu/level3/cinematique_grand_maitre.jpeg');
     this.load.image('cine_armes', './images/jeu/level3/cinematique_armes.jpeg');
     this.load.image('arene_bg', './images/jeu/level3/arene_entrainement.jpeg');
+
+    // --- NIVEAU 4 : ENVOL VERS LA TOUR NUAGE ---
+    this.load.image('cine_salle_trone', './images/jeu/level4/salle_du_trone.jpeg');
+    this.load.image('tour_nuage_bg', './images/jeu/level4/tour_nuage.png');
+
+    // Sprites vus de derrière (2 frames côte à côte pour le battement d'ailes)
+    this.load.spritesheet('duo_timio_condor', './images/jeu/level4/timio_condor_back.png', { frameWidth: 96, frameHeight: 84 });
+    this.load.spritesheet('duo_celes_artax', './images/jeu/level4/celes_artax_back.png', { frameWidth: 96, frameHeight: 84 });
+    this.load.spritesheet('duo_galathea_azzuria', './images/jeu/level4/galathea_azzuria_back.png', { frameWidth: 96, frameHeight: 84 });
+
+    // Harpie (vue de face et vue de dos)
+    this.load.image('harpie_front_png', './images/jeu/level4/harpie_front.png');
+    this.load.image('harpie_back_png', './images/jeu/level4/harpie_back.png');
   }
 
   create() {
@@ -1162,7 +1169,10 @@ class BootScene extends Phaser.Scene {
       'ladder_step', 'switch_off', 'switch_on', 'shoe',
       'chain_link', 'chain_tip',
       'cave_door_closed', 'cave_door_open',
-      'cine_grand_maitre', 'cine_armes', 'arene_bg'
+      'cine_grand_maitre', 'cine_armes', 'arene_bg',
+      'cine_salle_trone', 'tour_nuage_bg',
+      'duo_timio_condor', 'duo_celes_artax', 'duo_galathea_azzuria',
+      'harpie_front_png', 'harpie_back_png'
     ];
     pixelKeys.forEach(key => {
       if (this.textures.exists(key)) {
@@ -1197,7 +1207,6 @@ class BootScene extends Phaser.Scene {
     const clampedCrop = Math.max(0, Math.min(0.35, cropTopRatio || 0));
     const topTrim = Math.floor(cellH * clampedCrop);
 
-    // Marge de sécurité latérale pour éviter tout bord de la colonne voisine
     const sideTrim = Math.max(2, Math.round(cellW * 0.03));
     const frameW = Math.max(1, cellW - sideTrim * 2);
     const frameH = Math.max(1, cellH - topTrim - 2);
@@ -2607,7 +2616,6 @@ class LevelPlayScene extends Phaser.Scene {
       const topH = Math.min(28, z.height * 0.28);
       const midH = Math.min(44, z.height * 0.42);
 
-      // 1. Dégradé de profondeur doux et semi-transparent
       this.waterGraphics.fillStyle(0x0096c7, 0.34);
       this.waterGraphics.fillRect(z.x, z.y + 3, z.width, topH);
       this.waterGraphics.fillStyle(0x0077b6, 0.46);
@@ -2615,7 +2623,6 @@ class LevelPlayScene extends Phaser.Scene {
       this.waterGraphics.fillStyle(0x023e8a, 0.62);
       this.waterGraphics.fillRect(z.x, z.y + 3 + topH + midH, z.width, Math.max(0, z.height - topH - midH - 3));
 
-      // 2. Rayons lumineux diagonaux subtils
       this.waterGraphics.fillStyle(0x90e0ef, 0.06);
       for (let rx = z.x + 32; rx < z.x + z.width - 44; rx += 110) {
         const sway = Math.sin(time * 0.0014 + rx * 0.02) * 7;
@@ -2626,7 +2633,6 @@ class LevelPlayScene extends Phaser.Scene {
         );
       }
 
-      // 3. Petits galets discrets au fond du bassin
       for (let gx = z.x + 16; gx < z.x + z.width - 16; gx += 42) {
         this.waterGraphics.fillStyle(0x132743, 0.72);
         this.waterGraphics.fillEllipse(gx, z.y + z.height - 5, 14, 5);
@@ -2634,7 +2640,6 @@ class LevelPlayScene extends Phaser.Scene {
         this.waterGraphics.fillEllipse(gx + 14, z.y + z.height - 4, 9, 3.5);
       }
 
-      // 4. Bulles montantes délicates
       this.waterGraphics.fillStyle(0xcaf0f8, 0.42);
       for (let bx = z.x + 28; bx < z.x + z.width - 28; bx += 74) {
         const progress = ((time * 0.03 + bx * 1.7) % Math.max(24, z.height - 14));
@@ -2643,7 +2648,6 @@ class LevelPlayScene extends Phaser.Scene {
         this.waterGraphics.fillCircle(driftX, by, 1.8);
       }
 
-      // 5. Vaguelette supérieure continue (sans blocs découpés)
       const step = 6;
       this.waterGraphics.fillStyle(0x48cae4, 0.42);
       this.waterGraphics.beginPath();
@@ -2656,7 +2660,6 @@ class LevelPlayScene extends Phaser.Scene {
       this.waterGraphics.closePath();
       this.waterGraphics.fillPath();
 
-      // Fin liseré lumineux continu sur la crête de l'eau
       this.waterGraphics.lineStyle(1.5, 0x90e0ef, 0.65);
       this.waterGraphics.beginPath();
       for (let wx = z.x; wx <= z.x + z.width; wx += step) {
@@ -2987,6 +2990,11 @@ class LevelPlayScene extends Phaser.Scene {
       { rect: restartBtn, text: restartTxt, onActivate: confirmRestart }
     ]);
     this.gameOverNav.resetInputLatch();
+  }
+
+  // Alias pratique pour les niveaux spéciaux (comme le vol aérien du Niveau 4)
+  triggerGameOver() {
+    this.triggerLevelGameOver();
   }
 
   goToCheckpoint(msg) {
@@ -3542,7 +3550,6 @@ class LevelPlayScene extends Phaser.Scene {
       this.player.setVelocityX(0);
       this.player.setFlipX(false);
 
-      // Aligne doucement le héros bien au centre des barreaux de l'échelle
       if (typeof this.ladderCenterX === 'number') {
         const diffX = this.ladderCenterX - this.player.x;
         if (Math.abs(diffX) > 1) {

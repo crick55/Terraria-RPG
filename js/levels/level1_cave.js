@@ -348,9 +348,11 @@ registerLevel({
     addPlatform(9856, 3, scene.floorY - 128);
     addPlatform(10048, 3, scene.floorY - 168);
 
-    // 5) Corniche du LEVIER DU PONT N°2 + Second ravin avec pics
+    // 5) Ascension de précision vers la corniche du LEVIER DU PONT N°2 + Second ravin avec pics
     addFloor(10240, 480); // 10240 -> 10720
-    addSolidLedge(10464, 5, scene.floorY - 156); // Corniche haute (10464 -> 10624)
+    addPlatform(10256, 2, scene.floorY - 88);   // Petit relais depuis le sol
+    addPlatform(10352, 1, scene.floorY - 178);  // Mini-plateforme tout en haut (1 bloc : saut de précision !)
+    addSolidLedge(10464, 5, scene.floorY - 156); // Grande corniche du levier (10464 -> 10624)
 
     // Gouffre avec pics (10720 -> 10976 = 256 px = 8 dalles)
     addSpikePit(10720, 256);

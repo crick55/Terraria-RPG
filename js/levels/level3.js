@@ -10,7 +10,7 @@ registerLevel({
   hudTitle: 'TIMIO — Niv.3',
   initialHero: 'timio',
   initialPortrait: 0,
-  initialObjective: 'Choisis ton héros puis repousse les 9 vagues de soldats !',
+  initialObjective: 'Choisis ton héros puis repousse les vagues de soldats !',
   maxLives: 3,
   worldWidth: 854,
   worldHeight: 480,
@@ -290,10 +290,10 @@ registerLevel({
       st.enemies.getChildren().forEach((enemy) => {
         if (!enemy.active) return;
 
-        // Sécurité anti-passage sous le sol de l'arène (légèrement abaissée pour bien poser les bottes)
-        if (enemy.body && enemy.body.bottom > scene.floorY + 8) {
+        // Sécurité anti-passage sous le sol de l'arène (calée pour compenser la marge sous les bottes)
+        if (enemy.body && enemy.body.bottom > scene.floorY + 12) {
           const offsetFromBottom = enemy.body.bottom - enemy.y;
-          enemy.setY(scene.floorY + 6 - offsetFromBottom);
+          enemy.setY(scene.floorY + 10 - offsetFromBottom);
           if (enemy.body.velocity.y > 0) {
             enemy.setVelocityY(0);
           }
@@ -803,17 +803,18 @@ function selectHeroAndStartTraining(scene, choice) {
 function createTrainingGuard(scene, spawnX, speed, hp, soldierKey = 'recrue') {
   const st = scene.levelState;
   const texKey = scene.textures.exists(soldierKey) ? soldierKey : 'brutus';
-  const targetH = 102;
+  const targetH = 116;
 
-  const spawnY = scene.floorY - targetH * 0.44;
+  const spawnY = scene.floorY - targetH * 0.46;
   const guard = st.enemies.create(spawnX, spawnY, texKey, 0);
   fitSpriteHeight(guard, targetH);
 
   const rawW = Math.max(24, guard.width);
   const rawH = Math.max(32, guard.height);
   if (guard.body) {
+    // Hitbox remontée pour compenser la marge vide sous les bottes des soldats
     guard.body.setSize(rawW * 0.34, rawH * 0.84);
-    guard.body.setOffset(rawW * 0.33, rawH * 0.08);
+    guard.body.setOffset(rawW * 0.33, rawH * 0.04);
     guard.body.setGravityY(0);
   }
 

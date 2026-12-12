@@ -36,6 +36,11 @@ registerLevel({
   },
 
   buildLevel(scene) {
+    // Supprime uniquement la collision avec le plafond du monde pour ne jamais couper les grands sauts
+    if (scene.physics && scene.physics.world && scene.physics.world.checkCollision) {
+      scene.physics.world.checkCollision.up = false;
+    }
+
     // 1. Texture escarpin rouge à talon aiguille pour Galathea
     const heelCanvas = document.createElement('canvas');
     heelCanvas.width = 24;
@@ -289,7 +294,6 @@ registerLevel({
     const bridge1Y = scene.floorY + 8;
     for (let i = 0; i < 8; i++) {
       const targetX = bridge1StartX + i * 32 + 16;
-      // En position relevée, les planches sont dressées contre le bord gauche du gouffre
       const plank = scene.platforms.create(bridge1StartX + 8, bridge1Y - 16 - i * 18, 'bridge_plank');
       plank.setDepth(9);
       plank.targetX = targetX;
@@ -348,9 +352,8 @@ registerLevel({
     addPlatform(9856, 3, scene.floorY - 128);
     addPlatform(10048, 3, scene.floorY - 168);
 
-    // 5) Ascension de précision vers la corniche du LEVIER DU PONT N°2 + Second ravin avec pics
+    // 5) Saut de précision vers la corniche du LEVIER DU PONT N°2 + Second ravin avec pics
     addFloor(10240, 480); // 10240 -> 10720
-    addPlatform(10256, 2, scene.floorY - 88);   // Petit relais depuis le sol
     addPlatform(10352, 1, scene.floorY - 178);  // Mini-plateforme tout en haut (1 bloc : saut de précision !)
     addSolidLedge(10464, 5, scene.floorY - 156); // Grande corniche du levier (10464 -> 10624)
 
@@ -425,7 +428,7 @@ registerLevel({
       }
     }
 
-    // Échelle parfaitement calée entre wallTopY et scene.floorY (ne dépasse plus sous le sol)
+    // Échelle parfaitement calée entre wallTopY et scene.floorY
     const ladderX = wallStartX - 16; // 11696
     const lanternBottom = scene.add.circle(ladderX - 24, scene.floorY - 16, 10, 0x72efdd, 0.25).setDepth(7);
     const lanternTop = scene.add.circle(wallStartX + 16, wallTopY - 16, 12, 0xffd166, 0.28).setDepth(7);
@@ -443,7 +446,6 @@ registerLevel({
     scene.ladderTopExit = { x: wallStartX + 36, y: wallTopY - 34 };
     scene.ladderZone = new Phaser.Geom.Rectangle(ladderX - 24, wallTopY - 46, 48, 174);
 
-    // 4 barreaux de 32 px = 128 px exacts entre wallTopY et scene.floorY
     for (let y = wallTopY; y < scene.floorY; y += 32) {
       scene.add.image(ladderX, y + 16, 'ladder_step').setDepth(9);
     }
@@ -499,8 +501,8 @@ registerLevel({
 
     // Mur final et grande porte runique collée exactement à ras de la paroi (endWallX = 12208)
     const endWallX = 12208;
-    const doorX = endWallX - 32; // Largeur porte = 64 px -> son bord droit est à 12208, pile à ras du mur !
-    const doorY = scene.floorY - 64; // Hauteur porte = 128 px -> posée pile sur floorY
+    const doorX = endWallX - 32;
+    const doorY = scene.floorY - 64;
     scene.levelState.secretDoor = scene.add.image(doorX, doorY, 'cave_door_closed').setDepth(8);
     scene.levelState.doorGlow = scene.add.circle(doorX, doorY, 54, 0x72efdd, 0.16).setDepth(7).setVisible(false);
 

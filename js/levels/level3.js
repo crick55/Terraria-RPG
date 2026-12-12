@@ -55,13 +55,13 @@ registerLevel({
           speaker: 'LE GRAND MAÎTRE',
           portraitKey: 'grand_maitre',
           color: '#ffd166',
-          text: "Sans eux, nous ne pouvons relancer à pleine puissance les moteurs de notre cité et permettre de contrôler le dôme magique nous y retient prisonniers. En retrouvant les 4 fragments de Codex, vous pourrez nous aider et rentrer chez vous."
+          text: "Sans eux, nous ne pouvons relancer à pleine puissance les moteurs de notre cité et permettre de contrôler le dôme magique qui nous y retient prisonniers. En retrouvant les 4 fragments de Codex, vous pourrez nous aider et rentrer chez vous."
         },
         {
           speaker: 'LE GRAND MAÎTRE',
           portraitKey: 'grand_maitre',
           color: '#ffd166',
-          text: "Je vous présente Griffin ! Experte en magie et en survie, elle connaît presque tous les secrets de Terraria. Je vous laisse entre ses mains. Une fois que vous vous serez familiarisés avec vos armes, vous pourrez partir en quête des codex. A très vite. !"
+          text: "Je vous présente Griffin ! Experte en magie et en survie, elle connaît presque tous les secrets de Terraria. Je vous laisse entre ses mains. Une fois que vous vous serez familiarisés avec vos armes, vous pourrez partir en quête des codex. À très vite !"
         },
         {
           speaker: 'NARRATION',
@@ -89,13 +89,13 @@ registerLevel({
       ]
     },
     {
-      title: 'LA SALLE DES RELIQUES — ISEULT & CATALINA',
+      title: 'LA SALLE DES RELIQUES — GRIFFIN, ISEULT & CATALINA',
       imageKey: 'cine_armes',
       lines: [
         {
           speaker: 'NARRATION',
           color: '#d8cbff',
-          text: "Conduits dans une salle encore plus belle par Griffin, ils rejoigent deux autres jeunes femmes. Griffin s'avance vers Galathéa, Iseult vers Célès et Catalina rejoint Timio ."
+          text: "Conduits dans une salle encore plus belle par Griffin, ils rejoignent deux autres jeunes femmes. Griffin s'avance vers Galathéa, Iseult vers Célès et Catalina rejoint Timio."
         },
         {
           speaker: 'ISEULT',
@@ -154,7 +154,7 @@ registerLevel({
           speaker: 'GALATHÉA',
           portraitFrame: 2,
           color: '#ff9ebb',
-          text: "Wahou, cette arbalète est superbe ! Je suis la future Robin des bois ! !"
+          text: "Wahou, cette arbalète est superbe ! Je suis la future Robin des bois !"
         },
         {
           speaker: 'CÉLÈS',
@@ -1070,14 +1070,14 @@ function drawFineChain(scene, gfx, x0, y0, x1, y1, whipAmp) {
   }
 }
 
-// --- Fonctions locales au Niveau 3 ---
+// --- Fonctions locales au Niveau 3 (avec support complet Manette PS5 + Clavier + Souris) ---
 function openHeroSelectionModal(scene) {
   const cx = GAME_WIDTH / 2;
   const cy = GAME_HEIGHT / 2;
   const group = scene.add.container(0, 0).setScrollFactor(0).setDepth(115);
 
   const backdrop = scene.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x05030d, 0.86);
-  const panel = makeHDPanel(scene, cx, cy, 760, 316, {
+  const panel = makeHDPanel(scene, cx, cy, 760, 326, {
     topColor: '#191038',
     bottomColor: '#0b061c',
     borderColor: '#ffbe0b',
@@ -1086,11 +1086,19 @@ function openHeroSelectionModal(scene) {
     alpha: 0.98
   });
 
-  const title = makeSharpText(scene, cx, cy - 126, "CHOISIS TON HÉROS POUR L'ENTRAÎNEMENT", {
+  const title = makeSharpText(scene, cx, cy - 130, "CHOISIS TON HÉROS POUR L'ENTRAÎNEMENT", {
     isTitle: true,
     fontSize: '20px',
     color: '#72efdd'
   }).setOrigin(0.5);
+
+  const navHint = makeSharpText(
+    scene,
+    cx,
+    cy + 140,
+    '◀ ▶ / Stick : Choisir   •   × / Entrée / Clic : Valider',
+    { fontSize: '12px', fontStyle: 'bold', color: '#ffd166' }
+  ).setOrigin(0.5);
 
   const choices = [
     {
@@ -1125,10 +1133,45 @@ function openHeroSelectionModal(scene) {
     }
   ];
 
-  group.add([backdrop, panel, title]);
+  group.add([backdrop, panel, title, navHint]);
 
-  choices.forEach((ch) => {
-    const card = makeHDPanel(scene, ch.x, cy + 16, 214, 212, {
+  let selectedIndex = 0;
+  let closed = false;
+  const openedAt = performance.now();
+  const cardContainers = [];
+
+  const updateSelectionHighlight = () => {
+    cardContainers.forEach((item, idx) => {
+      const isSelected = idx === selectedIndex;
+      item.container.setScale(isSelected ? 1.05 : 0.97);
+      item.glowRing.setVisible(isSelected);
+    });
+  };
+
+  const confirmChoice = (idx) => {
+    if (closed) return;
+    closed = true;
+    window.removeEventListener('keydown', onKeyDown);
+    if (pollTimer) pollTimer.remove(false);
+    sfx.init();
+    sfx.switchOn();
+    group.destroy();
+    selectHeroAndStartTraining(scene, choices[idx]);
+  };
+
+  choices.forEach((ch, idx) => {
+    const cardContainer = scene.add.container(ch.x, cy + 12);
+
+    const glowRing = makeHDPanel(scene, 0, 0, 224, 222, {
+      topColor: '#3a2473',
+      bottomColor: '#1f1242',
+      borderColor: '#ffbe0b',
+      borderWidth: 3.5,
+      radius: 14,
+      alpha: 1
+    });
+
+    const card = makeHDPanel(scene, 0, 0, 214, 212, {
       topColor: '#25194d',
       bottomColor: '#130c2b',
       borderColor: ch.color,
@@ -1137,15 +1180,15 @@ function openHeroSelectionModal(scene) {
       alpha: 0.96
     }).setInteractive({ useHandCursor: true });
 
-    const portrait = fitSpriteHeight(scene.add.sprite(ch.x, cy - 52, 'portraits', ch.frame), 54);
-    const nameTxt = makeSharpText(scene, ch.x, cy - 8, ch.name, {
+    const portrait = fitSpriteHeight(scene.add.sprite(0, -64, 'portraits', ch.frame), 54);
+    const nameTxt = makeSharpText(scene, 0, -20, ch.name, {
       fontSize: '15px', fontStyle: 'bold', color: ch.color
     }).setOrigin(0.5);
 
     const detailsTxt = makeSharpText(
       scene,
-      ch.x,
-      cy + 48,
+      0,
+      36,
       `Arme : ${ch.weapon}\n${ch.range}\n${ch.power}`,
       {
         fontSize: '12px',
@@ -1156,14 +1199,99 @@ function openHeroSelectionModal(scene) {
       }
     ).setOrigin(0.5);
 
-    card.on('pointerup', () => {
-      sfx.init();
-      sfx.switchOn();
-      group.destroy();
-      selectHeroAndStartTraining(scene, ch);
+    card.on('pointerover', () => {
+      if (selectedIndex !== idx) {
+        selectedIndex = idx;
+        sfx.blip();
+        updateSelectionHighlight();
+      }
     });
 
-    group.add([card, portrait, nameTxt, detailsTxt]);
+    card.on('pointerup', () => confirmChoice(idx));
+
+    cardContainer.add([glowRing, card, portrait, nameTxt, detailsTxt]);
+    group.add(cardContainer);
+    cardContainers.push({ container: cardContainer, glowRing });
+  });
+
+  updateSelectionHighlight();
+
+  // Navigation clavier
+  const onKeyDown = (e) => {
+    if (closed) return;
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA' || e.code === 'KeyQ') {
+      e.preventDefault();
+      selectedIndex = (selectedIndex + choices.length - 1) % choices.length;
+      sfx.blip();
+      updateSelectionHighlight();
+    } else if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+      e.preventDefault();
+      selectedIndex = (selectedIndex + 1) % choices.length;
+      sfx.blip();
+      updateSelectionHighlight();
+    } else if (e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyE') {
+      if (performance.now() - openedAt < 250) return;
+      e.preventDefault();
+      confirmChoice(selectedIndex);
+    }
+  };
+  window.addEventListener('keydown', onKeyDown);
+
+  // Navigation manette PS5 (DualSense) : Stick gauche, Croix directionnelle et Bouton Croix (buttons[0])
+  let prevLeft = false;
+  let prevRight = false;
+  let prevConfirm = true; // Évite de déclencher immédiatement avec le bouton maintenu depuis la cinématique
+
+  const pollTimer = scene.time.addEvent({
+    delay: 30,
+    loop: true,
+    callback: () => {
+      if (closed || !scene.sys || !scene.sys.isActive()) {
+        window.removeEventListener('keydown', onKeyDown);
+        if (pollTimer) pollTimer.remove(false);
+        return;
+      }
+
+      const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+      let pad = null;
+      for (let i = 0; i < pads.length; i++) {
+        if (pads[i] && pads[i].connected) {
+          pad = pads[i];
+          break;
+        }
+      }
+      if (!pad) return;
+
+      const axisX = pad.axes && pad.axes.length > 0 ? pad.axes[0] : 0;
+      const dpadLeft = !!(pad.buttons[14] && pad.buttons[14].pressed);
+      const dpadRight = !!(pad.buttons[15] && pad.buttons[15].pressed);
+      const leftNow = dpadLeft || axisX < -0.55;
+      const rightNow = dpadRight || axisX > 0.55;
+      const confirmNow = !!(
+        (pad.buttons[0] && pad.buttons[0].pressed) || // Croix (×)
+        (pad.buttons[2] && pad.buttons[2].pressed) || // Carré (□)
+        (pad.buttons[9] && pad.buttons[9].pressed)    // Options
+      );
+
+      if (leftNow && !prevLeft) {
+        selectedIndex = (selectedIndex + choices.length - 1) % choices.length;
+        sfx.blip();
+        updateSelectionHighlight();
+      } else if (rightNow && !prevRight) {
+        selectedIndex = (selectedIndex + 1) % choices.length;
+        sfx.blip();
+        updateSelectionHighlight();
+      }
+
+      if (confirmNow && !prevConfirm && performance.now() - openedAt > 250) {
+        confirmChoice(selectedIndex);
+        return;
+      }
+
+      prevLeft = leftNow;
+      prevRight = rightNow;
+      prevConfirm = confirmNow;
+    }
   });
 }
 

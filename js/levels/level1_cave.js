@@ -6,7 +6,8 @@ registerLevel({
   order: 1,
   menuLabel: 'Niveau 1 : La grotte',
   unlocked: true,
-  worldWidth: 6800,
+  victoryBgKey: 'fond_grotte',
+  worldWidth: 9400,
   worldHeight: 480,
   floorY: FLOOR_Y,
   spawn: { x: 80, y: FLOOR_Y - 60 },
@@ -19,8 +20,9 @@ registerLevel({
   hasDarkness: (scene) => scene.currentAct === 1,
   waterZones: [
     { x: 864, y: FLOOR_Y - 4, width: 576, height: 108 },
-    { x: 3392, y: FLOOR_Y - 4, width: 640, height: 108 },
-    { x: 5440, y: FLOOR_Y - 4, width: 544, height: 108 }
+    { x: 2240, y: FLOOR_Y - 4, width: 544, height: 108 },
+    { x: 4320, y: FLOOR_Y - 4, width: 640, height: 108 },
+    { x: 7456, y: FLOOR_Y - 4, width: 608, height: 108 }
   ],
   intro: {
     header: 'CHAPITRE 1 — NIVEAU 1 : LA GROTTE',
@@ -34,6 +36,44 @@ registerLevel({
   },
 
   buildLevel(scene) {
+    // Texture escarpin rouge à talon aiguille pour Galathea (remplace l'ancien visuel)
+    const heelCanvas = document.createElement('canvas');
+    heelCanvas.width = 24;
+    heelCanvas.height = 18;
+    const hctx = heelCanvas.getContext('2d');
+    hctx.imageSmoothingEnabled = false;
+    // Contour sombre net
+    hctx.fillStyle = '#140812';
+    hctx.fillRect(2, 2, 4, 15);
+    hctx.fillRect(5, 7, 16, 7);
+    // Talon aiguille élancé
+    hctx.fillStyle = '#d90429';
+    hctx.fillRect(3, 3, 2, 13);
+    hctx.fillStyle = '#adb5bd';
+    hctx.fillRect(3, 14, 2, 2);
+    // Coque de l'escarpin
+    hctx.fillStyle = '#ef233c';
+    hctx.beginPath();
+    hctx.moveTo(4, 3);
+    hctx.lineTo(10, 9);
+    hctx.lineTo(22, 10);
+    hctx.lineTo(22, 13);
+    hctx.lineTo(11, 13);
+    hctx.lineTo(5, 7);
+    hctx.closePath();
+    hctx.fill();
+    // Reflet verni + intérieur beige
+    hctx.fillStyle = '#ffccd5';
+    hctx.fillRect(7, 8, 6, 1);
+    hctx.fillStyle = '#ffe5d9';
+    hctx.fillRect(10, 9, 8, 1);
+
+    if (scene.textures.exists('shoe')) {
+      scene.textures.remove('shoe');
+    }
+    scene.textures.addCanvas('shoe', heelCanvas);
+    scene.textures.get('shoe').setFilter(Phaser.Textures.FilterMode.NEAREST);
+
     const floorCenter = scene.floorY + 16;
 
     const addFloor = (startX, width) => {
@@ -51,63 +91,103 @@ registerLevel({
       }
     };
 
+    // Plateformes traversables par dessous (on peut sauter au travers !)
     const addPlatform = (startX, count, y) => {
       for (let i = 0; i < count; i++) {
-        scene.platforms.create(startX + i * 32 + 16, y, 'rock_top');
+        scene.addOneWayPlatform(startX + i * 32 + 16, y, 'rock_top');
       }
     };
 
+    // --- ACTE 1 : TIMIO DANS L'OBSCURITÉ (0 -> 3100) ---
     addFloor(0, 288);
     addPlatform(320, 3, scene.floorY - 64);
     addPlatform(448, 3, scene.floorY - 104);
     addFloor(576, 288);
+
     addWaterBasin(864, 576);
     addPlatform(992, 3, scene.floorY - 76);
     addPlatform(1216, 3, scene.floorY - 104);
+
     addFloor(1440, 800);
-    addPlatform(1664, 4, scene.floorY - 76);
+    addPlatform(1632, 4, scene.floorY - 76);
     addPlatform(1856, 3, scene.floorY - 108);
 
-    addFloor(2240, 640);
-    addPlatform(2464, 4, scene.floorY - 96);
-    addPlatform(2688, 3, scene.floorY - 118);
-    addPlatform(2928, 4, scene.floorY - 68);
-    addFloor(3104, 288);
-    addWaterBasin(3392, 640);
-    addPlatform(3520, 3, scene.floorY - 76);
-    addPlatform(3744, 3, scene.floorY - 104);
-    addFloor(4032, 320);
+    addWaterBasin(2240, 544);
+    addPlatform(2368, 3, scene.floorY - 72);
+    addPlatform(2560, 3, scene.floorY - 104);
 
-    addFloor(4352, 1088);
-    addPlatform(4544, 4, scene.floorY - 96);
-    addPlatform(4832, 4, scene.floorY - 104);
-    addPlatform(5152, 3, scene.floorY - 78);
-    addPlatform(5280, 3, scene.floorY - 112);
-    addWaterBasin(5440, 544);
-    addPlatform(5568, 3, scene.floorY - 82);
-    addPlatform(5760, 3, scene.floorY - 108);
-    addFloor(5984, 816);
+    addFloor(2784, 384);
 
-    // Mur, échelle, levier et sortie
+    // --- ACTE 2 : CÉLÈS & LE FLASH FACE À BRUTUS (3168 -> 6100) ---
+    addFloor(3168, 864);
+    addPlatform(3392, 4, scene.floorY - 96);
+    addPlatform(3648, 3, scene.floorY - 118);
+    addPlatform(3872, 4, scene.floorY - 68);
+
+    addFloor(4032, 288);
+    addWaterBasin(4320, 640);
+    addPlatform(4448, 3, scene.floorY - 76);
+    addPlatform(4672, 3, scene.floorY - 104);
+
+    addFloor(4960, 1184);
+    addPlatform(5184, 4, scene.floorY - 88);
+    addPlatform(5440, 3, scene.floorY - 114);
+    addPlatform(5696, 4, scene.floorY - 78);
+
+    // --- ACTE 3 : GALATHEA & L'ESCARPIN À TALON (6144 -> 9400) ---
+    addFloor(6144, 1312);
+    addPlatform(6432, 4, scene.floorY - 96);
+    addPlatform(6720, 4, scene.floorY - 104);
+    addPlatform(7040, 3, scene.floorY - 78);
+    addPlatform(7200, 3, scene.floorY - 112);
+
+    addWaterBasin(7456, 608);
+    addPlatform(7584, 3, scene.floorY - 82);
+    addPlatform(7808, 3, scene.floorY - 108);
+
+    addFloor(8064, 1336);
+
+    // --- ZONE DE L'ÉCHELLE, DU LEVIER ET DE LA SORTIE SOIGNÉE ---
+    const wallStartX = 8768;
+    const wallWidth = 128; // 4 blocs de large (8768 -> 8896) pour une belle terrasse stable
     const wallTopY = scene.floorY - 128;
-    for (let x = 6208; x < 6272; x += 32) {
+
+    // Pilier rocheux sculpté avec contreforts
+    for (let x = wallStartX; x < wallStartX + wallWidth; x += 32) {
       scene.platforms.create(x + 16, wallTopY + 16, 'rock_top');
       for (let y = wallTopY + 32; y < scene.floorY; y += 32) {
         scene.add.image(x + 16, y + 16, 'rock_deep').setDepth(5);
       }
     }
 
-    scene.ladderZone = new Phaser.Geom.Rectangle(6145, wallTopY - 44, 92, 196);
-    for (let y = wallTopY; y < scene.floorY; y += 32) {
-      scene.add.image(6190, y + 16, 'ladder_step').setDepth(9);
+    // Petites lanternes cristallines en bas et en haut de l'échelle pour bien guider l'œil
+    const ladderX = wallStartX - 18; // 8750 : collée proprement contre le flanc gauche du mur
+    const lanternBottom = scene.add.circle(ladderX - 24, scene.floorY - 16, 10, 0x72efdd, 0.25).setDepth(7);
+    const lanternTop = scene.add.circle(wallStartX + 16, wallTopY - 16, 12, 0xffd166, 0.28).setDepth(7);
+    scene.tweens.add({
+      targets: [lanternBottom, lanternTop],
+      alpha: 0.55,
+      scale: 1.2,
+      duration: 950,
+      yoyo: true,
+      repeat: -1
+    });
+
+    // Zone d'échelle étroite et centrée + repères moteur pour éviter tout blocage
+    scene.ladderCenterX = ladderX;
+    scene.ladderTopY = wallTopY - 14;
+    scene.ladderTopExit = { x: wallStartX + 36, y: wallTopY - 34 };
+    scene.ladderZone = new Phaser.Geom.Rectangle(ladderX - 24, wallTopY - 46, 48, 190);
+
+    for (let y = wallTopY - 16; y < scene.floorY; y += 32) {
+      scene.add.image(ladderX, y + 16, 'ladder_step').setDepth(9);
     }
 
-    const switchX = 6240;
+    const switchX = wallStartX + 76; // 8844 : bien au milieu de la terrasse
     const switchY = wallTopY - 14;
     scene.levelState.doorSwitch = scene.add.image(switchX, switchY, 'switch_off').setDepth(10);
 
-    // Badge HD lisible au-dessus du levier
-    scene.levelState.switchBadge = makeHDPanel(scene, switchX, switchY - 28, 86, 24, {
+    scene.levelState.switchBadge = makeHDPanel(scene, switchX, switchY - 30, 88, 24, {
       topColor: '#25194a',
       bottomColor: '#110a26',
       borderColor: '#ffbe0b',
@@ -118,7 +198,7 @@ registerLevel({
     }).setDepth(11);
 
     scene.levelState.switchPrompt = makeSharpText(
-      scene, switchX, switchY - 28, scene.isMobile ? 'ACTION' : 'E / □',
+      scene, switchX, switchY - 30, scene.isMobile ? 'ACTION' : 'E / □',
       { fontSize: '12px', fontStyle: 'bold', color: '#ffd166' }
     ).setOrigin(0.5).setDepth(12);
     scene.levelState.doorOpen = false;
@@ -132,7 +212,7 @@ registerLevel({
         scene.levelState.doorOpen = true;
         scene.levelState.doorSwitch.setTexture('switch_on');
         scene.levelState.switchBadge.destroy();
-        scene.levelState.switchBadge = makeHDPanel(scene, switchX, switchY - 28, 92, 24, {
+        scene.levelState.switchBadge = makeHDPanel(scene, switchX, switchY - 30, 94, 24, {
           topColor: '#13384a',
           bottomColor: '#091d26',
           borderColor: '#72efdd',
@@ -152,11 +232,13 @@ registerLevel({
       }
     });
 
+    const doorX = 9160;
     const doorY = scene.floorY - 60;
-    scene.levelState.secretDoor = scene.add.image(6560, doorY, 'cave_door_closed').setDepth(8);
-    scene.levelState.doorGlow = scene.add.circle(6560, doorY, 52, 0x72efdd, 0.14).setDepth(7).setVisible(false);
+    scene.levelState.secretDoor = scene.add.image(doorX, doorY, 'cave_door_closed').setDepth(8);
+    scene.levelState.doorGlow = scene.add.circle(doorX, doorY, 52, 0x72efdd, 0.14).setDepth(7).setVisible(false);
 
-    for (let x = 6600; x < scene.worldWidth; x += 32) {
+    // Mur final au bout de la grotte
+    for (let x = 9208; x < scene.worldWidth; x += 32) {
       scene.add.image(x + 16, 16, 'rock_top').setDepth(6);
       for (let y = 32; y < scene.floorY; y += 32) {
         scene.add.image(x + 16, y + 16, 'rock_deep').setDepth(6);
@@ -165,8 +247,8 @@ registerLevel({
 
     // Lucioles de l'acte 2
     scene.levelState.act2Fireflies = [];
-    for (let i = 0; i < 42; i++) {
-      const fx = Phaser.Math.Between(2080, 6450);
+    for (let i = 0; i < 56; i++) {
+      const fx = Phaser.Math.Between(3000, 9050);
       const fy = Phaser.Math.Between(65, scene.floorY - 110);
       const bug = scene.add.image(fx, fy, 'firefly')
         .setDepth(6).setScale(Phaser.Math.FloatBetween(0.65, 1.0))
@@ -191,7 +273,7 @@ registerLevel({
     }
 
     // Spores ambiants
-    for (let i = 0; i < 65; i++) {
+    for (let i = 0; i < 85; i++) {
       const sp = scene.add.image(
         Phaser.Math.Between(0, scene.worldWidth),
         Phaser.Math.Between(35, scene.floorY - 30),
@@ -208,20 +290,24 @@ registerLevel({
   },
 
   onAfterPlayerCreate(scene) {
+    // Historique de déplacements du leader pour que les compagnons suivent fidèlement
+    scene.levelState.trailHistory = [];
+    scene.levelState.followers = [];
+
     scene.levelState.celesNPC = fitSpriteHeight(
-      scene.physics.add.sprite(2120, scene.floorY - 32, 'celes', 0).setImmovable(true).setDepth(10),
+      scene.physics.add.sprite(3060, scene.floorY - 32, 'celes', 0).setImmovable(true).setDepth(10),
       HERO_TARGET_H
     );
     scene.levelState.celesNPC.body.allowGravity = false;
 
     scene.levelState.galatheaNPC = fitSpriteHeight(
-      scene.physics.add.sprite(4220, scene.floorY - 32, 'galathea', 0).setImmovable(true).setDepth(10),
+      scene.physics.add.sprite(6060, scene.floorY - 32, 'galathea', 0).setImmovable(true).setDepth(10),
       HERO_TARGET_H
     );
     scene.levelState.galatheaNPC.body.allowGravity = false;
 
     scene.levelState.brutus = fitSpriteHeight(
-      scene.physics.add.sprite(2620, scene.floorY - 50, 'brutus', 0).setDepth(11),
+      scene.physics.add.sprite(3560, scene.floorY - 50, 'brutus', 0).setDepth(11),
       BRUTUS_TARGET_H
     );
     scene.levelState.brutus.setCollideWorldBounds(true);
@@ -294,17 +380,28 @@ registerLevel({
   },
 
   onRespawn(scene) {
+    // Replace proprement les compagnons juste derrière le joueur au checkpoint
+    if (scene.levelState.followers && scene.player) {
+      scene.levelState.trailHistory = [];
+      scene.levelState.followers.forEach((f, idx) => {
+        if (!f || !f.sprite) return;
+        f.sprite.setPosition(scene.player.x - (idx + 1) * 34, scene.player.y);
+        f.sprite.setFlipX(scene.player.flipX);
+        f.sprite.anims.play(`${f.key}_idle`, true);
+      });
+    }
+
     const brutus = scene.levelState.brutus;
     if (!brutus) return;
     if (scene.currentAct === 2) {
-      brutus.setPosition(2620, scene.floorY - 50);
+      brutus.setPosition(3560, scene.floorY - 50);
       brutus.setFlipX(true);
       scene.levelState.brutusDir = -1;
       scene.levelState.brutusState = 'pursuit';
       scene.levelState.brutusBlindTimer = 0;
       scene.levelState.brutusStunTimer = 0;
     } else if (scene.currentAct === 3) {
-      brutus.setPosition(4960, scene.floorY - 50);
+      brutus.setPosition(6880, scene.floorY - 50);
       brutus.setFlipX(true);
       scene.levelState.brutusDir = -1;
       scene.levelState.brutusState = 'pursuit';
@@ -353,16 +450,33 @@ registerLevel({
   },
 
   onUpdate(scene, time, delta, isDialogueOnly) {
+    const addFollower = (heroKey, startX, startY) => {
+      if (!scene.levelState.followers) scene.levelState.followers = [];
+      if (scene.levelState.followers.some(f => f.key === heroKey)) return;
+      const sp = fitSpriteHeight(
+        scene.add.sprite(startX, startY, heroKey, 0).setDepth(9),
+        HERO_TARGET_H
+      );
+      scene.levelState.followers.push({ key: heroKey, sprite: sp });
+    };
+
     if (!isDialogueOnly) {
       const actionKeyLabel = scene.isMobile ? 'Bouton ACTION' : 'Touche E / □';
 
-      if (scene.currentAct === 1 && scene.player.x >= 2070) {
+      // --- TRANSITION ACTE 2 : TIMIO REJOINT CÉLÈS (et Timio suit désormais Célès) ---
+      if (scene.currentAct === 1 && scene.player.x >= 3010) {
         scene.currentAct = 2;
-        scene.checkpoint = { x: 2150, y: scene.floorY - 60 };
+        scene.checkpoint = { x: 3090, y: scene.floorY - 60 };
+
+        const timioOldX = scene.player.x;
+        const timioOldY = scene.player.y;
 
         scene.levelState.celesNPC.setVisible(false);
         scene.applyHeroScaleAndHitbox('celes');
-        scene.player.setPosition(2150, scene.floorY - 60);
+        scene.player.setPosition(3090, scene.floorY - 60);
+
+        addFollower('timio', timioOldX, timioOldY);
+        scene.levelState.trailHistory = [];
 
         scene.levelState.act2Fireflies.forEach(item => {
           item.bug.setVisible(true);
@@ -376,7 +490,7 @@ registerLevel({
         scene.objectiveText.setText(`Cette bestiole te suit ! ${actionKeyLabel} : Flash`);
 
         const brutus = scene.levelState.brutus;
-        brutus.setPosition(2620, scene.floorY - 50);
+        brutus.setPosition(3560, scene.floorY - 50);
         brutus.setFlipX(true);
         scene.levelState.brutusDir = -1;
         brutus.setVisible(true);
@@ -394,13 +508,22 @@ registerLevel({
         });
       }
 
-      if (scene.currentAct === 2 && scene.player.x >= 4170) {
+      // --- TRANSITION ACTE 3 : LE DUO REJOINT GALATHEA (Célès et Timio la suivent) ---
+      if (scene.currentAct === 2 && scene.player.x >= 6010) {
         scene.currentAct = 3;
-        scene.checkpoint = { x: 4250, y: scene.floorY - 60 };
+        scene.checkpoint = { x: 6090, y: scene.floorY - 60 };
+
+        const celesOldX = scene.player.x;
+        const celesOldY = scene.player.y;
 
         scene.levelState.galatheaNPC.setVisible(false);
         scene.applyHeroScaleAndHitbox('galathea');
-        scene.player.setPosition(4250, scene.floorY - 60);
+        scene.player.setPosition(6090, scene.floorY - 60);
+
+        addFollower('celes', celesOldX, celesOldY);
+        // Met Célès en 1re position derrière Galathea, et Timio juste derrière Célès
+        scene.levelState.followers.sort((a, b) => (a.key === 'celes' ? -1 : 1));
+        scene.levelState.trailHistory = [];
 
         scene.setActionButtonVisible(true);
         scene.heroPortrait.setFrame(1);
@@ -408,7 +531,7 @@ registerLevel({
         scene.objectiveText.setText(`${actionKeyLabel} : Lance ta chaussure sur cet abominable homme des cavernes !`);
 
         const brutus = scene.levelState.brutus;
-        brutus.setPosition(4960, scene.floorY - 50);
+        brutus.setPosition(6880, scene.floorY - 50);
         brutus.setFlipX(true);
         scene.levelState.brutusDir = -1;
         brutus.anims.play('brutus_idle', true);
@@ -422,13 +545,60 @@ registerLevel({
         ]);
       }
 
-      if (scene.levelState.doorOpen && scene.player.x >= 6535) {
+      if (scene.levelState.doorOpen && scene.player.x >= 9135) {
         sfx.victory();
         scene.scene.start('VictoryScene', { levelId: scene.levelId });
       }
     }
 
-    // Mise à jour de Brutus
+    // --- MISE À JOUR DES COMPAGNONS QUI SUIVENT LE PERSONNAGE ACTIF ---
+    const followers = scene.levelState.followers || [];
+    if (followers.length > 0 && scene.player) {
+      const trail = scene.levelState.trailHistory;
+      const lastPt = trail[0];
+
+      // Enregistre la trace uniquement quand le personnage actif bouge
+      if (!lastPt || Math.hypot(scene.player.x - lastPt.x, scene.player.y - lastPt.y) >= 3) {
+        trail.unshift({
+          x: scene.player.x,
+          y: scene.player.y,
+          flipX: scene.player.flipX,
+          inAir: !scene.player.body.blocked.down && !scene.isClimbing
+        });
+        if (trail.length > 90) trail.pop();
+      }
+
+      followers.forEach((f, idx) => {
+        if (!f || !f.sprite || !f.sprite.active) return;
+        const targetIndex = (idx + 1) * 11;
+        const sample = trail[Math.min(targetIndex, trail.length - 1)];
+        const fallbackX = scene.player.x - (scene.player.flipX ? -1 : 1) * (idx + 1) * 32;
+        const targetX = sample ? sample.x : fallbackX;
+        const targetY = sample ? sample.y : scene.player.y;
+
+        const dx = targetX - f.sprite.x;
+        const dy = targetY - f.sprite.y;
+        f.sprite.x += dx * 0.28;
+        f.sprite.y += dy * 0.34;
+
+        if (Math.abs(dx) > 1.2) {
+          f.sprite.setFlipX(dx < 0);
+        } else if (sample) {
+          f.sprite.setFlipX(sample.flipX);
+        }
+
+        const isMoving = Math.hypot(dx, dy) > 2.2;
+        if (sample && sample.inAir && Math.abs(dy) > 4) {
+          f.sprite.anims.play(`${f.key}_action`, true);
+        } else if (isMoving) {
+          f.sprite.anims.play(`${f.key}_run`, true);
+        } else {
+          f.sprite.anims.play(`${f.key}_idle`, true);
+        }
+      });
+    }
+
+    // --- MISE À JOUR DE BRUTUS ---
     const brutus = scene.levelState.brutus;
     if (!brutus || !brutus.visible) return;
 
@@ -466,7 +636,6 @@ registerLevel({
         scene.levelState.brutusDir = dx < 0 ? -1 : 1;
       }
 
-      // 1. Si le joueur est sur la même plateforme et qu'il y a du sol devant, Brutus vise le joueur
       if (Math.abs(dx) > 16 && Math.abs(dx) < 420 && dy < 110) {
         const desiredDir = dx < 0 ? -1 : 1;
         const probeX = brutus.x + desiredDir * 34;
@@ -476,7 +645,6 @@ registerLevel({
         }
       }
 
-      // 2. Détection de trou ou de mur devant les pieds -> demi-tour immédiat
       const dir = scene.levelState.brutusDir;
       const frontX = brutus.x + dir * 34;
       const footProbeY = brutus.body.bottom + 8;
@@ -489,7 +657,6 @@ registerLevel({
         scene.levelState.brutusDir = -dir;
       }
 
-      // 3. Déplacement fluide
       const finalDir = scene.levelState.brutusDir;
       brutus.setFlipX(finalDir < 0);
       brutus.setVelocityX(finalDir * speed);

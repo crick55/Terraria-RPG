@@ -723,6 +723,7 @@ class BootScene extends Phaser.Scene {
 
     this.load.image('cine_grand_maitre', './images/jeu/level3/cinematique_grand_maitre.jpeg');
     this.load.image('cine_armes', './images/jeu/level3/cinematique_armes.jpeg');
+    this.load.image('arene_bg', './images/jeu/level3/arene_entrainement.jpeg');
   }
 
   create() {
@@ -779,7 +780,7 @@ class BootScene extends Phaser.Scene {
       'ladder_step', 'switch_off', 'switch_on', 'shoe',
       'chain_link', 'chain_tip',
       'cave_door_closed', 'cave_door_open',
-      'cine_grand_maitre', 'cine_armes'
+      'cine_grand_maitre', 'cine_armes', 'arene_bg'
     ];
     pixelKeys.forEach(key => {
       if (this.textures.exists(key)) {
@@ -3289,7 +3290,7 @@ class VictoryScene extends Phaser.Scene {
   drawBackdrop(lvl, cx, cy) {
     this.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x090617);
 
-    const candidates = [lvl.victoryBgKey, 'terraria_bg', 'fond_grotte'].filter(Boolean);
+    const candidates = [lvl.victoryBgKey, 'arene_bg', 'terraria_bg', 'fond_grotte'].filter(Boolean);
     const chosenBg = candidates.find(k => this.textures.exists(k) && this.textures.get(k).key !== '__MISSING');
 
     if (chosenBg) {

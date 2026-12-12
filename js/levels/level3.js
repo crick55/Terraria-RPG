@@ -290,10 +290,10 @@ registerLevel({
       st.enemies.getChildren().forEach((enemy) => {
         if (!enemy.active) return;
 
-        // Sécurité anti-passage sous le sol de l'arène (calée pour compenser la marge sous les bottes)
-        if (enemy.body && enemy.body.bottom > scene.floorY + 12) {
+        // Sécurité anti-passage sous le sol de l'arène (alignée sur floorY)
+        if (enemy.body && enemy.body.bottom > scene.floorY + 2) {
           const offsetFromBottom = enemy.body.bottom - enemy.y;
-          enemy.setY(scene.floorY + 10 - offsetFromBottom);
+          enemy.setY(scene.floorY - offsetFromBottom);
           if (enemy.body.velocity.y > 0) {
             enemy.setVelocityY(0);
           }
@@ -812,8 +812,8 @@ function createTrainingGuard(scene, spawnX, speed, hp, soldierKey = 'recrue') {
   const rawW = Math.max(24, guard.width);
   const rawH = Math.max(32, guard.height);
   if (guard.body) {
-    // Hitbox remontée pour compenser la marge vide sous les bottes des soldats
-    guard.body.setSize(rawW * 0.34, rawH * 0.84);
+    // Hitbox ajustée pour que les semelles des soldats reposent exactement sur floorY
+    guard.body.setSize(rawW * 0.34, rawH * 0.80);
     guard.body.setOffset(rawW * 0.33, rawH * 0.04);
     guard.body.setGravityY(0);
   }

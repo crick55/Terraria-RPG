@@ -10,7 +10,7 @@ registerLevel({
   hudTitle: 'TIMIO — Niv.3',
   initialHero: 'timio',
   initialPortrait: 0,
-  initialObjective: 'Choisis ton héros puis repousse les vagues de soldats !',
+  initialObjective: 'Choisis ton héros puis repousse les 6 vagues de soldats !',
   maxLives: 3,
   worldWidth: 854,
   worldHeight: 480,
@@ -21,7 +21,7 @@ registerLevel({
 
   intro: {
     header: 'NIVEAU 3 : LA SALLE D\'ENTRAÎNEMENT',
-    text: "Le Grand Maître t'invite à rejoindre l'arène d'entraînement du palais.\nChoisis le héros de ton choix et affronte des vagues de soldats pour éprouver tes nouvelles armes !",
+    text: "Le Grand Maître t'invite à rejoindre l'arène d'entraînement du palais.\nChoisis le héros de ton choix et affronte 6 vagues de soldats de plus en plus coriaces pour éprouver tes nouvelles armes !",
     enterLabel: '▶ REJOINDRE L\'ARÈNE'
   },
 
@@ -47,7 +47,7 @@ registerLevel({
           speaker: 'LE GRAND MAÎTRE',
           portraitKey: 'grand_maitre',
           color: '#ffd166',
-          text: "Je sais que c'est la carte ancienne qui vous a menés ici. Mais malheureusement vous ne pouvez repartir. Icy, la reine d'Omega, nous a dérobé le Cristal d'Obsidienne et l'a séparé en 4 morceaux, 4 codex..."
+          text: "Je sais que c'est la carte ancienne qui vous a menés ici. Mais malheureusement vous ne pouvez repartir. Icy, la reine d'Omega, nous a dérobé le Cristal d'Obsidienne et la séparé en 4 morceaux, 4 codex..."
         },
         {
           speaker: 'LE GRAND MAÎTRE',
@@ -191,11 +191,12 @@ registerLevel({
     st.selectedHero = null;
     st.heroChosen = false;
     st.waveIndex = 0;
-    st.totalWaves = 3;
-    st.waveSpawning = false;
+    st.totalWaves = 6;
+    st.pendingSpawns = 0;
     st.waveCleared = false;
     st.victoryTriggered = false;
     st.lastAttackTime = 0;
+    st.waveTimers = [];
     st.enemies = scene.physics.add.group();
     st.projectiles = scene.physics.add.group();
     st.chainGraphics = null;
@@ -350,19 +351,23 @@ registerLevel({
       });
     }
 
-    // Passage à la vague suivante dès que tous les soldats de la vague courante sont vaincus
+    // Passage à la vague suivante dès que tous les soldats (actifs + renforts prévus) sont vaincus
     const aliveCount = st.enemies ? st.enemies.countActive(true) : 0;
-    if (!st.waveSpawning && aliveCount === 0 && st.waveIndex > 0 && st.waveIndex < st.totalWaves && !st.waveCleared) {
+    const waveFinished = (st.pendingSpawns || 0) === 0 && aliveCount === 0;
+
+    if (waveFinished && st.waveIndex > 0 && st.waveIndex < st.totalWaves && !st.waveCleared) {
       st.waveCleared = true;
       st.waveIndex++;
-      scene.objectiveText.setText(`Vague ${st.waveIndex - 1} réussie ! Prépare-toi pour la vague ${st.waveIndex}/${st.totalWaves}...`);
-      scene.time.delayedCall(1200, () => {
+      scene.objectiveText.setText(`Vague ${st.waveIndex - 1}/${st.totalWaves} terminée ! Prépare-toi pour la vague ${st.waveIndex}...`);
+      const nextWaveTimer = scene.time.delayedCall(1200, () => {
         if (!scene.sys || !scene.sys.isActive() || scene.isGameOver) return;
         spawnTrainingWave(scene, st.waveIndex);
       });
-    } else if (!st.waveSpawning && aliveCount === 0 && st.waveIndex >= st.totalWaves && !st.victoryTriggered) {
+      st.waveTimers.push(nextWaveTimer);
+    } else if (waveFinished && st.waveIndex >= st.totalWaves && !st.victoryTriggered) {
       st.victoryTriggered = true;
       clearChainVisual(scene);
+      clearWaveTimers(scene);
       scene.playHeroAnim('victory', true);
       sfx.victory();
       scene.time.delayedCall(650, () => {
@@ -375,7 +380,7 @@ registerLevel({
 
   victory: {
     title: 'ENTRAÎNEMENT RÉUSSI !',
-    text: "Tu as repoussé toutes les vagues d'entraînement du palais.\nLe trio est prêt pour la quête des 4 fragments du Codex !",
+    text: "Tu as repoussé les 6 vagues d'entraînement du palais.\nLe trio est prêt pour la quête des 4 fragments du Codex !",
     replayLabel: '↺ REJOUER L\'ARÈNE'
   }
 });
@@ -526,6 +531,15 @@ function buildLevel3WeaponsTextures(scene) {
     scene.textures.addCanvas('celes_dagger', cDag);
     scene.textures.get('celes_dagger').setFilter(Phaser.Textures.FilterMode.NEAREST);
   }
+}
+
+function clearWaveTimers(scene) {
+  const st = scene.levelState;
+  if (!st || !st.waveTimers) return;
+  st.waveTimers.forEach((t) => {
+    if (t && typeof t.remove === 'function') t.remove(false);
+  });
+  st.waveTimers = [];
 }
 
 function clearChainVisual(scene) {
@@ -735,24 +749,81 @@ function createTrainingGuard(scene, spawnX, speed, hp, soldierKey = 'recrue') {
 
 function spawnTrainingWave(scene, waveNum) {
   const st = scene.levelState;
-  st.waveSpawning = true;
+  clearWaveTimers(scene);
   st.waveCleared = false;
 
-  const speed = 68 + waveNum * 12;
+  const leftX = 56;
+  const rightX = scene.worldWidth - 56;
 
-  if (waveNum === 1) {
-    createTrainingGuard(scene, 64, speed, 3, 'recrue');
-    scene.objectiveText.setText(`Vague 1/${st.totalWaves} : repousse la recrue de gauche !`);
-  } else if (waveNum === 2) {
-    createTrainingGuard(scene, scene.worldWidth - 64, speed, 4, 'spearman');
-    scene.objectiveText.setText(`Vague 2/${st.totalWaves} : repousse le lancier de droite !`);
-  } else {
-    createTrainingGuard(scene, 64, speed, 6, 'heavy_guard');
-    createTrainingGuard(scene, scene.worldWidth - 64, speed, 5, 'royal_guard');
-    scene.objectiveText.setText(`Vague 3/${st.totalWaves} : repousse le garde lourd et le garde royal !`);
-  }
+  // Plan de bataille complet sur 6 vagues avec tous les types de soldats
+  const wavesConfig = {
+    1: {
+      label: "Vague 1/6 — Échauffement : repousse les recrues !",
+      spawns: [
+        { delay: 0, x: leftX, speed: 76, hp: 3, key: 'recrue' },
+        { delay: 1400, x: rightX, speed: 80, hp: 3, key: 'recrue' }
+      ]
+    },
+    2: {
+      label: "Vague 2/6 — Les lanciers entrent dans l'arène !",
+      spawns: [
+        { delay: 0, x: rightX, speed: 92, hp: 4, key: 'spearman' },
+        { delay: 1100, x: leftX, speed: 84, hp: 3, key: 'recrue' },
+        { delay: 2300, x: leftX, speed: 96, hp: 4, key: 'spearman' }
+      ]
+    },
+    3: {
+      label: "Vague 3/6 — Attention à la garde lourde !",
+      spawns: [
+        { delay: 0, x: leftX, speed: 68, hp: 7, key: 'heavy_guard' },
+        { delay: 900, x: rightX, speed: 86, hp: 3, key: 'recrue' },
+        { delay: 2100, x: rightX, speed: 90, hp: 3, key: 'recrue' }
+      ]
+    },
+    4: {
+      label: "Vague 4/6 — La garde royale passe à l'offensive !",
+      spawns: [
+        { delay: 0, x: rightX, speed: 106, hp: 5, key: 'royal_guard' },
+        { delay: 1000, x: leftX, speed: 96, hp: 4, key: 'spearman' },
+        { delay: 2200, x: rightX, speed: 98, hp: 4, key: 'spearman' }
+      ]
+    },
+    5: {
+      label: "Vague 5/6 — Assaut combiné des gardes d'élite !",
+      spawns: [
+        { delay: 0, x: leftX, speed: 72, hp: 7, key: 'heavy_guard' },
+        { delay: 800, x: rightX, speed: 108, hp: 5, key: 'royal_guard' },
+        { delay: 2200, x: leftX, speed: 100, hp: 4, key: 'spearman' }
+      ]
+    },
+    6: {
+      label: "Vague 6/6 — Épreuve finale : tous les régiments !",
+      spawns: [
+        { delay: 0, x: leftX, speed: 92, hp: 3, key: 'recrue' },
+        { delay: 400, x: rightX, speed: 102, hp: 4, key: 'spearman' },
+        { delay: 1900, x: leftX, speed: 74, hp: 8, key: 'heavy_guard' },
+        { delay: 2600, x: rightX, speed: 112, hp: 6, key: 'royal_guard' }
+      ]
+    }
+  };
 
-  st.waveSpawning = false;
+  const currentWave = wavesConfig[waveNum] || wavesConfig[6];
+  scene.objectiveText.setText(currentWave.label);
+  st.pendingSpawns = currentWave.spawns.length;
+
+  currentWave.spawns.forEach((s) => {
+    if (s.delay === 0) {
+      st.pendingSpawns = Math.max(0, st.pendingSpawns - 1);
+      createTrainingGuard(scene, s.x, s.speed, s.hp, s.key);
+    } else {
+      const timer = scene.time.delayedCall(s.delay, () => {
+        if (!scene.sys || !scene.sys.isActive() || scene.isGameOver || st.victoryTriggered) return;
+        st.pendingSpawns = Math.max(0, st.pendingSpawns - 1);
+        createTrainingGuard(scene, s.x, s.speed, s.hp, s.key);
+      });
+      st.waveTimers.push(timer);
+    }
+  });
 }
 
 function performHeroAttack(scene) {

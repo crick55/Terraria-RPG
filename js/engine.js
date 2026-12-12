@@ -199,6 +199,40 @@ function fitSpriteHeight(sprite, targetHeight) {
   return sprite;
 }
 
+function getSpriteFootRatio(scene, texKey, frameIndex = 0) {
+  if (!scene || !scene.textures || !scene.textures.exists(texKey)) return 0.92;
+  const tex = scene.textures.get(texKey);
+  const frame = tex.get(frameIndex);
+  if (!frame || !frame.source || !frame.source.image) return 0.92;
+
+  const img = frame.source.image;
+  const fw = Math.max(1, Math.floor(frame.cutWidth));
+  const fh = Math.max(1, Math.floor(frame.cutHeight));
+
+  const c = document.createElement('canvas');
+  c.width = fw;
+  c.height = fh;
+  const ctx = c.getContext('2d');
+  ctx.drawImage(img, frame.cutX, frame.cutY, fw, fh, 0, 0, fw, fh);
+
+  const data = ctx.getImageData(0, 0, fw, fh).data;
+  let bottomY = fh - 1;
+  for (let y = fh - 1; y >= 0; y--) {
+    let hasPixel = false;
+    for (let x = 0; x < fw; x++) {
+      if (data[(y * fw + x) * 4 + 3] > 25) {
+        hasPixel = true;
+        break;
+      }
+    }
+    if (hasPixel) {
+      bottomY = y;
+      break;
+    }
+  }
+  return (bottomY + 1) / fh;
+}
+
 function drawCaveBackdrop(scene, cx, cy, overlayAlpha = 0.35) {
   scene.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x090714);
   if (scene.textures.exists('fond_grotte')) {
@@ -2337,12 +2371,16 @@ class LevelPlayScene extends Phaser.Scene {
     }
     const targetH = (this.levelConfig && this.levelConfig.heroTargetHeight) || HERO_TARGET_H;
     fitSpriteHeight(this.player, targetH);
+
     const w = Math.max(24, this.player.width);
     const h = Math.max(32, this.player.height);
-    this.player.body.setSize(w * 0.36, h * 0.86);
-    this.player.body.setOffset(w * 0.32, h * 0.14);
-  }
+    const footRatio = getSpriteFootRatio(this, texKey, 0);
+    const offsetY = h * 0.08;
+    const boxH = Math.max(20, h * footRatio - offsetY);
 
+    this.player.body.setSize(w * 0.36, boxH);
+    this.player.body.setOffset(w * 0.32, offsetY);
+  }
   createPauseButtonAndModal() {
     const cx = GAME_WIDTH / 2;
     const cy = GAME_HEIGHT / 2;

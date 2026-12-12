@@ -17,7 +17,7 @@ registerLevel({
   floorY: 374,
   noCameraFollow: true,
   cameraZoom: 1,
-  spawn: { x: 427, y: 334 },
+  spawn: { x: 427, y: 310 },
 
   intro: {
     header: 'NIVEAU 3 : LA SALLE D\'ENTRAÎNEMENT',
@@ -685,10 +685,10 @@ function selectHeroAndStartTraining(scene, choice) {
   fitSpriteHeight(scene.player, 114);
   const pw = Math.max(24, scene.player.width);
   const ph = Math.max(32, scene.player.height);
-  scene.player.body.setSize(pw * 0.34, ph * 0.96);
-  scene.player.body.setOffset(pw * 0.33, ph * 0.04);
+  scene.player.body.setSize(pw * 0.34, ph * 0.84);
+  scene.player.body.setOffset(pw * 0.33, ph * 0.08);
 
-  scene.player.setPosition(scene.levelConfig.spawn.x, scene.levelConfig.spawn.y);
+  scene.player.setPosition(scene.levelConfig.spawn.x, scene.floorY - 64);
   scene.player.setVelocity(0, 0);
 
   if (scene.heroNameText) scene.heroNameText.setText(`${choice.name} — Niv.3`);
@@ -710,15 +710,15 @@ function createTrainingGuard(scene, spawnX, speed, hp, soldierKey = 'recrue') {
   const texKey = scene.textures.exists(soldierKey) ? soldierKey : 'brutus';
   const targetH = 122;
 
-  const spawnY = scene.floorY - targetH * 0.65;
+  const spawnY = scene.floorY - 68;
   const guard = st.enemies.create(spawnX, spawnY, texKey, 0);
   fitSpriteHeight(guard, targetH);
 
   const rawW = Math.max(24, guard.width);
   const rawH = Math.max(32, guard.height);
   if (guard.body) {
-    guard.body.setSize(rawW * 0.34, rawH * 0.94);
-    guard.body.setOffset(rawW * 0.33, rawH * 0.06);
+    guard.body.setSize(rawW * 0.34, rawH * 0.78);
+    guard.body.setOffset(rawW * 0.33, rawH * 0.08);
     guard.body.setGravityY(0);
   }
 

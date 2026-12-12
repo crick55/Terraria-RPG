@@ -459,7 +459,7 @@ registerLevel({
 });
 
 // =========================================================
-// MUSIQUE D'ENTRAÎNEMENT RYTHMÉE DÉDIÉE AU NIVEAU 3 (138 BPM)
+// MUSIQUE ORCHESTRALE D'ENTRAÎNEMENT (UTILISE LE MOTEUR DE ENGINE.JS)
 // =========================================================
 const level3BgmState = {
   timerId: null,
@@ -480,140 +480,140 @@ function startLevel3TrainingMusic() {
   if (level3BgmState.playing && level3BgmState.timerId) return;
   stopLevel3TrainingMusic();
 
-  if (typeof sfx !== 'undefined') {
-    sfx.init();
-    if (sfx.bgmTimer) {
-      clearInterval(sfx.bgmTimer);
-      sfx.bgmTimer = null;
-    }
-    sfx.currentTrack = 'level3';
-    sfx.bgmPaused = false;
+  if (typeof sfx === 'undefined') return;
+  sfx.init();
+  if (sfx.bgmTimer) {
+    clearInterval(sfx.bgmTimer);
+    sfx.bgmTimer = null;
   }
+  sfx.currentTrack = 'level3';
+  sfx.bgmPaused = false;
 
-  const getCtx = () => (typeof sfx !== 'undefined' && sfx.ctx) ? sfx.ctx : null;
-  const getOutputNode = () => {
-    if (typeof sfx !== 'undefined' && sfx.musicBus) return sfx.musicBus;
-    const ctx = getCtx();
-    return ctx ? ctx.destination : null;
+  const N = {
+    A1: 55.00, C2: 65.41, D2: 73.42, E2: 82.41, F2: 87.31, G2: 98.00, A2: 110.00, Bb2: 116.54, B2: 123.47,
+    C3: 130.81, D3: 146.83, E3: 164.81, F3: 174.61, G3: 196.00, A3: 220.00, Bb3: 233.08, B3: 246.94,
+    C4: 261.63, D4: 293.66, E4: 329.63, F4: 349.23, G4: 392.00, A4: 440.00, Bb4: 466.16, B4: 493.88,
+    C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46, G5: 783.99, A5: 880.00
   };
 
-  // Séquence rythmée d'entraînement (138 BPM -> ~108 ms par double-croche)
-  const bassSeq = [
-    146.83, 0, 146.83, 146.83, 174.61, 0, 146.83, 130.81,
-    116.54, 0, 116.54, 116.54, 130.81, 0, 146.83, 130.81,
-    146.83, 0, 146.83, 146.83, 196.00, 0, 174.61, 146.83,
-    130.81, 0, 130.81, 146.83, 164.81, 0, 130.81, 110.00
-  ];
+  // Partition orchestrale complète sur 64 temps (2 phrases de 32 temps)
+  // Ré mineur héroïque -> modulation lumineuse en Fa majeur / Sol mineur -> retour épique
+  const track = {
+    stepMs: 142, // Rythme soutenu et entraînant, tout en gardant l'ampleur orchestrale
+    padVol: 0.028,
+    harpVol: 0.036,
+    leadVol: 0.048,
+    bassVol: 0.060,
 
-  const leadSeq = [
-    587.33, 0, 523.25, 587.33, 659.25, 0, 587.33, 0,
-    466.16, 0, 440.00, 466.16, 523.25, 0, 440.00, 0,
-    587.33, 0, 659.25, 698.46, 783.99, 0, 698.46, 659.25,
-    587.33, 0, 523.25, 440.00, 523.25, 0, 587.33, 0
-  ];
+    // Nappes de cordes polyphoniques (1 accord toutes les 2 mesures)
+    chords: {
+      0:  [N.D3, N.F3, N.A3, N.D4],
+      8:  [N.Bb2, N.F3, N.Bb3, N.D4],
+      16: [N.C3, N.G3, N.C4, N.E4],
+      24: [N.A2, N.E3, N.A3, N.C4],
+      32: [N.F2, N.C3, N.F3, N.A3],
+      40: [N.G2, N.D3, N.G3, N.Bb3],
+      48: [N.Bb2, N.F3, N.A3, N.D4],
+      56: [N.A2, N.E3, N.G3, N.C4]
+    },
 
-  const arpSeq = [
-    293.66, 349.23, 440.00, 349.23, 293.66, 349.23, 440.00, 349.23,
-    233.08, 293.66, 349.23, 293.66, 261.63, 329.63, 392.00, 329.63,
-    293.66, 349.23, 440.00, 349.23, 392.00, 466.16, 587.33, 466.16,
-    261.63, 329.63, 392.00, 329.63, 220.00, 277.18, 329.63, 277.18
-  ];
+    // Arpèges de harpe / célesta riches et fluides
+    harp: [
+      N.D4, N.A4, N.F4, N.A4, N.D5, N.A4, N.F4, N.D4,
+      N.Bb3, N.F4, N.D4, N.F4, N.Bb4, N.F4, N.D4, N.Bb3,
+      N.C4, N.G4, N.E4, N.G4, N.C5, N.G4, N.E4, N.C4,
+      N.A3, N.E4, N.C4, N.E4, N.A4, N.C5, N.A4, N.E4,
+      N.F3, N.C4, N.A4, N.C5, N.F5, N.C5, N.A4, N.F4,
+      N.G3, N.D4, N.Bb4, N.D5, N.G5, N.D5, N.Bb4, N.G4,
+      N.Bb3, N.F4, N.A4, N.D5, N.F5, N.D5, N.A4, N.F4,
+      N.A3, N.E4, N.G4, N.C5, N.E5, N.C5, N.A4, 0
+    ],
 
-  const playNote = (ctx, out, freq, duration, type, volume, slideTo) => {
-    if (!ctx || !out || !freq) return;
-    const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, now);
-    if (slideTo) {
-      osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+    // Mélodie principale expressive (alternance cor héroïque / flûte brillante)
+    lead: [
+      N.D5, 0, N.E5, N.F5, N.A5, 0, N.G5, N.F5,
+      N.D5, 0, 0, 0, N.F5, 0, N.E5, N.D5,
+      N.E5, 0, N.G5, 0, N.C5, 0, N.D5, N.E5,
+      N.C5, 0, 0, 0, N.A4, 0, N.C5, 0,
+      N.A4, 0, N.C5, N.F5, N.E5, 0, N.D5, N.C5,
+      N.D5, 0, N.G5, 0, N.F5, 0, N.E5, N.D5,
+      N.F5, 0, N.E5, N.D5, N.C5, 0, N.D5, N.E5,
+      N.E5, 0, 0, 0, N.D5, 0, 0, 0
+    ],
+
+    // Contrebasse orchestrale rythmée (pulsation dynamique)
+    bass: [
+      N.D2, 0, N.A2, 0, N.D2, 0, N.F2, N.A2,
+      N.Bb2, 0, N.F2, 0, N.Bb2, 0, N.D2, N.F2,
+      N.C2, 0, N.G2, 0, N.C2, 0, N.E2, N.G2,
+      N.A1, 0, N.E2, 0, N.A1, 0, N.C2, N.E2,
+      N.F2, 0, N.C3, 0, N.F2, 0, N.A2, N.C3,
+      N.G2, 0, N.D3, 0, N.G2, 0, N.Bb2, N.D3,
+      N.Bb2, 0, N.F2, 0, N.Bb2, 0, N.D2, N.F2,
+      N.A1, 0, N.E2, 0, N.A1, 0, 0, 0
+    ],
+
+    // Timbales d'entraînement pour marquer le rythme sans agresser
+    timpani: {
+      0: 73, 4: 110, 8: 58, 12: 87,
+      16: 65, 20: 98, 24: 55, 28: 82,
+      32: 87, 36: 110, 40: 98, 44: 73,
+      48: 58, 52: 87, 56: 82, 60: 82, 62: 110
     }
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(volume, now + 0.01);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-
-    osc.connect(gain);
-    gain.connect(out);
-    osc.start(now);
-    osc.stop(now + duration + 0.02);
-  };
-
-  const playPerc = (ctx, out, isSnare) => {
-    if (!ctx || !out) return;
-    const now = ctx.currentTime;
-    const dur = isSnare ? 0.09 : 0.035;
-    const bufferSize = Math.floor(ctx.sampleRate * dur);
-    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < bufferSize; i++) {
-      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.35));
-    }
-    const noise = ctx.createBufferSource();
-    noise.buffer = buffer;
-
-    const filter = ctx.createBiquadFilter();
-    filter.type = isSnare ? 'bandpass' : 'highpass';
-    filter.frequency.value = isSnare ? 1800 : 6500;
-
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime(isSnare ? 0.075 : 0.028, now);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-
-    noise.connect(filter);
-    filter.connect(gain);
-    gain.connect(out);
-    noise.start(now);
   };
 
   level3BgmState.playing = true;
   level3BgmState.step = 0;
 
-  const stepMs = 108;
-  level3BgmState.timerId = setInterval(() => {
+  const tick = () => {
     if (!level3BgmState.playing) return;
-    if (typeof sfx !== 'undefined' && (sfx.bgmMuted || sfx.bgmPaused)) return;
-
-    const ctx = getCtx();
-    const out = getOutputNode();
-    if (!ctx || !out) return;
-    if (ctx.state === 'suspended') {
-      ctx.resume().catch(() => {});
+    if (sfx.ctx && sfx.ctx.state === 'suspended' && !sfx.bgmPaused) {
+      sfx.ctx.resume().catch(() => {});
     }
+    if (!sfx.bgmPaused && !sfx.bgmMuted) {
+      const len = track.lead.length;
+      const idx = level3BgmState.step % len;
+      const stepSec = track.stepMs / 1000;
 
-    const idx = level3BgmState.step % 32;
-    level3BgmState.step++;
+      // 1. Nappe de cordes chaleureuse
+      if (track.chords[idx]) {
+        sfx.playStringPad(track.chords[idx], stepSec * 8.2, track.padVol);
+      }
 
-    // Kick percutant
-    if (idx % 4 === 0 || idx % 16 === 10) {
-      playNote(ctx, out, 145, 0.12, 'sine', 0.16, 40);
-    }
-    // Caisse claire sur les temps 2 et 4 + charleston rapide
-    if (idx % 8 === 4) {
-      playPerc(ctx, out, true);
-      playNote(ctx, out, 220, 0.08, 'triangle', 0.07, 90);
-    } else if (idx % 2 === 0) {
-      playPerc(ctx, out, false);
-    }
+      // 2. Harpe cristalline
+      const harpNote = track.harp[idx];
+      if (harpNote) {
+        sfx.playHarpPluck(harpNote, stepSec * 3.4, track.harpVol);
+      }
 
-    // Basse galopante bien présente
-    const bassFreq = bassSeq[idx];
-    if (bassFreq > 0) {
-      playNote(ctx, out, bassFreq, 0.14, 'sawtooth', 0.065);
-    }
+      // 3. Mélodie soliste avec vibrato (cor héroïque sur la 1ère moitié, flûte lumineuse sur la 2ème)
+      const leadNote = track.lead[idx];
+      if (leadNote) {
+        let holdSteps = 1;
+        while (idx + holdSteps < len && track.lead[idx + holdSteps] === 0 && holdSteps < 4) {
+          holdSteps++;
+        }
+        const timbre = idx < 32 ? 'brass' : 'flute';
+        sfx.playSoloLead(leadNote, stepSec * holdSteps * 1.05, track.leadVol, timbre);
+      }
 
-    // Arpège rapide d'entraînement en arrière-plan
-    const arpFreq = arpSeq[idx];
-    if (arpFreq > 0) {
-      playNote(ctx, out, arpFreq, 0.09, 'triangle', 0.042);
-    }
+      // 4. Contrebasse orchestrale
+      const bassNote = track.bass[idx];
+      if (bassNote) {
+        sfx.playOrchestralBass(bassNote, stepSec * 2.6, track.bassVol);
+      }
 
-    // Mélodie héroïque principale
-    const leadFreq = leadSeq[idx];
-    if (leadFreq > 0) {
-      playNote(ctx, out, leadFreq, 0.20, 'square', 0.048);
+      // 5. Timbales
+      if (track.timpani[idx]) {
+        sfx.playTimpani(track.timpani[idx], 0.044);
+      }
+
+      level3BgmState.step++;
     }
-  }, stepMs);
+  };
+
+  tick();
+  level3BgmState.timerId = setInterval(tick, track.stepMs);
 }
 
 // Intercepte l'appel moteur sfx.startBGM('level3') dès le chargement du script

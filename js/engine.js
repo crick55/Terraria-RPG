@@ -455,6 +455,11 @@ const controls = {
 class RetroSFX {
   constructor() {
     this.ctx = null;
+    this.bgmTimer = null;
+    this.bgmStep = 0;
+    this.currentTrack = null;
+    this.bgmPaused = false;
+    this.bgmMuted = false;
   }
   init() {
     try {
@@ -482,6 +487,168 @@ class RetroSFX {
       osc.stop(now + duration);
     } catch (e) {}
   }
+  playMusicNote(freq, duration, type = 'triangle', vol = 0.025) {
+    if (!this.ctx || !freq || this.bgmMuted || this.bgmPaused) return;
+    try {
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+
+      gain.gain.setValueAtTime(0.0008, now);
+      gain.gain.linearRampToValueAtTime(vol, now + 0.015);
+      gain.gain.exponentialRampToValueAtTime(0.0008, now + duration);
+
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + duration + 0.02);
+    } catch (e) {}
+  }
+  startBGM(trackId) {
+    if (this.currentTrack === trackId && this.bgmTimer) {
+      this.bgmPaused = false;
+      return;
+    }
+    this.stopBGM();
+    this.init();
+
+    const N = {
+      A2: 110.00, Bb2: 116.54, C3: 130.81, D3: 146.83, E3: 164.81, F3: 174.61, G3: 196.00, A3: 220.00,
+      C4: 261.63, D4: 293.66, E4: 329.63, F4: 349.23, G4: 392.00, A4: 440.00, Bb4: 466.16, B4: 493.88,
+      C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46, G5: 783.99, A5: 880.00
+    };
+
+    const tracks = {
+      // Niveau 1 : Grotte mystérieuse & cristalline (Dm, calme et envoûtant)
+      level1: {
+        stepMs: 260,
+        leadType: 'sine',
+        leadVol: 0.032,
+        bassType: 'triangle',
+        bassVol: 0.034,
+        lead: [
+          N.D4, 0, N.A4, 0, N.F4, 0, N.E4, N.D4,
+          N.C4, 0, N.G4, 0, N.E4, 0, 0, 0,
+          N.Bb4, 0, N.A4, N.G4, N.F4, 0, N.E4, 0,
+          N.D4, 0, N.E4, 0, N.A4, 0, 0, 0,
+          N.F5, 0, N.E5, N.D5, N.A4, 0, N.F4, 0,
+          N.G4, 0, N.A4, 0, N.E4, 0, 0, 0,
+          N.F4, 0, N.E4, N.D4, N.C4, 0, N.E4, 0,
+          N.D4, 0, 0, 0, 0, 0, 0, 0
+        ],
+        bass: [
+          N.D3, 0, 0, 0, N.A2, 0, 0, 0,
+          N.C3, 0, 0, 0, N.G3, 0, 0, 0,
+          N.Bb2, 0, 0, 0, N.F3, 0, 0, 0,
+          N.A2, 0, 0, 0, N.E3, 0, 0, 0,
+          N.D3, 0, 0, 0, N.A2, 0, 0, 0,
+          N.C3, 0, 0, 0, N.G3, 0, 0, 0,
+          N.Bb2, 0, 0, 0, N.A2, 0, 0, 0,
+          N.D3, 0, 0, 0, N.D3, 0, 0, 0
+        ]
+      },
+
+      // Niveau 2 : Vol aérien à dos de coccinelle (C majeur, lumineux & héroïque)
+      level2: {
+        stepMs: 165,
+        leadType: 'triangle',
+        leadVol: 0.034,
+        bassType: 'sine',
+        bassVol: 0.036,
+        lead: [
+          N.C5, 0, N.E5, N.G5, N.A5, 0, N.G5, 0,
+          N.E5, 0, N.D5, N.E5, N.C5, 0, 0, 0,
+          N.D5, 0, N.F5, N.A5, N.G5, 0, N.F5, 0,
+          N.E5, 0, N.D5, N.C5, N.D5, 0, 0, 0,
+          N.C5, 0, N.E5, N.G5, N.A5, 0, N.G5, N.E5,
+          N.F5, 0, N.A5, N.G5, N.F5, 0, N.E5, 0,
+          N.D5, 0, N.G5, 0, N.B4, 0, N.D5, 0,
+          N.C5, 0, 0, 0, 0, 0, 0, 0
+        ],
+        bass: [
+          N.C3, 0, N.G3, 0, N.C3, 0, N.G3, 0,
+          N.A2, 0, N.E3, 0, N.A2, 0, N.E3, 0,
+          N.F3, 0, N.C3, 0, N.F3, 0, N.C3, 0,
+          N.G3, 0, N.D3, 0, N.G3, 0, N.D3, 0,
+          N.C3, 0, N.G3, 0, N.C3, 0, N.G3, 0,
+          N.F3, 0, N.C3, 0, N.F3, 0, N.C3, 0,
+          N.G3, 0, N.D3, 0, N.G3, 0, N.B4 * 0.5, 0,
+          N.C3, 0, N.G3, 0, N.C3, 0, 0, 0
+        ]
+      },
+
+      // Niveau 3 : Arène d'entraînement (Am, dynamique & martial)
+      level3: {
+        stepMs: 150,
+        leadType: 'square',
+        leadVol: 0.017,
+        bassType: 'triangle',
+        bassVol: 0.036,
+        lead: [
+          N.A4, 0, N.A4, N.C5, N.E5, 0, N.D5, N.C5,
+          N.B4, 0, N.G4, N.B4, N.C5, 0, N.A4, 0,
+          N.A4, 0, N.A4, N.C5, N.E5, 0, N.G5, N.F5,
+          N.E5, 0, N.D5, N.C5, N.B4, 0, 0, 0,
+          N.F5, 0, N.E5, N.D5, N.E5, 0, N.C5, 0,
+          N.D5, 0, N.C5, N.B4, N.C5, 0, N.A4, 0,
+          N.B4, 0, N.C5, N.D5, N.E5, 0, N.G5, 0,
+          N.A5, 0, 0, 0, N.E5, 0, 0, 0
+        ],
+        bass: [
+          N.A2, N.A2, N.E3, 0, N.A2, N.A2, N.E3, 0,
+          N.G3, N.G3, N.D3, 0, N.G3, N.G3, N.D3, 0,
+          N.F3, N.F3, N.C3, 0, N.F3, N.F3, N.C3, 0,
+          N.E3, N.E3, N.B4 * 0.5, 0, N.E3, 0, N.E3, 0,
+          N.D3, N.D3, N.A2, 0, N.D3, N.D3, N.A2, 0,
+          N.C3, N.C3, N.G3, 0, N.C3, N.C3, N.G3, 0,
+          N.E3, N.E3, N.B4 * 0.5, 0, N.E3, N.E3, N.E3, 0,
+          N.A2, N.A2, N.E3, 0, N.A2, 0, 0, 0
+        ]
+      }
+    };
+
+    const track = tracks[trackId] || tracks.level1;
+    this.currentTrack = trackId;
+    this.bgmStep = 0;
+    this.bgmPaused = false;
+
+    const tick = () => {
+      if (!this.currentTrack) return;
+      if (this.ctx && this.ctx.state === 'suspended' && !this.bgmPaused) {
+        this.ctx.resume().catch(() => {});
+      }
+      if (!this.bgmPaused && !this.bgmMuted) {
+        const idx = this.bgmStep % track.lead.length;
+        const leadNote = track.lead[idx];
+        const bassNote = track.bass[idx];
+        const dur = (track.stepMs / 1000) * 1.45;
+
+        if (leadNote) this.playMusicNote(leadNote, dur, track.leadType, track.leadVol);
+        if (bassNote) this.playMusicNote(bassNote, dur * 1.1, track.bassType, track.bassVol);
+        this.bgmStep++;
+      }
+    };
+
+    tick();
+    this.bgmTimer = setInterval(tick, track.stepMs);
+  }
+  setBGMPaused(paused) {
+    this.bgmPaused = !!paused;
+  }
+  toggleBGMMute() {
+    this.bgmMuted = !this.bgmMuted;
+    return this.bgmMuted;
+  }
+  stopBGM() {
+    if (this.bgmTimer) {
+      clearInterval(this.bgmTimer);
+      this.bgmTimer = null;
+    }
+    this.currentTrack = null;
+    this.bgmPaused = false;
+  }
   jump() { this.playTone(190, 440, 0.14, 'square', 0.06); }
   swim() { this.playTone(140, 260, 0.12, 'sine', 0.08); }
   splash() { this.playTone(220, 75, 0.25, 'triangle', 0.12); }
@@ -498,6 +665,7 @@ class RetroSFX {
     setTimeout(() => this.playTone(210, 90, 0.22, 'sawtooth', 0.09), 110);
   }
   gameOver() {
+    this.stopBGM();
     setTimeout(() => this.playTone(330, 290, 0.18, 'sawtooth', 0.09), 0);
     setTimeout(() => this.playTone(277, 240, 0.18, 'sawtooth', 0.09), 180);
     setTimeout(() => this.playTone(220, 110, 0.45, 'sawtooth', 0.10), 360);
@@ -505,6 +673,7 @@ class RetroSFX {
   blip() { this.playTone(620, 680, 0.05, 'sine', 0.05); }
   locked() { this.playTone(150, 110, 0.14, 'sawtooth', 0.06); }
   victory() {
+    this.stopBGM();
     setTimeout(() => this.playTone(440, 440, 0.12, 'square', 0.08), 0);
     setTimeout(() => this.playTone(554, 554, 0.12, 'square', 0.08), 120);
     setTimeout(() => this.playTone(659, 659, 0.12, 'square', 0.08), 240);
@@ -1746,9 +1915,12 @@ class LevelPlayScene extends Phaser.Scene {
       this.createPlatformControls();
       this.setupKeyboard();
 
+      sfx.startBGM(this.levelId);
+
       this.events.once('shutdown', () => {
         this.isLeavingScene = true;
         this.isPaused = false;
+        sfx.stopBGM();
         if (this.pauseNav) {
           this.pauseNav.destroy();
           this.pauseNav = null;
@@ -1860,7 +2032,7 @@ class LevelPlayScene extends Phaser.Scene {
       .setDepth(120)
       .setVisible(false);
 
-    this.pauseBox = makeHDPanel(this, cx, cy, 386, 302, {
+    this.pauseBox = makeHDPanel(this, cx, cy, 386, 356, {
       topColor: '#181036',
       bottomColor: '#0c071c',
       borderColor: '#9d4edd',
@@ -1872,7 +2044,7 @@ class LevelPlayScene extends Phaser.Scene {
       .setDepth(121)
       .setVisible(false);
 
-    this.pauseTitle = makeSharpText(this, cx, cy - 112, 'JEU EN PAUSE', {
+    this.pauseTitle = makeSharpText(this, cx, cy - 138, 'JEU EN PAUSE', {
       isTitle: true,
       fontSize: '21px',
       color: '#72efdd'
@@ -1920,16 +2092,16 @@ class LevelPlayScene extends Phaser.Scene {
       return btn;
     };
 
-    makeModalButton(cy - 54, '▶ REPRENDRE', '#3b2485', '#21134f', '#e9d5ff', () => {
+    makeModalButton(cy - 80, '▶ REPRENDRE', '#3b2485', '#21134f', '#e9d5ff', () => {
       this.setPaused(false);
     });
 
-    makeModalButton(cy - 2, '⚑ CHECKPOINT', '#194575', '#0f2947', '#72efdd', () => {
+    makeModalButton(cy - 28, '⚑ CHECKPOINT', '#194575', '#0f2947', '#72efdd', () => {
       this.setPaused(false);
       this.goToCheckpoint('Retour au checkpoint !');
     });
 
-    makeModalButton(cy + 50, '↺ REDÉMARRER LE NIVEAU', '#7b2cbf', '#48127a', '#e0aaff', () => {
+    makeModalButton(cy + 24, '↺ REDÉMARRER LE NIVEAU', '#7b2cbf', '#48127a', '#e0aaff', () => {
       if (this.isLeavingScene) return;
       this.isLeavingScene = true;
       this.isPaused = false;
@@ -1942,7 +2114,21 @@ class LevelPlayScene extends Phaser.Scene {
       });
     });
 
-    makeModalButton(cy + 102, '✕ QUITTER', '#691b32', '#3d0e1c', '#ff758f', () => {
+    const muteTxtRef = { obj: null };
+    makeModalButton(
+      cy + 76,
+      sfx.bgmMuted ? '🔇 MUSIQUE : OFF' : '🔊 MUSIQUE : ON',
+      '#1e3a5f', '#102036', '#72efdd',
+      () => {
+        const muted = sfx.toggleBGMMute();
+        if (muteTxtRef.obj) {
+          muteTxtRef.obj.setText(muted ? '🔇 MUSIQUE : OFF' : '🔊 MUSIQUE : ON');
+        }
+      }
+    );
+    muteTxtRef.obj = this.pauseModalElements[this.pauseModalElements.length - 1];
+
+    makeModalButton(cy + 128, '✕ QUITTER', '#691b32', '#3d0e1c', '#ff758f', () => {
       if (this.isLeavingScene) return;
       this.isLeavingScene = true;
       this.isPaused = false;
@@ -1995,6 +2181,8 @@ class LevelPlayScene extends Phaser.Scene {
       }
       this.pauseNav.setVisible(paused);
     }
+
+    sfx.setBGMPaused(paused);
 
     if (paused) {
       this.physics.world.pause();

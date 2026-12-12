@@ -84,6 +84,15 @@ function ensureArenaTextures(scene) {
     g.generateTexture('celes_dagger', 20, 12);
   }
 
+  if (!scene.textures.exists('galathea_bolt')) {
+    g.clear();
+    g.fillStyle(0x1a102e); g.fillRect(0, 3, 22, 6);
+    g.fillStyle(0xffbe0b); g.fillRect(2, 4, 14, 4);
+    g.fillStyle(0xffe66d); g.fillRect(6, 5, 10, 2);
+    g.fillStyle(0xff595e); g.fillRect(16, 2, 5, 8);
+    g.generateTexture('galathea_bolt', 22, 12);
+  }
+
   g.destroy();
 }
 
@@ -93,22 +102,22 @@ function getTrainingHeroOptions() {
       key: 'timio',
       name: 'TIMIO',
       frame: 0,
-      weapon: 'Épée & Pouvoir Astral',
-      desc: 'Polyvalent et précis : frappe rapide au corps à corps + onde d\'énergie (F / △).'
+      weapon: 'Chaînes',
+      desc: 'Allonge et contrôle : frappe avec ses chaînes (E / □).'
     },
     {
       key: 'galathea',
       name: 'GALATHEA',
       frame: 2,
-      weapon: 'Chaîne & Ruée Sismique',
-      desc: 'Longue portée avec la chaîne (E / □) + onde sismique au sol (F / △).'
+      weapon: 'Arbalète',
+      desc: 'Précision à distance : tire des carreaux d\'arbalète (E / □).'
     },
     {
       key: 'celes',
       name: 'CELES',
       frame: 1,
-      weapon: 'Dagues & Salve Céleste',
-      desc: 'Rapide et agile : lance des dagues (E / □) + pluie de lames célestes (F / △).'
+      weapon: 'Dagues',
+      desc: 'Rapidité et mobilité : lance des dagues vives (E / □).'
     }
   ];
 }
@@ -146,7 +155,7 @@ function showHeroSelectionOverlay(scene) {
     color: '#72efdd'
   }).setOrigin(0.5);
 
-  const subtitle = makeSharpText(scene, cx, cy - 116, 'Épée/Action : E / □  •  Pouvoir Ultime : F / △  •  Saut : ESPACE / ×', {
+  const subtitle = makeSharpText(scene, cx, cy - 116, 'Attaque : E / □  •  Saut : ESPACE / ×', {
     fontSize: '12.5px',
     fontStyle: 'bold',
     color: '#e0cfff'
@@ -166,7 +175,7 @@ function showHeroSelectionOverlay(scene) {
       borderWidth: 2,
       radius: 13,
       alpha: 0.97
-    }).setInteractive({ useHandCursor: true });
+    });
 
     const portraitFrame = makeHDPanel(scene, cardX, cardY - 56, 76, 76, {
       topColor: '#120b26',
@@ -188,7 +197,7 @@ function showHeroSelectionOverlay(scene) {
     }).setOrigin(0.5);
 
     const weaponTxt = makeSharpText(scene, cardX, cardY + 20, opt.weapon, {
-      fontSize: '12px',
+      fontSize: '12.5px',
       fontStyle: 'bold',
       color: '#72efdd',
       align: 'center',
@@ -204,26 +213,33 @@ function showHeroSelectionOverlay(scene) {
       wordWrap: { width: 202 }
     }).setOrigin(0.5);
 
+    const hoverRing = scene.add.rectangle(cardX, cardY, 222, 218, 0x72efdd, 0.001)
+      .setInteractive({ useHandCursor: true });
+
     const pickHero = () => {
       if (st.heroChosen) return;
+      st.heroChosen = true;
+      st.inputLocked = false;
       sfx.init();
       sfx.switchOn();
-      container.destroy(true);
-      st.heroSelectionGroup = null;
-      st.inputLocked = false;
-      selectHeroAndStartTraining(scene, opt);
+
+      const chosenOpt = opt;
+      if (st.heroSelectionGroup) {
+        st.heroSelectionGroup.destroy(true);
+        st.heroSelectionGroup = null;
+      }
+      selectHeroAndStartTraining(scene, chosenOpt);
     };
 
-    cardBg.on('pointerover', () => {
-      cardBg.setScale(1.03);
+    hoverRing.on('pointerover', () => {
+      hoverRing.setFillStyle(0x72efdd, 0.08);
     });
-    cardBg.on('pointerout', () => {
-      cardBg.setScale(1);
+    hoverRing.on('pointerout', () => {
+      hoverRing.setFillStyle(0x72efdd, 0.001);
     });
-    cardBg.on('pointerup', pickHero);
-    portrait.setInteractive({ useHandCursor: true }).on('pointerup', pickHero);
+    hoverRing.on('pointerup', pickHero);
 
-    container.add([cardBg, portraitFrame, portrait, nameTxt, weaponTxt, descTxt]);
+    container.add([cardBg, portraitFrame, portrait, nameTxt, weaponTxt, descTxt, hoverRing]);
   });
 
   st.heroSelectionGroup = container;
@@ -233,21 +249,28 @@ function selectHeroAndStartTraining(scene, choice) {
   const st = scene.levelState;
   st.selectedHero = choice.key;
   st.heroChosen = true;
+  st.inputLocked = false;
 
-  scene.applyHeroScaleAndHitbox(choice.key);
+  if (typeof scene.applyHeroScaleAndHitbox === 'function') {
+    scene.applyHeroScaleAndHitbox(choice.key);
+  }
 
   const targetHeight = choice.key === 'timio' ? 120 : 114;
   fitSpriteHeight(scene.player, targetHeight);
 
-  const texKey = scene.resolveSpriteKey(choice.key);
+  const texKey = typeof scene.resolveSpriteKey === 'function'
+    ? scene.resolveSpriteKey(choice.key)
+    : choice.key;
   const footRatio = getSpriteFootRatio(scene, texKey, 0);
   const pw = Math.max(24, scene.player.width);
   const ph = Math.max(32, scene.player.height);
   const offsetY = ph * 0.08;
   const boxH = Math.max(20, ph * footRatio - offsetY);
 
-  scene.player.body.setSize(pw * 0.34, boxH);
-  scene.player.body.setOffset(pw * 0.33, offsetY);
+  if (scene.player.body) {
+    scene.player.body.setSize(pw * 0.34, boxH);
+    scene.player.body.setOffset(pw * 0.33, offsetY);
+  }
 
   scene.player.setPosition(scene.levelConfig.spawn.x, scene.floorY - 64);
   scene.player.setVelocity(0, 0);
@@ -262,7 +285,7 @@ function selectHeroAndStartTraining(scene, choice) {
   }
 
   st.waveIndex = 1;
-  scene.objectiveText.setText(`Vague 1 — ${choice.name} (${choice.weapon}) en action !`);
+  scene.objectiveText.setText(`Vague 1 — ${choice.name} (${choice.weapon})`);
   spawnTrainingWave(scene, 1);
 }
 
@@ -345,7 +368,6 @@ function updateFloorTraps(scene, delta) {
   st.floorTraps.forEach((trap) => {
     trap.timer += dtSec;
 
-    // Cycle : 0..1.35s repos | 1.35..2.10s alerte | 2.10..3.25s actif
     const cycle = trap.timer % 3.25;
     const wasDanger = trap.dangerNow;
     trap.warning = cycle >= 1.35 && cycle < 2.10;
@@ -587,13 +609,42 @@ function spawnHeartPickup(scene, x, y) {
   st.pickups.push(heart);
 }
 
+function launchProjectileAttack(scene, texKey, speedX, damage, dir) {
+  const st = scene.levelState;
+  const proj = scene.physics.add.sprite(scene.player.x + dir * 24, scene.player.y - 8, texKey)
+    .setDepth(18);
+  proj.body.setAllowGravity(false);
+  proj.setVelocityX(dir * speedX);
+  if (dir < 0) proj.setFlipX(true);
+
+  const checkHit = scene.time.addEvent({
+    delay: 16,
+    repeat: 28,
+    callback: () => {
+      if (!proj || !proj.active) return;
+      const hitEnemy = st.enemies.getChildren().find((enemy) =>
+        enemy && enemy.active && Phaser.Math.Distance.Between(proj.x, proj.y, enemy.x, enemy.y) < 42
+      );
+      if (hitEnemy) {
+        damageGuard(scene, hitEnemy, damage, dir);
+        proj.destroy();
+        checkHit.remove(false);
+      }
+    }
+  });
+
+  scene.time.delayedCall(480, () => {
+    if (proj && proj.active) proj.destroy();
+  });
+}
+
 function performHeroAttack(scene) {
   const st = scene.levelState;
   if (!st.heroChosen || st.inputLocked || scene.isGameOver) return;
   if (scene.time.now < (st.attackCooldownUntil || 0)) return;
 
   const hero = st.selectedHero || 'timio';
-  st.attackCooldownUntil = scene.time.now + (hero === 'celes' ? 240 : 320);
+  st.attackCooldownUntil = scene.time.now + (hero === 'celes' ? 230 : 320);
   scene.actionAnimLock = true;
   scene.playHeroAnim('action', false);
   scene.time.delayedCall(190, () => {
@@ -603,27 +654,7 @@ function performHeroAttack(scene) {
   const dir = scene.player.flipX ? -1 : 1;
 
   if (hero === 'timio') {
-    sfx.playTone(460, 210, 0.12, 'triangle', 0.08);
-    const slashX = scene.player.x + dir * 48;
-    const slashY = scene.player.y - 6;
-    const slash = scene.add.ellipse(slashX, slashY, 54, 34, 0x72efdd, 0.35).setDepth(16);
-    scene.tweens.add({
-      targets: slash,
-      scaleX: 1.35,
-      alpha: 0,
-      duration: 160,
-      onComplete: () => slash.destroy()
-    });
-
-    st.enemies.getChildren().forEach((enemy) => {
-      if (!enemy || !enemy.active) return;
-      const dx = enemy.x - scene.player.x;
-      const dy = Math.abs(enemy.y - scene.player.y);
-      if (dy < 62 && ((dir > 0 && dx >= -12 && dx <= 92) || (dir < 0 && dx <= 12 && dx >= -92))) {
-        damageGuard(scene, enemy, 2, dir);
-      }
-    });
-  } else if (hero === 'galathea') {
+    // Chaînes de Timio
     sfx.throwShoe();
     const reach = 148;
     const chainGfx = scene.add.graphics().setDepth(17);
@@ -637,8 +668,10 @@ function performHeroAttack(scene) {
     chainGfx.lineTo(endX, startY);
     chainGfx.strokePath();
 
-    const tip = scene.add.image(endX, startY, 'chain_tip').setDepth(18);
-    if (dir < 0) tip.setFlipX(true);
+    const tip = scene.textures.exists('chain_tip')
+      ? scene.add.image(endX, startY, 'chain_tip').setDepth(18)
+      : scene.add.circle(endX, startY, 8, 0xffe66d).setDepth(18);
+    if (dir < 0 && tip.setFlipX) tip.setFlipX(true);
 
     scene.tweens.add({
       targets: [chainGfx, tip],
@@ -658,105 +691,14 @@ function performHeroAttack(scene) {
         damageGuard(scene, enemy, 2, dir);
       }
     });
-  } else if (hero === 'celes') {
-    sfx.playTone(740, 420, 0.11, 'sine', 0.08);
-    const dagger = scene.physics.add.sprite(scene.player.x + dir * 24, scene.player.y - 8, 'celes_dagger')
-      .setDepth(18);
-    dagger.body.setAllowGravity(false);
-    dagger.setVelocityX(dir * 520);
-    if (dir < 0) dagger.setFlipX(true);
-
-    const checkHit = scene.time.addEvent({
-      delay: 16,
-      repeat: 26,
-      callback: () => {
-        if (!dagger || !dagger.active) return;
-        const hitEnemy = st.enemies.getChildren().find((enemy) =>
-          enemy && enemy.active && Phaser.Math.Distance.Between(dagger.x, dagger.y, enemy.x, enemy.y) < 42
-        );
-        if (hitEnemy) {
-          damageGuard(scene, hitEnemy, 2, dir);
-          dagger.destroy();
-          checkHit.remove(false);
-        }
-      }
-    });
-
-    scene.time.delayedCall(450, () => {
-      if (dagger && dagger.active) dagger.destroy();
-    });
-  }
-}
-
-function performHeroUltimate(scene) {
-  const st = scene.levelState;
-  if (!st.heroChosen || st.inputLocked || scene.isGameOver) return;
-  if (scene.time.now < (st.ultimateCooldownUntil || 0)) {
-    const rem = Math.ceil((st.ultimateCooldownUntil - scene.time.now) / 1000);
-    sfx.locked();
-    scene.objectiveText.setText(`Pouvoir Ultime en recharge (${rem}s)...`);
-    return;
-  }
-
-  const hero = st.selectedHero || 'timio';
-  st.ultimateCooldownUntil = scene.time.now + 4500;
-  scene.actionAnimLock = true;
-  scene.playHeroAnim('action', false);
-  scene.time.delayedCall(260, () => {
-    scene.actionAnimLock = false;
-  });
-
-  sfx.flash();
-  scene.cameras.main.shake(220, 0.011);
-
-  if (hero === 'timio') {
-    const wave = scene.add.circle(scene.player.x, scene.player.y - 8, 20, 0x72efdd, 0.45).setDepth(19);
-    scene.tweens.add({
-      targets: wave,
-      radius: 175,
-      alpha: 0,
-      duration: 360,
-      onComplete: () => wave.destroy()
-    });
-    st.enemies.getChildren().forEach((enemy) => {
-      if (!enemy || !enemy.active) return;
-      if (Math.abs(enemy.x - scene.player.x) <= 185 && Math.abs(enemy.y - scene.player.y) <= 85) {
-        damageGuard(scene, enemy, 4, enemy.x >= scene.player.x ? 1 : -1);
-      }
-    });
   } else if (hero === 'galathea') {
-    const quake = scene.add.rectangle(scene.player.x, scene.floorY - 22, 340, 18, 0xffbe0b, 0.65).setDepth(19);
-    scene.tweens.add({
-      targets: quake,
-      scaleX: 1.25,
-      alpha: 0,
-      duration: 340,
-      onComplete: () => quake.destroy()
-    });
-    st.enemies.getChildren().forEach((enemy) => {
-      if (!enemy || !enemy.active) return;
-      if (Math.abs(enemy.x - scene.player.x) <= 210 && Math.abs(enemy.y - scene.player.y) <= 85) {
-        damageGuard(scene, enemy, 4, enemy.x >= scene.player.x ? 1 : -1);
-      }
-    });
+    // Arbalète de Galathea
+    sfx.playTone(540, 260, 0.11, 'triangle', 0.085);
+    launchProjectileAttack(scene, 'galathea_bolt', 580, 2, dir);
   } else if (hero === 'celes') {
-    for (let i = -2; i <= 2; i++) {
-      const lx = Phaser.Math.Clamp(scene.player.x + i * 68, 70, GAME_WIDTH - 70);
-      const blade = scene.add.triangle(lx, scene.floorY - 120, 0, 0, 14, 0, 7, 28, 0xe0aaff, 0.95).setDepth(20);
-      scene.tweens.add({
-        targets: blade,
-        y: scene.floorY - 26,
-        alpha: 0,
-        duration: 300,
-        onComplete: () => blade.destroy()
-      });
-    }
-    st.enemies.getChildren().forEach((enemy) => {
-      if (!enemy || !enemy.active) return;
-      if (Math.abs(enemy.x - scene.player.x) <= 210 && Math.abs(enemy.y - scene.player.y) <= 90) {
-        damageGuard(scene, enemy, 4, enemy.x >= scene.player.x ? 1 : -1);
-      }
-    });
+    // Dagues de Celes
+    sfx.playTone(760, 440, 0.1, 'sine', 0.08);
+    launchProjectileAttack(scene, 'celes_dagger', 520, 2, dir);
   }
 }
 
@@ -813,7 +755,7 @@ registerLevel({
           speaker: 'GALATHEA',
           portraitFrame: 2,
           color: '#ffd166',
-          text: 'Nos armes et nos pouvoirs sont affûtés. Montrons-leur ce que vaut notre alliance !'
+          text: 'Nos armes sont prêtes. Montrons-leur ce que vaut notre alliance !'
         },
         {
           speaker: 'CELES',
@@ -833,7 +775,6 @@ registerLevel({
     st.heroChosen = false;
     st.inputLocked = true;
     st.attackCooldownUntil = 0;
-    st.ultimateCooldownUntil = 0;
     st.waveClearedPending = false;
     st.pickups = [];
     st.floorTrapsActive = false;
@@ -929,8 +870,8 @@ registerLevel({
     performHeroAttack(scene);
   },
 
-  onUltimate(scene) {
-    performHeroUltimate(scene);
+  onUltimate() {
+    // Ultime laissé inactif pour le moment
   },
 
   onUpdate(scene, time, delta, dialogueOpen) {

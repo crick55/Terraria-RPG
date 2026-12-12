@@ -200,6 +200,7 @@ registerLevel({
     st.projectiles = scene.physics.add.group();
     st.chainGraphics = null;
     st.chainTipSprite = null;
+    st.activeChainAnimUntil = 0;
   },
 
   onStart(scene) {
@@ -342,6 +343,7 @@ registerLevel({
             if (enemy.anims && scene.anims.exists(atkAnim)) {
               enemy.anims.play(atkAnim, true);
             }
+            clearChainVisual(scene);
             scene.respawnAtCheckpoint("Un soldat d'entraînement t'a touché !");
           }
         }
@@ -360,6 +362,7 @@ registerLevel({
       });
     } else if (!st.waveSpawning && aliveCount === 0 && st.waveIndex >= st.totalWaves && !st.victoryTriggered) {
       st.victoryTriggered = true;
+      clearChainVisual(scene);
       scene.playHeroAnim('victory', true);
       sfx.victory();
       scene.time.delayedCall(650, () => {
@@ -527,6 +530,8 @@ function buildLevel3WeaponsTextures(scene) {
 
 function clearChainVisual(scene) {
   const st = scene.levelState;
+  if (!st) return;
+  st.activeChainAnimUntil = 0;
   if (st.chainGraphics) {
     st.chainGraphics.destroy();
     st.chainGraphics = null;
@@ -774,7 +779,7 @@ function performHeroAttack(scene) {
     scene.physics.add.overlap(bolt, st.enemies, (proj, enemy) => {
       if (!proj.active || !enemy.active) return;
       proj.destroy();
-      damageGuard(enemy, 1);
+      damageGuard(scene, enemy, 1);
     });
     return;
   }
@@ -809,7 +814,7 @@ function performHeroAttack(scene) {
       const distToEnemy = Math.abs(enemy.x - scene.player.x);
       if (Math.abs(enemy.x - hitCenterX) <= reach * 0.68 && Math.abs(enemy.y - scene.player.y) <= 56) {
         const dmg = distToEnemy <= closeThreshold ? 3 : 2;
-        damageGuard(enemy, dmg);
+        damageGuard(scene, enemy, dmg);
       }
     });
     return;
@@ -834,19 +839,19 @@ function performHeroAttack(scene) {
     const distFromThrow = Math.abs(enemy.x - (proj.getData('startX') || startX));
     const dmg = distFromThrow <= 115 ? 2 : 1;
     proj.destroy();
-    damageGuard(enemy, dmg);
+    damageGuard(scene, enemy, dmg);
   });
 }
 
-function damageGuard(enemy, dmg) {
+function damageGuard(scene, enemy, dmg) {
   const hp = (enemy.getData('hp') || 1) - dmg;
-  const now = enemy.scene && enemy.scene.time ? enemy.scene.time.now : 0;
+  const now = scene && scene.time ? scene.time.now : 0;
   if (hp > 0) {
     enemy.setData('hp', hp);
     enemy.setData('hitUntil', now + 180);
     enemy.setTint(0xffbe0b);
     enemy.setVelocityX(enemy.flipX ? 140 : -140);
-    enemy.scene.time.delayedCall(150, () => {
+    scene.time.delayedCall(150, () => {
       if (enemy.active) enemy.clearTint();
     });
     return;

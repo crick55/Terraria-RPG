@@ -7,7 +7,7 @@ registerLevel({
   menuLabel: 'Niveau 1 : La grotte',
   unlocked: true,
   victoryBgKey: 'fond_grotte',
-  worldWidth: 9400,
+  worldWidth: 12400,
   worldHeight: 480,
   floorY: FLOOR_Y,
   spawn: { x: 80, y: FLOOR_Y - 60 },
@@ -22,7 +22,7 @@ registerLevel({
     { x: 864, y: FLOOR_Y - 4, width: 576, height: 108 },
     { x: 2240, y: FLOOR_Y - 4, width: 544, height: 108 },
     { x: 4320, y: FLOOR_Y - 4, width: 640, height: 108 },
-    { x: 7456, y: FLOOR_Y - 4, width: 608, height: 108 }
+    { x: 9600, y: FLOOR_Y - 4, width: 640, height: 108 }
   ],
   intro: {
     header: 'CHAPITRE 1 — NIVEAU 1 : LA GROTTE',
@@ -36,22 +36,19 @@ registerLevel({
   },
 
   buildLevel(scene) {
-    // Texture escarpin rouge à talon aiguille pour Galathea
+    // 1. Texture escarpin rouge à talon aiguille pour Galathea
     const heelCanvas = document.createElement('canvas');
     heelCanvas.width = 24;
     heelCanvas.height = 18;
     const hctx = heelCanvas.getContext('2d');
     hctx.imageSmoothingEnabled = false;
-    // Contour sombre net
     hctx.fillStyle = '#140812';
     hctx.fillRect(2, 2, 4, 15);
     hctx.fillRect(5, 7, 16, 7);
-    // Talon aiguille élancé
     hctx.fillStyle = '#d90429';
     hctx.fillRect(3, 3, 2, 13);
     hctx.fillStyle = '#adb5bd';
     hctx.fillRect(3, 14, 2, 2);
-    // Coque de l'escarpin
     hctx.fillStyle = '#ef233c';
     hctx.beginPath();
     hctx.moveTo(4, 3);
@@ -62,17 +59,124 @@ registerLevel({
     hctx.lineTo(5, 7);
     hctx.closePath();
     hctx.fill();
-    // Reflet verni + intérieur beige
     hctx.fillStyle = '#ffccd5';
     hctx.fillRect(7, 8, 6, 1);
     hctx.fillStyle = '#ffe5d9';
     hctx.fillRect(10, 9, 8, 1);
 
-    if (scene.textures.exists('shoe')) {
-      scene.textures.remove('shoe');
-    }
+    if (scene.textures.exists('shoe')) scene.textures.remove('shoe');
     scene.textures.addCanvas('shoe', heelCanvas);
     scene.textures.get('shoe').setFilter(Phaser.Textures.FilterMode.NEAREST);
+
+    // 2. Textures procédurales : pics cristallins, pont-levis et grande porte runique encastrée
+    const g = scene.make.graphics({ x: 0, y: 0, add: false });
+
+    // Pics cristallins violets/rouges mortels
+    g.clear();
+    for (let i = 0; i < 4; i++) {
+      const bx = i * 8;
+      g.fillStyle(0x160926);
+      g.fillTriangle(bx, 22, bx + 4, 1, bx + 8, 22);
+      g.fillStyle(0x9d4edd);
+      g.fillTriangle(bx + 1, 22, bx + 4, 3, bx + 7, 22);
+      g.fillStyle(0xff4d6d);
+      g.fillTriangle(bx + 3, 22, bx + 4, 4, bx + 6, 22);
+    }
+    g.generateTexture('crystal_spikes', 32, 22);
+
+    // Segment de pont-levis en bois renforcé de fer
+    g.clear();
+    g.fillStyle(0x1b120c);
+    g.fillRect(0, 0, 32, 16);
+    g.fillStyle(0x7f4f24);
+    g.fillRect(1, 2, 30, 12);
+    g.fillStyle(0xb07d48);
+    g.fillRect(2, 2, 28, 3);
+    g.fillStyle(0x495057);
+    g.fillRect(0, 1, 32, 2);
+    g.fillRect(0, 13, 32, 2);
+    g.fillStyle(0xced4da);
+    g.fillRect(5, 6, 3, 3);
+    g.fillRect(24, 6, 3, 3);
+    g.generateTexture('bridge_plank', 32, 16);
+
+    // Porte fermée encastrée à ras du mur droit (bord droit plat contre la paroi)
+    const makeSanctuaryDoor = (key, isOpen) => {
+      const dw = 64;
+      const dh = 128;
+      const c = document.createElement('canvas');
+      c.width = dw;
+      c.height = dh;
+      const ctx = c.getContext('2d');
+      ctx.imageSmoothingEnabled = false;
+
+      // Pilier de pierre gauche sculpté + linteau supérieur collé à droite (x = dw)
+      ctx.fillStyle = '#1b152b';
+      ctx.fillRect(4, 18, dw - 4, dh - 18);
+      ctx.beginPath();
+      ctx.arc(dw, 26, dw - 6, Math.PI, Math.PI * 1.5);
+      ctx.lineTo(dw, dh);
+      ctx.lineTo(6, dh);
+      ctx.closePath();
+      ctx.fill();
+
+      // Bordure en pierre runique
+      ctx.fillStyle = '#483a6e';
+      ctx.fillRect(6, 24, 10, dh - 24);
+      ctx.fillRect(6, 16, dw - 6, 10);
+      ctx.fillStyle = '#7b5cbf';
+      ctx.fillRect(8, 26, 3, dh - 28);
+      ctx.fillRect(10, 18, dw - 12, 3);
+
+      // Intérieur de la porte (battants scellés ou portail lumineux ouvert)
+      const innerX = 16;
+      const innerY = 26;
+      const innerW = dw - 16;
+      const innerH = dh - 26;
+
+      if (!isOpen) {
+        const grad = ctx.createLinearGradient(innerX, innerY, dw, dh);
+        grad.addColorStop(0, '#2a2042');
+        grad.addColorStop(1, '#140f24');
+        ctx.fillStyle = grad;
+        ctx.fillRect(innerX, innerY, innerW, innerH);
+
+        // Ferronneries horizontales & clous
+        ctx.fillStyle = '#5c4b8a';
+        ctx.fillRect(innerX, 44, innerW, 5);
+        ctx.fillRect(innerX, 78, innerW, 5);
+        ctx.fillRect(innerX, 110, innerW, 5);
+
+        // Serrure runique au centre
+        ctx.fillStyle = '#ff595e';
+        ctx.beginPath();
+        ctx.arc(innerX + innerW * 0.45, 64, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffd166';
+        ctx.fillRect(innerX + innerW * 0.45 - 1, 61, 2, 7);
+      } else {
+        const grad = ctx.createLinearGradient(innerX, innerY, dw, innerY);
+        grad.addColorStop(0, '#00bbf9');
+        grad.addColorStop(0.55, '#72efdd');
+        grad.addColorStop(1, '#ffffff');
+        ctx.fillStyle = grad;
+        ctx.fillRect(innerX, innerY, innerW, innerH);
+
+        // Étincelles magiques dans l'embrasure ouverte
+        ctx.fillStyle = 'rgba(255,255,255,0.85)';
+        ctx.fillRect(innerX + 10, 42, 4, 4);
+        ctx.fillRect(innerX + 24, 68, 5, 5);
+        ctx.fillRect(innerX + 14, 96, 4, 4);
+      }
+
+      if (scene.textures.exists(key)) scene.textures.remove(key);
+      scene.textures.addCanvas(key, c);
+      scene.textures.get(key).setFilter(Phaser.Textures.FilterMode.NEAREST);
+    };
+
+    makeSanctuaryDoor('cave_door_closed', false);
+    makeSanctuaryDoor('cave_door_open', true);
+    g.destroy();
 
     const floorCenter = scene.floorY + 16;
 
@@ -91,10 +195,31 @@ registerLevel({
       }
     };
 
-    // Plateformes traversables par dessous (on peut sauter au travers !)
+    // Fosse avec pics cristallins mortels au fond
+    scene.levelState.spikeZones = [];
+    const addSpikePit = (startX, width) => {
+      const spikeY = scene.floorY + 74;
+      for (let x = startX; x < startX + width; x += 32) {
+        scene.platforms.create(x + 16, scene.floorY + 96, 'rock_deep');
+        scene.platforms.create(x + 16, scene.floorY + 128, 'rock_deep');
+        scene.add.image(x + 16, spikeY, 'crystal_spikes').setDepth(7);
+      }
+      scene.levelState.spikeZones.push(
+        new Phaser.Geom.Rectangle(startX + 4, spikeY - 12, width - 8, 36)
+      );
+    };
+
+    // Plateformes traversables par dessous
     const addPlatform = (startX, count, y) => {
       for (let i = 0; i < count; i++) {
         scene.addOneWayPlatform(startX + i * 32 + 16, y, 'rock_top');
+      }
+    };
+
+    // Plateformes rocheuses solides en hauteur (corniches)
+    const addSolidLedge = (startX, count, y) => {
+      for (let i = 0; i < count; i++) {
+        scene.platforms.create(startX + i * 32 + 16, y, 'rock_top');
       }
     };
 
@@ -118,7 +243,7 @@ registerLevel({
 
     addFloor(2784, 384);
 
-    // --- ACTE 2 : CÉLÈS & LE FLASH FACE À BRUTUS (3168 -> 6100) ---
+    // --- ACTE 2 : CÉLÈS & LE FLASH FACE À BRUTUS (3168 -> 6144) ---
     addFloor(3168, 864);
     addPlatform(3392, 4, scene.floorY - 96);
     addPlatform(3648, 3, scene.floorY - 118);
@@ -134,25 +259,163 @@ registerLevel({
     addPlatform(5440, 3, scene.floorY - 114);
     addPlatform(5696, 4, scene.floorY - 78);
 
-    // --- ACTE 3 : GALATHEA & L'ESCARPIN À TALON (6144 -> 9400) ---
-    addFloor(6144, 1312);
-    addPlatform(6432, 4, scene.floorY - 96);
-    addPlatform(6720, 4, scene.floorY - 104);
-    addPlatform(7040, 3, scene.floorY - 78);
-    addPlatform(7200, 3, scene.floorY - 112);
+    // --- ACTE 3 : GALATHEA — PARCOURS AÉRIEN, PICS & PONTS-LEVIS (6144 -> 12400) ---
+    // 1) Sol d'accueil + rencontre avec Galathea et premier face-à-face avec Brutus
+    addFloor(6144, 1184);
+    addPlatform(6432, 4, scene.floorY - 92);
+    addPlatform(6720, 4, scene.floorY - 116);
+    addPlatform(7008, 3, scene.floorY - 78);
 
-    addWaterBasin(7456, 608);
-    addPlatform(7584, 3, scene.floorY - 82);
-    addPlatform(7808, 3, scene.floorY - 108);
+    // 2) Premier ravin profond garni de pics cristallins + sauts de plateformes en hauteur
+    addSpikePit(7328, 672); // 7328 -> 8000
+    addPlatform(7392, 3, scene.floorY - 68);
+    addPlatform(7568, 3, scene.floorY - 118);
+    addPlatform(7760, 3, scene.floorY - 156);
+    addPlatform(7920, 2, scene.floorY - 88);
 
-    addFloor(8064, 1336);
+    // 3) Terre-plein + Ascension vers le LEVIER DU PONT N°1
+    addFloor(8000, 672); // 8000 -> 8672
+    addPlatform(8128, 3, scene.floorY - 76);
+    addPlatform(8288, 3, scene.floorY - 134);
+    addSolidLedge(8448, 5, scene.floorY - 176); // Corniche haute (8448 -> 8608)
 
-    // --- ZONE DE L'ÉCHELLE, DU LEVIER ET DE LA SORTIE SOIGNÉE ---
-    const wallStartX = 8768;
-    const wallWidth = 128; // 4 blocs de large (8768 -> 8896) pour une belle terrasse stable
+    // Premier gouffre à franchir grâce au Pont-Levis n°1 (8672 -> 8928 = 256 px = 8 dalles)
+    addSpikePit(8672, 256);
+
+    // Création du Pont-Levis n°1 (relevé verticalement au départ, s'abaisse quand on actionne le levier)
+    scene.levelState.bridge1Lowered = false;
+    scene.levelState.bridge1Planks = [];
+    const bridge1StartX = 8672;
+    const bridge1Y = scene.floorY + 8;
+    for (let i = 0; i < 8; i++) {
+      const targetX = bridge1StartX + i * 32 + 16;
+      // En position relevée, les planches sont dressées contre le bord gauche du gouffre
+      const plank = scene.platforms.create(bridge1StartX + 8, bridge1Y - 16 - i * 18, 'bridge_plank');
+      plank.setDepth(9);
+      plank.targetX = targetX;
+      plank.targetY = bridge1Y;
+      plank.refreshBody();
+      scene.levelState.bridge1Planks.push(plank);
+    }
+
+    // Levier n°1 sur la corniche haute (x = 8544)
+    const lev1X = 8544;
+    const lev1Y = scene.floorY - 190;
+    scene.levelState.bridge1Switch = scene.add.image(lev1X, lev1Y, 'switch_off').setDepth(10);
+    scene.levelState.bridge1Badge = makeHDPanel(scene, lev1X, lev1Y - 28, 92, 22, {
+      topColor: '#25194a', bottomColor: '#110a26', borderColor: '#ffbe0b', borderWidth: 1.8, radius: 7, alpha: 0.96, innerGlow: false
+    }).setDepth(11);
+    scene.levelState.bridge1Prompt = makeSharpText(
+      scene, lev1X, lev1Y - 28, scene.isMobile ? 'ACTION' : 'E / □',
+      { fontSize: '11.5px', fontStyle: 'bold', color: '#ffd166' }
+    ).setOrigin(0.5).setDepth(12);
+
+    scene.interactables.push({
+      x: lev1X,
+      y: lev1Y,
+      onInteract: () => {
+        if (scene.levelState.bridge1Lowered) return;
+        scene.levelState.bridge1Lowered = true;
+        sfx.switchOn();
+        scene.cameras.main.shake(220, 0.008);
+        scene.levelState.bridge1Switch.setTexture('switch_on');
+        scene.levelState.bridge1Prompt.setText('✓ PONT 1').setColor('#72efdd');
+
+        scene.levelState.bridge1Planks.forEach((plank, idx) => {
+          scene.tweens.add({
+            targets: plank,
+            x: plank.targetX,
+            y: plank.targetY,
+            duration: 380 + idx * 45,
+            ease: 'Bounce.easeOut',
+            onUpdate: () => plank.refreshBody(),
+            onComplete: () => plank.refreshBody()
+          });
+        });
+
+        scene.objectiveText.setText('Le premier pont est abaissé ! Traverse le gouffre !');
+      }
+    });
+
+    // 4) Plateforme intermédiaire après le Pont 1 + Grand lac souterrain avec parcours aérien
+    addFloor(8928, 672); // 8928 -> 9600
+    addPlatform(9088, 3, scene.floorY - 82);
+    addPlatform(9280, 4, scene.floorY - 126);
+
+    // Bassin d'eau (9600 -> 10240) surplombé de plateformes hautes et d'un second levier
+    addWaterBasin(9600, 640);
+    addPlatform(9664, 3, scene.floorY - 72);
+    addPlatform(9856, 3, scene.floorY - 128);
+    addPlatform(10048, 3, scene.floorY - 168);
+
+    // 5) Corniche du LEVIER DU PONT N°2 + Second ravin avec pics
+    addFloor(10240, 480); // 10240 -> 10720
+    addSolidLedge(10464, 5, scene.floorY - 156); // Corniche haute (10464 -> 10624)
+
+    // Gouffre avec pics (10720 -> 10976 = 256 px = 8 dalles)
+    addSpikePit(10720, 256);
+
+    scene.levelState.bridge2Lowered = false;
+    scene.levelState.bridge2Planks = [];
+    const bridge2StartX = 10720;
+    const bridge2Y = scene.floorY + 8;
+    for (let i = 0; i < 8; i++) {
+      const targetX = bridge2StartX + i * 32 + 16;
+      const plank = scene.platforms.create(bridge2StartX + 8, bridge2Y - 16 - i * 18, 'bridge_plank');
+      plank.setDepth(9);
+      plank.targetX = targetX;
+      plank.targetY = bridge2Y;
+      plank.refreshBody();
+      scene.levelState.bridge2Planks.push(plank);
+    }
+
+    const lev2X = 10560;
+    const lev2Y = scene.floorY - 170;
+    scene.levelState.bridge2Switch = scene.add.image(lev2X, lev2Y, 'switch_off').setDepth(10);
+    scene.levelState.bridge2Badge = makeHDPanel(scene, lev2X, lev2Y - 28, 92, 22, {
+      topColor: '#25194a', bottomColor: '#110a26', borderColor: '#ffbe0b', borderWidth: 1.8, radius: 7, alpha: 0.96, innerGlow: false
+    }).setDepth(11);
+    scene.levelState.bridge2Prompt = makeSharpText(
+      scene, lev2X, lev2Y - 28, scene.isMobile ? 'ACTION' : 'E / □',
+      { fontSize: '11.5px', fontStyle: 'bold', color: '#ffd166' }
+    ).setOrigin(0.5).setDepth(12);
+
+    scene.interactables.push({
+      x: lev2X,
+      y: lev2Y,
+      onInteract: () => {
+        if (scene.levelState.bridge2Lowered) return;
+        scene.levelState.bridge2Lowered = true;
+        sfx.switchOn();
+        scene.cameras.main.shake(220, 0.008);
+        scene.levelState.bridge2Switch.setTexture('switch_on');
+        scene.levelState.bridge2Prompt.setText('✓ PONT 2').setColor('#72efdd');
+
+        scene.levelState.bridge2Planks.forEach((plank, idx) => {
+          scene.tweens.add({
+            targets: plank,
+            x: plank.targetX,
+            y: plank.targetY,
+            duration: 380 + idx * 45,
+            ease: 'Bounce.easeOut',
+            onUpdate: () => plank.refreshBody(),
+            onComplete: () => plank.refreshBody()
+          });
+        });
+
+        scene.objectiveText.setText('Le second pont est abaissé ! En route vers la sortie !');
+      }
+    });
+
+    // 6) Dernière galerie + Échelle calibrée + Porte collée à ras du mur final (10976 -> 12400)
+    addFloor(10976, 1424);
+    addPlatform(11168, 4, scene.floorY - 84);
+    addPlatform(11424, 3, scene.floorY - 116);
+
+    const wallStartX = 11712;
+    const wallWidth = 128; // 11712 -> 11840
     const wallTopY = scene.floorY - 128;
 
-    // Pilier rocheux sculpté avec contreforts
     for (let x = wallStartX; x < wallStartX + wallWidth; x += 32) {
       scene.platforms.create(x + 16, wallTopY + 16, 'rock_top');
       for (let y = wallTopY + 32; y < scene.floorY; y += 32) {
@@ -160,8 +423,8 @@ registerLevel({
       }
     }
 
-    // Petites lanternes cristallines en bas et en haut de l'échelle pour bien guider l'œil
-    const ladderX = wallStartX - 18; // 8750 : collée proprement contre le flanc gauche du mur
+    // Échelle parfaitement calée entre wallTopY et scene.floorY (ne dépasse plus sous le sol)
+    const ladderX = wallStartX - 16; // 11696
     const lanternBottom = scene.add.circle(ladderX - 24, scene.floorY - 16, 10, 0x72efdd, 0.25).setDepth(7);
     const lanternTop = scene.add.circle(wallStartX + 16, wallTopY - 16, 12, 0xffd166, 0.28).setDepth(7);
     scene.tweens.add({
@@ -173,17 +436,17 @@ registerLevel({
       repeat: -1
     });
 
-    // Zone d'échelle étroite et centrée + repères moteur pour éviter tout blocage
     scene.ladderCenterX = ladderX;
     scene.ladderTopY = wallTopY - 14;
     scene.ladderTopExit = { x: wallStartX + 36, y: wallTopY - 34 };
-    scene.ladderZone = new Phaser.Geom.Rectangle(ladderX - 24, wallTopY - 46, 48, 190);
+    scene.ladderZone = new Phaser.Geom.Rectangle(ladderX - 24, wallTopY - 46, 48, 174);
 
-    for (let y = wallTopY - 16; y < scene.floorY; y += 32) {
+    // 4 barreaux de 32 px = 128 px exacts entre wallTopY et scene.floorY
+    for (let y = wallTopY; y < scene.floorY; y += 32) {
       scene.add.image(ladderX, y + 16, 'ladder_step').setDepth(9);
     }
 
-    const switchX = wallStartX + 76; // 8844 : bien au milieu de la terrasse
+    const switchX = wallStartX + 76; // 11788
     const switchY = wallTopY - 14;
     scene.levelState.doorSwitch = scene.add.image(switchX, switchY, 'switch_off').setDepth(10);
 
@@ -228,27 +491,28 @@ registerLevel({
           targets: scene.levelState.doorGlow, scale: 1.15, alpha: 0.24,
           duration: 900, yoyo: true, repeat: -1
         });
-        scene.objectiveText.setText("La porte est ouverte ! Avance vers l'arche à droite !");
+        scene.objectiveText.setText("La porte du sanctuaire est ouverte ! File vers la sortie !");
       }
     });
 
-    const doorX = 9160;
-    const doorY = scene.floorY - 60;
+    // Mur final et grande porte runique collée exactement à ras de la paroi (endWallX = 12208)
+    const endWallX = 12208;
+    const doorX = endWallX - 32; // Largeur porte = 64 px -> son bord droit est à 12208, pile à ras du mur !
+    const doorY = scene.floorY - 64; // Hauteur porte = 128 px -> posée pile sur floorY
     scene.levelState.secretDoor = scene.add.image(doorX, doorY, 'cave_door_closed').setDepth(8);
-    scene.levelState.doorGlow = scene.add.circle(doorX, doorY, 52, 0x72efdd, 0.14).setDepth(7).setVisible(false);
+    scene.levelState.doorGlow = scene.add.circle(doorX, doorY, 54, 0x72efdd, 0.16).setDepth(7).setVisible(false);
 
-    // Mur final au bout de la grotte
-    for (let x = 9208; x < scene.worldWidth; x += 32) {
+    for (let x = endWallX; x < scene.worldWidth; x += 32) {
       scene.add.image(x + 16, 16, 'rock_top').setDepth(6);
       for (let y = 32; y < scene.floorY; y += 32) {
         scene.add.image(x + 16, y + 16, 'rock_deep').setDepth(6);
       }
     }
 
-    // Lucioles de l'acte 2
+    // Lucioles de l'acte 2 & 3
     scene.levelState.act2Fireflies = [];
-    for (let i = 0; i < 56; i++) {
-      const fx = Phaser.Math.Between(3000, 9050);
+    for (let i = 0; i < 72; i++) {
+      const fx = Phaser.Math.Between(3000, 12100);
       const fy = Phaser.Math.Between(65, scene.floorY - 110);
       const bug = scene.add.image(fx, fy, 'firefly')
         .setDepth(6).setScale(Phaser.Math.FloatBetween(0.65, 1.0))
@@ -273,7 +537,7 @@ registerLevel({
     }
 
     // Spores ambiants
-    for (let i = 0; i < 85; i++) {
+    for (let i = 0; i < 110; i++) {
       const sp = scene.add.image(
         Phaser.Math.Between(0, scene.worldWidth),
         Phaser.Math.Between(35, scene.floorY - 30),
@@ -344,8 +608,7 @@ registerLevel({
         scene.levelState.shoeHitCount += 1;
         scene.showBanterBanner('GALATHEA', 1, '#72efdd', line, 2600);
 
-        const actionKeyLabel = scene.isMobile ? 'ACTION' : 'E / □';
-        scene.objectiveText.setText(`Étourdi un instant ! Grimpe l'échelle puis ${actionKeyLabel} sur le levier !`);
+        scene.objectiveText.setText("Étourdi un instant ! File vers les hauteurs et les leviers !");
       }
     });
 
@@ -353,7 +616,7 @@ registerLevel({
       const actionKeyLabel = scene.isMobile ? 'Bouton ACTION' : 'Touche E / □';
       if (scene.levelState.brutusState === 'pursuit') {
         sfx.roar();
-        scene.respawnAtCheckpoint(`Cet abominable homme des cavernes t'a rattrapée ! Utilise le FLASH (${actionKeyLabel}) pour le ralentir !`);
+        scene.respawnAtCheckpoint(`Cet abominable homme des cavernes t'a rattrapée ! Utilise (${actionKeyLabel}) pour le stopper !`);
       }
     });
   },
@@ -378,7 +641,6 @@ registerLevel({
   },
 
   onRespawn(scene) {
-    // Replace proprement les compagnons juste derrière le joueur au checkpoint
     if (scene.levelState.followers && scene.player) {
       scene.levelState.followers.forEach((f, idx) => {
         if (!f || !f.sprite) return;
@@ -399,7 +661,8 @@ registerLevel({
       scene.levelState.brutusBlindTimer = 0;
       scene.levelState.brutusStunTimer = 0;
     } else if (scene.currentAct === 3) {
-      brutus.setPosition(6880, scene.floorY - 50);
+      const spawnX = scene.player.x > 10900 ? 11480 : 6880;
+      brutus.setPosition(spawnX, scene.floorY - 50);
       brutus.setFlipX(true);
       scene.levelState.brutusDir = -1;
       scene.levelState.brutusState = 'pursuit';
@@ -466,7 +729,6 @@ registerLevel({
       sp.body.setSize(w * 0.36, boxH);
       sp.body.setOffset(w * 0.32, offsetY);
 
-      // Collisions avec le sol et les plateformes traversables
       scene.physics.add.collider(sp, scene.platforms);
       scene.physics.add.collider(sp, scene.oneWayPlatforms, null, (follower, plat) => {
         if (!follower || !follower.body || !plat || !plat.body) return false;
@@ -481,7 +743,39 @@ registerLevel({
     if (!isDialogueOnly) {
       const actionKeyLabel = scene.isMobile ? 'Bouton ACTION' : 'Touche E / □';
 
-      // --- TRANSITION ACTE 2 : TIMIO REJOINT CÉLÈS (et Timio suit désormais Célès) ---
+      // Vérification des fosses de pics cristallins
+      if (scene.levelState.spikeZones && scene.player && scene.player.body) {
+        const hitSpikes = scene.levelState.spikeZones.some(z =>
+          z.contains(scene.player.x, scene.player.body.bottom - 4)
+        );
+        if (hitSpikes) {
+          scene.respawnAtCheckpoint("Aïe ! Attention aux cristaux tranchants au fond du gouffre !", { repositionSafe: true });
+          return;
+        }
+      }
+
+      // Checkpoints intermédiaires dans l'Acte 3 pour ne pas tout refaire après un pont
+      if (scene.currentAct === 3) {
+        if (!scene.levelState.cpBridge1 && scene.player.x >= 8960 && scene.player.body.blocked.down) {
+          scene.levelState.cpBridge1 = true;
+          scene.checkpoint = { x: 8960, y: scene.floorY - 60 };
+          scene.showBanterBanner('CÉLÈS', 2, '#ff9ebb', "Bien joué Galathea ! Encore un pont à abaisser plus loin !", 2200);
+        }
+        if (!scene.levelState.cpBridge2 && scene.player.x >= 11020 && scene.player.body.blocked.down) {
+          scene.levelState.cpBridge2 = true;
+          scene.checkpoint = { x: 11020, y: scene.floorY - 60 };
+          const brutus = scene.levelState.brutus;
+          brutus.setPosition(11520, scene.floorY - 50);
+          brutus.setFlipX(true);
+          scene.levelState.brutusDir = -1;
+          scene.levelState.brutusState = 'pursuit';
+          sfx.roar();
+          scene.showBanterBanner('BRUTUS', 3, '#ff595e', "GROOOAAAH !!", 1800);
+          scene.objectiveText.setText("Il garde l'échelle finale ! Assomme-le et actionne le levier en haut !");
+        }
+      }
+
+      // --- TRANSITION ACTE 2 : TIMIO REJOINT CÉLÈS ---
       if (scene.currentAct === 1 && scene.player.x >= 3010) {
         scene.currentAct = 2;
         scene.checkpoint = { x: 3090, y: scene.floorY - 60 };
@@ -525,7 +819,7 @@ registerLevel({
         });
       }
 
-      // --- TRANSITION ACTE 3 : LE DUO REJOINT GALATHEA (Célès et Timio la suivent) ---
+      // --- TRANSITION ACTE 3 : LE DUO REJOINT GALATHEA ---
       if (scene.currentAct === 2 && scene.player.x >= 6010) {
         scene.currentAct = 3;
         scene.checkpoint = { x: 6090, y: scene.floorY - 60 };
@@ -538,13 +832,12 @@ registerLevel({
         scene.player.setPosition(6090, scene.floorY - 60);
 
         addFollower('celes', celesOldX, celesOldY);
-        // Met Célès en 1re position derrière Galathea, et Timio juste derrière Célès
         scene.levelState.followers.sort((a, b) => (a.key === 'celes' ? -1 : 1));
 
         scene.setActionButtonVisible(true);
         scene.heroPortrait.setFrame(1);
         scene.heroNameText.setText('GALATHEA — Ch.1 Niv.1').setColor('#72efdd');
-        scene.objectiveText.setText(`${actionKeyLabel} : Lance ta chaussure sur cet abominable homme des cavernes !`);
+        scene.objectiveText.setText(`Grimpe sur les hauteurs et actionne les leviers des ponts (${actionKeyLabel}) !`);
 
         const brutus = scene.levelState.brutus;
         brutus.setPosition(6880, scene.floorY - 50);
@@ -557,11 +850,13 @@ registerLevel({
 
         scene.startDialogue([
           { speaker: 'GALATHEA', portraitFrame: 1, color: '#72efdd', text: "Célès, passe derrière moi ! Hors de question que cet abominable homme des cavernes tout moche et poilu abîme mon brushing !" },
-          { speaker: 'GALATHEA', portraitFrame: 1, color: '#72efdd', text: `Goûte à ma chaussure (${actionKeyLabel}) !` }
+          { speaker: 'TIMIO', portraitFrame: 0, color: '#c4b0ff', text: "Les galeries deviennent escarpées devant nous ! Il faudra sauter de plateforme en plateforme et actionner les leviers en hauteur pour abaisser les ponts." },
+          { speaker: 'GALATHEA', portraitFrame: 1, color: '#72efdd', text: `Et s'il s'approche trop, il goûtera à mon escarpin (${actionKeyLabel}) !` }
         ]);
       }
 
-      if (scene.levelState.doorOpen && scene.player.x >= 9135) {
+      // Passage par la porte du sanctuaire une fois ouverte
+      if (scene.levelState.doorOpen && scene.player.x >= 12155) {
         sfx.victory();
         scene.scene.start('VictoryScene', { levelId: scene.levelId });
       }
@@ -577,20 +872,17 @@ registerLevel({
         const sp = f && f.sprite;
         if (!sp || !sp.active || !sp.body) return;
 
-        // Se rapproche un peu plus près quand le leader est arrêté pour tenir sur les petites plateformes
         const spacing = playerMoving ? (idx + 1) * 34 : (idx + 1) * 24;
         const targetX = scene.player.x - dir * spacing;
         const dx = targetX - sp.x;
         const dy = scene.player.y - sp.y;
 
-        // Sécurité : si un compagnon reste bloqué loin derrière, il rejoint le leader dès que celui-ci est au sol
-        if (Math.hypot(scene.player.x - sp.x, dy) > 260 && scene.player.body.blocked.down && !scene.isClimbing) {
+        if (Math.hypot(scene.player.x - sp.x, dy) > 250 && scene.player.body.blocked.down && !scene.isClimbing) {
           sp.setPosition(scene.player.x - dir * 24, scene.player.y - 4);
           sp.setVelocity(0, 0);
           return;
         }
 
-        // Déplacement horizontal fluide
         if (Math.abs(dx) > 6) {
           const speed = Math.min(250, Math.max(120, Math.abs(dx) * 5.5));
           sp.setVelocityX(Math.sign(dx) * speed);
@@ -600,12 +892,10 @@ registerLevel({
           sp.setFlipX(scene.player.flipX);
         }
 
-        // Saut automatique si le leader est monté sur une plateforme plus haute ou à l'échelle
         if (sp.body.blocked.down && dy < -34) {
           sp.setVelocityY(-485);
         }
 
-        // Animations synchronisées avec son état réel (sol / air / course)
         if (!sp.body.blocked.down) {
           sp.anims.play(`${f.key}_action`, true);
         } else if (Math.abs(sp.body.velocity.x) > 12) {
@@ -648,7 +938,7 @@ registerLevel({
     if (scene.levelState.brutusState === 'pursuit') {
       const dx = scene.player.x - brutus.x;
       const dy = Math.abs(scene.player.y - brutus.y);
-      const speed = scene.currentAct === 2 ? 98 : 72;
+      const speed = scene.currentAct === 2 ? 98 : 74;
 
       if (!scene.levelState.brutusDir) {
         scene.levelState.brutusDir = dx < 0 ? -1 : 1;

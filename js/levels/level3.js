@@ -222,13 +222,13 @@ registerLevel({
 
     const st = scene.levelState;
 
-    // Chaîne articulée fine partant bas (main/hanche) avec pointe effilée unique à rubis
+    // Chaîne articulée fine partant de la main/buste avec pointe effilée unique à rubis
     if (st.chainGraphics || st.chainTipSprite) {
       if (st.activeChainAnimUntil && time < st.activeChainAnimUntil) {
         const dir = st.chainDir || (scene.player.flipX ? -1 : 1);
-        const reach = st.chainReach || 132;
-        const handX = scene.player.x + dir * (scene.player.body.width * 0.44);
-        const handY = scene.player.y + scene.player.body.height * 0.24;
+        const reach = st.chainReach || 168;
+        const handX = scene.player.x + dir * (scene.player.body.width * 0.45);
+        const handY = scene.player.y + scene.player.body.height * 0.04;
 
         const totalDuration = 185;
         const remaining = Math.max(0, st.activeChainAnimUntil - time);
@@ -544,7 +544,7 @@ function drawFineChain(scene, gfx, x0, y0, x1, y1, whipAmp) {
   const totalLen = Math.hypot(x1 - x0, y1 - y0);
   if (totalLen < 6) return;
 
-  const links = 14;
+  const links = 18;
   for (let i = 0; i < links; i++) {
     const tA = i / links;
     const tB = (i + 1) / links;
@@ -779,15 +779,15 @@ function performHeroAttack(scene) {
     return;
   }
 
-  // 2. Pointes à chaîne de Timio : chaîne fine partant bas + pointe effilée à rubis
+  // 2. Pointes à chaîne de Timio : chaîne fine allongée partant de la main/buste + pointe effilée à rubis
   if (st.selectedHero === 'timio') {
     sfx.throwShoe();
     clearChainVisual(scene);
 
-    const reach = 132;
-    const closeThreshold = 68;
-    const handX = scene.player.x + dir * (scene.player.body.width * 0.44);
-    const handY = scene.player.y + scene.player.body.height * 0.24;
+    const reach = 168;
+    const closeThreshold = 82;
+    const handX = scene.player.x + dir * (scene.player.body.width * 0.45);
+    const handY = scene.player.y + scene.player.body.height * 0.04;
 
     st.activeChainAnimUntil = now + 185;
     st.chainDir = dir;
@@ -802,12 +802,12 @@ function performHeroAttack(scene) {
 
     drawFineChain(scene, st.chainGraphics, handX, handY, handX + dir * reach, handY, 4);
 
-    const hitCenterX = handX + dir * (reach * 0.58);
+    const hitCenterX = handX + dir * (reach * 0.56);
 
     st.enemies.getChildren().forEach((enemy) => {
       if (!enemy.active) return;
       const distToEnemy = Math.abs(enemy.x - scene.player.x);
-      if (Math.abs(enemy.x - hitCenterX) <= reach * 0.72 && Math.abs(enemy.y - scene.player.y) <= 52) {
+      if (Math.abs(enemy.x - hitCenterX) <= reach * 0.68 && Math.abs(enemy.y - scene.player.y) <= 56) {
         const dmg = distToEnemy <= closeThreshold ? 3 : 2;
         damageGuard(enemy, dmg);
       }

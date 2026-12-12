@@ -1185,39 +1185,48 @@ class BootScene extends Phaser.Scene {
     }
   }
 
-  sliceGridRow(rawKey, targetKey, rowIndex, totalRows, totalCols, cropTopRatio = 0) {
+ sliceGridRow(rawKey, targetKey, rowIndex, totalRows, totalCols, cropTopRatio = 0) {
   if (!this.textures.exists(rawKey) || this.textures.exists(targetKey)) return;
   const tex = this.textures.get(rawKey);
   if (!tex || tex.key === '__MISSING') return;
   const source = tex.getSourceImage();
   if (!source || !source.width || !source.height || totalRows < 1 || totalCols < 1) return;
 
-  const cellW = source.width / totalCols;
-  const cellH = source.height / totalRows;
+  const cellW = Math.floor(source.width / totalCols);
+  const cellH = Math.floor(source.height / totalRows);
   const clampedCrop = Math.max(0, Math.min(0.35, cropTopRatio || 0));
-  const topTrim = cellH * clampedCrop;
+  const topTrim = Math.floor(cellH * clampedCrop);
   const sideTrim = 2;
 
-  const frameW = Math.max(1, Math.round(cellW - sideTrim * 2));
-  const frameH = Math.max(1, Math.round(cellH - topTrim - 2));
+  const frameW = Math.max(1, cellW - sideTrim * 2);
+  const frameH = Math.max(1, cellH - topTrim - 2);
 
   const stripCanvas = document.createElement('canvas');
   stripCanvas.width = frameW * totalCols;
   stripCanvas.height = frameH;
   const ctx = stripCanvas.getContext('2d');
   ctx.imageSmoothingEnabled = false;
+  ctx.clearRect(0, 0, stripCanvas.width, stripCanvas.height);
 
-  const sy = Math.min(source.height - frameH, Math.max(0, Math.round(rowIndex * cellH + topTrim + 1)));
+  const sy = Math.min(
+    source.height - frameH,
+    Math.max(0, rowIndex * cellH + topTrim + 1)
+  );
 
   for (let col = 0; col < totalCols; col++) {
-    const sx = Math.min(source.width - frameW, Math.max(0, Math.round(col * cellW + sideTrim)));
+    const sx = Math.min(
+      source.width - frameW,
+      Math.max(0, col * cellW + sideTrim)
+    );
     const dx = col * frameW;
     ctx.drawImage(source, sx, sy, frameW, frameH, dx, 0, frameW, frameH);
   }
 
   this.textures.addSpriteSheet(targetKey, stripCanvas, {
     frameWidth: frameW,
-    frameHeight: frameH
+    frameHeight: frameH,
+    margin: 0,
+    spacing: 0
   });
 }
   

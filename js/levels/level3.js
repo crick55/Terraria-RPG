@@ -229,7 +229,7 @@ registerLevel({
         const dir = st.chainDir || (scene.player.flipX ? -1 : 1);
         const reach = st.chainReach || 168;
         const handX = scene.player.x + dir * (scene.player.body.width * 0.45);
-        const handY = scene.player.y + scene.player.body.height * 0.13;
+        const handY = scene.player.body.bottom - 36;
 
         const totalDuration = 185;
         const remaining = Math.max(0, st.activeChainAnimUntil - time);
@@ -682,7 +682,10 @@ function selectHeroAndStartTraining(scene, choice) {
   st.heroChosen = true;
 
   scene.applyHeroScaleAndHitbox(choice.key);
-  fitSpriteHeight(scene.player, 114);
+
+  const targetHeight = choice.key === 'timio' ? 120 : 114;
+  fitSpriteHeight(scene.player, targetHeight);
+
   const pw = Math.max(24, scene.player.width);
   const ph = Math.max(32, scene.player.height);
   scene.player.body.setSize(pw * 0.34, ph * 0.84);
@@ -708,17 +711,17 @@ function selectHeroAndStartTraining(scene, choice) {
 function createTrainingGuard(scene, spawnX, speed, hp, soldierKey = 'recrue') {
   const st = scene.levelState;
   const texKey = scene.textures.exists(soldierKey) ? soldierKey : 'brutus';
-  const targetH = 122;
+  const targetH = 114;
 
-  const spawnY = scene.floorY - 68;
+  const spawnY = scene.floorY - targetH * 0.52;
   const guard = st.enemies.create(spawnX, spawnY, texKey, 0);
   fitSpriteHeight(guard, targetH);
 
   const rawW = Math.max(24, guard.width);
   const rawH = Math.max(32, guard.height);
   if (guard.body) {
-    guard.body.setSize(rawW * 0.34, rawH * 0.78);
-    guard.body.setOffset(rawW * 0.33, rawH * 0.08);
+    guard.body.setSize(rawW * 0.34, rawH * 0.90);
+    guard.body.setOffset(rawW * 0.33, rawH * 0.10);
     guard.body.setGravityY(0);
   }
 
@@ -792,7 +795,7 @@ function performHeroAttack(scene) {
     const reach = 168;
     const closeThreshold = 82;
     const handX = scene.player.x + dir * (scene.player.body.width * 0.45);
-    const handY = scene.player.y + scene.player.body.height * 0.13;
+    const handY = scene.player.body.bottom - 36;
 
     st.activeChainAnimUntil = now + 185;
     st.chainDir = dir;

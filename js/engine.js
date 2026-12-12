@@ -2602,53 +2602,69 @@ class LevelPlayScene extends Phaser.Scene {
   drawAnimatedWater(time) {
     if (!this.waterGraphics || !this.waterZones) return;
     this.waterGraphics.clear();
-    this.waterZones.forEach(z => {
-      // Dégradé de profondeur en 3 strates lumineuses
-      const topH = Math.min(26, z.height * 0.26);
-      const midH = Math.min(44, z.height * 0.42);
-      this.waterGraphics.fillStyle(0x0096c7, 0.48);
-      this.waterGraphics.fillRect(z.x, z.y, z.width, topH);
-      this.waterGraphics.fillStyle(0x0077b6, 0.58);
-      this.waterGraphics.fillRect(z.x, z.y + topH, z.width, midH);
-      this.waterGraphics.fillStyle(0x023e8a, 0.72);
-      this.waterGraphics.fillRect(z.x, z.y + topH + midH, z.width, Math.max(0, z.height - topH - midH));
 
-      // Rayons lumineux diagonaux doux dans l'eau
-      this.waterGraphics.fillStyle(0x90e0ef, 0.11);
-      for (let rx = z.x + 28; rx < z.x + z.width - 40; rx += 96) {
-        const sway = Math.sin(time * 0.0018 + rx * 0.02) * 8;
+    this.waterZones.forEach(z => {
+      const topH = Math.min(28, z.height * 0.28);
+      const midH = Math.min(44, z.height * 0.42);
+
+      // 1. Dégradé de profondeur doux et semi-transparent
+      this.waterGraphics.fillStyle(0x0096c7, 0.34);
+      this.waterGraphics.fillRect(z.x, z.y + 3, z.width, topH);
+      this.waterGraphics.fillStyle(0x0077b6, 0.46);
+      this.waterGraphics.fillRect(z.x, z.y + 3 + topH, z.width, midH);
+      this.waterGraphics.fillStyle(0x023e8a, 0.62);
+      this.waterGraphics.fillRect(z.x, z.y + 3 + topH + midH, z.width, Math.max(0, z.height - topH - midH - 3));
+
+      // 2. Rayons lumineux diagonaux subtils
+      this.waterGraphics.fillStyle(0x90e0ef, 0.06);
+      for (let rx = z.x + 32; rx < z.x + z.width - 44; rx += 110) {
+        const sway = Math.sin(time * 0.0014 + rx * 0.02) * 7;
         this.waterGraphics.fillTriangle(
-          rx, z.y + 4,
-          rx + 26, z.y + 4,
-          rx + 44 + sway, z.y + z.height - 6
+          rx, z.y + 5,
+          rx + 24, z.y + 5,
+          rx + 42 + sway, z.y + z.height - 6
         );
       }
 
-      // Petits galets cristallins au fond du bassin
-      for (let gx = z.x + 14; gx < z.x + z.width - 14; gx += 38) {
-        this.waterGraphics.fillStyle(0x1d3557, 0.85);
-        this.waterGraphics.fillEllipse(gx, z.y + z.height - 5, 16, 6);
-        this.waterGraphics.fillStyle(0x48cae4, 0.35);
-        this.waterGraphics.fillEllipse(gx + 12, z.y + z.height - 4, 10, 4);
+      // 3. Petits galets discrets au fond du bassin
+      for (let gx = z.x + 16; gx < z.x + z.width - 16; gx += 42) {
+        this.waterGraphics.fillStyle(0x132743, 0.72);
+        this.waterGraphics.fillEllipse(gx, z.y + z.height - 5, 14, 5);
+        this.waterGraphics.fillStyle(0x48cae4, 0.22);
+        this.waterGraphics.fillEllipse(gx + 14, z.y + z.height - 4, 9, 3.5);
       }
 
-      // Petites bulles montantes animées
-      this.waterGraphics.fillStyle(0xcaf0f8, 0.55);
-      for (let bx = z.x + 24; bx < z.x + z.width - 24; bx += 64) {
-        const progress = ((time * 0.035 + bx * 1.7) % Math.max(24, z.height - 14));
+      // 4. Bulles montantes délicates
+      this.waterGraphics.fillStyle(0xcaf0f8, 0.42);
+      for (let bx = z.x + 28; bx < z.x + z.width - 28; bx += 74) {
+        const progress = ((time * 0.03 + bx * 1.7) % Math.max(24, z.height - 14));
         const by = z.y + z.height - 10 - progress;
-        const driftX = bx + Math.sin(time * 0.004 + bx) * 4;
-        this.waterGraphics.fillCircle(driftX, by, 2.2);
+        const driftX = bx + Math.sin(time * 0.0035 + bx) * 3.5;
+        this.waterGraphics.fillCircle(driftX, by, 1.8);
       }
 
-      // Écume et vaguelettes à la surface
-      for (let wx = z.x + 2; wx < z.x + z.width - 14; wx += 14) {
-        const waveY = z.y + Math.sin(time * 0.005 + wx * 0.055) * 2.2;
-        this.waterGraphics.fillStyle(0x48cae4, 0.75);
-        this.waterGraphics.fillRect(wx, waveY + 2, 12, 3);
-        this.waterGraphics.fillStyle(0xcaf0f8, 0.95);
-        this.waterGraphics.fillRect(wx + 1, waveY, 10, 2);
+      // 5. Vaguelette supérieure continue (sans blocs découpés)
+      const step = 6;
+      this.waterGraphics.fillStyle(0x48cae4, 0.42);
+      this.waterGraphics.beginPath();
+      this.waterGraphics.moveTo(z.x, z.y + 6);
+      for (let wx = z.x; wx <= z.x + z.width; wx += step) {
+        const wy = z.y + 1.5 + Math.sin(time * 0.0035 + wx * 0.045) * 1.3;
+        this.waterGraphics.lineTo(wx, wy);
       }
+      this.waterGraphics.lineTo(z.x + z.width, z.y + 6);
+      this.waterGraphics.closePath();
+      this.waterGraphics.fillPath();
+
+      // Fin liseré lumineux continu sur la crête de l'eau
+      this.waterGraphics.lineStyle(1.5, 0x90e0ef, 0.65);
+      this.waterGraphics.beginPath();
+      for (let wx = z.x; wx <= z.x + z.width; wx += step) {
+        const wy = z.y + 1.5 + Math.sin(time * 0.0035 + wx * 0.045) * 1.3;
+        if (wx === z.x) this.waterGraphics.moveTo(wx, wy);
+        else this.waterGraphics.lineTo(wx, wy);
+      }
+      this.waterGraphics.strokePath();
     });
   }
 

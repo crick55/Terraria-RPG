@@ -17,7 +17,7 @@ registerLevel({
   floorY: 374,
   noCameraFollow: true,
   cameraZoom: 1,
-  spawn: { x: 427, y: 294 },
+  spawn: { x: 427, y: 334 },
 
   intro: {
     header: 'NIVEAU 3 : LA SALLE D\'ENTRAÎNEMENT',
@@ -222,13 +222,13 @@ registerLevel({
 
     const st = scene.levelState;
 
-    // Chaîne articulée fine partant de la main/buste avec pointe effilée unique à rubis
+    // Chaîne articulée fine partant de la main avec pointe effilée unique à rubis
     if (st.chainGraphics || st.chainTipSprite) {
       if (st.activeChainAnimUntil && time < st.activeChainAnimUntil) {
         const dir = st.chainDir || (scene.player.flipX ? -1 : 1);
         const reach = st.chainReach || 168;
         const handX = scene.player.x + dir * (scene.player.body.width * 0.45);
-        const handY = scene.player.y + scene.player.body.height * 0.04;
+        const handY = scene.player.y + scene.player.body.height * 0.13;
 
         const totalDuration = 185;
         const remaining = Math.max(0, st.activeChainAnimUntil - time);
@@ -680,8 +680,8 @@ function selectHeroAndStartTraining(scene, choice) {
   fitSpriteHeight(scene.player, 114);
   const pw = Math.max(24, scene.player.width);
   const ph = Math.max(32, scene.player.height);
-  scene.player.body.setSize(pw * 0.34, ph * 0.88);
-  scene.player.body.setOffset(pw * 0.33, ph * 0.10);
+  scene.player.body.setSize(pw * 0.34, ph * 0.96);
+  scene.player.body.setOffset(pw * 0.33, ph * 0.04);
 
   scene.player.setPosition(scene.levelConfig.spawn.x, scene.levelConfig.spawn.y);
   scene.player.setVelocity(0, 0);
@@ -705,15 +705,15 @@ function createTrainingGuard(scene, spawnX, speed, hp, soldierKey = 'recrue') {
   const texKey = scene.textures.exists(soldierKey) ? soldierKey : 'brutus';
   const targetH = 122;
 
-  const spawnY = scene.floorY - targetH * 0.72;
+  const spawnY = scene.floorY - targetH * 0.65;
   const guard = st.enemies.create(spawnX, spawnY, texKey, 0);
   fitSpriteHeight(guard, targetH);
 
   const rawW = Math.max(24, guard.width);
   const rawH = Math.max(32, guard.height);
   if (guard.body) {
-    guard.body.setSize(rawW * 0.34, rawH * 0.84);
-    guard.body.setOffset(rawW * 0.33, rawH * 0.14);
+    guard.body.setSize(rawW * 0.34, rawH * 0.94);
+    guard.body.setOffset(rawW * 0.33, rawH * 0.06);
     guard.body.setGravityY(0);
   }
 
@@ -779,7 +779,7 @@ function performHeroAttack(scene) {
     return;
   }
 
-  // 2. Pointes à chaîne de Timio : chaîne fine allongée partant de la main/buste + pointe effilée à rubis
+  // 2. Pointes à chaîne de Timio : chaîne fine allongée partant de la main + pointe effilée à rubis
   if (st.selectedHero === 'timio') {
     sfx.throwShoe();
     clearChainVisual(scene);
@@ -787,7 +787,7 @@ function performHeroAttack(scene) {
     const reach = 168;
     const closeThreshold = 82;
     const handX = scene.player.x + dir * (scene.player.body.width * 0.45);
-    const handY = scene.player.y + scene.player.body.height * 0.04;
+    const handY = scene.player.y + scene.player.body.height * 0.13;
 
     st.activeChainAnimUntil = now + 185;
     st.chainDir = dir;

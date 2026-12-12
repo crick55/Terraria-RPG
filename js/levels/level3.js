@@ -14,16 +14,16 @@ registerLevel({
   maxLives: 3,
   worldWidth: 854,
   worldHeight: 480,
-  floorY: 374,
+  floorY: 402,
   noDefaultBg: true,
   victoryBgKey: 'arene_bg',
   noCameraFollow: true,
   cameraZoom: 1,
-  spawn: { x: 427, y: 310 },
+  spawn: { x: 427, y: 336 },
 
   intro: {
     header: 'NIVEAU 3 : LA SALLE D\'ENTRAÎNEMENT',
-    text: "Le Grand Maître t'invite à rejoindre l'arène d'entraînement du palais.\nChoisis le héros de ton choix et affronte des vagues de soldats de plus en plus coriaces pour éprouver tes nouvelles armes !",
+    text: "Le Grand Maître t'invite à rejoindre l'arène d'entraînement du palais.\nChoisis le héros de ton choix et affronte 9 vagues de soldats de plus en plus coriaces pour éprouver tes nouvelles armes !",
     enterLabel: '▶ REJOINDRE L\'ARÈNE'
   },
 
@@ -180,23 +180,25 @@ registerLevel({
       }
     }
 
+    buildArenaStoneTextures(scene);
     buildLevel3WeaponsTextures(scene);
 
     const st = scene.levelState;
     st.enemyGround = scene.physics.add.staticGroup();
     st.heartPlatforms = scene.physics.add.staticGroup();
 
-    // Sol compact de l'arène (2 rangées)
+    // Sol en pierre du palais : 3 rangées pour couvrir jusqu'au bord tout en bas de l'écran (480 px)
     for (let x = 0; x < scene.worldWidth + 32; x += 32) {
-      scene.platforms.create(x + 16, scene.floorY + 16, 'rock_top');
-      scene.platforms.create(x + 16, scene.floorY + 48, 'rock_deep');
-      st.enemyGround.create(x + 16, scene.floorY + 16, 'rock_top').setVisible(false);
+      scene.platforms.create(x + 16, scene.floorY + 16, 'arena_floor_top');
+      scene.platforms.create(x + 16, scene.floorY + 48, 'arena_floor_deep');
+      scene.platforms.create(x + 16, scene.floorY + 80, 'arena_floor_deep');
+      st.enemyGround.create(x + 16, scene.floorY + 16, 'arena_floor_top').setVisible(false);
     }
 
-    // Deux passerelles one-way surélevées (uniquement pour le joueur + réception du cœur)
+    // Deux passerelles en pierre sculptée assorties au palais (uniquement pour le joueur + cœur)
     [150, 182, 214, 640, 672, 704].forEach((px) => {
-      scene.addOneWayPlatform(px, scene.floorY - 102, 'rock_top');
-      st.heartPlatforms.create(px, scene.floorY - 102, 'rock_top').setVisible(false);
+      scene.addOneWayPlatform(px, scene.floorY - 102, 'arena_plat');
+      st.heartPlatforms.create(px, scene.floorY - 102, 'arena_plat').setVisible(false);
     });
 
     st.selectedHero = null;
@@ -238,7 +240,7 @@ registerLevel({
 
     const st = scene.levelState;
 
-    // Chaîne articulée fine partant de la main avec pointe effilée unique à rubis (portée réduite de 1/4 : 126 px)
+    // Chaîne articulée fine partant de la main avec pointe effilée unique à rubis
     if (st.chainGraphics || st.chainTipSprite) {
       if (st.activeChainAnimUntil && time < st.activeChainAnimUntil) {
         const dir = st.chainDir || (scene.player.flipX ? -1 : 1);
@@ -374,7 +376,6 @@ registerLevel({
       const finishedWave = st.waveIndex;
       st.waveIndex++;
 
-      // Un cœur bonus tombe du ciel après la vague 2 et après la vague 5 (s'il n'y en a pas déjà un en attente)
       const isHeartBreak = (finishedWave === 2 || finishedWave === 5) && !st.heartDropsDone[finishedWave];
       if (isHeartBreak) {
         st.heartDropsDone[finishedWave] = true;
@@ -410,6 +411,125 @@ registerLevel({
     replayLabel: '↺ REJOUER L\'ARÈNE'
   }
 });
+
+// --- Textures de pierre dorée/chaude assorties à l'arène du palais ---
+function buildArenaStoneTextures(scene) {
+  if (!scene.textures.exists('arena_floor_top')) {
+    const c = document.createElement('canvas');
+    c.width = 32;
+    c.height = 32;
+    const ctx = c.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+
+    // Base pierre chaude ombrée
+    ctx.fillStyle = '#4a3d31';
+    ctx.fillRect(0, 0, 32, 32);
+
+    // Bordure supérieure dorée / calcaire éclairé par le soleil
+    ctx.fillStyle = '#d4af6a';
+    ctx.fillRect(0, 0, 32, 3);
+    ctx.fillStyle = '#f3dfa2';
+    ctx.fillRect(1, 0, 13, 1);
+    ctx.fillRect(17, 0, 14, 1);
+    ctx.fillStyle = '#8f7245';
+    ctx.fillRect(0, 3, 32, 2);
+
+    // Blocs de pierre taillée
+    ctx.fillStyle = '#5e4e3f';
+    ctx.fillRect(1, 6, 14, 11);
+    ctx.fillRect(17, 6, 14, 11);
+    ctx.fillStyle = '#73604e';
+    ctx.fillRect(2, 7, 12, 2);
+    ctx.fillRect(18, 7, 12, 2);
+
+    ctx.fillStyle = '#524436';
+    ctx.fillRect(0, 19, 7, 11);
+    ctx.fillRect(9, 19, 14, 11);
+    ctx.fillRect(25, 19, 7, 11);
+    ctx.fillStyle = '#695746';
+    ctx.fillRect(10, 20, 12, 2);
+
+    // Joints sombres
+    ctx.fillStyle = '#2e251d';
+    ctx.fillRect(15, 5, 2, 13);
+    ctx.fillRect(0, 17, 32, 2);
+    ctx.fillRect(7, 19, 2, 12);
+    ctx.fillRect(23, 19, 2, 12);
+    ctx.fillRect(0, 30, 32, 2);
+
+    scene.textures.addCanvas('arena_floor_top', c);
+    scene.textures.get('arena_floor_top').setFilter(Phaser.Textures.FilterMode.NEAREST);
+  }
+
+  if (!scene.textures.exists('arena_floor_deep')) {
+    const c = document.createElement('canvas');
+    c.width = 32;
+    c.height = 32;
+    const ctx = c.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+
+    ctx.fillStyle = '#382e25';
+    ctx.fillRect(0, 0, 32, 32);
+
+    ctx.fillStyle = '#473a2f';
+    ctx.fillRect(1, 1, 14, 14);
+    ctx.fillRect(17, 1, 14, 14);
+    ctx.fillRect(9, 17, 14, 14);
+    ctx.fillRect(0, 17, 7, 14);
+    ctx.fillRect(25, 17, 7, 14);
+
+    ctx.fillStyle = '#57483b';
+    ctx.fillRect(2, 2, 11, 2);
+    ctx.fillRect(18, 2, 11, 2);
+    ctx.fillRect(10, 18, 11, 2);
+
+    ctx.fillStyle = '#241d17';
+    ctx.fillRect(15, 0, 2, 16);
+    ctx.fillRect(0, 15, 32, 2);
+    ctx.fillRect(7, 17, 2, 15);
+    ctx.fillRect(23, 17, 2, 15);
+    ctx.fillRect(0, 30, 32, 2);
+
+    scene.textures.addCanvas('arena_floor_deep', c);
+    scene.textures.get('arena_floor_deep').setFilter(Phaser.Textures.FilterMode.NEAREST);
+  }
+
+  if (!scene.textures.exists('arena_plat')) {
+    const c = document.createElement('canvas');
+    c.width = 32;
+    c.height = 24;
+    const ctx = c.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+
+    // Corniche supérieure dorée
+    ctx.fillStyle = '#292018';
+    ctx.fillRect(0, 0, 32, 24);
+
+    ctx.fillStyle = '#e0be79';
+    ctx.fillRect(0, 0, 32, 3);
+    ctx.fillStyle = '#faecc3';
+    ctx.fillRect(1, 0, 14, 1);
+    ctx.fillRect(17, 0, 14, 1);
+
+    // Corps de corniche sculptée
+    ctx.fillStyle = '#6e5b49';
+    ctx.fillRect(1, 4, 14, 11);
+    ctx.fillRect(17, 4, 14, 11);
+    ctx.fillStyle = '#87705b';
+    ctx.fillRect(2, 5, 12, 2);
+    ctx.fillRect(18, 5, 12, 2);
+
+    // Moulure basse en bronze/pierre
+    ctx.fillStyle = '#4d3f32';
+    ctx.fillRect(0, 16, 32, 5);
+    ctx.fillStyle = '#b59154';
+    ctx.fillRect(2, 17, 12, 2);
+    ctx.fillRect(18, 17, 12, 2);
+
+    scene.textures.addCanvas('arena_plat', c);
+    scene.textures.get('arena_plat').setFilter(Phaser.Textures.FilterMode.NEAREST);
+  }
+}
 
 // --- Cœur bonus tombant du ciel entre deux vagues ---
 function spawnBonusHeartOnPlatform(scene) {
@@ -814,7 +934,6 @@ function createTrainingGuard(scene, spawnX, speed, hp, soldierKey = 'recrue') {
   const texKey = scene.textures.exists(soldierKey) ? soldierKey : 'brutus';
   const targetH = 116;
 
-  // Fait apparaître le soldat un peu plus haut au-dessus du sol
   const spawnY = scene.floorY - targetH * 0.65;
   const guard = st.enemies.create(spawnX, spawnY, texKey, 0);
   fitSpriteHeight(guard, targetH);
@@ -822,11 +941,11 @@ function createTrainingGuard(scene, spawnX, speed, hp, soldierKey = 'recrue') {
   const rawW = Math.max(24, guard.width);
   const rawH = Math.max(32, guard.height);
   if (guard.body) {
-    // Hitbox ajustée pour que les semelles des soldats reposent exactement sur floorY
+    // offsetY réduit à 0.08 pour remonter les bottes exactement sur la dalle du sol
     const boxW = rawW * 0.34;
-    const boxH = rawH * 0.78;
+    const boxH = rawH * 0.80;
     const offsetX = (rawW - boxW) * 0.5;
-    const offsetY = rawH * 0.22;
+    const offsetY = rawH * 0.08;
 
     guard.body.setSize(boxW, boxH);
     guard.body.setOffset(offsetX, offsetY);

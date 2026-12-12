@@ -20,7 +20,6 @@ const TITLE_FONT = "'Cinzel', Georgia, serif";
 const DEV_UNLOCK_ALL = true;
 const SAVE_STORAGE_KEY = 'terraria_rpg_unlocked_levels_v1';
 
-// Registre central des niveaux (rempli par chaque fichier dans js/levels/)
 const TERRARIA_LEVELS = {};
 
 function registerLevel(levelConfig) {
@@ -541,7 +540,6 @@ class BootScene extends Phaser.Scene {
     this.load.image('brutus_raw', './images/jeu/brutus_sheet.png');
     this.load.image('portraits_raw', './images/jeu/dialogue_sheet.png');
 
-    // Portraits & sprites définitifs (Niveau 3 et suivants) - dossier persodef
     this.load.image('grand_maitre', './images/jeu/persodef/grand_maitre.jpeg');
     this.load.image('griffin_portrait', './images/jeu/persodef/Griffin.jpeg');
     this.load.image('iseult_portrait', './images/jeu/persodef/Iseult.jpeg');
@@ -549,13 +547,11 @@ class BootScene extends Phaser.Scene {
     this.load.image('timio_celes_galathea_def_raw', './images/jeu/persodef/Timio_celes_galatheav2.png');
     this.load.image('soldats_raw', './images/jeu/persodef/soldats.png');
 
-    // Images du Niveau 2
     this.load.image('terraria_bg', './images/jeu/level2/fond_niveau2.jpg');
     this.load.image('timio_coccinelle_raw', './images/jeu/level2/timio_coccinelle_sheet.png');
     this.load.image('wild_ladybugs_sheet', './images/jeu/level2/wild_ladybugs_sheet.png');
     this.load.image('octavius_portrait_raw', './images/jeu/level2/octavius_portrait.jpg');
 
-    // Cinématiques du Niveau 3 (Illustrations Pixel Art)
     this.load.image('cine_grand_maitre', './images/jeu/level3/cinematique_grand_maitre.jpeg');
     this.load.image('cine_armes', './images/jeu/level3/cinematique_armes.jpeg');
   }
@@ -572,12 +568,10 @@ class BootScene extends Phaser.Scene {
     this.sliceSheetInFour('brutus_raw', 'brutus');
     this.sliceSheetInFour('portraits_raw', 'portraits');
 
-    // Planche définitive des héros (6 colonnes x 3 lignes : Timio, Celes, Galathea)
     this.sliceGridRow('timio_celes_galathea_def_raw', 'timio_def', 0, 3, 6, 0);
     this.sliceGridRow('timio_celes_galathea_def_raw', 'celes_def', 1, 3, 6, 0);
     this.sliceGridRow('timio_celes_galathea_def_raw', 'galathea_def', 2, 3, 6, 0);
 
-    // Planche des soldats d'entraînement (6 colonnes x 4 lignes)
     this.sliceGridRow('soldats_raw', 'recrue', 0, 4, 6, 0);
     this.sliceGridRow('soldats_raw', 'spearman', 1, 4, 6, 0);
     this.sliceGridRow('soldats_raw', 'heavy_guard', 2, 4, 6, 0);
@@ -651,7 +645,6 @@ class BootScene extends Phaser.Scene {
     const clampedCrop = Math.max(0, Math.min(0.35, cropTopRatio || 0));
     const topTrim = cellH * clampedCrop;
 
-    // Retrait de 1 px sur les bords des cellules pour éviter tout résidu de sprite voisin
     const frameW = Math.max(1, Math.floor(cellW - 2));
     const frameH = Math.max(1, Math.floor(cellH - topTrim - 2));
 
@@ -1722,13 +1715,13 @@ class LevelPlayScene extends Phaser.Scene {
 
       this.physics.add.collider(this.player, this.platforms);
 
-      // Passerelles one-way : traversables latéralement, par en dessous, et en maintenant Bas
+      // Passerelles one-way dédiées (quand un niveau utilise addOneWayPlatform)
       this.physics.add.collider(this.player, this.oneWayPlatforms, null, (player, plat) => {
         if (this.isClimbing) return false;
         const downHeld = controls.down || (this.cursors && this.cursors.down.isDown);
         if (downHeld) return false;
         if (!player || !player.body || !plat || !plat.body) return false;
-        return player.body.velocity.y >= 0 && player.body.bottom <= plat.body.top + 14;
+        return player.body.velocity.y >= 0 && player.body.bottom <= plat.body.top + 10;
       }, this);
 
       if (typeof cfg.onAfterPlayerCreate === 'function') {
@@ -1749,7 +1742,6 @@ class LevelPlayScene extends Phaser.Scene {
       this.lightBrush = this.make.graphics({ x: 0, y: 0, add: false });
 
       this.createHUD();
-
       this.createPauseButtonAndModal();
       this.createPlatformControls();
       this.setupKeyboard();
@@ -1832,8 +1824,8 @@ class LevelPlayScene extends Phaser.Scene {
     fitSpriteHeight(this.player, targetH);
     const w = Math.max(24, this.player.width);
     const h = Math.max(32, this.player.height);
-    this.player.body.setSize(w * 0.34, h * 0.96);
-    this.player.body.setOffset(w * 0.33, h * 0.04);
+    this.player.body.setSize(w * 0.36, h * 0.86);
+    this.player.body.setOffset(w * 0.32, h * 0.14);
   }
 
   createPauseButtonAndModal() {
@@ -2886,10 +2878,9 @@ class LevelPlayScene extends Phaser.Scene {
     const left = controls.left || this.cursors.left.isDown;
     const right = controls.right || this.cursors.right.isDown;
     const upHeld = controls.up || this.cursors.up.isDown;
-    const downHeld = controls.down || this.cursors.down.isDown;
 
     const onLadder = this.ladderZone && this.ladderZone.contains(this.player.x, this.player.y + 10);
-    if (onLadder && this.climbCooldown <= 0 && (upHeld || downHeld || controls.jumpJustPressed)) {
+    if (onLadder && this.climbCooldown <= 0 && (upHeld || controls.down || controls.jumpJustPressed)) {
       this.isClimbing = true;
     } else if (!onLadder) {
       this.isClimbing = false;
@@ -2917,7 +2908,7 @@ class LevelPlayScene extends Phaser.Scene {
         this.player.setVelocityY(-185);
         isMoving = true;
         if (Math.random() < 0.14) sfx.climb();
-      } else if (downHeld) {
+      } else if (controls.down) {
         this.player.setVelocityY(185);
         isMoving = true;
       } else {

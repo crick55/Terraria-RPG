@@ -3105,7 +3105,6 @@ class VictoryScene extends Phaser.Scene {
   drawBackdrop(lvl, cx, cy) {
     this.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x090617);
 
-    // Priorité : fond spécifique du niveau -> terraria_bg (sortie de grotte) -> fond_grotte
     const candidates = [lvl.victoryBgKey, 'terraria_bg', 'fond_grotte'].filter(Boolean);
     const chosenBg = candidates.find(k => this.textures.exists(k) && this.textures.get(k).key !== '__MISSING');
 
@@ -3116,8 +3115,7 @@ class VictoryScene extends Phaser.Scene {
       }
     }
 
-    // Voile léger pour faire ressortir l'encadré et les personnages
-    this.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x070412, 0.36);
+    this.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x070412, 0.34);
   }
 
   create() {
@@ -3156,7 +3154,7 @@ class VictoryScene extends Phaser.Scene {
       strokeThickness: 4
     }).setOrigin(0.5);
 
-    // 2. ENCADRÉ DE TEXTE (compact en haut, ne touche jamais les persos)
+    // 2. ENCADRÉ DE TEXTE
     makeHDPanel(this, cx, 118, 776, 114, {
       topColor: '#191138',
       bottomColor: '#0b071c',
@@ -3175,39 +3173,30 @@ class VictoryScene extends Phaser.Scene {
       wordWrap: { width: 736 }
     }).setOrigin(0.5);
 
-    // 3. LES 3 HÉROS EN POSE VICTOIRE AU CENTRE (aucun bouton par-dessus)
-    const stageY = 312;
-    this.add.ellipse(cx, stageY - 6, 300, 32, 0x72efdd, 0.22);
-
-    // Petit socle rocheux sous les 3 héros
-    for (let dx = -144; dx <= 112; dx += 32) {
-      if (this.textures.exists('rock_top')) {
-        this.add.image(cx + dx + 16, stageY + 12, 'rock_top');
-      }
-    }
-
+    // 3. LES 3 HÉROS EN POSE VICTOIRE AU CENTRE (sans passerelle en dessous)
+    const stageY = 326;
     const galPose = this.getVictoryPose('galathea');
     const timPose = this.getVictoryPose('timio');
     const celPose = this.getVictoryPose('celes');
 
     const galSprite = fitSpriteHeight(
       this.add.sprite(cx - 95, stageY, galPose.key, galPose.frame).setOrigin(0.5, 1),
-      106
+      110
     );
     const timSprite = fitSpriteHeight(
       this.add.sprite(cx, stageY, timPose.key, timPose.frame).setOrigin(0.5, 1),
-      112
+      116
     );
     const celSprite = fitSpriteHeight(
       this.add.sprite(cx + 95, stageY, celPose.key, celPose.frame).setOrigin(0.5, 1),
-      106
+      110
     );
 
     [galSprite, timSprite, celSprite].forEach((sp, idx) => {
       if (!sp) return;
       this.tweens.add({
         targets: sp,
-        y: sp.y - 4,
+        y: sp.y - 5,
         duration: 650 + idx * 100,
         yoyo: true,
         repeat: -1,
@@ -3215,7 +3204,7 @@ class VictoryScene extends Phaser.Scene {
       });
     });
 
-    // 4. BOUTONS TOUT EN BAS (sous le socle des personnages)
+    // 4. BOUTONS EN BAS
     const navigateTo = (targetScene, params) => {
       if (this.isNavigating) return;
       this.isNavigating = true;

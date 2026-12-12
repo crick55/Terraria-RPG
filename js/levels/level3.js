@@ -244,7 +244,7 @@ registerLevel({
     st.waveCleared = false;
     st.victoryTriggered = false;
     st.heartDropsDone = {};
-    st.bonusHeart = null;
+    st.bonusHearts = [];
     st.lastFullHeartHint = 0;
     st.lastAttackTime = 0;
     st.waveTimers = [];
@@ -791,9 +791,17 @@ function buildArenaStoneTextures(scene) {
 // --- Cœur bonus tombant du ciel entre deux vagues ---
 function spawnBonusHeartOnPlatform(scene) {
   const st = scene.levelState;
-  if (st.bonusHeart && st.bonusHeart.active) return;
+  st.bonusHearts = (st.bonusHearts || []).filter((h) => h && h.active);
 
-  const targetX = Phaser.Math.RND.pick([182, 672]);
+  // Plateformes disponibles (gauche = 182, droite = 672)
+  const spots = [182, 672];
+  const freeSpots = spots.filter(
+    (sx) => !st.bonusHearts.some((h) => Math.abs(h.x - sx) < 48)
+  );
+
+  // Si une plateforme est libre on la choisit, sinon on le fait tomber au centre de l'arène
+  const targetX = freeSpots.length > 0 ? Phaser.Math.RND.pick(freeSpots) : 427;
+
   const heart = scene.physics.add.sprite(targetX, -20, 'heart_full');
   heart.setScale(0.45);
   heart.setDepth(20);
@@ -811,7 +819,12 @@ function spawnBonusHeartOnPlatform(scene) {
       sfx.blip();
     }
   });
-  scene.physics.add.collider(heart, st.enemyGround);
+  scene.physics.add.collider(heart, st.enemyGround, () => {
+    if (!heart.getData('landedOnce')) {
+      heart.setData('landedOnce', true);
+      sfx.blip();
+    }
+  });
 
   scene.tweens.add({
     targets: heart,
@@ -831,7 +844,7 @@ function spawnBonusHeartOnPlatform(scene) {
       const now = scene.time.now;
       if (now - (st.lastFullHeartHint || 0) > 2500) {
         st.lastFullHeartHint = now;
-        scene.objectiveText.setText("Vie déjà au maximum ! Le cœur reste sur la plateforme si tu en as besoin.");
+        scene.objectiveText.setText("Vie déjà au maximum ! Le cœur reste en réserve si tu en as besoin.");
       }
       return;
     }
@@ -843,10 +856,10 @@ function spawnBonusHeartOnPlatform(scene) {
     sfx.switchOn();
     scene.objectiveText.setText(`Cœur récupéré ! (${scene.lives}/${scene.maxLives} vies)`);
     heart.destroy();
-    st.bonusHeart = null;
+    st.bonusHearts = st.bonusHearts.filter((h) => h && h.active);
   });
 
-  st.bonusHeart = heart;
+  st.bonusHearts.push(heart);
 }
 
 // --- Textures fines & soignées des armes du Niveau 3 ---

@@ -3754,22 +3754,22 @@ class VictoryScene extends Phaser.Scene {
     }).setOrigin(0.5);
 
     // 3. LES 3 HÉROS EN POSE VICTOIRE AU CENTRE
-    const stageY = 326;
+    const stageY = 336;
     const galPose = this.getVictoryPose('galathea');
     const timPose = this.getVictoryPose('timio');
     const celPose = this.getVictoryPose('celes');
 
     const galSprite = fitSpriteHeight(
-      this.add.sprite(cx - 95, stageY, galPose.key, galPose.frame).setOrigin(0.5, 1),
-      110
+      this.add.sprite(cx - 125, stageY, galPose.key, galPose.frame).setOrigin(0.5, 1),
+      148
     );
     const timSprite = fitSpriteHeight(
       this.add.sprite(cx, stageY, timPose.key, timPose.frame).setOrigin(0.5, 1),
-      116
+      156
     );
     const celSprite = fitSpriteHeight(
-      this.add.sprite(cx + 95, stageY, celPose.key, celPose.frame).setOrigin(0.5, 1),
-      110
+      this.add.sprite(cx + 125, stageY, celPose.key, celPose.frame).setOrigin(0.5, 1),
+      148
     );
 
     [galSprite, timSprite, celSprite].forEach((sp, idx) => {

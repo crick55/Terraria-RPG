@@ -49,7 +49,7 @@ registerLevel({
           speaker: 'LE GRAND MAÎTRE',
           portraitKey: 'grand_maitre',
           color: '#ffd166',
-          text: "Je sais que c'est la carte ancienne qui vous a menés ici. Mais malheureusement vous ne pouvez repartir. Icy, la reine d'Omega, nous a dérobé le Cristal d'Obsidienne et la séparé en 4 morceaux, 4 codex..."
+          text: "Je sais que c'est la carte ancienne qui vous a menés ici. Mais malheureusement vous ne pouvez repartir. Icy, la reine d'Omega, nous a dérobé le Cristal d'Obsidienne et l'a séparé en 4 morceaux, 4 codex..."
         },
         {
           speaker: 'LE GRAND MAÎTRE',
@@ -201,36 +201,36 @@ registerLevel({
       st.heartPlatforms.create(px, scene.floorY - 102, 'arena_plat').setVisible(false);
     });
 
-    // Dalles piégées au sol (activées à partir de la vague 9)
+    // Dalles piégées au sol (activées à partir de la vague 9, placement aléatoire)
     st.floorTrapsActive = false;
     st.floorTraps = [
       {
-        x: 295,
-        baseOffset: 0,
-        timer: 0,
+        x: 260,
+        baseOffset: 0.4,
+        timer: 0.4,
         warning: false,
         dangerNow: false,
         graphic: scene.add.graphics().setDepth(14).setVisible(false),
-        label: makeSharpText(scene, 295, scene.floorY - 24, '!', {
-          fontSize: '13px',
+        label: makeSharpText(scene, 260, scene.floorY - 26, '!', {
+          fontSize: '12px',
           fontStyle: 'bold',
-          color: '#ffbe0b',
-          stroke: '#090514',
+          color: '#ffe66d',
+          stroke: '#1a112b',
           strokeThickness: 3
         }).setOrigin(0.5).setDepth(21).setVisible(false)
       },
       {
-        x: 559,
-        baseOffset: 1.625,
-        timer: 1.625,
+        x: 590,
+        baseOffset: 4.0,
+        timer: 4.0,
         warning: false,
         dangerNow: false,
         graphic: scene.add.graphics().setDepth(14).setVisible(false),
-        label: makeSharpText(scene, 559, scene.floorY - 24, '!', {
-          fontSize: '13px',
+        label: makeSharpText(scene, 590, scene.floorY - 26, '!', {
+          fontSize: '12px',
           fontStyle: 'bold',
-          color: '#ffbe0b',
-          stroke: '#090514',
+          color: '#ffe66d',
+          stroke: '#1a112b',
           strokeThickness: 3
         }).setOrigin(0.5).setDepth(21).setVisible(false)
       }
@@ -452,7 +452,25 @@ registerLevel({
   }
 });
 
-// --- Dalles piégées au sol (vague 9+) ---
+// --- Dalles piégées au sol (vague 9+, placement aléatoire) ---
+function pickRandomTrapX(scene, currentTrap, allTraps) {
+  const minX = 110;
+  const maxX = (scene.worldWidth || 854) - 110;
+  const playerX = scene.player && scene.player.body ? scene.player.body.center.x : -999;
+
+  for (let attempt = 0; attempt < 18; attempt++) {
+    const candidate = Phaser.Math.Between(minX, maxX);
+    const farFromPlayer = Math.abs(candidate - playerX) > 95;
+    const farFromOthers = allTraps.every(
+      (other) => other === currentTrap || Math.abs(candidate - other.x) >= 150
+    );
+    if (farFromPlayer && farFromOthers) {
+      return candidate;
+    }
+  }
+  return Phaser.Math.Between(minX, maxX);
+}
+
 function setFloorTrapsActive(scene, active) {
   const st = scene.levelState;
   st.floorTrapsActive = !!active;
@@ -462,10 +480,13 @@ function setFloorTrapsActive(scene, active) {
     trap.warning = false;
     trap.dangerNow = false;
     trap.timer = trap.baseOffset || 0;
+    if (active) {
+      trap.x = pickRandomTrapX(scene, trap, st.floorTraps);
+    }
     trap.graphic.clear();
     trap.graphic.setVisible(!!active);
     if (trap.label) {
-      trap.label.setVisible(false);
+      trap.label.setPosition(trap.x, scene.floorY - 26).setVisible(false);
     }
   });
 }
@@ -526,17 +547,30 @@ function updateFloorTraps(scene, delta) {
 
   const dtSec = (delta || 16) / 1000;
   const floorTopY = scene.floorY;
-  const trapW = 78;
-  const trapH = 12;
+  const trapW = 84;
+  const trapH = 10;
+
+  // Cycle total : 7.20s
+  // 0.00 -> 3.20s : repos discret (dalle gravée au sol)
+  // 3.20 -> 5.40s : charge runique progressive (2.20s pour anticiper)
+  // 5.40 -> 7.20s : décharge d'énergie active (1.80s)
+  const CYCLE_TOTAL = 7.20;
+  const WARN_START = 3.20;
+  const DANGER_START = 5.40;
 
   st.floorTraps.forEach((trap) => {
+    const prevCycle = trap.timer % CYCLE_TOTAL;
     trap.timer += dtSec;
+    const cycle = trap.timer % CYCLE_TOTAL;
 
-    // Cycle : 0..1.35s veille | 1.35..2.10s alerte | 2.10..3.25s actif
-    const cycle = trap.timer % 3.25;
+    // Dès qu'un cycle complet se termine, la dalle se déplace à un nouvel endroit aléatoire
+    if (cycle < prevCycle) {
+      trap.x = pickRandomTrapX(scene, trap, st.floorTraps);
+    }
+
     const wasDanger = trap.dangerNow;
-    trap.warning = cycle >= 1.35 && cycle < 2.10;
-    trap.dangerNow = cycle >= 2.10;
+    trap.warning = cycle >= WARN_START && cycle < DANGER_START;
+    trap.dangerNow = cycle >= DANGER_START;
 
     if (trap.dangerNow && !wasDanger) {
       sfx.playTone(170, 95, 0.14, 'sawtooth', 0.045);
@@ -550,47 +584,66 @@ function updateFloorTraps(scene, delta) {
     const left = trap.x - trapW / 2;
     const top = floorTopY - trapH;
 
+    // Socle de dalle gravée assorti à la pierre dorée du palais
+    g.fillStyle(0x2a211b, 0.95);
+    g.fillRoundedRect(left, top, trapW, trapH, 3);
+    g.lineStyle(1.5, 0xd4af6a, 0.85);
+    g.strokeRoundedRect(left, top, trapW, trapH, 3);
+
+    g.fillStyle(0xf3dfa2, 0.9);
+    g.fillRect(left + 4, top + 3, 4, 4);
+    g.fillRect(left + trapW - 8, top + 3, 4, 4);
+
     if (trap.dangerNow) {
-      const pulse = 0.78 + Math.sin(trap.timer * 24) * 0.22;
+      const dangerRatio = (cycle - DANGER_START) / (CYCLE_TOTAL - DANGER_START);
+      const fadeEnvelope = dangerRatio > 0.82 ? (1 - dangerRatio) / 0.18 : 1;
+      const pulse = (0.82 + Math.sin(trap.timer * 20) * 0.18) * fadeEnvelope;
 
-      g.fillStyle(0xff1e56, 0.24 * pulse);
-      g.fillRect(left + 4, top - 44, trapW - 8, 44);
-      g.fillStyle(0xff595e, 0.42 * pulse);
-      g.fillRect(left + 14, top - 28, trapW - 28, 28);
+      g.fillStyle(0x9d4edd, 0.22 * pulse);
+      g.fillRoundedRect(left + 6, top - 38, trapW - 12, 38, 6);
+      g.fillStyle(0xffbe0b, 0.28 * pulse);
+      g.fillRoundedRect(left + 14, top - 24, trapW - 28, 24, 4);
 
-      g.fillStyle(0xff2a55, 0.96);
-      g.fillRect(left, top, trapW, trapH);
-      g.fillStyle(0xffe66d, 1);
-      for (let sx = left + 5; sx < left + trapW - 4; sx += 12) {
-        g.fillTriangle(sx, top, sx + 4, top - 12, sx + 8, top);
+      g.fillStyle(0xffe66d, 0.95 * fadeEnvelope);
+      g.fillRect(left + 8, top + 1, trapW - 16, 3);
+
+      for (let sx = left + 12; sx < left + trapW - 14; sx += 15) {
+        g.fillStyle(0xff595e, 0.9 * fadeEnvelope);
+        g.fillTriangle(sx, top, sx + 5, top - 14 * pulse, sx + 10, top);
+        g.fillStyle(0xffe66d, 0.95 * fadeEnvelope);
+        g.fillTriangle(sx + 2, top, sx + 5, top - 9 * pulse, sx + 8, top);
       }
 
       if (trap.label) {
         trap.label
           .setText('▲')
           .setColor('#ffe66d')
-          .setPosition(trap.x, top - 48 - Math.sin(trap.timer * 18) * 3)
+          .setAlpha(fadeEnvelope)
+          .setPosition(trap.x, top - 42 - Math.sin(trap.timer * 14) * 2)
           .setVisible(true);
       }
     } else if (trap.warning) {
-      const blink = Math.sin(trap.timer * 28) > 0;
-      g.fillStyle(blink ? 0xffbe0b : 0xff7b00, 0.32);
-      g.fillRect(left + 2, top - 14, trapW - 4, trapH + 14);
-      g.fillStyle(blink ? 0xffbe0b : 0xfb8500, 0.88);
-      g.fillRect(left, top, trapW, trapH);
+      const charge = (cycle - WARN_START) / (DANGER_START - WARN_START);
+      const pulse = 0.55 + Math.sin(trap.timer * (10 + charge * 14)) * 0.45;
+
+      const fillW = Math.max(4, (trapW - 16) * charge);
+      g.fillStyle(0xffbe0b, 0.35 + charge * 0.5);
+      g.fillRect(left + 8, top + 2, fillW, trapH - 4);
+
+      g.fillStyle(0xffbe0b, (0.08 + charge * 0.2) * pulse);
+      g.fillRect(left + 8, top - (6 + charge * 10), trapW - 16, 6 + charge * 10);
 
       if (trap.label) {
         trap.label
           .setText('!')
-          .setColor('#ffbe0b')
-          .setPosition(trap.x, top - 22)
+          .setColor(charge > 0.7 ? '#ff9f1c' : '#ffe66d')
+          .setAlpha(0.75 + pulse * 0.25)
+          .setPosition(trap.x, top - 20)
           .setVisible(true);
       }
     } else {
-      g.fillStyle(0x72efdd, 0.18);
-      g.fillRect(left, top, trapW, trapH);
-      g.lineStyle(1.5, 0xd4af6a, 0.7);
-      g.strokeRect(left, top, trapW, trapH);
+      g.fillStyle(0x72efdd, 0.35);
+      g.fillRect(trap.x - 12, top + 4, 24, 2);
 
       if (trap.label) {
         trap.label.setVisible(false);
@@ -605,7 +658,7 @@ function updateFloorTraps(scene, delta) {
       !scene.isClimbing
     ) {
       const pBody = scene.player.body;
-      const hitX = Math.abs(pBody.center.x - trap.x) <= trapW * 0.42;
+      const hitX = Math.abs(pBody.center.x - trap.x) <= trapW * 0.38;
       const hitY = pBody.bottom >= floorTopY - 14 && pBody.bottom <= floorTopY + 12;
       if (hitX && hitY) {
         clearChainVisual(scene);

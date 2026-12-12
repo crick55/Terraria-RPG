@@ -175,6 +175,7 @@ registerLevel({
 
     const st = scene.levelState;
     st.enemyGround = scene.physics.add.staticGroup();
+    st.heartPlatforms = scene.physics.add.staticGroup();
 
     // Sol compact de l'arène (2 rangées)
     for (let x = 0; x < scene.worldWidth + 32; x += 32) {
@@ -183,9 +184,10 @@ registerLevel({
       st.enemyGround.create(x + 16, scene.floorY + 16, 'rock_top').setVisible(false);
     }
 
-    // Deux passerelles one-way surélevées (uniquement pour le joueur)
+    // Deux passerelles one-way surélevées (uniquement pour le joueur + réception du cœur)
     [150, 182, 214, 640, 672, 704].forEach((px) => {
       scene.addOneWayPlatform(px, scene.floorY - 102, 'rock_top');
+      st.heartPlatforms.create(px, scene.floorY - 102, 'rock_top').setVisible(false);
     });
 
     st.selectedHero = null;
@@ -195,6 +197,9 @@ registerLevel({
     st.pendingSpawns = 0;
     st.waveCleared = false;
     st.victoryTriggered = false;
+    st.heartDropped = false;
+    st.bonusHeart = null;
+    st.lastFullHeartHint = 0;
     st.lastAttackTime = 0;
     st.waveTimers = [];
     st.enemies = scene.physics.add.group();
@@ -357,9 +362,20 @@ registerLevel({
 
     if (waveFinished && st.waveIndex > 0 && st.waveIndex < st.totalWaves && !st.waveCleared) {
       st.waveCleared = true;
+      const finishedWave = st.waveIndex;
       st.waveIndex++;
-      scene.objectiveText.setText(`Vague ${st.waveIndex - 1}/${st.totalWaves} terminée ! Prépare-toi pour la vague ${st.waveIndex}...`);
-      const nextWaveTimer = scene.time.delayedCall(1200, () => {
+
+      // Entre la vague 2 et la vague 3 : un cœur tombe du ciel sur une des deux plateformes !
+      if (finishedWave === 2 && !st.heartDropped) {
+        st.heartDropped = true;
+        spawnBonusHeartOnPlatform(scene);
+        scene.objectiveText.setText("Vague 2/6 terminée ! Un cœur de vie est tombé sur une plateforme !");
+      } else {
+        scene.objectiveText.setText(`Vague ${finishedWave}/${st.totalWaves} terminée ! Prépare-toi pour la vague ${st.waveIndex}...`);
+      }
+
+      const pauseDelay = finishedWave === 2 ? 2200 : 1200;
+      const nextWaveTimer = scene.time.delayedCall(pauseDelay, () => {
         if (!scene.sys || !scene.sys.isActive() || scene.isGameOver) return;
         spawnTrainingWave(scene, st.waveIndex);
       });
@@ -385,8 +401,122 @@ registerLevel({
   }
 });
 
-// --- Textures fines & soignées des armes du Niveau 3 ---
+// --- Cœur bonus tombant du ciel entre la vague 2 et la vague 3 ---
+function spawnBonusHeartOnPlatform(scene) {
+  const st = scene.levelState;
+  if (st.bonusHeart && st.bonusHeart.active) return;
+
+  // Choisit aléatoirement le centre de la plateforme de gauche (182) ou de droite (672)
+  const targetX = Phaser.Math.RND.pick([182, 672]);
+  const heart = scene.physics.add.sprite(targetX, -20, 'arena_heart');
+  heart.setScale(1.35);
+  heart.setDepth(20);
+  heart.setBounce(0.48);
+  heart.setCollideWorldBounds(true);
+
+  if (heart.body) {
+    heart.body.setAllowGravity(true);
+    heart.body.setDragX(40);
+  }
+
+  // Rebond sur les plateformes surélevées (et sécurité sur le sol principal)
+  scene.physics.add.collider(heart, st.heartPlatforms, () => {
+    if (!heart.getData('landedOnce')) {
+      heart.setData('landedOnce', true);
+      if (sfx && typeof sfx.blip === 'function') sfx.blip();
+    }
+  });
+  scene.physics.add.collider(heart, st.enemyGround);
+
+  // Petite pulsation lumineuse continue pour bien le repérer
+  scene.tweens.add({
+    targets: heart,
+    scaleX: 1.5,
+    scaleY: 1.5,
+    duration: 550,
+    yoyo: true,
+    repeat: -1,
+    ease: 'Sine.easeInOut'
+  });
+
+  // Ramassage uniquement si le joueur n'a pas déjà sa vie pleine (sinon le cœur reste en place)
+  scene.physics.add.overlap(scene.player, heart, () => {
+    if (!heart.active) return;
+
+    const maxL = scene.maxLives || 3;
+    const curL = typeof scene.lives === 'number' ? scene.lives : maxL;
+
+    if (curL >= maxL) {
+      const now = scene.time.now;
+      if (now - (st.lastFullHeartHint || 0) > 2500) {
+        st.lastFullHeartHint = now;
+        scene.objectiveText.setText("Vie déjà au maximum ! Le cœur reste sur la plateforme si tu en as besoin.");
+      }
+      return;
+    }
+
+    // Restaure 1 vie et met à jour l'affichage du HUD
+    scene.lives = Math.min(maxL, curL + 1);
+    if (typeof scene.updateLivesHUD === 'function') {
+      scene.updateLivesHUD();
+    } else if (typeof scene.refreshLivesUI === 'function') {
+      scene.refreshLivesUI();
+    } else if (scene.heartsGroup && scene.heartsGroup.getChildren) {
+      scene.heartsGroup.getChildren().forEach((h, idx) => {
+        if (h && typeof h.setAlpha === 'function') h.setAlpha(idx < scene.lives ? 1 : 0.25);
+      });
+    }
+
+    if (sfx && typeof sfx.switchOn === 'function') sfx.switchOn();
+    scene.objectiveText.setText("Cœur récupéré ! +1 vie restaurée !");
+    heart.destroy();
+    st.bonusHeart = null;
+  });
+
+  st.bonusHeart = heart;
+}
+
+// --- Textures fines & soignées des armes et du cœur du Niveau 3 ---
 function buildLevel3WeaponsTextures(scene) {
+  if (!scene.textures.exists('arena_heart')) {
+    const cHeart = document.createElement('canvas');
+    cHeart.width = 16;
+    cHeart.height = 15;
+    const ctx = cHeart.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+
+    const pattern = [
+      '..XXXX....XXXX..',
+      '.XRRRRX..XRRRRX.',
+      'XRWWWWXXXXRRRRRX',
+      'XRWWRRRRRRRRRRRX',
+      'XRWRRRRRRRRRRRRX',
+      'XRRRRRRRRRRRRRRX',
+      'XRRRRRRRRRRRRRRX',
+      '.XRRRRRRRRRRRRX.',
+      '..XRRRRRRRRRRX..',
+      '...XRRRRRRRRX...',
+      '....XRRRRRRX....',
+      '.....XRRRRX.....',
+      '......XRRX......',
+      '.......XX.......'
+    ];
+
+    for (let y = 0; y < pattern.length; y++) {
+      for (let x = 0; x < pattern[y].length; x++) {
+        const ch = pattern[y][x];
+        if (ch === '.') continue;
+        if (ch === 'X') ctx.fillStyle = '#1a0612';
+        else if (ch === 'W') ctx.fillStyle = '#ffffff';
+        else ctx.fillStyle = '#ff2a5f';
+        ctx.fillRect(x, y, 1, 1);
+      }
+    }
+
+    scene.textures.addCanvas('arena_heart', cHeart);
+    scene.textures.get('arena_heart').setFilter(Phaser.Textures.FilterMode.NEAREST);
+  }
+
   if (!scene.textures.exists('chain_tip_ruby')) {
     const cTip = document.createElement('canvas');
     cTip.width = 24;

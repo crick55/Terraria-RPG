@@ -253,9 +253,14 @@ registerLevel({
     st.chainGraphics = null;
     st.chainTipSprite = null;
     st.activeChainAnimUntil = 0;
+
+    // Nettoyage automatique de la musique dédiée si la scène se ferme ou redémarre
+    scene.events.once('shutdown', () => stopLevel3TrainingMusic());
+    scene.events.once('destroy', () => stopLevel3TrainingMusic());
   },
 
   onStart(scene) {
+    startLevel3TrainingMusic();
     openHeroSelectionModal(scene);
   },
 
@@ -435,6 +440,7 @@ registerLevel({
       setFloorTrapsActive(scene, false);
       clearChainVisual(scene);
       clearWaveTimers(scene);
+      stopLevel3TrainingMusic();
       scene.playHeroAnim('victory', true);
       sfx.victory();
       scene.time.delayedCall(650, () => {
@@ -451,6 +457,160 @@ registerLevel({
     replayLabel: '↺ REJOUER L\'ARÈNE'
   }
 });
+
+// =========================================================
+// MUSIQUE D'ENTRAÎNEMENT RYTHMÉE DÉDIÉE AU NIVEAU 3 (132 BPM)
+// =========================================================
+const level3BgmState = {
+  timerId: null,
+  step: 0,
+  playing: false
+};
+
+function stopLevel3TrainingMusic() {
+  level3BgmState.playing = false;
+  if (level3BgmState.timerId) {
+    clearInterval(level3BgmState.timerId);
+    level3BgmState.timerId = null;
+  }
+  level3BgmState.step = 0;
+}
+
+function startLevel3TrainingMusic() {
+  stopLevel3TrainingMusic();
+
+  // Coupe proprement la piste par défaut lancée par engine.js
+  if (typeof sfx !== 'undefined') {
+    sfx.init();
+    if (typeof sfx.stopBGM === 'function') {
+      sfx.stopBGM();
+    }
+  }
+
+  const getCtx = () => (typeof sfx !== 'undefined' && sfx.ctx) ? sfx.ctx : null;
+  const getOutputNode = () => {
+    if (typeof sfx !== 'undefined' && sfx.musicBus) return sfx.musicBus;
+    const ctx = getCtx();
+    return ctx ? ctx.destination : null;
+  };
+
+  // Séquence de 32 double-croches (2 mesures à 132 BPM = ~114 ms / pas)
+  const bassSeq = [
+    146.83, 0, 146.83, 146.83, 174.61, 0, 146.83, 130.81,
+    116.54, 0, 116.54, 116.54, 130.81, 0, 146.83, 130.81,
+    146.83, 0, 146.83, 146.83, 196.00, 0, 174.61, 146.83,
+    130.81, 0, 130.81, 146.83, 164.81, 0, 130.81, 110.00
+  ];
+
+  const leadSeq = [
+    587.33, 0, 523.25, 587.33, 659.25, 0, 587.33, 0,
+    466.16, 0, 440.00, 466.16, 523.25, 0, 440.00, 0,
+    587.33, 0, 659.25, 698.46, 783.99, 0, 698.46, 659.25,
+    587.33, 0, 523.25, 440.00, 523.25, 0, 587.33, 0
+  ];
+
+  const harmonySeq = [
+    293.66, 0, 0, 293.66, 349.23, 0, 329.63, 0,
+    233.08, 0, 0, 233.08, 261.63, 0, 220.00, 0,
+    293.66, 0, 329.63, 0, 392.00, 0, 349.23, 0,
+    261.63, 0, 261.63, 0, 329.63, 0, 293.66, 0
+  ];
+
+  const playNote = (ctx, out, freq, duration, type, volume, slideTo) => {
+    if (!ctx || !out || !freq) return;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    if (slideTo) {
+      osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+    }
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(volume, now + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+    osc.connect(gain);
+    gain.connect(out);
+    osc.start(now);
+    osc.stop(now + duration + 0.02);
+  };
+
+  const playHiHat = (ctx, out, accent) => {
+    if (!ctx || !out) return;
+    const now = ctx.currentTime;
+    const bufferSize = Math.floor(ctx.sampleRate * 0.035);
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.35));
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = buffer;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'highpass';
+    filter.frequency.value = 6500;
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(accent ? 0.024 : 0.012, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.035);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(out);
+    noise.start(now);
+  };
+
+  level3BgmState.playing = true;
+  level3BgmState.step = 0;
+
+  const stepMs = 114;
+  level3BgmState.timerId = setInterval(() => {
+    if (!level3BgmState.playing) return;
+    if (typeof sfx !== 'undefined' && (sfx.bgmMuted || sfx.bgmPaused)) return;
+
+    const ctx = getCtx();
+    const out = getOutputNode();
+    if (!ctx || !out) return;
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
+
+    const idx = level3BgmState.step % 32;
+    level3BgmState.step++;
+
+    // Kick énergique
+    if (idx % 4 === 0 || idx % 16 === 10) {
+      playNote(ctx, out, 130, 0.11, 'sine', 0.08, 42);
+    }
+    // Caisse claire & charleston
+    if (idx % 8 === 4) {
+      playHiHat(ctx, out, true);
+      playNote(ctx, out, 210, 0.08, 'triangle', 0.034, 95);
+    } else if (idx % 2 === 0) {
+      playHiHat(ctx, out, false);
+    }
+
+    // Basse galopante
+    const bassFreq = bassSeq[idx];
+    if (bassFreq > 0) {
+      playNote(ctx, out, bassFreq, 0.14, 'triangle', 0.052);
+    }
+
+    // Mélodie principale rythmée
+    const leadFreq = leadSeq[idx];
+    if (leadFreq > 0) {
+      playNote(ctx, out, leadFreq, 0.19, 'square', 0.024);
+    }
+
+    // Contre-chant harmonique
+    const harmFreq = harmonySeq[idx];
+    if (harmFreq > 0) {
+      playNote(ctx, out, harmFreq, 0.18, 'triangle', 0.028);
+    }
+  }, stepMs);
+}
 
 // --- Dalles piégées au sol (vague 9+, placement aléatoire) ---
 function pickRandomTrapX(scene, currentTrap, allTraps) {

@@ -452,24 +452,88 @@ const controls = {
   ultimateJustPressed: false
 };
 
+// =========================================================
+// MOTEUR AUDIO ORCHESTRAL & AMBIANT (SYNTHÈSE POLYPHONIQUE + REVERB)
+// =========================================================
 class RetroSFX {
   constructor() {
     this.ctx = null;
+    this.masterGain = null;
+    this.musicBus = null;
+    this.reverbNode = null;
+    this.reverbSend = null;
     this.bgmTimer = null;
     this.bgmStep = 0;
     this.currentTrack = null;
     this.bgmPaused = false;
     this.bgmMuted = false;
   }
+
   init() {
     try {
       if (!this.ctx) {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (AudioCtx) this.ctx = new AudioCtx();
+        if (!AudioCtx) return;
+        this.ctx = new AudioCtx();
+
+        // Bus principal avec compresseur doux pour un son chaud et équilibré
+        const compressor = this.ctx.createDynamicsCompressor();
+        compressor.threshold.setValueAtTime(-18, this.ctx.currentTime);
+        compressor.knee.setValueAtTime(16, this.ctx.currentTime);
+        compressor.ratio.setValueAtTime(4, this.ctx.currentTime);
+        compressor.attack.setValueAtTime(0.01, this.ctx.currentTime);
+        compressor.release.setValueAtTime(0.22, this.ctx.currentTime);
+        compressor.connect(this.ctx.destination);
+
+        this.masterGain = this.ctx.createGain();
+        this.masterGain.gain.setValueAtTime(0.92, this.ctx.currentTime);
+        this.masterGain.connect(compressor);
+
+        // Bus musique
+        this.musicBus = this.ctx.createGain();
+        this.musicBus.gain.setValueAtTime(this.bgmMuted ? 0 : 1, this.ctx.currentTime);
+        this.musicBus.connect(this.masterGain);
+
+        // Réverbération stéréo synthétique (salle de palais / caverne cristalline)
+        this.reverbNode = this.createImpulseReverb(2.3, 2.8);
+        this.reverbSend = this.ctx.createGain();
+        this.reverbSend.gain.setValueAtTime(0.36, this.ctx.currentTime);
+        this.reverbSend.connect(this.reverbNode);
+        this.reverbNode.connect(this.musicBus);
       }
-      if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+      if (this.ctx && this.ctx.state === 'suspended') {
+        this.ctx.resume();
+      }
     } catch (e) {}
   }
+
+  createImpulseReverb(duration = 2.2, decay = 2.6) {
+    const rate = this.ctx.sampleRate;
+    const length = Math.floor(rate * duration);
+    const impulse = this.ctx.createBuffer(2, length, rate);
+    for (let ch = 0; ch < 2; ch++) {
+      const data = impulse.getChannelData(ch);
+      for (let i = 0; i < length; i++) {
+        const env = Math.pow(1 - i / length, decay);
+        data[i] = (Math.random() * 2 - 1) * env * 0.55;
+      }
+    }
+    const convolver = this.ctx.createConvolver();
+    convolver.buffer = impulse;
+    return convolver;
+  }
+
+  connectMusicSource(node, wetAmount = 0.45) {
+    if (!this.musicBus) return;
+    node.connect(this.musicBus);
+    if (this.reverbSend && wetAmount > 0) {
+      const wet = this.ctx.createGain();
+      wet.gain.setValueAtTime(wetAmount, this.ctx.currentTime);
+      node.connect(wet);
+      wet.connect(this.reverbSend);
+    }
+  }
+
   playTone(freq, endFreq, duration, type = 'square', vol = 0.08) {
     if (!this.ctx) return;
     try {
@@ -482,30 +546,203 @@ class RetroSFX {
       gain.gain.setValueAtTime(vol, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
       osc.connect(gain);
-      gain.connect(this.ctx.destination);
+      gain.connect(this.masterGain || this.ctx.destination);
       osc.start(now);
       osc.stop(now + duration);
     } catch (e) {}
   }
-  playMusicNote(freq, duration, type = 'triangle', vol = 0.025) {
+
+  // 1. Nappe de cordes / chœur chaleureux (3 oscillateurs désaccordés + filtre doux)
+  playStringPad(freqs, duration, vol = 0.032) {
+    if (!this.ctx || !freqs || !freqs.length || this.bgmMuted || this.bgmPaused) return;
+    try {
+      const now = this.ctx.currentTime;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(920, now);
+      filter.frequency.linearRampToValueAtTime(1350, now + duration * 0.45);
+      filter.frequency.linearRampToValueAtTime(760, now + duration);
+      filter.Q.setValueAtTime(0.9, now);
+
+      const env = this.ctx.createGain();
+      const attack = Math.min(0.45, duration * 0.28);
+      const release = Math.min(0.65, duration * 0.35);
+      env.gain.setValueAtTime(0.0005, now);
+      env.gain.linearRampToValueAtTime(vol, now + attack);
+      env.gain.setValueAtTime(vol * 0.92, Math.max(now + attack, now + duration - release));
+      env.gain.exponentialRampToValueAtTime(0.0004, now + duration + 0.15);
+
+      filter.connect(env);
+      this.connectMusicSource(env, 0.72);
+
+      const detunes = [-7, 0, 7];
+      freqs.forEach((f) => {
+        if (!f) return;
+        detunes.forEach((dt, idx) => {
+          const osc = this.ctx.createOscillator();
+          osc.type = idx === 1 ? 'triangle' : 'sawtooth';
+          osc.frequency.setValueAtTime(f, now);
+          osc.detune.setValueAtTime(dt, now);
+          osc.connect(filter);
+          osc.start(now);
+          osc.stop(now + duration + 0.18);
+        });
+      });
+    } catch (e) {}
+  }
+
+  // 2. Harpe / Célesta cristallin (attaque douce, résonance pure)
+  playHarpPluck(freq, duration = 0.85, vol = 0.042) {
+    if (!this.ctx || !freq || this.bgmMuted || this.bgmPaused) return;
+    try {
+      const now = this.ctx.currentTime;
+
+      const osc1 = this.ctx.createOscillator();
+      const osc2 = this.ctx.createOscillator();
+      osc1.type = 'sine';
+      osc2.type = 'triangle';
+      osc1.frequency.setValueAtTime(freq, now);
+      osc2.frequency.setValueAtTime(freq * 2, now); // harmonique d'octave douce
+
+      const overtoneGain = this.ctx.createGain();
+      overtoneGain.gain.setValueAtTime(0.28, now);
+      overtoneGain.gain.exponentialRampToValueAtTime(0.01, now + duration * 0.45);
+
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(2600, now);
+      filter.frequency.exponentialRampToValueAtTime(750, now + duration);
+
+      const env = this.ctx.createGain();
+      env.gain.setValueAtTime(0.0005, now);
+      env.gain.linearRampToValueAtTime(vol, now + 0.014);
+      env.gain.exponentialRampToValueAtTime(0.0004, now + duration);
+
+      osc1.connect(filter);
+      osc2.connect(overtoneGain);
+      overtoneGain.connect(filter);
+      filter.connect(env);
+      this.connectMusicSource(env, 0.65);
+
+      osc1.start(now);
+      osc2.start(now);
+      osc1.stop(now + duration + 0.05);
+      osc2.stop(now + duration + 0.05);
+    } catch (e) {}
+  }
+
+  // 3. Flûte / Violon soliste expressif avec léger vibrato
+  playSoloLead(freq, duration = 0.55, vol = 0.046, timbre = 'flute') {
+    if (!this.ctx || !freq || this.bgmMuted || this.bgmPaused) return;
+    try {
+      const now = this.ctx.currentTime;
+
+      const osc = this.ctx.createOscillator();
+      const subOsc = this.ctx.createOscillator();
+      osc.type = timbre === 'brass' ? 'sawtooth' : 'triangle';
+      subOsc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now);
+      subOsc.frequency.setValueAtTime(timbre === 'brass' ? freq * 0.5 : freq * 2, now);
+
+      // Vibrato subtil qui s'installe après l'attaque
+      const lfo = this.ctx.createOscillator();
+      const lfoGain = this.ctx.createGain();
+      lfo.frequency.setValueAtTime(5.2, now);
+      lfoGain.gain.setValueAtTime(0, now);
+      lfoGain.gain.linearRampToValueAtTime(timbre === 'brass' ? 3.5 : 5.0, now + Math.min(0.22, duration * 0.5));
+      lfo.connect(lfoGain);
+      lfoGain.connect(osc.frequency);
+
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(timbre === 'brass' ? 1650 : 1950, now);
+      filter.frequency.exponentialRampToValueAtTime(timbre === 'brass' ? 980 : 1200, now + duration);
+
+      const subGain = this.ctx.createGain();
+      subGain.gain.setValueAtTime(timbre === 'brass' ? 0.35 : 0.16, now);
+
+      const env = this.ctx.createGain();
+      const att = timbre === 'brass' ? 0.035 : 0.055;
+      env.gain.setValueAtTime(0.0005, now);
+      env.gain.linearRampToValueAtTime(vol, now + att);
+      env.gain.setValueAtTime(vol * 0.88, Math.max(now + att, now + duration * 0.72));
+      env.gain.exponentialRampToValueAtTime(0.0004, now + duration + 0.08);
+
+      osc.connect(filter);
+      subOsc.connect(subGain);
+      subGain.connect(filter);
+      filter.connect(env);
+      this.connectMusicSource(env, 0.58);
+
+      lfo.start(now);
+      osc.start(now);
+      subOsc.start(now);
+      lfo.stop(now + duration + 0.1);
+      osc.stop(now + duration + 0.1);
+      subOsc.stop(now + duration + 0.1);
+    } catch (e) {}
+  }
+
+  // 4. Contrebasse / Basse orchestrale profonde
+  playOrchestralBass(freq, duration = 0.65, vol = 0.058) {
     if (!this.ctx || !freq || this.bgmMuted || this.bgmPaused) return;
     try {
       const now = this.ctx.currentTime;
       const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = type;
+      const bodyOsc = this.ctx.createOscillator();
+      osc.type = 'sine';
+      bodyOsc.type = 'triangle';
       osc.frequency.setValueAtTime(freq, now);
+      bodyOsc.frequency.setValueAtTime(freq, now);
 
-      gain.gain.setValueAtTime(0.0008, now);
-      gain.gain.linearRampToValueAtTime(vol, now + 0.015);
-      gain.gain.exponentialRampToValueAtTime(0.0008, now + duration);
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(340, now);
 
-      osc.connect(gain);
-      gain.connect(this.ctx.destination);
+      const bodyGain = this.ctx.createGain();
+      bodyGain.gain.setValueAtTime(0.32, now);
+
+      const env = this.ctx.createGain();
+      env.gain.setValueAtTime(0.0005, now);
+      env.gain.linearRampToValueAtTime(vol, now + 0.03);
+      env.gain.exponentialRampToValueAtTime(0.0005, now + duration);
+
+      osc.connect(env);
+      bodyOsc.connect(bodyGain);
+      bodyGain.connect(filter);
+      filter.connect(env);
+      this.connectMusicSource(env, 0.18);
+
       osc.start(now);
-      osc.stop(now + duration + 0.02);
+      bodyOsc.start(now);
+      osc.stop(now + duration + 0.04);
+      bodyOsc.stop(now + duration + 0.04);
     } catch (e) {}
   }
+
+  // 5. Timbale / Percussion orchestrale douce
+  playTimpani(freq = 92, vol = 0.045) {
+    if (!this.ctx || this.bgmMuted || this.bgmPaused) return;
+    try {
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq * 1.35, now);
+      osc.frequency.exponentialRampToValueAtTime(freq, now + 0.08);
+      osc.frequency.exponentialRampToValueAtTime(freq * 0.78, now + 0.42);
+
+      const env = this.ctx.createGain();
+      env.gain.setValueAtTime(0.001, now);
+      env.gain.linearRampToValueAtTime(vol, now + 0.012);
+      env.gain.exponentialRampToValueAtTime(0.0005, now + 0.45);
+
+      osc.connect(env);
+      this.connectMusicSource(env, 0.45);
+      osc.start(now);
+      osc.stop(now + 0.48);
+    } catch (e) {}
+  }
+
   startBGM(trackId) {
     if (this.currentTrack === trackId && this.bgmTimer) {
       this.bgmPaused = false;
@@ -515,97 +752,168 @@ class RetroSFX {
     this.init();
 
     const N = {
-      A2: 110.00, Bb2: 116.54, C3: 130.81, D3: 146.83, E3: 164.81, F3: 174.61, G3: 196.00, A3: 220.00,
+      A1: 55.00, C2: 65.41, D2: 73.42, E2: 82.41, F2: 87.31, G2: 98.00, A2: 110.00, Bb2: 116.54, B2: 123.47,
+      C3: 130.81, D3: 146.83, E3: 164.81, F3: 174.61, G3: 196.00, A3: 220.00, Bb3: 233.08, B3: 246.94,
       C4: 261.63, D4: 293.66, E4: 329.63, F4: 349.23, G4: 392.00, A4: 440.00, Bb4: 466.16, B4: 493.88,
       C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46, G5: 783.99, A5: 880.00
     };
 
     const tracks = {
-      // Niveau 1 : Grotte mystérieuse & cristalline (Dm, calme et envoûtant)
+      // Niveau 1 : La Grotte de Cristal — Mystérieux, féerique & atmosphérique (Ré mineur)
       level1: {
-        stepMs: 260,
-        leadType: 'sine',
-        leadVol: 0.032,
-        bassType: 'triangle',
-        bassVol: 0.034,
+        stepMs: 240,
+        timbre: 'flute',
+        leadVol: 0.044,
+        harpVol: 0.036,
+        padVol: 0.026,
+        bassVol: 0.052,
+        chords: {
+          0:  [N.D3, N.F3, N.A3, N.E4],
+          8:  [N.C3, N.E3, N.G3, N.D4],
+          16: [N.Bb2, N.D3, N.F3, N.C4],
+          24: [N.A2, N.E3, N.A3, N.C4],
+          32: [N.D3, N.F3, N.A3, N.E4],
+          40: [N.G2, N.D3, N.G3, N.Bb3],
+          48: [N.Bb2, N.F3, N.A3, N.D4],
+          56: [N.A2, N.E3, N.G3, N.C4]
+        },
+        harp: [
+          N.D4, N.A4, N.F4, N.E4, N.A4, N.D5, N.A4, N.F4,
+          N.C4, N.G4, N.E4, N.D4, N.G4, N.C5, N.G4, N.E4,
+          N.Bb3, N.F4, N.D4, N.C4, N.F4, N.Bb4, N.F4, N.D4,
+          N.A3, N.E4, N.C4, N.E4, N.A4, N.C5, N.A4, N.E4,
+          N.D4, N.A4, N.F4, N.E4, N.A4, N.D5, N.F5, N.D5,
+          N.G3, N.D4, N.Bb4, N.G4, N.D4, N.G4, N.Bb4, N.D5,
+          N.Bb3, N.F4, N.A4, N.D5, N.A4, N.F4, N.D4, N.F4,
+          N.A3, N.E4, N.G4, N.C5, N.G4, N.E4, N.C4, 0
+        ],
         lead: [
-          N.D4, 0, N.A4, 0, N.F4, 0, N.E4, N.D4,
-          N.C4, 0, N.G4, 0, N.E4, 0, 0, 0,
-          N.Bb4, 0, N.A4, N.G4, N.F4, 0, N.E4, 0,
-          N.D4, 0, N.E4, 0, N.A4, 0, 0, 0,
-          N.F5, 0, N.E5, N.D5, N.A4, 0, N.F4, 0,
-          N.G4, 0, N.A4, 0, N.E4, 0, 0, 0,
-          N.F4, 0, N.E4, N.D4, N.C4, 0, N.E4, 0,
-          N.D4, 0, 0, 0, 0, 0, 0, 0
+          0, 0, N.A4, 0, N.F4, 0, N.E4, N.D4,
+          N.E4, 0, 0, 0, N.G4, 0, N.E4, 0,
+          N.F4, 0, N.A4, 0, N.G4, 0, N.F4, N.E4,
+          N.E4, 0, 0, 0, 0, 0, N.A4, 0,
+          N.D5, 0, N.E5, N.F5, N.E5, 0, N.D5, N.C5,
+          N.D5, 0, 0, 0, N.Bb4, 0, N.G4, 0,
+          N.A4, 0, N.D5, 0, N.C5, 0, N.A4, 0,
+          N.A4, 0, 0, 0, 0, 0, 0, 0
         ],
         bass: [
-          N.D3, 0, 0, 0, N.A2, 0, 0, 0,
-          N.C3, 0, 0, 0, N.G3, 0, 0, 0,
-          N.Bb2, 0, 0, 0, N.F3, 0, 0, 0,
-          N.A2, 0, 0, 0, N.E3, 0, 0, 0,
-          N.D3, 0, 0, 0, N.A2, 0, 0, 0,
-          N.C3, 0, 0, 0, N.G3, 0, 0, 0,
-          N.Bb2, 0, 0, 0, N.A2, 0, 0, 0,
-          N.D3, 0, 0, 0, N.D3, 0, 0, 0
-        ]
+          N.D2, 0, 0, 0, N.A2, 0, 0, 0,
+          N.C2, 0, 0, 0, N.G2, 0, 0, 0,
+          N.Bb2, 0, 0, 0, N.F2, 0, 0, 0,
+          N.A1, 0, 0, 0, N.E2, 0, 0, 0,
+          N.D2, 0, 0, 0, N.A2, 0, 0, 0,
+          N.G2, 0, 0, 0, N.D2, 0, 0, 0,
+          N.Bb2, 0, 0, 0, N.F2, 0, 0, 0,
+          N.A1, 0, 0, 0, N.A1, 0, 0, 0
+        ],
+        timpani: {}
       },
 
-      // Niveau 2 : Vol aérien à dos de coccinelle (C majeur, lumineux & héroïque)
+      // Niveau 2 : L'Envol vers Terraria — Lumineux, aérien & majestueux (Do majeur / La mineur)
       level2: {
-        stepMs: 165,
-        leadType: 'triangle',
-        leadVol: 0.034,
-        bassType: 'sine',
-        bassVol: 0.036,
+        stepMs: 185,
+        timbre: 'flute',
+        leadVol: 0.048,
+        harpVol: 0.038,
+        padVol: 0.028,
+        bassVol: 0.056,
+        chords: {
+          0:  [N.C3, N.G3, N.B3, N.E4],
+          8:  [N.A2, N.E3, N.A3, N.C4],
+          16: [N.F2, N.C3, N.F3, N.A3],
+          24: [N.G2, N.D3, N.G3, N.B3],
+          32: [N.C3, N.G3, N.B3, N.E4],
+          40: [N.F2, N.C3, N.F3, N.A3],
+          48: [N.D3, N.A3, N.C4, N.F4],
+          56: [N.G2, N.D3, N.G3, N.B3]
+        },
+        harp: [
+          N.C4, N.G4, N.B4, N.E5, N.B4, N.G4, N.E4, N.G4,
+          N.A3, N.E4, N.A4, N.C5, N.E5, N.C5, N.A4, N.E4,
+          N.F3, N.C4, N.F4, N.A4, N.C5, N.A4, N.F4, N.C4,
+          N.G3, N.D4, N.G4, N.B4, N.D5, N.B4, N.G4, N.D4,
+          N.C4, N.G4, N.C5, N.E5, N.G5, N.E5, N.C5, N.G4,
+          N.F3, N.C4, N.F4, N.A4, N.C5, N.A4, N.F4, N.C4,
+          N.D4, N.A4, N.C5, N.F5, N.C5, N.A4, N.F4, N.A4,
+          N.G3, N.D4, N.G4, N.B4, N.D5, N.B4, N.G4, 0
+        ],
         lead: [
-          N.C5, 0, N.E5, N.G5, N.A5, 0, N.G5, 0,
-          N.E5, 0, N.D5, N.E5, N.C5, 0, 0, 0,
-          N.D5, 0, N.F5, N.A5, N.G5, 0, N.F5, 0,
-          N.E5, 0, N.D5, N.C5, N.D5, 0, 0, 0,
-          N.C5, 0, N.E5, N.G5, N.A5, 0, N.G5, N.E5,
-          N.F5, 0, N.A5, N.G5, N.F5, 0, N.E5, 0,
-          N.D5, 0, N.G5, 0, N.B4, 0, N.D5, 0,
-          N.C5, 0, 0, 0, 0, 0, 0, 0
+          N.E5, 0, N.G5, 0, N.A5, 0, N.G5, N.E5,
+          N.C5, 0, 0, 0, N.D5, 0, N.E5, 0,
+          N.F5, 0, N.A5, 0, N.G5, 0, N.F5, N.E5,
+          N.D5, 0, 0, 0, 0, 0, N.B4, 0,
+          N.C5, 0, N.E5, 0, N.G5, 0, N.A5, N.G5,
+          N.F5, 0, N.A5, 0, N.G5, 0, N.E5, 0,
+          N.D5, 0, N.F5, 0, N.E5, 0, N.C5, 0,
+          N.D5, 0, 0, 0, 0, 0, 0, 0
         ],
         bass: [
-          N.C3, 0, N.G3, 0, N.C3, 0, N.G3, 0,
-          N.A2, 0, N.E3, 0, N.A2, 0, N.E3, 0,
-          N.F3, 0, N.C3, 0, N.F3, 0, N.C3, 0,
-          N.G3, 0, N.D3, 0, N.G3, 0, N.D3, 0,
-          N.C3, 0, N.G3, 0, N.C3, 0, N.G3, 0,
-          N.F3, 0, N.C3, 0, N.F3, 0, N.C3, 0,
-          N.G3, 0, N.D3, 0, N.G3, 0, N.B4 * 0.5, 0,
-          N.C3, 0, N.G3, 0, N.C3, 0, 0, 0
-        ]
+          N.C2, 0, 0, 0, N.G2, 0, 0, 0,
+          N.A1, 0, 0, 0, N.E2, 0, 0, 0,
+          N.F2, 0, 0, 0, N.C3, 0, 0, 0,
+          N.G2, 0, 0, 0, N.D3, 0, 0, 0,
+          N.C2, 0, 0, 0, N.G2, 0, 0, 0,
+          N.F2, 0, 0, 0, N.C3, 0, 0, 0,
+          N.D2, 0, 0, 0, N.A2, 0, 0, 0,
+          N.G2, 0, 0, 0, N.G2, 0, 0, 0
+        ],
+        timpani: {
+          0: 65, 16: 87, 32: 65, 48: 73, 56: 98
+        }
       },
 
-      // Niveau 3 : Arène d'entraînement (Am, dynamique & martial)
+      // Niveau 3 : L'Arène du Palais — Épique, noble & héroïque (La mineur)
       level3: {
-        stepMs: 150,
-        leadType: 'square',
-        leadVol: 0.017,
-        bassType: 'triangle',
-        bassVol: 0.036,
+        stepMs: 175,
+        timbre: 'brass',
+        leadVol: 0.044,
+        harpVol: 0.034,
+        padVol: 0.028,
+        bassVol: 0.058,
+        chords: {
+          0:  [N.A2, N.E3, N.A3, N.C4],
+          8:  [N.F2, N.C3, N.F3, N.A3],
+          16: [N.C3, N.G3, N.C4, N.E4],
+          24: [N.G2, N.D3, N.G3, N.B3],
+          32: [N.A2, N.E3, N.A3, N.C4],
+          40: [N.D3, N.A3, N.D4, N.F4],
+          48: [N.F2, N.C3, N.A3, N.C4],
+          56: [N.E2, N.B2, N.E3, N.G3]
+        },
+        harp: [
+          N.A3, N.E4, N.A4, N.C5, N.E5, N.C5, N.A4, N.E4,
+          N.F3, N.C4, N.F4, N.A4, N.C5, N.A4, N.F4, N.C4,
+          N.C4, N.G4, N.C5, N.E5, N.G5, N.E5, N.C5, N.G4,
+          N.G3, N.D4, N.G4, N.B4, N.D5, N.B4, N.G4, N.D4,
+          N.A3, N.E4, N.A4, N.C5, N.E5, N.C5, N.A4, N.E4,
+          N.D4, N.A4, N.D5, N.F5, N.A5, N.F5, N.D5, N.A4,
+          N.F3, N.C4, N.F4, N.A4, N.C5, N.A4, N.F4, N.C4,
+          N.E3, N.B3, N.E4, N.G4, N.B4, N.G4, N.E4, 0
+        ],
         lead: [
-          N.A4, 0, N.A4, N.C5, N.E5, 0, N.D5, N.C5,
-          N.B4, 0, N.G4, N.B4, N.C5, 0, N.A4, 0,
-          N.A4, 0, N.A4, N.C5, N.E5, 0, N.G5, N.F5,
-          N.E5, 0, N.D5, N.C5, N.B4, 0, 0, 0,
-          N.F5, 0, N.E5, N.D5, N.E5, 0, N.C5, 0,
-          N.D5, 0, N.C5, N.B4, N.C5, 0, N.A4, 0,
-          N.B4, 0, N.C5, N.D5, N.E5, 0, N.G5, 0,
-          N.A5, 0, 0, 0, N.E5, 0, 0, 0
+          N.A4, 0, 0, N.B4, N.C5, 0, N.E5, 0,
+          N.F5, 0, N.E5, N.D5, N.C5, 0, N.A4, 0,
+          N.G4, 0, 0, N.A4, N.B4, 0, N.C5, N.D5,
+          N.E5, 0, 0, 0, N.D5, 0, N.B4, 0,
+          N.A4, 0, 0, N.C5, N.E5, 0, N.A5, 0,
+          N.F5, 0, N.E5, N.D5, N.F5, 0, N.A5, 0,
+          N.G5, 0, N.F5, N.E5, N.D5, 0, N.C5, 0,
+          N.B4, 0, 0, 0, N.E5, 0, 0, 0
         ],
         bass: [
-          N.A2, N.A2, N.E3, 0, N.A2, N.A2, N.E3, 0,
-          N.G3, N.G3, N.D3, 0, N.G3, N.G3, N.D3, 0,
-          N.F3, N.F3, N.C3, 0, N.F3, N.F3, N.C3, 0,
-          N.E3, N.E3, N.B4 * 0.5, 0, N.E3, 0, N.E3, 0,
-          N.D3, N.D3, N.A2, 0, N.D3, N.D3, N.A2, 0,
-          N.C3, N.C3, N.G3, 0, N.C3, N.C3, N.G3, 0,
-          N.E3, N.E3, N.B4 * 0.5, 0, N.E3, N.E3, N.E3, 0,
-          N.A2, N.A2, N.E3, 0, N.A2, 0, 0, 0
-        ]
+          N.A1, 0, N.E2, 0, N.A1, 0, N.E2, 0,
+          N.F2, 0, N.C3, 0, N.F2, 0, N.C3, 0,
+          N.C2, 0, N.G2, 0, N.C2, 0, N.G2, 0,
+          N.G2, 0, N.D3, 0, N.G2, 0, N.D3, 0,
+          N.A1, 0, N.E2, 0, N.A1, 0, N.E2, 0,
+          N.D2, 0, N.A2, 0, N.D2, 0, N.A2, 0,
+          N.F2, 0, N.C3, 0, N.F2, 0, N.C3, 0,
+          N.E2, 0, N.B2, 0, N.E2, 0, 0, 0
+        ],
+        timpani: {
+          0: 82, 8: 87, 16: 65, 24: 98, 32: 82, 40: 73, 48: 87, 56: 82, 60: 82
+        }
       }
     };
 
@@ -620,13 +928,46 @@ class RetroSFX {
         this.ctx.resume().catch(() => {});
       }
       if (!this.bgmPaused && !this.bgmMuted) {
-        const idx = this.bgmStep % track.lead.length;
-        const leadNote = track.lead[idx];
-        const bassNote = track.bass[idx];
-        const dur = (track.stepMs / 1000) * 1.45;
+        const len = track.lead.length;
+        const idx = this.bgmStep % len;
+        const stepSec = track.stepMs / 1000;
 
-        if (leadNote) this.playMusicNote(leadNote, dur, track.leadType, track.leadVol);
-        if (bassNote) this.playMusicNote(bassNote, dur * 1.1, track.bassType, track.bassVol);
+        // Accord de cordes / pad tous les 8 temps
+        if (track.chords && track.chords[idx]) {
+          this.playStringPad(track.chords[idx], stepSec * 8.2, track.padVol);
+        }
+
+        // Arpège de harpe / célesta
+        const harpNote = track.harp && track.harp[idx];
+        if (harpNote) {
+          this.playHarpPluck(harpNote, stepSec * 3.4, track.harpVol);
+        }
+
+        // Mélodie soliste expressive (flûte ou cor héroïque)
+        const leadNote = track.lead[idx];
+        if (leadNote) {
+          let holdSteps = 1;
+          while (
+            idx + holdSteps < len &&
+            track.lead[idx + holdSteps] === 0 &&
+            holdSteps < 4
+          ) {
+            holdSteps++;
+          }
+          this.playSoloLead(leadNote, stepSec * holdSteps * 1.05, track.leadVol, track.timbre);
+        }
+
+        // Contrebasse orchestrale
+        const bassNote = track.bass[idx];
+        if (bassNote) {
+          this.playOrchestralBass(bassNote, stepSec * 3.6, track.bassVol);
+        }
+
+        // Timbales / percussions douces
+        if (track.timpani && track.timpani[idx]) {
+          this.playTimpani(track.timpani[idx], 0.042);
+        }
+
         this.bgmStep++;
       }
     };
@@ -634,13 +975,19 @@ class RetroSFX {
     tick();
     this.bgmTimer = setInterval(tick, track.stepMs);
   }
+
   setBGMPaused(paused) {
     this.bgmPaused = !!paused;
   }
+
   toggleBGMMute() {
     this.bgmMuted = !this.bgmMuted;
+    if (this.musicBus && this.ctx) {
+      this.musicBus.gain.setTargetAtTime(this.bgmMuted ? 0 : 1, this.ctx.currentTime, 0.05);
+    }
     return this.bgmMuted;
   }
+
   stopBGM() {
     if (this.bgmTimer) {
       clearInterval(this.bgmTimer);
@@ -649,16 +996,17 @@ class RetroSFX {
     this.currentTrack = null;
     this.bgmPaused = false;
   }
-  jump() { this.playTone(190, 440, 0.14, 'square', 0.06); }
+
+  jump() { this.playTone(190, 440, 0.14, 'sine', 0.06); }
   swim() { this.playTone(140, 260, 0.12, 'sine', 0.08); }
   splash() { this.playTone(220, 75, 0.25, 'triangle', 0.12); }
   climb() { this.playTone(280, 360, 0.07, 'triangle', 0.05); }
   switchOn() {
-    this.playTone(390, 520, 0.11, 'square', 0.08);
-    setTimeout(() => this.playTone(580, 780, 0.18, 'square', 0.08), 100);
+    this.playTone(390, 520, 0.11, 'triangle', 0.08);
+    setTimeout(() => this.playTone(580, 780, 0.18, 'triangle', 0.08), 100);
   }
-  throwShoe() { this.playTone(520, 240, 0.15, 'square', 0.07); }
-  flash() { this.playTone(880, 1450, 0.22, 'sawtooth', 0.09); }
+  throwShoe() { this.playTone(520, 240, 0.15, 'triangle', 0.07); }
+  flash() { this.playTone(880, 1450, 0.22, 'sine', 0.09); }
   roar() { this.playTone(110, 48, 0.45, 'sawtooth', 0.12); }
   hurt() {
     this.playTone(320, 140, 0.16, 'sawtooth', 0.09);
@@ -666,18 +1014,18 @@ class RetroSFX {
   }
   gameOver() {
     this.stopBGM();
-    setTimeout(() => this.playTone(330, 290, 0.18, 'sawtooth', 0.09), 0);
-    setTimeout(() => this.playTone(277, 240, 0.18, 'sawtooth', 0.09), 180);
-    setTimeout(() => this.playTone(220, 110, 0.45, 'sawtooth', 0.10), 360);
+    setTimeout(() => this.playTone(330, 290, 0.18, 'triangle', 0.09), 0);
+    setTimeout(() => this.playTone(277, 240, 0.18, 'triangle', 0.09), 180);
+    setTimeout(() => this.playTone(220, 110, 0.45, 'triangle', 0.10), 360);
   }
   blip() { this.playTone(620, 680, 0.05, 'sine', 0.05); }
-  locked() { this.playTone(150, 110, 0.14, 'sawtooth', 0.06); }
+  locked() { this.playTone(150, 110, 0.14, 'triangle', 0.06); }
   victory() {
     this.stopBGM();
-    setTimeout(() => this.playTone(440, 440, 0.12, 'square', 0.08), 0);
-    setTimeout(() => this.playTone(554, 554, 0.12, 'square', 0.08), 120);
-    setTimeout(() => this.playTone(659, 659, 0.12, 'square', 0.08), 240);
-    setTimeout(() => this.playTone(880, 880, 0.35, 'square', 0.09), 360);
+    setTimeout(() => this.playHarpPluck(440, 0.6, 0.07), 0);
+    setTimeout(() => this.playHarpPluck(554.37, 0.6, 0.07), 120);
+    setTimeout(() => this.playHarpPluck(659.25, 0.6, 0.07), 240);
+    setTimeout(() => this.playStringPad([440, 554.37, 659.25, 880], 1.4, 0.045), 360);
   }
 }
 const sfx = new RetroSFX();
@@ -1524,7 +1872,6 @@ class CutsceneScene extends Phaser.Scene {
     skipBtn.setDepth(20);
     skipTxt.setDepth(21);
 
-    // Boîte de dialogue compacte (96 px de haut) et semi-transparente collée en bas
     const boxY = GAME_HEIGHT - 54;
     this.dialogueBox = this.add.container(cx, boxY).setDepth(18);
 
@@ -1881,7 +2228,6 @@ class LevelPlayScene extends Phaser.Scene {
 
       this.physics.add.collider(this.player, this.platforms);
 
-      // Passerelles one-way dédiées (quand un niveau utilise addOneWayPlatform)
       this.physics.add.collider(this.player, this.oneWayPlatforms, null, (player, plat) => {
         if (this.isClimbing) return false;
         const downHeld = controls.down || (this.cursors && this.cursors.down.isDown);

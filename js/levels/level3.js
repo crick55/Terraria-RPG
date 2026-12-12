@@ -907,10 +907,15 @@ function selectHeroAndStartTraining(scene, choice) {
   const targetHeight = choice.key === 'timio' ? 120 : 114;
   fitSpriteHeight(scene.player, targetHeight);
 
+  const texKey = scene.resolveSpriteKey(choice.key);
+  const footRatio = getSpriteFootRatio(scene, texKey, 0);
   const pw = Math.max(24, scene.player.width);
   const ph = Math.max(32, scene.player.height);
-  scene.player.body.setSize(pw * 0.34, ph * 0.84);
-  scene.player.body.setOffset(pw * 0.33, ph * 0.08);
+  const offsetY = ph * 0.08;
+  const boxH = Math.max(20, ph * footRatio - offsetY);
+
+  scene.player.body.setSize(pw * 0.34, boxH);
+  scene.player.body.setOffset(pw * 0.33, offsetY);
 
   scene.player.setPosition(scene.levelConfig.spawn.x, scene.floorY - 64);
   scene.player.setVelocity(0, 0);
@@ -941,11 +946,11 @@ function createTrainingGuard(scene, spawnX, speed, hp, soldierKey = 'recrue') {
   const rawW = Math.max(24, guard.width);
   const rawH = Math.max(32, guard.height);
   if (guard.body) {
-    // offsetY réduit à 0.08 pour remonter les bottes exactement sur la dalle du sol
+    const footRatio = getSpriteFootRatio(scene, texKey, 0);
     const boxW = rawW * 0.34;
-    const boxH = rawH * 0.80;
     const offsetX = (rawW - boxW) * 0.5;
     const offsetY = rawH * 0.08;
+    const boxH = Math.max(20, rawH * footRatio - offsetY);
 
     guard.body.setSize(boxW, boxH);
     guard.body.setOffset(offsetX, offsetY);

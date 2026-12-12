@@ -459,7 +459,7 @@ registerLevel({
 });
 
 // =========================================================
-// MUSIQUE D'ENTRAÎNEMENT RYTHMÉE DÉDIÉE AU NIVEAU 3 (132 BPM)
+// MUSIQUE D'ENTRAÎNEMENT RYTHMÉE DÉDIÉE AU NIVEAU 3 (138 BPM)
 // =========================================================
 const level3BgmState = {
   timerId: null,
@@ -477,14 +477,17 @@ function stopLevel3TrainingMusic() {
 }
 
 function startLevel3TrainingMusic() {
+  if (level3BgmState.playing && level3BgmState.timerId) return;
   stopLevel3TrainingMusic();
 
-  // Coupe proprement la piste par défaut lancée par engine.js
   if (typeof sfx !== 'undefined') {
     sfx.init();
-    if (typeof sfx.stopBGM === 'function') {
-      sfx.stopBGM();
+    if (sfx.bgmTimer) {
+      clearInterval(sfx.bgmTimer);
+      sfx.bgmTimer = null;
     }
+    sfx.currentTrack = 'level3';
+    sfx.bgmPaused = false;
   }
 
   const getCtx = () => (typeof sfx !== 'undefined' && sfx.ctx) ? sfx.ctx : null;
@@ -494,7 +497,7 @@ function startLevel3TrainingMusic() {
     return ctx ? ctx.destination : null;
   };
 
-  // Séquence de 32 double-croches (2 mesures à 132 BPM = ~114 ms / pas)
+  // Séquence rythmée d'entraînement (138 BPM -> ~108 ms par double-croche)
   const bassSeq = [
     146.83, 0, 146.83, 146.83, 174.61, 0, 146.83, 130.81,
     116.54, 0, 116.54, 116.54, 130.81, 0, 146.83, 130.81,
@@ -509,11 +512,11 @@ function startLevel3TrainingMusic() {
     587.33, 0, 523.25, 440.00, 523.25, 0, 587.33, 0
   ];
 
-  const harmonySeq = [
-    293.66, 0, 0, 293.66, 349.23, 0, 329.63, 0,
-    233.08, 0, 0, 233.08, 261.63, 0, 220.00, 0,
-    293.66, 0, 329.63, 0, 392.00, 0, 349.23, 0,
-    261.63, 0, 261.63, 0, 329.63, 0, 293.66, 0
+  const arpSeq = [
+    293.66, 349.23, 440.00, 349.23, 293.66, 349.23, 440.00, 349.23,
+    233.08, 293.66, 349.23, 293.66, 261.63, 329.63, 392.00, 329.63,
+    293.66, 349.23, 440.00, 349.23, 392.00, 466.16, 587.33, 466.16,
+    261.63, 329.63, 392.00, 329.63, 220.00, 277.18, 329.63, 277.18
   ];
 
   const playNote = (ctx, out, freq, duration, type, volume, slideTo) => {
@@ -527,7 +530,7 @@ function startLevel3TrainingMusic() {
       osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
     }
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(volume, now + 0.012);
+    gain.gain.linearRampToValueAtTime(volume, now + 0.01);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
     osc.connect(gain);
@@ -536,10 +539,11 @@ function startLevel3TrainingMusic() {
     osc.stop(now + duration + 0.02);
   };
 
-  const playHiHat = (ctx, out, accent) => {
+  const playPerc = (ctx, out, isSnare) => {
     if (!ctx || !out) return;
     const now = ctx.currentTime;
-    const bufferSize = Math.floor(ctx.sampleRate * 0.035);
+    const dur = isSnare ? 0.09 : 0.035;
+    const bufferSize = Math.floor(ctx.sampleRate * dur);
     const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
     const data = buffer.getChannelData(0);
     for (let i = 0; i < bufferSize; i++) {
@@ -549,12 +553,12 @@ function startLevel3TrainingMusic() {
     noise.buffer = buffer;
 
     const filter = ctx.createBiquadFilter();
-    filter.type = 'highpass';
-    filter.frequency.value = 6500;
+    filter.type = isSnare ? 'bandpass' : 'highpass';
+    filter.frequency.value = isSnare ? 1800 : 6500;
 
     const gain = ctx.createGain();
-    gain.gain.setValueAtTime(accent ? 0.024 : 0.012, now);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.035);
+    gain.gain.setValueAtTime(isSnare ? 0.075 : 0.028, now);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
 
     noise.connect(filter);
     filter.connect(gain);
@@ -565,7 +569,7 @@ function startLevel3TrainingMusic() {
   level3BgmState.playing = true;
   level3BgmState.step = 0;
 
-  const stepMs = 114;
+  const stepMs = 108;
   level3BgmState.timerId = setInterval(() => {
     if (!level3BgmState.playing) return;
     if (typeof sfx !== 'undefined' && (sfx.bgmMuted || sfx.bgmPaused)) return;
@@ -580,36 +584,58 @@ function startLevel3TrainingMusic() {
     const idx = level3BgmState.step % 32;
     level3BgmState.step++;
 
-    // Kick énergique
+    // Kick percutant
     if (idx % 4 === 0 || idx % 16 === 10) {
-      playNote(ctx, out, 130, 0.11, 'sine', 0.08, 42);
+      playNote(ctx, out, 145, 0.12, 'sine', 0.16, 40);
     }
-    // Caisse claire & charleston
+    // Caisse claire sur les temps 2 et 4 + charleston rapide
     if (idx % 8 === 4) {
-      playHiHat(ctx, out, true);
-      playNote(ctx, out, 210, 0.08, 'triangle', 0.034, 95);
+      playPerc(ctx, out, true);
+      playNote(ctx, out, 220, 0.08, 'triangle', 0.07, 90);
     } else if (idx % 2 === 0) {
-      playHiHat(ctx, out, false);
+      playPerc(ctx, out, false);
     }
 
-    // Basse galopante
+    // Basse galopante bien présente
     const bassFreq = bassSeq[idx];
     if (bassFreq > 0) {
-      playNote(ctx, out, bassFreq, 0.14, 'triangle', 0.052);
+      playNote(ctx, out, bassFreq, 0.14, 'sawtooth', 0.065);
     }
 
-    // Mélodie principale rythmée
+    // Arpège rapide d'entraînement en arrière-plan
+    const arpFreq = arpSeq[idx];
+    if (arpFreq > 0) {
+      playNote(ctx, out, arpFreq, 0.09, 'triangle', 0.042);
+    }
+
+    // Mélodie héroïque principale
     const leadFreq = leadSeq[idx];
     if (leadFreq > 0) {
-      playNote(ctx, out, leadFreq, 0.19, 'square', 0.024);
-    }
-
-    // Contre-chant harmonique
-    const harmFreq = harmonySeq[idx];
-    if (harmFreq > 0) {
-      playNote(ctx, out, harmFreq, 0.18, 'triangle', 0.028);
+      playNote(ctx, out, leadFreq, 0.20, 'square', 0.048);
     }
   }, stepMs);
+}
+
+// Intercepte l'appel moteur sfx.startBGM('level3') dès le chargement du script
+if (typeof sfx !== 'undefined' && !sfx.__level3Patched) {
+  sfx.__level3Patched = true;
+  const _origStartBGM = sfx.startBGM.bind(sfx);
+  const _origStopBGM = sfx.stopBGM.bind(sfx);
+
+  sfx.startBGM = function (trackId) {
+    if (trackId === 'level3') {
+      _origStopBGM();
+      startLevel3TrainingMusic();
+      return;
+    }
+    stopLevel3TrainingMusic();
+    _origStartBGM(trackId);
+  };
+
+  sfx.stopBGM = function () {
+    stopLevel3TrainingMusic();
+    _origStopBGM();
+  };
 }
 
 // --- Dalles piégées au sol (vague 9+, placement aléatoire) ---

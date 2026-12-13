@@ -104,6 +104,8 @@ registerLevel({
     st.finalApproachDuration = 10; // 10s d'approche finale vers la Tour Nuage
 
     st.boostUntil = 0;
+    st.hurtCooldownUntil = 0;
+    scene.invulnerableUntil = 0;
     st.wingTimer = 0;
     st.wingFrame = 0;
 
@@ -130,8 +132,8 @@ registerLevel({
     st.bolts = [];
     st.harpieShots = [];
 
-    st.spawnCooldown = 1900;
-    st.gustCooldown = 4800;
+    st.spawnCooldown = 2600;
+    st.gustCooldown = 5200;
     st.ringCooldown = 3600;
     st.lastShotTime = 0;
 
@@ -184,10 +186,8 @@ registerLevel({
     const st = scene.levelState;
     const dt = Math.min(0.05, (delta || 16) / 1000);
 
-    // Empêche le sprite joueur de base d'apparaître en bas de l'écran
     hideLevel4BasePlayer(scene);
 
-    // Garde le nom court en haut à gauche sans débordement
     if (scene.heroNameText && st.selectedRider && scene.heroNameText.text !== st.selectedRider.shortName) {
       scene.heroNameText.setText(st.selectedRider.shortName);
     }
@@ -229,7 +229,7 @@ registerLevel({
       st.spawnCooldown -= delta * speedFactor;
       if (st.spawnCooldown <= 0) {
         spawnSkyObstacleWave(scene);
-        st.spawnCooldown = Phaser.Math.Between(2300, 3300);
+        st.spawnCooldown = Phaser.Math.Between(3800, 5200);
       }
 
       st.gustCooldown -= delta * speedFactor;
@@ -260,7 +260,7 @@ registerLevel({
     }
 
     updateCloudsPerspective(scene, dt, speedFactor);
-    updateWindGusts(scene, dt, speedFactor);
+    updateWindGusts(scene, time, dt, speedFactor);
     updateRingsPerspective(scene, time, dt, speedFactor);
     updateHeartsPerspective(scene, dt, speedFactor);
     updateObstaclesPerspective(scene, time, dt, speedFactor);
@@ -1058,8 +1058,12 @@ function spawnWindGust(scene) {
   });
 }
 
-function updateWindGusts(scene, dt, speedFactor) {
+function updateWindGusts(scene, time, dt, speedFactor) {
   const st = scene.levelState;
+  const now = time || scene.time.now;
+  st.hurtCooldownUntil = st.hurtCooldownUntil || 0;
+  scene.invulnerableUntil = scene.invulnerableUntil || 0;
+
   for (let i = st.gusts.length - 1; i >= 0; i--) {
     const g = st.gusts[i];
     g.x += g.vx * dt * speedFactor;
@@ -1068,12 +1072,13 @@ function updateWindGusts(scene, dt, speedFactor) {
     g.gfx.setPosition(g.x, drawY);
     g.gfx.setScale(g.vx >= 0 ? 1 : -1, 1);
 
-    if (scene.time.now >= scene.invulnerableUntil && (st.phase === 'cruise' || st.phase === 'harpie_fight')) {
+    const canTakeHit = now >= st.hurtCooldownUntil && now >= scene.invulnerableUntil;
+    if (canTakeHit && (st.phase === 'cruise' || st.phase === 'harpie_fight')) {
       const dist = Math.hypot(g.x - st.riderX, drawY - st.riderY);
       if (dist <= 36) {
         g.gfx.destroy();
         st.gusts.splice(i, 1);
-        damageAerialRider(scene, scene.time.now, "Dévié par une bourrasque de vent !");
+        damageAerialRider(scene, now, "Dévié par une bourrasque de vent !");
         continue;
       }
     }
@@ -1098,8 +1103,10 @@ function spawnWindRing(scene) {
   st.rings.push({
     obj,
     hasRingPng,
-    normX: Phaser.Math.FloatBetween(-0.72, 0.72),
-    normY: Phaser.Math.FloatBetween(-0.22, 0.32),
+    normX: Phaser.Math.FloatBetween(-0.85, 0.85),
+    normY: Phaser.Math.FloatBetween(-0.30, 0.38),
+    driftX: Phaser.Math.FloatBetween(-0.08, 0.08),
+    driftY: Phaser.Math.FloatBetween(-0.05, 0.05),
     z: 0.08
   });
 }
@@ -1109,6 +1116,9 @@ function updateRingsPerspective(scene, time, dt, speedFactor) {
   for (let i = st.rings.length - 1; i >= 0; i--) {
     const r = st.rings[i];
     r.z += dt * 0.34 * speedFactor;
+    r.normX = Phaser.Math.Clamp(r.normX + (r.driftX || 0) * dt, -0.88, 0.88);
+    r.normY = Phaser.Math.Clamp(r.normY + (r.driftY || 0) * dt, -0.32, 0.40);
+
     const p = projectToScreen(scene, r.normX, r.normY, r.z);
     r.obj.setPosition(p.x, p.y);
     r.obj.setScale(r.hasRingPng ? p.scale * 0.14 : p.scale);
@@ -1183,43 +1193,52 @@ function spawnSkyObstacleWave(scene) {
   const st = scene.levelState;
   const hasStormCloud = scene.textures.exists('l4_raw_nuagemenacant') && scene.textures.get('l4_raw_nuagemenacant').key !== '__MISSING';
   const texKey = hasStormCloud ? 'l4_raw_nuagemenacant' : 'sky_bird_enemy';
-  const count = st.flightTimeSec > 50 ? 2 : 1;
 
-  for (let c = 0; c < count; c++) {
-    const sprite = scene.add.sprite(0, 0, texKey).setDepth(10);
-    st.obstacles.push({
-      sprite,
-      hasStormCloud,
-      normX: Phaser.Math.FloatBetween(-0.82, 0.82),
-      normY: Phaser.Math.FloatBetween(-0.26, 0.36),
-      z: 0.07 - c * 0.14,
-      wobble: Phaser.Math.FloatBetween(0, Math.PI * 2)
-    });
-  }
+  const sprite = scene.add.sprite(0, 0, texKey).setDepth(10);
+  st.obstacles.push({
+    sprite,
+    hasStormCloud,
+    destroyed: false,
+    normX: Phaser.Math.FloatBetween(-0.82, 0.82),
+    normY: Phaser.Math.FloatBetween(-0.26, 0.36),
+    z: 0.07,
+    wobble: Phaser.Math.FloatBetween(0, Math.PI * 2)
+  });
 }
 
 function updateObstaclesPerspective(scene, time, dt, speedFactor) {
   const st = scene.levelState;
+  const now = time || scene.time.now;
+  st.hurtCooldownUntil = st.hurtCooldownUntil || 0;
+  scene.invulnerableUntil = scene.invulnerableUntil || 0;
+
   for (let i = st.obstacles.length - 1; i >= 0; i--) {
     const ob = st.obstacles[i];
+    if (!ob || ob.destroyed || !ob.sprite || !ob.sprite.active) {
+      st.obstacles.splice(i, 1);
+      continue;
+    }
+
     ob.z += dt * 0.36 * speedFactor;
     ob.wobble += dt * 5;
     const p = projectToScreen(scene, ob.normX + Math.sin(ob.wobble) * 0.05, ob.normY, ob.z);
     ob.sprite.setPosition(p.x, p.y);
-    // Échelle réduite pour éviter des nuages géants
     ob.sprite.setScale(ob.hasStormCloud ? p.scale * 0.085 : p.scale * 0.95);
 
-    if (ob.z >= 0.90 && ob.z <= 1.02 && time >= scene.invulnerableUntil && (st.phase === 'cruise' || st.phase === 'harpie_fight')) {
+    const canTakeHit = now >= st.hurtCooldownUntil && now >= scene.invulnerableUntil;
+    if (ob.z >= 0.90 && ob.z <= 1.02 && canTakeHit && (st.phase === 'cruise' || st.phase === 'harpie_fight')) {
       const dist = Math.hypot(p.x - st.riderX, p.y - st.riderY);
       if (dist <= 34) {
+        ob.destroyed = true;
         ob.sprite.destroy();
         st.obstacles.splice(i, 1);
-        damageAerialRider(scene, time, "Foudroyé par un nuage menaçant !");
+        damageAerialRider(scene, now, "Foudroyé par un nuage menaçant !");
         continue;
       }
     }
 
     if (ob.z > 1.08) {
+      ob.destroyed = true;
       ob.sprite.destroy();
       st.obstacles.splice(i, 1);
     }
@@ -1245,17 +1264,26 @@ function updateHitAuraEffect(scene, time) {
 
 function damageAerialRider(scene, time, reasonText) {
   const st = scene.levelState;
+  const now = time || scene.time.now;
+  st.hurtCooldownUntil = st.hurtCooldownUntil || 0;
+  scene.invulnerableUntil = scene.invulnerableUntil || 0;
+
+  if (now < st.hurtCooldownUntil || now < scene.invulnerableUntil) return;
+
+  const invulnDuration = 1400;
+  st.hurtCooldownUntil = now + invulnDuration;
+  scene.invulnerableUntil = now + invulnDuration;
+
   if (scene.cameras && scene.cameras.main) {
     scene.cameras.main.shake(190, 0.012);
   }
-  st.hitAuraUntil = (time || scene.time.now) + 450;
+  st.hitAuraUntil = now + 450;
   st.mountSprite.setTint(0xff2a55);
   scene.time.delayedCall(240, () => {
     if (st.mountSprite && st.mountSprite.active) st.mountSprite.clearTint();
   });
 
   sfx.hurt();
-  scene.invulnerableUntil = (time || scene.time.now) + 1300;
   scene.lives = Math.max(0, scene.lives - 1);
   if (scene.updateHeartsUI) scene.updateHeartsUI();
   scene.objectiveText.setText(reasonText);
@@ -1274,7 +1302,9 @@ function triggerHarpieAmbush(scene) {
   if (st.phase !== 'cruise') return;
   st.phase = 'harpie_intro';
 
-  st.obstacles.forEach((o) => o.sprite.destroy());
+  st.obstacles.forEach((o) => {
+    if (o && o.sprite && o.sprite.active) o.sprite.destroy();
+  });
   st.obstacles = [];
 
   startLevel4SkyMusic('harpie');
@@ -1395,6 +1425,10 @@ function spawnHarpieAttack(scene) {
 
 function updateHarpieProjectiles(scene, time, dt) {
   const st = scene.levelState;
+  const now = time || scene.time.now;
+  st.hurtCooldownUntil = st.hurtCooldownUntil || 0;
+  scene.invulnerableUntil = scene.invulnerableUntil || 0;
+
   for (let i = st.harpieShots.length - 1; i >= 0; i--) {
     const shot = st.harpieShots[i];
     shot.z += dt * 0.52;
@@ -1402,12 +1436,13 @@ function updateHarpieProjectiles(scene, time, dt) {
     shot.sprite.setPosition(p.x, p.y);
     shot.sprite.setScale(shot.hasAtkSheet ? p.scale * 0.28 : p.scale * 1.2);
 
-    if (shot.z >= 0.90 && shot.z <= 1.02 && time >= scene.invulnerableUntil && st.phase === 'harpie_fight') {
+    const canTakeHit = now >= st.hurtCooldownUntil && now >= scene.invulnerableUntil;
+    if (shot.z >= 0.90 && shot.z <= 1.02 && canTakeHit && st.phase === 'harpie_fight') {
       const dist = Math.hypot(p.x - st.riderX, p.y - st.riderY);
       if (dist <= 38) {
         shot.sprite.destroy();
         st.harpieShots.splice(i, 1);
-        damageAerialRider(scene, time, "Touché par l'attaque de Nyxara !");
+        damageAerialRider(scene, now, "Touché par l'attaque de Nyxara !");
         continue;
       }
     }
@@ -1423,21 +1458,29 @@ function updatePlayerBolts(scene, time, dt) {
   const st = scene.levelState;
   for (let i = st.bolts.length - 1; i >= 0; i--) {
     const b = st.bolts[i];
+    if (!b || !b.sprite || !b.sprite.active) {
+      st.bolts.splice(i, 1);
+      continue;
+    }
+
     b.z -= dt * 1.35;
     const persp = Math.pow(Math.max(0.1, b.z), 1.2);
-    const targetX = Phaser.Math.Linear(scene.worldWidth / 2, b.x, persp);
-    const targetY = Phaser.Math.Linear(195, b.y, persp);
+    // Tir droit devant sur l'axe horizontal du joueur, vers l'avant dans le ciel
+    const targetX = b.x;
+    const targetY = Phaser.Math.Linear(165, b.y, 1 - persp);
 
     b.sprite.setPosition(targetX, targetY);
-    b.sprite.setScale(b.hasSheet ? 0.08 + persp * 0.18 : 0.35 + persp * 0.85);
+    b.sprite.setScale(b.hasSheet ? 0.09 + persp * 0.15 : 0.35 + persp * 0.75);
 
     let consumed = false;
 
     for (let j = st.obstacles.length - 1; j >= 0; j--) {
       const ob = st.obstacles[j];
-      if (Math.abs(ob.z - b.z) < 0.10) {
+      if (!ob || ob.destroyed || !ob.sprite || !ob.sprite.active) continue;
+      if (Math.abs(ob.z - b.z) < 0.12) {
         const dist = Math.hypot(ob.sprite.x - targetX, ob.sprite.y - targetY);
-        if (dist <= 36) {
+        if (dist <= 38) {
+          ob.destroyed = true;
           sfx.blip();
           ob.sprite.destroy();
           st.obstacles.splice(j, 1);
@@ -1448,9 +1491,9 @@ function updatePlayerBolts(scene, time, dt) {
     }
 
     if (!consumed && st.phase === 'harpie_fight' && st.harpie && st.harpie.active) {
-      if (Math.abs(st.harpieZ - b.z) < 0.12) {
+      if (Math.abs(st.harpieZ - b.z) < 0.14) {
         const dist = Math.hypot(st.harpie.x - targetX, st.harpie.y - targetY);
-        if (dist <= 50) {
+        if (dist <= 52) {
           consumed = true;
           if (st.harpieBackExposed) {
             st.harpieHp = Math.max(0, st.harpieHp - 1);

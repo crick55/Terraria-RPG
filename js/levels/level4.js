@@ -71,13 +71,7 @@ registerLevel({
   },
 
   buildLevel(scene) {
-    if (scene.player) {
-      scene.player.setVisible(false);
-      if (scene.player.body) {
-        scene.player.body.setAllowGravity(false);
-        scene.player.body.enable = false;
-      }
-    }
+    hideLevel4BasePlayer(scene);
 
     buildLevel4FallbackTextures(scene);
     sliceLevel4SpriteSheets(scene);
@@ -89,7 +83,7 @@ registerLevel({
     st.skyGfx = scene.add.graphics().setDepth(-20);
     st.skyBgSprite = null;
 
-    // Fond fixe (aucun défilement latéral/vertical pour éviter toute bande noire)
+    // Fond fixe sans défilement pour éviter toute bande noire
     if (scene.textures.exists('l4_raw_fondnuage') && scene.textures.get('l4_raw_fondnuage').key !== '__MISSING') {
       st.skyBgSprite = scene.add
         .image(w / 2, h / 2, 'l4_raw_fondnuage')
@@ -103,11 +97,11 @@ registerLevel({
     st.selectedRider = null;
     st.riderChosen = false;
     st.phase = 'select'; // 'select' | 'cruise' | 'harpie_intro' | 'harpie_fight' | 'final_approach' | 'victory'
-    st.flightTimeSec = 0; // Temps de vol actif en secondes
+    st.flightTimeSec = 0; // 0 à 90s avant l'embuscade de Nyxara
     st.heart30Spawned = false;
     st.heart60Spawned = false;
     st.finalApproachElapsed = 0;
-    st.finalApproachDuration = 10; // 10 secondes d'approche finale vers la Tour Nuage
+    st.finalApproachDuration = 10; // 10s d'approche finale vers la Tour Nuage
 
     st.boostUntil = 0;
     st.wingTimer = 0;
@@ -136,8 +130,8 @@ registerLevel({
     st.bolts = [];
     st.harpieShots = [];
 
-    st.spawnCooldown = 1800;
-    st.gustCooldown = 4600;
+    st.spawnCooldown = 1900;
+    st.gustCooldown = 4800;
     st.ringCooldown = 3600;
     st.lastShotTime = 0;
 
@@ -167,6 +161,7 @@ registerLevel({
   },
 
   onStart(scene) {
+    hideLevel4BasePlayer(scene);
     startLevel4SkyMusic('cruise');
     openFlightDuoSelectionModal(scene);
   },
@@ -189,6 +184,14 @@ registerLevel({
     const st = scene.levelState;
     const dt = Math.min(0.05, (delta || 16) / 1000);
 
+    // Empêche le sprite joueur de base d'apparaître en bas de l'écran
+    hideLevel4BasePlayer(scene);
+
+    // Garde le nom court en haut à gauche sans débordement
+    if (scene.heroNameText && st.selectedRider && scene.heroNameText.text !== st.selectedRider.shortName) {
+      scene.heroNameText.setText(st.selectedRider.shortName);
+    }
+
     const isBoosted = time < st.boostUntil;
     const speedFactor =
       st.phase === 'select'
@@ -209,13 +212,13 @@ registerLevel({
     if (st.phase === 'cruise') {
       st.flightTimeSec += dt * (isBoosted ? 1.15 : 1.0);
 
-      // Cœur à ~30s de vol
+      // Cœur à 30s de vol
       if (!st.heart30Spawned && st.flightTimeSec >= 30) {
         st.heart30Spawned = true;
         spawnFloatingHeart(scene, 0.0);
       }
 
-      // Cœur à ~60s de vol (juste au moment où la Tour Nuage apparaît)
+      // Cœur à 60s de vol
       if (!st.heart60Spawned && st.flightTimeSec >= 60) {
         st.heart60Spawned = true;
         spawnFloatingHeart(scene, -0.25);
@@ -241,7 +244,7 @@ registerLevel({
         st.ringCooldown = Phaser.Math.Between(3600, 5000);
       }
 
-      // À 90s (1min30), la Tour Nuage est à sa taille max et Nyxara défend son territoire
+      // À 90s (1min30), la Tour Nuage est à sa taille plateau et Nyxara défend son territoire
       if (st.flightTimeSec >= 90) {
         triggerHarpieAmbush(scene);
       }
@@ -271,6 +274,19 @@ registerLevel({
     replayLabel: '↺ REJOUER LE VOL'
   }
 });
+
+function hideLevel4BasePlayer(scene) {
+  if (!scene || !scene.player) return;
+  scene.player.setVisible(false);
+  scene.player.setAlpha(0);
+  scene.player.setActive(false);
+  scene.player.setPosition(-999, -999);
+  if (scene.player.body) {
+    scene.player.body.setAllowGravity(false);
+    scene.player.body.setVelocity(0, 0);
+    scene.player.body.enable = false;
+  }
+}
 
 // =========================================================
 // CHARGEMENT & DÉCOUPAGE DES SPRITES (./images/jeu/level4/)
@@ -377,6 +393,14 @@ function buildLevel4FallbackTextures(scene) {
     ctx.fillRect(7, 16, 10, 4);
     ctx.fillRect(10, 20, 4, 2);
   });
+
+  makeCanvasTex('l4_griffon_marker', 18, 14, (ctx) => {
+    ctx.fillStyle = '#ffbe0b';
+    ctx.fillRect(2, 4, 5, 6);
+    ctx.fillRect(11, 4, 5, 6);
+    ctx.fillStyle = '#72efdd';
+    ctx.fillRect(6, 2, 6, 10);
+  });
 }
 
 function getHeartTextureKey(scene) {
@@ -459,57 +483,99 @@ function renderFixedSkyAndTower(scene, time) {
 }
 
 // =========================================================
-// HUD DE PROGRESSION AÉRIENNE
+// CADRE DE PROGRESSION ENTRE OBJECTIF ET PAUSE (AVEC GRIFFON)
 // =========================================================
 function buildFlightProgressHUD(scene) {
   const st = scene.levelState;
-  const cx = scene.worldWidth / 2;
+  const barX = 562;
+  const barY = 30;
+  const barW = 148;
+  const barH = 38;
 
-  st.hudBarBg = scene.add.rectangle(cx, 54, 300, 12, 0x0b061c, 0.85)
-    .setStrokeStyle(1.5, 0xffbe0b, 0.9)
-    .setScrollFactor(0)
-    .setDepth(90);
+  st.progressPanel = makeHDPanel(scene, barX, barY, barW, barH, {
+    topColor: '#1a113b',
+    bottomColor: '#0c0720',
+    borderColor: '#ffbe0b',
+    borderWidth: 2,
+    radius: 10,
+    alpha: 0.94
+  }).setScrollFactor(0).setDepth(90);
 
-  st.hudBarFill = scene.add.rectangle(cx - 148, 54, 4, 8, 0x72efdd, 1)
-    .setOrigin(0, 0.5)
+  const trackLeft = barX - 54;
+  const trackRight = barX + 46;
+  const trackY = barY + 5;
+  const trackWidth = trackRight - trackLeft;
+
+  st.progTrackLeft = trackLeft;
+  st.progTrackWidth = trackWidth;
+  st.progTrackY = trackY;
+
+  st.hudBarBg = scene.add.rectangle(barX - 4, trackY, trackWidth, 7, 0x070412, 0.95)
+    .setStrokeStyle(1, 0x5c4d9a, 0.8)
     .setScrollFactor(0)
     .setDepth(91);
 
-  st.hudBarLabel = makeSharpText(scene, cx, 39, 'APPROCHE DE LA TOUR NUAGE : 0:00 / 1:30', {
-    fontSize: '11px',
+  st.hudBarFill = scene.add.rectangle(trackLeft, trackY, 2, 5, 0x72efdd, 1)
+    .setOrigin(0, 0.5)
+    .setScrollFactor(0)
+    .setDepth(92);
+
+  // Petite Tour Nuage à droite de la barre (atteinte à 100%)
+  if (scene.textures.exists('l4_raw_tournuage') && scene.textures.get('l4_raw_tournuage').key !== '__MISSING') {
+    st.progTowerIcon = scene.add.sprite(trackRight + 10, trackY - 1, 'l4_raw_tournuage')
+      .setDisplaySize(16, 20)
+      .setScrollFactor(0)
+      .setDepth(93);
+  } else {
+    st.progTowerIcon = scene.add.triangle(trackRight + 10, trackY - 1, 0, -8, -7, 7, 7, 7, 0xffbe0b)
+      .setScrollFactor(0)
+      .setDepth(93);
+  }
+
+  // Petit griffon qui avance sur la barre jusqu'à la Tour Nuage
+  st.progGriffonIcon = scene.add.sprite(trackLeft, trackY - 1, 'l4_griffon_marker')
+    .setDisplaySize(18, 14)
+    .setScrollFactor(0)
+    .setDepth(94);
+
+  st.hudBarLabel = makeSharpText(scene, barX - 4, barY - 9, 'TOUR : 0%', {
+    fontSize: '10px',
     fontStyle: 'bold',
     color: '#ffe66d'
-  }).setOrigin(0.5).setScrollFactor(0).setDepth(92);
-}
-
-function formatSec(sec) {
-  const s = Math.max(0, Math.floor(sec));
-  const m = Math.floor(s / 60);
-  const rem = s % 60;
-  return `${m}:${rem < 10 ? '0' : ''}${rem}`;
+  }).setOrigin(0.5).setScrollFactor(0).setDepth(95);
 }
 
 function updateFlightProgressHUD(scene) {
   const st = scene.levelState;
-  if (!st.hudBarFill || !st.hudBarLabel) return;
+  if (!st.hudBarFill || !st.hudBarLabel || !st.progGriffonIcon) return;
 
-  if (st.phase === 'harpie_fight') {
-    const ratio = Math.max(0, st.harpieHp / st.harpieMaxHp);
-    st.hudBarFill.width = Math.max(2, 296 * ratio);
-    st.hudBarFill.setFillStyle(0xff1654, 1);
-    st.hudBarLabel.setText(`NYXARA — VIE : ${st.harpieHp} / ${st.harpieMaxHp}`);
-  } else if (st.phase === 'final_approach') {
-    const ratio = Phaser.Math.Clamp(st.finalApproachElapsed / st.finalApproachDuration, 0, 1);
-    st.hudBarFill.width = Math.max(4, 296 * ratio);
-    st.hudBarFill.setFillStyle(0xffe66d, 1);
-    const leftSec = Math.max(0, Math.ceil(st.finalApproachDuration - st.finalApproachElapsed));
-    st.hudBarLabel.setText(`APPROCHE FINALE DE LA TOUR NUAGE (${leftSec}s)`);
-  } else {
-    const ratio = Phaser.Math.Clamp(st.flightTimeSec / 90, 0, 1);
-    st.hudBarFill.width = Math.max(4, 296 * ratio);
+  let ratio = 0;
+  let label = 'TOUR : 0%';
+
+  if (st.phase === 'cruise') {
+    ratio = Phaser.Math.Clamp(st.flightTimeSec / 90, 0, 1);
+    const pct = Math.floor(ratio * 100);
     st.hudBarFill.setFillStyle(0x72efdd, 1);
-    st.hudBarLabel.setText(`VOL VERS LA TOUR NUAGE : ${formatSec(st.flightTimeSec)} / 1:30`);
+    label = `TOUR : ${pct}%`;
+  } else if (st.phase === 'harpie_intro' || st.phase === 'harpie_fight') {
+    const defeatedRatio = Phaser.Math.Clamp((st.harpieMaxHp - st.harpieHp) / st.harpieMaxHp, 0, 1);
+    ratio = defeatedRatio;
+    st.hudBarFill.setFillStyle(0xff4d6d, 1);
+    label = `NYXARA : ${st.harpieHp}/${st.harpieMaxHp}`;
+  } else if (st.phase === 'final_approach') {
+    ratio = Phaser.Math.Clamp(st.finalApproachElapsed / st.finalApproachDuration, 0, 1);
+    st.hudBarFill.setFillStyle(0xffbe0b, 1);
+    const leftSec = Math.max(0, Math.ceil(st.finalApproachDuration - st.finalApproachElapsed));
+    label = `ARRIVÉE : ${leftSec}s`;
+  } else if (st.phase === 'victory') {
+    ratio = 1;
+    st.hudBarFill.setFillStyle(0x72efdd, 1);
+    label = 'TOUR : 100%';
   }
+
+  st.hudBarFill.width = Math.max(2, st.progTrackWidth * ratio);
+  st.progGriffonIcon.setPosition(st.progTrackLeft + st.progTrackWidth * ratio, st.progTrackY - 1);
+  st.hudBarLabel.setText(label);
 }
 
 // =========================================================
@@ -549,6 +615,7 @@ function openFlightDuoSelectionModal(scene) {
   const choices = [
     {
       key: 'timio',
+      shortName: 'TIMIO',
       sheetKey: 'duo_timio_sheet',
       frame: 0,
       x: cx - 235,
@@ -561,6 +628,7 @@ function openFlightDuoSelectionModal(scene) {
     },
     {
       key: 'celes',
+      shortName: 'CÉLÈS',
       sheetKey: 'duo_celes_sheet',
       frame: 1,
       x: cx,
@@ -573,6 +641,7 @@ function openFlightDuoSelectionModal(scene) {
     },
     {
       key: 'galathea',
+      shortName: 'GALATHÉA',
       sheetKey: 'duo_galathea_sheet',
       frame: 2,
       x: cx + 235,
@@ -794,6 +863,8 @@ function startAerialFlightWithDuo(scene, choice) {
   const st = scene.levelState;
   if (!st || !st.mountSprite) return;
 
+  hideLevel4BasePlayer(scene);
+
   st.selectedRider = choice;
   st.riderChosen = true;
   st.phase = 'cruise';
@@ -811,7 +882,7 @@ function startAerialFlightWithDuo(scene, choice) {
     st.mountSprite.setScale(1.8);
   }
 
-  if (scene.heroNameText) scene.heroNameText.setText(`${choice.name} — Niv.4`);
+  if (scene.heroNameText) scene.heroNameText.setText(choice.shortName);
   if (scene.heroPortrait && scene.textures.exists('portraits')) {
     scene.heroPortrait.setTexture('portraits', choice.frame);
     fitSpriteHeight(scene.heroPortrait, HUD_PORTRAIT_TARGET_H);
@@ -955,7 +1026,6 @@ function updateCloudsPerspective(scene, dt, speedFactor) {
   });
 }
 
-// Bourrasques de vent transversales à esquiver
 function spawnWindGust(scene) {
   const st = scene.levelState;
   const fromLeft = Math.random() < 0.5;
@@ -1041,7 +1111,7 @@ function updateRingsPerspective(scene, time, dt, speedFactor) {
     r.z += dt * 0.34 * speedFactor;
     const p = projectToScreen(scene, r.normX, r.normY, r.z);
     r.obj.setPosition(p.x, p.y);
-    r.obj.setScale(r.hasRingPng ? p.scale * 0.24 : p.scale);
+    r.obj.setScale(r.hasRingPng ? p.scale * 0.14 : p.scale);
 
     if (r.z >= 0.88 && r.z <= 1.02) {
       const dist = Math.hypot(p.x - st.riderX, p.y - st.riderY);
@@ -1136,11 +1206,12 @@ function updateObstaclesPerspective(scene, time, dt, speedFactor) {
     ob.wobble += dt * 5;
     const p = projectToScreen(scene, ob.normX + Math.sin(ob.wobble) * 0.05, ob.normY, ob.z);
     ob.sprite.setPosition(p.x, p.y);
-    ob.sprite.setScale(ob.hasStormCloud ? p.scale * 0.25 : p.scale * 1.15);
+    // Échelle réduite pour éviter des nuages géants
+    ob.sprite.setScale(ob.hasStormCloud ? p.scale * 0.085 : p.scale * 0.95);
 
     if (ob.z >= 0.90 && ob.z <= 1.02 && time >= scene.invulnerableUntil && (st.phase === 'cruise' || st.phase === 'harpie_fight')) {
       const dist = Math.hypot(p.x - st.riderX, p.y - st.riderY);
-      if (dist <= 40) {
+      if (dist <= 34) {
         ob.sprite.destroy();
         st.obstacles.splice(i, 1);
         damageAerialRider(scene, time, "Foudroyé par un nuage menaçant !");
@@ -1403,7 +1474,6 @@ function updatePlayerBolts(scene, time, dt) {
   }
 }
 
-// Nyxara vaincue -> disparition -> 10s de rapprochement de la Tour Nuage -> fondu au noir
 function beginFinalTowerApproach(scene) {
   const st = scene.levelState;
   if (st.phase !== 'harpie_fight') return;

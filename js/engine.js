@@ -2684,7 +2684,7 @@ class LevelPlayScene extends Phaser.Scene {
       alpha: 0.95
     }).setVisible(false);
 
-    this.progText = makeSharpText(this, rightCenterX, 17, 'DISTANCE : 0%', {
+    this.progText = makeSharpText(this, rightCenterX, 17, `${cfg.progressLabel || 'DISTANCE'} : 0%', {
       fontSize: '11.5px', fontStyle: 'bold', color: '#ffd166'
     }).setOrigin(0.5).setVisible(false);
 
@@ -2808,8 +2808,9 @@ class LevelPlayScene extends Phaser.Scene {
     const footerH = (this.dNext && this.dNext.visible) ? 16 : 8;
     const boxH = Phaser.Math.Clamp(headerH + lineCount * lineHeight + footerH + 14, 62, 134);
 
-    // Position remontée pour dégager la zone de jeu
-    const boxCenterY = 128;
+        // Boîte collée sous la barre d'infos (elle grandit vers le bas)
+    const boxTopY = 68;
+    const boxCenterY = boxTopY + boxH / 2;
     this.dialogueBox.setPosition(GAME_WIDTH / 2, boxCenterY);
 
     const panelKey = `dlg_panel_${boxW}x${boxH}`;
@@ -2888,7 +2889,7 @@ class LevelPlayScene extends Phaser.Scene {
 
     const clamped = Phaser.Math.Clamp(progress || 0, 0, 1);
     const percent = Math.floor(clamped * 100);
-    this.progText.setText(`DISTANCE : ${percent}%`);
+    this.progText.setText(`${(this.levelConfig && this.levelConfig.progressLabel) || 'DISTANCE'} : ${percent}%`);
 
     const maxW = this.progBarMaxW || 124;
     const startX = this.progBarStartX || 586;
@@ -3189,7 +3190,7 @@ class LevelPlayScene extends Phaser.Scene {
 
       if (this.dialogueActive) {
         const hitAction = this.actionButtons.some(b => b.circle.visible && Phaser.Math.Distance.Between(pointer.x, pointer.y, b.x, b.y) <= b.hitR);
-        const hitBox = Math.abs(pointer.x - GAME_WIDTH / 2) < 400 && Math.abs(pointer.y - 128) < 70;
+        const hitBox = Math.abs(pointer.x - GAME_WIDTH / 2) < 400 && Math.abs(pointer.y - this.dialogueBox.y) < 70;
         if (hitAction || hitBox) {
           sfx.blip();
           this.advanceDialogue();

@@ -30,7 +30,7 @@ registerLevel({
     {
       title: 'LE BUREAU DU GRAND MAÎTRE — LES COMPAGNONS AILÉS',
       imageKey: 'bureau_grand_maitre',
-      imagePath: './images/jeu/level/bureau_grand_maitre.jpeg',
+      imagePath: './images/jeu/level4/bureau_grand_maitre.jpeg',
       lines: [
         {
           speaker: 'LE GRAND MAÎTRE',
@@ -243,7 +243,7 @@ registerLevel({
 // CHARGEMENT & DÉCOUPAGE DES SPRITES (./images/jeu/level/)
 // =========================================================
 function loadLevel4Assets(scene) {
-  const base = './images/jeu/level/';
+  const base = './images/jeu/level4/';
   const files = [
     ['bureau_grand_maitre', 'bureau_grand_maitre.jpeg'],
     ['l4_raw_artaxceles', 'artaxceles.png'],

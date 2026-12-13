@@ -2684,7 +2684,7 @@ class LevelPlayScene extends Phaser.Scene {
       alpha: 0.95
     }).setVisible(false);
 
-    this.progText = makeSharpText(this, rightCenterX, 17, `${cfg.progressLabel || 'DISTANCE'} : 0%', {
+    this.progText = makeSharpText(this, rightCenterX, 17, `${cfg.progressLabel || 'DISTANCE'} : 0%`, {
       fontSize: '11.5px', fontStyle: 'bold', color: '#ffd166'
     }).setOrigin(0.5).setVisible(false);
 

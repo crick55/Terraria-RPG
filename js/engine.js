@@ -510,7 +510,6 @@ class RetroSFX {
         if (!AudioCtx) return;
         this.ctx = new AudioCtx();
 
-        // Bus principal avec compresseur doux pour un son chaud et équilibré
         const compressor = this.ctx.createDynamicsCompressor();
         compressor.threshold.setValueAtTime(-18, this.ctx.currentTime);
         compressor.knee.setValueAtTime(16, this.ctx.currentTime);
@@ -523,12 +522,10 @@ class RetroSFX {
         this.masterGain.gain.setValueAtTime(0.92, this.ctx.currentTime);
         this.masterGain.connect(compressor);
 
-        // Bus musique
         this.musicBus = this.ctx.createGain();
         this.musicBus.gain.setValueAtTime(this.bgmMuted ? 0 : 1, this.ctx.currentTime);
         this.musicBus.connect(this.masterGain);
 
-        // Réverbération stéréo synthétique (salle de palais / caverne cristalline)
         this.reverbNode = this.createImpulseReverb(2.3, 2.8);
         this.reverbSend = this.ctx.createGain();
         this.reverbSend.gain.setValueAtTime(0.36, this.ctx.currentTime);
@@ -586,7 +583,6 @@ class RetroSFX {
     } catch (e) {}
   }
 
-  // 1. Nappe de cordes / chœur chaleureux (3 oscillateurs désaccordés + filtre doux)
   playStringPad(freqs, duration, vol = 0.032) {
     if (!this.ctx || !freqs || !freqs.length || this.bgmMuted || this.bgmPaused) return;
     try {
@@ -625,7 +621,6 @@ class RetroSFX {
     } catch (e) {}
   }
 
-  // 2. Harpe / Célesta cristallin (attaque douce, résonance pure)
   playHarpPluck(freq, duration = 0.85, vol = 0.042) {
     if (!this.ctx || !freq || this.bgmMuted || this.bgmPaused) return;
     try {
@@ -665,7 +660,6 @@ class RetroSFX {
     } catch (e) {}
   }
 
-  // 3. Flûte / Violon soliste expressif avec léger vibrato
   playSoloLead(freq, duration = 0.55, vol = 0.046, timbre = 'flute') {
     if (!this.ctx || !freq || this.bgmMuted || this.bgmPaused) return;
     try {
@@ -716,7 +710,6 @@ class RetroSFX {
     } catch (e) {}
   }
 
-  // 4. Contrebasse / Basse orchestrale profonde
   playOrchestralBass(freq, duration = 0.65, vol = 0.058) {
     if (!this.ctx || !freq || this.bgmMuted || this.bgmPaused) return;
     try {
@@ -753,7 +746,6 @@ class RetroSFX {
     } catch (e) {}
   }
 
-  // 5. Timbale / Percussion orchestrale douce
   playTimpani(freq = 92, vol = 0.045) {
     if (!this.ctx || this.bgmMuted || this.bgmPaused) return;
     try {
@@ -792,161 +784,83 @@ class RetroSFX {
     };
 
     const tracks = {
-      // Niveau 1 : La Grotte de Cristal — Mystérieux, féerique & atmosphérique (Ré mineur)
       level1: {
-        stepMs: 240,
-        timbre: 'flute',
-        leadVol: 0.044,
-        harpVol: 0.036,
-        padVol: 0.026,
-        bassVol: 0.052,
+        stepMs: 240, timbre: 'flute', leadVol: 0.044, harpVol: 0.036, padVol: 0.026, bassVol: 0.052,
         chords: {
-          0:  [N.D3, N.F3, N.A3, N.E4],
-          8:  [N.C3, N.E3, N.G3, N.D4],
-          16: [N.Bb2, N.D3, N.F3, N.C4],
-          24: [N.A2, N.E3, N.A3, N.C4],
-          32: [N.D3, N.F3, N.A3, N.E4],
-          40: [N.G2, N.D3, N.G3, N.Bb3],
-          48: [N.Bb2, N.F3, N.A3, N.D4],
-          56: [N.A2, N.E3, N.G3, N.C4]
+          0:  [N.D3, N.F3, N.A3, N.E4], 8:  [N.C3, N.E3, N.G3, N.D4], 16: [N.Bb2, N.D3, N.F3, N.C4], 24: [N.A2, N.E3, N.A3, N.C4],
+          32: [N.D3, N.F3, N.A3, N.E4], 40: [N.G2, N.D3, N.G3, N.Bb3], 48: [N.Bb2, N.F3, N.A3, N.D4], 56: [N.A2, N.E3, N.G3, N.C4]
         },
         harp: [
-          N.D4, N.A4, N.F4, N.E4, N.A4, N.D5, N.A4, N.F4,
-          N.C4, N.G4, N.E4, N.D4, N.G4, N.C5, N.G4, N.E4,
-          N.Bb3, N.F4, N.D4, N.C4, N.F4, N.Bb4, N.F4, N.D4,
-          N.A3, N.E4, N.C4, N.E4, N.A4, N.C5, N.A4, N.E4,
-          N.D4, N.A4, N.F4, N.E4, N.A4, N.D5, N.F5, N.D5,
-          N.G3, N.D4, N.Bb4, N.G4, N.D4, N.G4, N.Bb4, N.D5,
-          N.Bb3, N.F4, N.A4, N.D5, N.A4, N.F4, N.D4, N.F4,
-          N.A3, N.E4, N.G4, N.C5, N.G4, N.E4, N.C4, 0
+          N.D4, N.A4, N.F4, N.E4, N.A4, N.D5, N.A4, N.F4, N.C4, N.G4, N.E4, N.D4, N.G4, N.C5, N.G4, N.E4,
+          N.Bb3, N.F4, N.D4, N.C4, N.F4, N.Bb4, N.F4, N.D4, N.A3, N.E4, N.C4, N.E4, N.A4, N.C5, N.A4, N.E4,
+          N.D4, N.A4, N.F4, N.E4, N.A4, N.D5, N.F5, N.D5, N.G3, N.D4, N.Bb4, N.G4, N.D4, N.G4, N.Bb4, N.D5,
+          N.Bb3, N.F4, N.A4, N.D5, N.A4, N.F4, N.D4, N.F4, N.A3, N.E4, N.G4, N.C5, N.G4, N.E4, N.C4, 0
         ],
         lead: [
-          0, 0, N.A4, 0, N.F4, 0, N.E4, N.D4,
-          N.E4, 0, 0, 0, N.G4, 0, N.E4, 0,
-          N.F4, 0, N.A4, 0, N.G4, 0, N.F4, N.E4,
-          N.E4, 0, 0, 0, 0, 0, N.A4, 0,
-          N.D5, 0, N.E5, N.F5, N.E5, 0, N.D5, N.C5,
-          N.D5, 0, 0, 0, N.Bb4, 0, N.G4, 0,
-          N.A4, 0, N.D5, 0, N.C5, 0, N.A4, 0,
-          N.A4, 0, 0, 0, 0, 0, 0, 0
+          0, 0, N.A4, 0, N.F4, 0, N.E4, N.D4, N.E4, 0, 0, 0, N.G4, 0, N.E4, 0,
+          N.F4, 0, N.A4, 0, N.G4, 0, N.F4, N.E4, N.E4, 0, 0, 0, 0, 0, N.A4, 0,
+          N.D5, 0, N.E5, N.F5, N.E5, 0, N.D5, N.C5, N.D5, 0, 0, 0, N.Bb4, 0, N.G4, 0,
+          N.A4, 0, N.D5, 0, N.C5, 0, N.A4, 0, N.A4, 0, 0, 0, 0, 0, 0, 0
         ],
         bass: [
-          N.D2, 0, 0, 0, N.A2, 0, 0, 0,
-          N.C2, 0, 0, 0, N.G2, 0, 0, 0,
-          N.Bb2, 0, 0, 0, N.F2, 0, 0, 0,
-          N.A1, 0, 0, 0, N.E2, 0, 0, 0,
-          N.D2, 0, 0, 0, N.A2, 0, 0, 0,
-          N.G2, 0, 0, 0, N.D2, 0, 0, 0,
-          N.Bb2, 0, 0, 0, N.F2, 0, 0, 0,
-          N.A1, 0, 0, 0, N.A1, 0, 0, 0
+          N.D2, 0, 0, 0, N.A2, 0, 0, 0, N.C2, 0, 0, 0, N.G2, 0, 0, 0,
+          N.Bb2, 0, 0, 0, N.F2, 0, 0, 0, N.A1, 0, 0, 0, N.E2, 0, 0, 0,
+          N.D2, 0, 0, 0, N.A2, 0, 0, 0, N.G2, 0, 0, 0, N.D2, 0, 0, 0,
+          N.Bb2, 0, 0, 0, N.F2, 0, 0, 0, N.A1, 0, 0, 0, N.A1, 0, 0, 0
         ],
         timpani: {}
       },
-
-      // Niveau 2 : L'Envol vers Terraria — Lumineux, aérien & majestueux (Do majeur / La mineur)
       level2: {
-        stepMs: 185,
-        timbre: 'flute',
-        leadVol: 0.048,
-        harpVol: 0.038,
-        padVol: 0.028,
-        bassVol: 0.056,
+        stepMs: 185, timbre: 'flute', leadVol: 0.048, harpVol: 0.038, padVol: 0.028, bassVol: 0.056,
         chords: {
-          0:  [N.C3, N.G3, N.B3, N.E4],
-          8:  [N.A2, N.E3, N.A3, N.C4],
-          16: [N.F2, N.C3, N.F3, N.A3],
-          24: [N.G2, N.D3, N.G3, N.B3],
-          32: [N.C3, N.G3, N.B3, N.E4],
-          40: [N.F2, N.C3, N.F3, N.A3],
-          48: [N.D3, N.A3, N.C4, N.F4],
-          56: [N.G2, N.D3, N.G3, N.B3]
+          0:  [N.C3, N.G3, N.B3, N.E4], 8:  [N.A2, N.E3, N.A3, N.C4], 16: [N.F2, N.C3, N.F3, N.A3], 24: [N.G2, N.D3, N.G3, N.B3],
+          32: [N.C3, N.G3, N.B3, N.E4], 40: [N.F2, N.C3, N.F3, N.A3], 48: [N.D3, N.A3, N.C4, N.F4], 56: [N.G2, N.D3, N.G3, N.B3]
         },
         harp: [
-          N.C4, N.G4, N.B4, N.E5, N.B4, N.G4, N.E4, N.G4,
-          N.A3, N.E4, N.A4, N.C5, N.E5, N.C5, N.A4, N.E4,
-          N.F3, N.C4, N.F4, N.A4, N.C5, N.A4, N.F4, N.C4,
-          N.G3, N.D4, N.G4, N.B4, N.D5, N.B4, N.G4, N.D4,
-          N.C4, N.G4, N.C5, N.E5, N.G5, N.E5, N.C5, N.G4,
-          N.F3, N.C4, N.F4, N.A4, N.C5, N.A4, N.F4, N.C4,
-          N.D4, N.A4, N.C5, N.F5, N.C5, N.A4, N.F4, N.A4,
-          N.G3, N.D4, N.G4, N.B4, N.D5, N.B4, N.G4, 0
+          N.C4, N.G4, N.B4, N.E5, N.B4, N.G4, N.E4, N.G4, N.A3, N.E4, N.A4, N.C5, N.E5, N.C5, N.A4, N.E4,
+          N.F3, N.C4, N.F4, N.A4, N.C5, N.A4, N.F4, N.C4, N.G3, N.D4, N.G4, N.B4, N.D5, N.B4, N.G4, N.D4,
+          N.C4, N.G4, N.C5, N.E5, N.G5, N.E5, N.C5, N.G4, N.F3, N.C4, N.F4, N.A4, N.C5, N.A4, N.F4, N.C4,
+          N.D4, N.A4, N.C5, N.F5, N.C5, N.A4, N.F4, N.A4, N.G3, N.D4, N.G4, N.B4, N.D5, N.B4, N.G4, 0
         ],
         lead: [
-          N.E5, 0, N.G5, 0, N.A5, 0, N.G5, N.E5,
-          N.C5, 0, 0, 0, N.D5, 0, N.E5, 0,
-          N.F5, 0, N.A5, 0, N.G5, 0, N.F5, N.E5,
-          N.D5, 0, 0, 0, 0, 0, N.B4, 0,
-          N.C5, 0, N.E5, 0, N.G5, 0, N.A5, N.G5,
-          N.F5, 0, N.A5, 0, N.G5, 0, N.E5, 0,
-          N.D5, 0, N.F5, 0, N.E5, 0, N.C5, 0,
-          N.D5, 0, 0, 0, 0, 0, 0, 0
+          N.E5, 0, N.G5, 0, N.A5, 0, N.G5, N.E5, N.C5, 0, 0, 0, N.D5, 0, N.E5, 0,
+          N.F5, 0, N.A5, 0, N.G5, 0, N.F5, N.E5, N.D5, 0, 0, 0, 0, 0, N.B4, 0,
+          N.C5, 0, N.E5, 0, N.G5, 0, N.A5, N.G5, N.F5, 0, N.A5, 0, N.G5, 0, N.E5, 0,
+          N.D5, 0, N.F5, 0, N.E5, 0, N.C5, 0, N.D5, 0, 0, 0, 0, 0, 0, 0
         ],
         bass: [
-          N.C2, 0, 0, 0, N.G2, 0, 0, 0,
-          N.A1, 0, 0, 0, N.E2, 0, 0, 0,
-          N.F2, 0, 0, 0, N.C3, 0, 0, 0,
-          N.G2, 0, 0, 0, N.D3, 0, 0, 0,
-          N.C2, 0, 0, 0, N.G2, 0, 0, 0,
-          N.F2, 0, 0, 0, N.C3, 0, 0, 0,
-          N.D2, 0, 0, 0, N.A2, 0, 0, 0,
-          N.G2, 0, 0, 0, N.G2, 0, 0, 0
+          N.C2, 0, 0, 0, N.G2, 0, 0, 0, N.A1, 0, 0, 0, N.E2, 0, 0, 0,
+          N.F2, 0, 0, 0, N.C3, 0, 0, 0, N.G2, 0, 0, 0, N.D3, 0, 0, 0,
+          N.C2, 0, 0, 0, N.G2, 0, 0, 0, N.F2, 0, 0, 0, N.C3, 0, 0, 0,
+          N.D2, 0, 0, 0, N.A2, 0, 0, 0, N.G2, 0, 0, 0, N.G2, 0, 0, 0
         ],
-        timpani: {
-          0: 65, 16: 87, 32: 65, 48: 73, 56: 98
-        }
+        timpani: { 0: 65, 16: 87, 32: 65, 48: 73, 56: 98 }
       },
-
-      // Niveau 3 : L'Arène du Palais — Épique, noble & héroïque (La mineur)
       level3: {
-        stepMs: 175,
-        timbre: 'brass',
-        leadVol: 0.044,
-        harpVol: 0.034,
-        padVol: 0.028,
-        bassVol: 0.058,
+        stepMs: 175, timbre: 'brass', leadVol: 0.044, harpVol: 0.034, padVol: 0.028, bassVol: 0.058,
         chords: {
-          0:  [N.A2, N.E3, N.A3, N.C4],
-          8:  [N.F2, N.C3, N.F3, N.A3],
-          16: [N.C3, N.G3, N.C4, N.E4],
-          24: [N.G2, N.D3, N.G3, N.B3],
-          32: [N.A2, N.E3, N.A3, N.C4],
-          40: [N.D3, N.A3, N.D4, N.F4],
-          48: [N.F2, N.C3, N.A3, N.C4],
-          56: [N.E2, N.B2, N.E3, N.G3]
+          0:  [N.A2, N.E3, N.A3, N.C4], 8:  [N.F2, N.C3, N.F3, N.A3], 16: [N.C3, N.G3, N.C4, N.E4], 24: [N.G2, N.D3, N.G3, N.B3],
+          32: [N.A2, N.E3, N.A3, N.C4], 40: [N.D3, N.A3, N.D4, N.F4], 48: [N.F2, N.C3, N.A3, N.C4], 56: [N.E2, N.B2, N.E3, N.G3]
         },
         harp: [
-          N.A3, N.E4, N.A4, N.C5, N.E5, N.C5, N.A4, N.E4,
-          N.F3, N.C4, N.F4, N.A4, N.C5, N.A4, N.F4, N.C4,
-          N.C4, N.G4, N.C5, N.E5, N.G5, N.E5, N.C5, N.G4,
-          N.G3, N.D4, N.G4, N.B4, N.D5, N.B4, N.G4, N.D4,
-          N.A3, N.E4, N.A4, N.C5, N.E5, N.C5, N.A4, N.E4,
-          N.D4, N.A4, N.D5, N.F5, N.A5, N.F5, N.D5, N.A4,
-          N.F3, N.C4, N.F4, N.A4, N.C5, N.A4, N.F4, N.C4,
-          N.E3, N.B3, N.E4, N.G4, N.B4, N.G4, N.E4, 0
+          N.A3, N.E4, N.A4, N.C5, N.E5, N.C5, N.A4, N.E4, N.F3, N.C4, N.F4, N.A4, N.C5, N.A4, N.F4, N.C4,
+          N.C4, N.G4, N.C5, N.E5, N.G5, N.E5, N.C5, N.G4, N.G3, N.D4, N.G4, N.B4, N.D5, N.B4, N.G4, N.D4,
+          N.A3, N.E4, N.A4, N.C5, N.E5, N.C5, N.A4, N.E4, N.D4, N.A4, N.D5, N.F5, N.A5, N.F5, N.D5, N.A4,
+          N.F3, N.C4, N.F4, N.A4, N.C5, N.A4, N.F4, N.C4, N.E3, N.B3, N.E4, N.G4, N.B4, N.G4, N.E4, 0
         ],
         lead: [
-          N.A4, 0, 0, N.B4, N.C5, 0, N.E5, 0,
-          N.F5, 0, N.E5, N.D5, N.C5, 0, N.A4, 0,
-          N.G4, 0, 0, N.A4, N.B4, 0, N.C5, N.D5,
-          N.E5, 0, 0, 0, N.D5, 0, N.B4, 0,
-          N.A4, 0, 0, N.C5, N.E5, 0, N.A5, 0,
-          N.F5, 0, N.E5, N.D5, N.F5, 0, N.A5, 0,
-          N.G5, 0, N.F5, N.E5, N.D5, 0, N.C5, 0,
-          N.B4, 0, 0, 0, N.E5, 0, 0, 0
+          N.A4, 0, 0, N.B4, N.C5, 0, N.E5, 0, N.F5, 0, N.E5, N.D5, N.C5, 0, N.A4, 0,
+          N.G4, 0, 0, N.A4, N.B4, 0, N.C5, N.D5, N.E5, 0, 0, 0, N.D5, 0, N.B4, 0,
+          N.A4, 0, 0, N.C5, N.E5, 0, N.A5, 0, N.F5, 0, N.E5, N.D5, N.F5, 0, N.A5, 0,
+          N.G5, 0, N.F5, N.E5, N.D5, 0, N.C5, 0, N.B4, 0, 0, 0, N.E5, 0, 0, 0
         ],
         bass: [
-          N.A1, 0, N.E2, 0, N.A1, 0, N.E2, 0,
-          N.F2, 0, N.C3, 0, N.F2, 0, N.C3, 0,
-          N.C2, 0, N.G2, 0, N.C2, 0, N.G2, 0,
-          N.G2, 0, N.D3, 0, N.G2, 0, N.D3, 0,
-          N.A1, 0, N.E2, 0, N.A1, 0, N.E2, 0,
-          N.D2, 0, N.A2, 0, N.D2, 0, N.A2, 0,
-          N.F2, 0, N.C3, 0, N.F2, 0, N.C3, 0,
-          N.E2, 0, N.B2, 0, N.E2, 0, 0, 0
+          N.A1, 0, N.E2, 0, N.A1, 0, N.E2, 0, N.F2, 0, N.C3, 0, N.F2, 0, N.C3, 0,
+          N.C2, 0, N.G2, 0, N.C2, 0, N.G2, 0, N.G2, 0, N.D3, 0, N.G2, 0, N.D3, 0,
+          N.A1, 0, N.E2, 0, N.A1, 0, N.E2, 0, N.D2, 0, N.A2, 0, N.D2, 0, N.A2, 0,
+          N.F2, 0, N.C3, 0, N.F2, 0, N.C3, 0, N.E2, 0, N.B2, 0, N.E2, 0, 0, 0
         ],
-        timpani: {
-          0: 82, 8: 87, 16: 65, 24: 98, 32: 82, 40: 73, 48: 87, 56: 82, 60: 82
-        }
+        timpani: { 0: 82, 8: 87, 16: 65, 24: 98, 32: 82, 40: 73, 48: 87, 56: 82, 60: 82 }
       }
     };
 
@@ -1101,18 +1015,10 @@ class BootScene extends Phaser.Scene {
     this.load.image('cine_armes', './images/jeu/level3/cinematique_armes.jpeg');
     this.load.image('arene_bg', './images/jeu/level3/arene_entrainement.jpeg');
 
-    // --- NIVEAU 4 : ENVOL VERS LA TOUR NUAGE ---
-    this.load.image('cine_salle_trone', './images/jeu/level4/salle_du_trone.jpeg');
-    this.load.image('tour_nuage_bg', './images/jeu/level4/tour_nuage.png');
-
-    // Sprites vus de derrière (2 frames côte à côte pour le battement d'ailes)
-    this.load.spritesheet('duo_timio_condor', './images/jeu/level4/timio_condor_back.png', { frameWidth: 96, frameHeight: 84 });
-    this.load.spritesheet('duo_celes_artax', './images/jeu/level4/celes_artax_back.png', { frameWidth: 96, frameHeight: 84 });
-    this.load.spritesheet('duo_galathea_azzuria', './images/jeu/level4/galathea_azzuria_back.png', { frameWidth: 96, frameHeight: 84 });
-
-    // Harpie (vue de face et vue de dos)
-    this.load.image('harpie_front_png', './images/jeu/level4/harpie_front.png');
-    this.load.image('harpie_back_png', './images/jeu/level4/harpie_back.png');
+    // Si le niveau 4 a déjà enregistré loadLevel4Assets, on les charge dès le démarrage
+    if (typeof loadLevel4Assets === 'function') {
+      loadLevel4Assets(this);
+    }
   }
 
   create() {
@@ -1169,10 +1075,7 @@ class BootScene extends Phaser.Scene {
       'ladder_step', 'switch_off', 'switch_on', 'shoe',
       'chain_link', 'chain_tip',
       'cave_door_closed', 'cave_door_open',
-      'cine_grand_maitre', 'cine_armes', 'arene_bg',
-      'cine_salle_trone', 'tour_nuage_bg',
-      'duo_timio_condor', 'duo_celes_artax', 'duo_galathea_azzuria',
-      'harpie_front_png', 'harpie_back_png'
+      'cine_grand_maitre', 'cine_armes', 'arene_bg'
     ];
     pixelKeys.forEach(key => {
       if (this.textures.exists(key)) {
@@ -1875,6 +1778,13 @@ class CutsceneScene extends Phaser.Scene {
     this.levelId = (data && data.levelId) || 'level3';
   }
 
+  preload() {
+    const lvl = getLevelConfig(this.levelId);
+    if (lvl && typeof lvl.preload === 'function') {
+      lvl.preload(this);
+    }
+  }
+
   create() {
     this.input.addPointer(2);
     this.isTransitioning = false;
@@ -2195,6 +2105,12 @@ class LevelPlayScene extends Phaser.Scene {
   init(data) {
     this.levelId = (data && data.levelId) || 'level1';
     this.levelConfig = getLevelConfig(this.levelId);
+  }
+
+  preload() {
+    if (this.levelConfig && typeof this.levelConfig.preload === 'function') {
+      this.levelConfig.preload(this);
+    }
   }
 
   create() {
@@ -2992,7 +2908,6 @@ class LevelPlayScene extends Phaser.Scene {
     this.gameOverNav.resetInputLatch();
   }
 
-  // Alias pratique pour les niveaux spéciaux (comme le vol aérien du Niveau 4)
   triggerGameOver() {
     this.triggerLevelGameOver();
   }
@@ -3808,7 +3723,6 @@ class VictoryScene extends Phaser.Scene {
 
     this.drawBackdrop(lvl, cx, cy);
 
-    // 1. TITRE EN HAUT
     makeSharpText(this, cx, 32, victoryCfg.title, {
       isTitle: true,
       fontSize: '23px',
@@ -3817,7 +3731,6 @@ class VictoryScene extends Phaser.Scene {
       strokeThickness: 4
     }).setOrigin(0.5);
 
-    // 2. ENCADRÉ DE TEXTE
     makeHDPanel(this, cx, 118, 776, 114, {
       topColor: '#191138',
       bottomColor: '#0b071c',
@@ -3836,7 +3749,6 @@ class VictoryScene extends Phaser.Scene {
       wordWrap: { width: 736 }
     }).setOrigin(0.5);
 
-    // 3. LES 3 HÉROS EN POSE VICTOIRE AU CENTRE
     const stageY = 336;
     const galPose = this.getVictoryPose('galathea');
     const timPose = this.getVictoryPose('timio');
@@ -3867,7 +3779,6 @@ class VictoryScene extends Phaser.Scene {
       });
     });
 
-    // 4. BOUTONS EN BAS
     const navigateTo = (targetScene, params) => {
       if (this.isNavigating) return;
       this.isNavigating = true;

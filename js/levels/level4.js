@@ -30,7 +30,7 @@ registerLevel({
 
   cutscenes: [
     {
-      title: 'LE BUREAU DU GRAND MAÎTRE — LES COMPAGNONS AILÉS',
+      title: 'LE BUREAU DU GRAND MAÎTRE',
       imageKey: 'bureau_grand_maitre',
       imagePath: './images/jeu/level4/bureau_grand_maitre.jpeg',
       lines: [
@@ -78,10 +78,16 @@ registerLevel({
 
     buildLevel4FallbackTextures(scene);
     sliceLevel4SpriteSheets(scene);
+    buildNyxaraFacePortrait(scene);
+    patchLevel4DialogueBox(scene);
 
     const st = scene.levelState;
     const w = scene.worldWidth;
     const h = scene.worldHeight;
+
+    if (typeof scene.lives !== 'number' || scene.lives <= 0) {
+      scene.lives = scene.maxLives || 3;
+    }
 
     st.skyGfx = scene.add.graphics().setDepth(-20);
     st.skyBgSprite = null;
@@ -107,6 +113,8 @@ registerLevel({
 
     st.boostUntil = 0;
     st.lastHurtAt = -99999;
+    st.dialogueEndedAt = -99999;
+    st.prevFirePad = false;
     st.wingTimer = 0;
     st.wingFrame = 0;
 
@@ -144,6 +152,7 @@ registerLevel({
     st.harpieStateTimer = 0;
     st.harpieBackExposed = false;
     st.harpieHitFlashUntil = 0;
+    st.harpieAttackCount = 0;
 
     buildFlightProgressHUD(scene);
 
@@ -160,6 +169,7 @@ registerLevel({
   onAction(scene) {
     const st = scene.levelState;
     if (!st.riderChosen || scene.dialogueActive) return;
+    if (scene.time.now - (st.dialogueEndedAt || -99999) < 220) return;
     if (st.phase !== 'cruise' && st.phase !== 'harpie_fight') return;
     fireAerialAttack(scene);
   },
@@ -196,7 +206,7 @@ registerLevel({
 
     if (isDialogue || !st.riderChosen || st.phase === 'victory') return;
 
-    updateRiderControls(scene, dt, isBoosted);
+    updateRiderControls(scene, now, dt, isBoosted);
 
     if (st.phase === 'cruise') {
       st.flightTimeSec += dt * (isBoosted ? 1.15 : 1.0);
@@ -293,6 +303,201 @@ function patchVictorySceneForLevel4(scene) {
       });
       this.load.start();
     }
+  };
+}
+
+// =========================================================
+// PORTRAIT DE NYXARA & CADRES DE DIALOGUE COMPACTS
+// =========================================================
+function buildNyxaraFacePortrait(scene) {
+  if (scene.textures.exists('l4_nyxara_portrait')) return;
+  if (!scene.textures.exists('l4_raw_nyxaraface')) return;
+  const srcTex = scene.textures.get('l4_raw_nyxaraface');
+  if (!srcTex || srcTex.key === '__MISSING') return;
+  const img = srcTex.getSourceImage();
+  if (!img || !img.width || !img.height) return;
+
+  const w = img.width;
+  const h = img.height;
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext('2d');
+  ctx.drawImage(img, 0, 0);
+
+  let data = null;
+  try {
+    data = ctx.getImageData(0, 0, w, h).data;
+  } catch (e) {
+    data = null;
+  }
+
+  let minX = 0;
+  let maxX = w;
+  if (data) {
+    const colHasPixel = new Array(w).fill(false);
+    for (let x = 0; x < w; x++) {
+      for (let y = 0; y < h; y++) {
+        if (data[(y * w + x) * 4 + 3] > 12) {
+          colHasPixel[x] = true;
+          break;
+        }
+      }
+    }
+    let inIsland = false;
+    let startX = 0;
+    for (let x = 0; x < w; x++) {
+      if (colHasPixel[x] && !inIsland) {
+        inIsland = true;
+        startX = x;
+      } else if (!colHasPixel[x] && inIsland) {
+        inIsland = false;
+        if (x - startX >= 4) {
+          minX = startX;
+          maxX = x - 1;
+          break;
+        }
+      }
+    }
+    if (inIsland && w - startX >= 4) {
+      minX = startX;
+      maxX = w - 1;
+    }
+  }
+
+  const sliceW = Math.max(1, maxX - minX + 1);
+  const headCropSize = Math.min(sliceW, Math.round(h * 0.34));
+  const cropX = minX + Math.round((sliceW - headCropSize) * 0.5);
+  const cropY = Math.round(h * 0.03);
+
+  const outC = document.createElement('canvas');
+  outC.width = 96;
+  outC.height = 96;
+  const outCtx = outC.getContext('2d');
+  outCtx.imageSmoothingEnabled = true;
+  outCtx.drawImage(img, cropX, cropY, headCropSize, headCropSize, 0, 0, 96, 96);
+
+  scene.textures.addCanvas('l4_nyxara_portrait', outC);
+}
+
+function patchLevel4DialogueBox(scene) {
+  if (!scene || scene.__l4DialoguePatched || typeof scene.startDialogue !== 'function') return;
+  scene.__l4DialoguePatched = true;
+
+  const origStartDialogue = scene.startDialogue.bind(scene);
+  scene.startDialogue = function (lines, onComplete) {
+    const st = this.levelState;
+    if (!st || !Array.isArray(lines) || lines.length === 0) {
+      return origStartDialogue(lines, onComplete);
+    }
+
+    const prepared = lines.map((ln) => {
+      const copy = Object.assign({}, ln);
+      const isNyxara = typeof copy.speaker === 'string' && copy.speaker.toUpperCase().includes('NYXARA');
+      if (isNyxara && this.textures.exists('l4_nyxara_portrait')) {
+        copy.portraitKey = 'l4_nyxara_portrait';
+        delete copy.portraitFrame;
+      }
+      return copy;
+    });
+
+    const beforeIds = new Set(this.children.list.map((ch) => ch.name || ch));
+
+    const wrappedOnComplete = () => {
+      if (st) {
+        st.dialogueEndedAt = this.time ? this.time.now : performance.now();
+        st.prevFirePad = true;
+      }
+      if (typeof onComplete === 'function') onComplete();
+    };
+
+    const res = origStartDialogue(prepared, wrappedOnComplete);
+
+    this.time.delayedCall(0, () => {
+      const added = this.children.list.filter((ch) => !beforeIds.has(ch.name || ch));
+      if (!added.length) return;
+
+      const textObjs = added.filter((o) => o && typeof o.setText === 'function' && typeof o.getBounds === 'function');
+      if (!textObjs.length) return;
+
+      const bodyText = textObjs.find((t) => {
+        const txt = String(t.text || '');
+        return !txt.startsWith('[') && t.y > 140 && txt.length > 14;
+      }) || textObjs[0];
+
+      const speakerText = textObjs.find((t) => t !== bodyText && t.y >= bodyText.y - 45 && t.y <= bodyText.y + 10);
+      const hintText = textObjs.find((t) => String(t.text || '').includes('['));
+      const portraitObj = added.find(
+        (o) =>
+          o &&
+          o.texture &&
+          o !== bodyText &&
+          o !== speakerText &&
+          o !== hintText &&
+          Math.abs((o.y || 0) - bodyText.y) < 90
+      );
+
+      const boxW = 680;
+      const boxCenterX = this.worldWidth / 2;
+      const lineCount = Math.max(1, String(bodyText.text || '').split('\n').length);
+      const estCharsPerLine = 68;
+      const wrappedLines = String(bodyText.text || '')
+        .split('\n')
+        .reduce((acc, s) => acc + Math.max(1, Math.ceil(s.length / estCharsPerLine)), 0);
+      const finalLines = Math.max(lineCount, wrappedLines);
+      const boxH = Phaser.Math.Clamp(64 + finalLines * 19, 86, 146);
+      const boxCenterY = 235;
+      const topY = boxCenterY - boxH / 2;
+
+      added.forEach((o) => {
+        if (!o || o === bodyText || o === speakerText || o === hintText || o === portraitObj) return;
+        if (typeof o.setSize === 'function' && (o.width > 300 || (o.geom && o.geom.width > 300))) {
+          o.setPosition(boxCenterX, boxCenterY);
+          if (o.geom) {
+            o.geom.x = boxCenterX - boxW / 2;
+            o.geom.y = topY;
+            o.geom.width = boxW;
+            o.geom.height = boxH;
+          }
+          if (typeof o.width === 'number' && typeof o.height === 'number') {
+            o.setSize(boxW, boxH);
+            if (typeof o.setDisplaySize === 'function') o.setDisplaySize(boxW, boxH);
+          }
+        }
+      });
+
+      const contentLeft = boxCenterX - boxW / 2 + 16;
+
+      if (portraitObj && typeof portraitObj.setPosition === 'function') {
+        const pSize = Math.min(54, boxH - 22);
+        if (typeof portraitObj.setDisplaySize === 'function') {
+          portraitObj.setDisplaySize(pSize, pSize);
+        }
+        portraitObj.setPosition(contentLeft + pSize / 2, boxCenterY);
+      }
+
+      const textLeft = portraitObj ? contentLeft + 64 : contentLeft;
+      const textMaxW = boxCenterX + boxW / 2 - textLeft - 18;
+
+      if (speakerText) {
+        speakerText.setPosition(textLeft, topY + 12);
+        if (typeof speakerText.setFontSize === 'function') speakerText.setFontSize('13px');
+      }
+
+      bodyText.setPosition(textLeft, topY + 30);
+      if (typeof bodyText.setFontSize === 'function') bodyText.setFontSize('13px');
+      if (typeof bodyText.setWordWrapWidth === 'function') {
+        bodyText.setWordWrapWidth(textMaxW, true);
+      }
+
+      if (hintText) {
+        hintText.setPosition(boxCenterX + boxW / 2 - 14, topY + boxH - 12);
+        if (typeof hintText.setOrigin === 'function') hintText.setOrigin(1, 0.5);
+        if (typeof hintText.setFontSize === 'function') hintText.setFontSize('10px');
+      }
+    });
+
+    return res;
   };
 }
 
@@ -556,62 +761,62 @@ function renderFixedSkyAndTower(scene, time) {
 }
 
 // =========================================================
-// CADRE DE PROGRESSION (UNIQUEMENT PENDANT LA PHASE DE VOL)
+// CADRE DE PROGRESSION (POSITIONNÉ SOUS LE HUD GAUCHE)
 // =========================================================
 function buildFlightProgressHUD(scene) {
   const st = scene.levelState;
-  const barX = 710;
-  const barY = 72;
-  const barW = 132;
-  const barH = 30;
+  const barX = 96;
+  const barY = 66;
+  const barW = 152;
+  const barH = 24;
 
   const panel = makeHDPanel(scene, barX, barY, barW, barH, {
     topColor: '#1a113b',
     bottomColor: '#0c0720',
     borderColor: '#ffbe0b',
     borderWidth: 2,
-    radius: 9,
-    alpha: 0.94
+    radius: 8,
+    alpha: 0.95
   }).setScrollFactor(0).setDepth(90);
 
-  const trackLeft = barX - 46;
-  const trackRight = barX + 38;
-  const trackY = barY + 5;
+  const trackLeft = barX - 54;
+  const trackRight = barX + 42;
+  const trackY = barY + 4;
   const trackWidth = trackRight - trackLeft;
 
   st.progTrackLeft = trackLeft;
   st.progTrackWidth = trackWidth;
   st.progTrackY = trackY;
 
-  const barBg = scene.add.rectangle(barX - 4, trackY, trackWidth, 6, 0x070412, 0.95)
+  const barBg = scene.add.rectangle(barX - 6, trackY, trackWidth, 5, 0x070412, 0.95)
     .setStrokeStyle(1, 0x5c4d9a, 0.8)
     .setScrollFactor(0)
     .setDepth(91);
 
-  const barFill = scene.add.rectangle(trackLeft, trackY, 2, 4, 0x72efdd, 1)
+  const barFill = scene.add.rectangle(trackLeft, trackY, 2, 3.5, 0x72efdd, 1)
     .setOrigin(0, 0.5)
     .setScrollFactor(0)
     .setDepth(92);
 
   let towerIcon;
   if (scene.textures.exists('l4_raw_tournuage') && scene.textures.get('l4_raw_tournuage').key !== '__MISSING') {
-    towerIcon = scene.add.sprite(trackRight + 9, trackY - 1, 'l4_raw_tournuage')
-      .setDisplaySize(14, 18)
+    towerIcon = scene.add.sprite(trackRight + 10, trackY - 1, 'l4_raw_tournuage')
+      .setDisplaySize(12, 16)
       .setScrollFactor(0)
       .setDepth(93);
   } else {
-    towerIcon = scene.add.triangle(trackRight + 9, trackY - 1, 0, -7, -6, 6, 6, 6, 0xffbe0b)
+    towerIcon = scene.add.triangle(trackRight + 10, trackY - 1, 0, -6, -5, 5, 5, 5, 0xffbe0b)
       .setScrollFactor(0)
       .setDepth(93);
   }
 
   const griffonIcon = scene.add.sprite(trackLeft, trackY - 1, 'l4_griffon_marker')
-    .setDisplaySize(16, 12)
+    .setDisplaySize(14, 11)
     .setScrollFactor(0)
     .setDepth(94);
 
-  const barLabel = makeSharpText(scene, barX - 4, barY - 7, 'CAP : 0%', {
-    fontSize: '9px',
+  const barLabel = makeSharpText(scene, barX - 6, barY - 6, 'CAP : 0%', {
+    fontSize: '8.5px',
     fontStyle: 'bold',
     color: '#ffe66d'
   }).setOrigin(0.5).setScrollFactor(0).setDepth(95);
@@ -962,12 +1167,13 @@ function startAerialFlightWithDuo(scene, choice) {
 // =========================================================
 // PILOTAGE EN VUE ARRIÈRE & ATTAQUES AÉRIENNES
 // =========================================================
-function updateRiderControls(scene, dt, isBoosted) {
+function updateRiderControls(scene, now, dt, isBoosted) {
   const st = scene.levelState;
   const moveSpeed = (st.selectedRider ? st.selectedRider.speed : 320) * (isBoosted ? 1.25 : 1.0);
 
   let moveX = 0;
   let moveY = 0;
+  let fireTriggered = false;
 
   if (scene.cursors) {
     if (scene.cursors.left.isDown) moveX -= 1;
@@ -983,6 +1189,7 @@ function updateRiderControls(scene, dt, isBoosted) {
   }
 
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  let firePadNow = false;
   for (let i = 0; i < pads.length; i++) {
     const pad = pads[i];
     if (pad && pad.connected) {
@@ -995,14 +1202,23 @@ function updateRiderControls(scene, dt, isBoosted) {
       if (pad.buttons[12] && pad.buttons[12].pressed) moveY -= 1;
       if (pad.buttons[13] && pad.buttons[13].pressed) moveY += 1;
 
-      const firePressed =
+      firePadNow = !!(
         (pad.buttons[0] && pad.buttons[0].pressed) ||
         (pad.buttons[2] && pad.buttons[2].pressed) ||
-        (pad.buttons[7] && pad.buttons[7].pressed);
-      if (firePressed && (st.phase === 'cruise' || st.phase === 'harpie_fight')) {
-        fireAerialAttack(scene);
-      }
+        (pad.buttons[7] && pad.buttons[7].pressed)
+      );
       break;
+    }
+  }
+
+  if (firePadNow && !st.prevFirePad) {
+    fireTriggered = true;
+  }
+  st.prevFirePad = firePadNow;
+
+  if (fireTriggered && !scene.dialogueActive && now - (st.dialogueEndedAt || -99999) > 220) {
+    if (st.phase === 'cruise' || st.phase === 'harpie_fight') {
+      fireAerialAttack(scene);
     }
   }
 
@@ -1250,20 +1466,42 @@ function damageAerialRider(scene, time) {
 
   sfx.hurt();
 
-  const currentLives = typeof scene.lives === 'number' ? scene.lives : 3;
-  const nextLives = Math.max(0, currentLives - 1);
-  scene.lives = nextLives;
+  const nativeHurtFn =
+    typeof scene.takeDamage === 'function'
+      ? scene.takeDamage.bind(scene)
+      : typeof scene.hurtPlayer === 'function'
+        ? scene.hurtPlayer.bind(scene)
+        : typeof scene.applyDamage === 'function'
+          ? scene.applyDamage.bind(scene)
+          : null;
 
-  if (typeof scene.updateHeartsUI === 'function') {
-    scene.updateHeartsUI(nextLives);
+  if (nativeHurtFn) {
+    const prevLives = typeof scene.lives === 'number' ? scene.lives : 3;
+    nativeHurtFn(1);
+    if (typeof scene.lives === 'number' && scene.lives === prevLives) {
+      scene.lives = Math.max(0, prevLives - 1);
+      if (typeof scene.updateHeartsUI === 'function') {
+        scene.updateHeartsUI(scene.lives);
+      }
+    }
+  } else {
+    const currentLives = typeof scene.lives === 'number' ? scene.lives : 3;
+    const nextLives = Math.max(0, currentLives - 1);
+    scene.lives = nextLives;
+
+    if (typeof scene.updateHeartsUI === 'function') {
+      scene.updateHeartsUI(nextLives);
+    }
   }
 
-  if (nextLives <= 0) {
+  if (typeof scene.lives === 'number' && scene.lives <= 0) {
     stopLevel4SkyMusic();
     if (typeof scene.triggerLevelGameOver === 'function') {
       scene.triggerLevelGameOver();
     } else if (typeof scene.triggerGameOver === 'function') {
       scene.triggerGameOver();
+    } else if (scene.scene && typeof scene.scene.start === 'function') {
+      scene.scene.start('GameOverScene', { levelId: 'level4' });
     }
   }
 }
@@ -1288,6 +1526,7 @@ function triggerHarpieAmbush(scene) {
     [
       {
         speaker: 'NYXARA',
+        portraitKey: scene.textures.exists('l4_nyxara_portrait') ? 'l4_nyxara_portrait' : undefined,
         portraitFrame: 2,
         color: '#ff9ebb',
         text: "Halte là ! Personne ne passe aux abords de la Tour Nuage sans m'affronter !"
@@ -1308,6 +1547,7 @@ function triggerHarpieAmbush(scene) {
       st.harpieZ = 0.44;
       st.harpieStateTimer = 0;
       st.harpieBackExposed = false;
+      st.harpieAttackCount = 0;
 
       const hasFace = scene.textures.exists('nyxara_face_sheet');
       st.harpie = scene.add
@@ -1366,10 +1606,45 @@ function spawnHarpieAttack(scene) {
   const st = scene.levelState;
   sfx.playTone(210, 120, 0.16, 'sawtooth', 0.05);
 
-  const spr = scene.add.sprite(0, 0, 'harpie_wave').setDepth(11);
+  const hasNyxaraAtk = scene.textures.exists('attaque_nyxara_sheet');
+  const patternIndex = (st.harpieAttackCount || 0) % 4;
+  st.harpieAttackCount = (st.harpieAttackCount || 0) + 1;
 
+  if (!hasNyxaraAtk) {
+    const spr = scene.add.sprite(0, 0, 'harpie_wave').setDepth(11);
+    st.harpieShots.push({
+      sprite: spr,
+      hasNyxaraAtk: false,
+      patternIndex,
+      normX: st.harpieX,
+      normY: st.harpieY + 0.05,
+      z: st.harpieZ
+    });
+    return;
+  }
+
+  if (patternIndex === 1) {
+    [-0.14, 0, 0.14].forEach((offsetX, idx) => {
+      const spr = scene.add.sprite(0, 0, 'attaque_nyxara_sheet', 1).setDepth(11);
+      st.harpieShots.push({
+        sprite: spr,
+        hasNyxaraAtk: true,
+        patternIndex: 1,
+        fanOffset: (idx - 1) * 0.22,
+        normX: st.harpieX + offsetX,
+        normY: st.harpieY + 0.05,
+        z: st.harpieZ
+      });
+    });
+    return;
+  }
+
+  const spr = scene.add.sprite(0, 0, 'attaque_nyxara_sheet', patternIndex).setDepth(11);
   st.harpieShots.push({
     sprite: spr,
+    hasNyxaraAtk: true,
+    patternIndex,
+    fanOffset: 0,
     normX: st.harpieX,
     normY: st.harpieY + 0.05,
     z: st.harpieZ
@@ -1388,9 +1663,29 @@ function updateHarpieProjectiles(scene, time, dt) {
     }
 
     shot.z += dt * 0.52;
+    if (shot.fanOffset) {
+      shot.normX = Phaser.Math.Clamp(shot.normX + shot.fanOffset * dt, -0.92, 0.92);
+    }
+
     const p = projectToScreen(scene, shot.normX, shot.normY, shot.z);
     shot.sprite.setPosition(p.x, p.y);
-    shot.sprite.setScale(p.scale * 1.25);
+
+    if (shot.hasNyxaraAtk) {
+      if (shot.patternIndex === 0) {
+        shot.sprite.setScale(p.scale * (0.18 + shot.z * 0.14));
+      } else if (shot.patternIndex === 1) {
+        shot.sprite.setScale(p.scale * 0.22);
+        shot.sprite.setAngle((shot.fanOffset || 0) * 45);
+      } else if (shot.patternIndex === 2) {
+        shot.sprite.setScale(p.scale * 0.23);
+        shot.sprite.angle += dt * 260;
+      } else {
+        const pulse = 1 + Math.sin(now * 0.03) * 0.14;
+        shot.sprite.setScale(p.scale * 0.23 * pulse);
+      }
+    } else {
+      shot.sprite.setScale(p.scale * 1.25);
+    }
 
     const canTakeHit = now - (st.lastHurtAt || -99999) > 1500;
     if (shot.z >= 0.91 && shot.z <= 1.04 && canTakeHit && st.phase === 'harpie_fight') {

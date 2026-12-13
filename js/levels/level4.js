@@ -182,7 +182,7 @@ registerLevel({
   onUpdate(scene, time, delta, isDialogue) {
     const st = scene.levelState;
     const dt = Math.min(0.05, (delta || 16) / 1000);
-    const now = time || scene.time.now;
+    const now = scene.time.now;
 
     hideLevel4BasePlayer(scene);
 
@@ -1198,7 +1198,7 @@ function updateRingsPerspective(scene, time, dt, speedFactor) {
       const dist = Math.hypot(p.x - st.riderX, p.y - st.riderY);
       if (dist <= 54) {
         sfx.switchOn();
-        st.boostUntil = time + 1700;
+        st.boostUntil = scene.time.now + 1700;
         r.obj.destroy();
         st.rings.splice(i, 1);
         continue;
@@ -1240,7 +1240,9 @@ function updateHeartsPerspective(scene, dt, speedFactor) {
         sfx.switchOn();
         if (scene.lives < (scene.maxLives || 3)) {
           scene.lives += 1;
-          if (scene.updateHeartsUI) scene.updateHeartsUI();
+          if (typeof scene.hp === 'number') scene.hp = scene.lives;
+          if (typeof scene.playerLives === 'number') scene.playerLives = scene.lives;
+          if (scene.updateHeartsUI) scene.updateHeartsUI(scene.lives);
         }
         hrt.sprite.destroy();
         st.hearts.splice(i, 1);
@@ -1274,7 +1276,7 @@ function spawnSkyObstacleWave(scene) {
 
 function updateObstaclesPerspective(scene, time, dt, speedFactor) {
   const st = scene.levelState;
-  const now = time || scene.time.now;
+  const now = scene.time.now;
 
   for (let i = st.obstacles.length - 1; i >= 0; i--) {
     const ob = st.obstacles[i];
@@ -1292,11 +1294,11 @@ function updateObstaclesPerspective(scene, time, dt, speedFactor) {
     const canTakeHit = now - (st.lastHurtAt || -99999) > 1500;
     if (ob.z >= 0.91 && ob.z <= 1.04 && canTakeHit && (st.phase === 'cruise' || st.phase === 'harpie_fight')) {
       const dist = Math.hypot(p.x - st.riderX, p.y - st.riderY);
-      if (dist <= 34) {
+      if (dist <= 44) {
         ob.destroyed = true;
         ob.sprite.destroy();
         st.obstacles.splice(i, 1);
-        damageAerialRider(scene, now);
+        damageAerialRider(scene);
         continue;
       }
     }
@@ -1326,9 +1328,9 @@ function updateHitAuraEffect(scene, time) {
   }
 }
 
-function damageAerialRider(scene, time) {
+function damageAerialRider(scene) {
   const st = scene.levelState;
-  const now = time || scene.time.now;
+  const now = scene.time.now;
 
   if (now - (st.lastHurtAt || -99999) <= 1500) return;
   st.lastHurtAt = now;
@@ -1337,42 +1339,27 @@ function damageAerialRider(scene, time) {
     scene.cameras.main.shake(190, 0.012);
   }
   st.hitAuraUntil = now + 450;
-  st.mountSprite.setTint(0xff2a55);
-  scene.time.delayedCall(240, () => {
-    if (st.mountSprite && st.mountSprite.active) st.mountSprite.clearTint();
-  });
+  if (st.mountSprite && st.mountSprite.active) {
+    st.mountSprite.setTint(0xff2a55);
+    scene.time.delayedCall(240, () => {
+      if (st.mountSprite && st.mountSprite.active) st.mountSprite.clearTint();
+    });
+  }
 
   sfx.hurt();
 
-  const nativeHurtFn =
-    typeof scene.takeDamage === 'function'
-      ? scene.takeDamage.bind(scene)
-      : typeof scene.hurtPlayer === 'function'
-        ? scene.hurtPlayer.bind(scene)
-        : typeof scene.applyDamage === 'function'
-          ? scene.applyDamage.bind(scene)
-          : null;
+  const currentLives = typeof scene.lives === 'number' ? scene.lives : 3;
+  const nextLives = Math.max(0, currentLives - 1);
+  scene.lives = nextLives;
 
-  if (nativeHurtFn) {
-    const prevLives = typeof scene.lives === 'number' ? scene.lives : 3;
-    nativeHurtFn(1);
-    if (typeof scene.lives === 'number' && scene.lives === prevLives) {
-      scene.lives = Math.max(0, prevLives - 1);
-      if (typeof scene.updateHeartsUI === 'function') {
-        scene.updateHeartsUI(scene.lives);
-      }
-    }
-  } else {
-    const currentLives = typeof scene.lives === 'number' ? scene.lives : 3;
-    const nextLives = Math.max(0, currentLives - 1);
-    scene.lives = nextLives;
+  if (typeof scene.hp === 'number') scene.hp = nextLives;
+  if (typeof scene.playerLives === 'number') scene.playerLives = nextLives;
 
-    if (typeof scene.updateHeartsUI === 'function') {
-      scene.updateHeartsUI(nextLives);
-    }
+  if (typeof scene.updateHeartsUI === 'function') {
+    scene.updateHeartsUI(nextLives);
   }
 
-  if (typeof scene.lives === 'number' && scene.lives <= 0) {
+  if (nextLives <= 0) {
     stopLevel4SkyMusic();
     if (typeof scene.triggerLevelGameOver === 'function') {
       scene.triggerLevelGameOver();
@@ -1531,7 +1518,7 @@ function spawnHarpieAttack(scene) {
 
 function updateHarpieProjectiles(scene, time, dt) {
   const st = scene.levelState;
-  const now = time || scene.time.now;
+  const now = scene.time.now;
 
   for (let i = st.harpieShots.length - 1; i >= 0; i--) {
     const shot = st.harpieShots[i];
@@ -1568,10 +1555,10 @@ function updateHarpieProjectiles(scene, time, dt) {
     const canTakeHit = now - (st.lastHurtAt || -99999) > 1500;
     if (shot.z >= 0.91 && shot.z <= 1.04 && canTakeHit && st.phase === 'harpie_fight') {
       const dist = Math.hypot(p.x - st.riderX, p.y - st.riderY);
-      if (dist <= 36) {
+      if (dist <= 44) {
         shot.sprite.destroy();
         st.harpieShots.splice(i, 1);
-        damageAerialRider(scene, now);
+        damageAerialRider(scene);
         continue;
       }
     }

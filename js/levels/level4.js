@@ -130,8 +130,8 @@ registerLevel({
     st.bolts = [];
     st.harpieShots = [];
 
-    st.spawnCooldown = 2600;
-    st.ringCooldown = 3600;
+    st.spawnCooldown = 3200;
+    st.ringCooldown = 3400;
     st.lastShotTime = 0;
 
     st.harpie = null;
@@ -226,13 +226,13 @@ registerLevel({
       st.spawnCooldown -= delta * speedFactor;
       if (st.spawnCooldown <= 0) {
         spawnSkyObstacleWave(scene);
-        st.spawnCooldown = Phaser.Math.Between(3800, 5200);
+        st.spawnCooldown = Phaser.Math.Between(4800, 6500);
       }
 
       st.ringCooldown -= delta * speedFactor;
       if (st.ringCooldown <= 0) {
         spawnWindRing(scene);
-        st.ringCooldown = Phaser.Math.Between(3600, 5000);
+        st.ringCooldown = Phaser.Math.Between(3400, 4800);
       }
 
       if (st.flightTimeSec >= 90) {
@@ -304,7 +304,7 @@ function loadLevel4Assets(scene) {
   });
 }
 
-function addHorizontalFramesToTexture(scene, rawKey, targetKey, frameCount, marginPx = 3) {
+function addHorizontalFramesToTexture(scene, rawKey, targetKey, frameCount, marginPx = 4) {
   if (scene.textures.exists(targetKey) || !scene.textures.exists(rawKey)) return;
   const srcTex = scene.textures.get(rawKey);
   if (!srcTex || srcTex.key === '__MISSING') return;
@@ -380,13 +380,11 @@ function buildLevel4FallbackTextures(scene) {
     ctx.fillRect(8, 8, 8, 8);
   });
 
-  // Cœur pixel art net, propre et fidèle au style des niveaux précédents
   makeCanvasTex('l4_heart_classic', 18, 16, (ctx) => {
     const px = (x, y, col) => {
       ctx.fillStyle = col;
       ctx.fillRect(x, y, 2, 2);
     };
-    // Contour sombre
     [2, 4, 12, 14].forEach((x) => px(x, 0, '#2b0614'));
     [0, 6, 8, 10, 16].forEach((x) => px(x, 2, '#2b0614'));
     [0, 16].forEach((x) => {
@@ -401,7 +399,6 @@ function buildLevel4FallbackTextures(scene) {
     px(10, 12, '#2b0614');
     px(8, 14, '#2b0614');
 
-    // Rouge principal
     for (let y = 2; y <= 12; y += 2) {
       for (let x = 2; x <= 14; x += 2) {
         if (y === 2 && (x === 6 || x === 8 || x === 10)) continue;
@@ -411,7 +408,6 @@ function buildLevel4FallbackTextures(scene) {
       }
     }
 
-    // Reflet clair en haut à gauche
     px(4, 2, '#ff8fa3');
     px(4, 4, '#ff8fa3');
   });
@@ -1165,16 +1161,16 @@ function updateObstaclesPerspective(scene, time, dt, speedFactor) {
       continue;
     }
 
-    ob.z += dt * 0.36 * speedFactor;
+    ob.z += dt * 0.34 * speedFactor;
     ob.wobble += dt * 5;
-    const p = projectToScreen(scene, ob.normX + Math.sin(ob.wobble) * 0.05, ob.normY, ob.z);
+    const p = projectToScreen(scene, ob.normX + Math.sin(ob.wobble) * 0.04, ob.normY, ob.z);
     ob.sprite.setPosition(p.x, p.y);
     ob.sprite.setScale(ob.hasStormCloud ? p.scale * 0.085 : p.scale * 0.95);
 
     const canTakeHit = now >= st.hurtCooldownUntil && now >= scene.invulnerableUntil;
-    if (ob.z >= 0.91 && ob.z <= 1.01 && canTakeHit && (st.phase === 'cruise' || st.phase === 'harpie_fight')) {
+    if (ob.z >= 0.94 && ob.z <= 1.00 && canTakeHit && (st.phase === 'cruise' || st.phase === 'harpie_fight')) {
       const dist = Math.hypot(p.x - st.riderX, p.y - st.riderY);
-      if (dist <= 26) {
+      if (dist <= 18) {
         ob.destroyed = true;
         ob.sprite.destroy();
         st.obstacles.splice(i, 1);
@@ -1388,9 +1384,9 @@ function updateHarpieProjectiles(scene, time, dt) {
     shot.sprite.setScale(shot.hasAtkSheet ? p.scale * 0.28 : p.scale * 1.2);
 
     const canTakeHit = now >= st.hurtCooldownUntil && now >= scene.invulnerableUntil;
-    if (shot.z >= 0.91 && shot.z <= 1.01 && canTakeHit && st.phase === 'harpie_fight') {
+    if (shot.z >= 0.94 && shot.z <= 1.00 && canTakeHit && st.phase === 'harpie_fight') {
       const dist = Math.hypot(p.x - st.riderX, p.y - st.riderY);
-      if (dist <= 28) {
+      if (dist <= 22) {
         shot.sprite.destroy();
         st.harpieShots.splice(i, 1);
         damageAerialRider(scene, now, "Touché par l'attaque de Nyxara !");

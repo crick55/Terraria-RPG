@@ -7,7 +7,7 @@ registerLevel({
   useDefinitiveHeroes: true,
   heroTargetHeight: 114,
   menuLabel: "Niveau 3 : L'arène d'entraînement",
-  hudTitle: 'TIMIO — Niv.3',
+  hudTitle: 'TIMIO',
   initialHero: 'timio',
   initialPortrait: 0,
   initialObjective: 'Choisis ton héros puis repousse les vagues de soldats !',
@@ -1504,7 +1504,7 @@ function selectHeroAndStartTraining(scene, choice) {
   scene.player.setPosition(scene.levelConfig.spawn.x, scene.floorY - 64);
   scene.player.setVelocity(0, 0);
 
-  if (scene.heroNameText) scene.heroNameText.setText(`${choice.name} — Niv.3`);
+  if (scene.heroNameText) scene.heroNameText.setText(choice.name);
   if (scene.heroPortrait && scene.textures.exists('portraits')) {
     scene.heroPortrait.setTexture('portraits', choice.frame);
     fitSpriteHeight(scene.heroPortrait, HUD_PORTRAIT_TARGET_H);

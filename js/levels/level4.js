@@ -21,6 +21,8 @@ registerLevel({
   cameraZoom: 1,
   spawn: { x: 427, y: 350 },
   victoryBgKey: 'l4_raw_fondnuage',
+  progressLabel: 'CAP',
+  progressIcons: { start: 'l4_prog_griffon', end: 'l4_prog_tower' },
 
   intro: {
     header: 'NIVEAU 4 : LES CIEUX DU BOIS BRISÉ',
@@ -120,7 +122,7 @@ registerLevel({
     st.riderX = w / 2;
     st.riderY = 340;
 
-    st.shadowEllipse = scene.add.ellipse(st.riderX, 438, 84, 18, 0x09131c, 0.35).setDepth(6);
+    st.shadowEllipse = scene.add.ellipse(st.riderX, 438, 84, 18, 0x09131c, 0).setDepth(6).setVisible(false);
     const initialMountKey = scene.textures.exists('duo_timio_sheet') ? 'duo_timio_sheet' : 'sky_player_bolt';
     st.mountSprite = scene.add.sprite(st.riderX, st.riderY, initialMountKey, 0).setDepth(12);
 
@@ -153,7 +155,7 @@ registerLevel({
     st.harpieHitFlashUntil = 0;
     st.harpieAttackCount = 0;
 
-    buildFlightProgressHUD(scene);
+    buildLevel4ProgressIcons(scene);
 
     scene.events.once('shutdown', () => stopLevel4SkyMusic());
     scene.events.once('destroy', () => stopLevel4SkyMusic());
@@ -331,50 +333,101 @@ function buildNyxaraFacePortrait(scene) {
     data = null;
   }
 
-  let minX = 0;
-  let maxX = w;
+  // Par défaut : la 1re des 4 images de la planche
+  let x0 = 0;
+  let x1 = Math.max(0, Math.floor(w / 4) - 1);
+  let cropX = 0;
+  let cropY = Math.round(h * 0.03);
+  let size = Math.max(8, Math.min(x1 - x0 + 1, Math.round(h * 0.34)));
+
   if (data) {
-    const colHasPixel = new Array(w).fill(false);
+    const minIsland = Math.max(4, Math.round(w * 0.03));
+    const colHas = new Array(w).fill(false);
     for (let x = 0; x < w; x++) {
       for (let y = 0; y < h; y++) {
         if (data[(y * w + x) * 4 + 3] > 12) {
-          colHasPixel[x] = true;
+          colHas[x] = true;
           break;
         }
       }
     }
+
+    const islands = [];
     let inIsland = false;
     let startX = 0;
     for (let x = 0; x < w; x++) {
-      if (colHasPixel[x] && !inIsland) {
+      if (colHas[x] && !inIsland) {
         inIsland = true;
         startX = x;
-      } else if (!colHasPixel[x] && inIsland) {
+      } else if (!colHas[x] && inIsland) {
         inIsland = false;
-        if (x - startX >= 4) {
-          minX = startX;
-          maxX = x - 1;
+        if (x - startX >= minIsland) islands.push([startX, x - 1]);
+      }
+    }
+    if (inIsland && w - startX >= minIsland) islands.push([startX, w - 1]);
+
+    if (islands.length >= 4) {
+      x0 = islands[0][0];
+      x1 = islands[0][1];
+    }
+
+    // Haut et bas du personnage dans cette zone
+    let top = -1;
+    let bottom = -1;
+    for (let y = 0; y < h && top < 0; y++) {
+      for (let x = x0; x <= x1; x++) {
+        if (data[(y * w + x) * 4 + 3] > 12) {
+          top = y;
           break;
         }
       }
     }
-    if (inIsland && w - startX >= 4) {
-      minX = startX;
-      maxX = w - 1;
+    for (let y = h - 1; y >= 0 && bottom < 0; y--) {
+      for (let x = x0; x <= x1; x++) {
+        if (data[(y * w + x) * 4 + 3] > 12) {
+          bottom = y;
+          break;
+        }
+      }
+    }
+
+    if (top >= 0 && bottom > top) {
+      size = Math.max(8, Math.min(x1 - x0 + 1, Math.round((bottom - top + 1) * 0.32)));
+
+      // Centre de la tête = moyenne des pixels visibles tout en haut du personnage
+      let sumX = 0;
+      let count = 0;
+      for (let y = top; y < Math.min(h, top + size); y++) {
+        for (let x = x0; x <= x1; x++) {
+          if (data[(y * w + x) * 4 + 3] > 12) {
+            sumX += x;
+            count++;
+          }
+        }
+      }
+      const centerX = count > 0 ? sumX / count : (x0 + x1) / 2;
+      cropX = Math.round(centerX - size / 2);
+      cropX = Math.max(x0, Math.min(cropX, x1 - size + 1));
+      cropY = Math.max(0, top - Math.round(size * 0.04));
     }
   }
-
-  const sliceW = Math.max(1, maxX - minX + 1);
-  const headCropSize = Math.min(sliceW, Math.round(h * 0.34));
-  const cropX = minX + Math.round((sliceW - headCropSize) * 0.5);
-  const cropY = Math.round(h * 0.03);
 
   const outC = document.createElement('canvas');
   outC.width = 96;
   outC.height = 96;
   const outCtx = outC.getContext('2d');
   outCtx.imageSmoothingEnabled = true;
-  outCtx.drawImage(img, cropX, cropY, headCropSize, headCropSize, 0, 0, 96, 96);
+  outCtx.drawImage(img, cropX, cropY, size, size, 0, 0, 96, 96);
+
+  // Sécurité : si le portrait obtenu est vide, on ne le crée pas
+  try {
+    const px = outCtx.getImageData(0, 0, 96, 96).data;
+    let visible = 0;
+    for (let i = 3; i < px.length; i += 4) {
+      if (px[i] > 12) visible++;
+    }
+    if (visible < 96 * 96 * 0.05) return;
+  } catch (e) {}
 
   scene.textures.addCanvas('l4_nyxara_portrait', outC);
 }
@@ -708,20 +761,35 @@ function buildFlightProgressHUD(scene) {
   st.hudBarLabel = barLabel;
 }
 
+function buildLevel4ProgressIcons(scene) {
+  const fitIntoSquare = (srcKey, dstKey, size) => {
+    if (scene.textures.exists(dstKey) || !scene.textures.exists(srcKey)) return;
+    const tex = scene.textures.get(srcKey);
+    if (!tex || tex.key === '__MISSING') return;
+    const img = tex.getSourceImage();
+    if (!img || !img.width || !img.height) return;
+    const c = document.createElement('canvas');
+    c.width = size;
+    c.height = size;
+    const ctx = c.getContext('2d');
+    const k = Math.min(size / img.width, size / img.height);
+    const dw = img.width * k;
+    const dh = img.height * k;
+    ctx.drawImage(img, (size - dw) / 2, (size - dh) / 2, dw, dh);
+    scene.textures.addCanvas(dstKey, c);
+  };
+  fitIntoSquare('l4_griffon_marker', 'l4_prog_griffon', 22);
+  fitIntoSquare('l4_raw_tournuage', 'l4_prog_tower', 22);
+}
+
 function updateFlightProgressHUD(scene) {
   const st = scene.levelState;
-  if (!st.progressHudGroup || !st.hudBarFill || !st.hudBarLabel || !st.progGriffonIcon) return;
-
-  const showBar = st.phase === 'cruise';
-  st.progressHudGroup.setVisible(showBar);
-  if (!showBar) return;
-
+  if (st.phase !== 'cruise') {
+    if (scene.setProgressBarVisible) scene.setProgressBarVisible(false);
+    return;
+  }
   const ratio = Phaser.Math.Clamp(st.flightTimeSec / 90, 0, 1);
-  const pct = Math.floor(ratio * 100);
-  st.hudBarFill.setFillStyle(0x72efdd, 1);
-  st.hudBarFill.width = Math.max(2, st.progTrackWidth * ratio);
-  st.progGriffonIcon.setPosition(st.progTrackLeft + st.progTrackWidth * ratio, st.progTrackY - 1);
-  st.hudBarLabel.setText(`CAP : ${pct}%`);
+  if (scene.updateLevelProgress) scene.updateLevelProgress(ratio);
 }
 
 // =========================================================
@@ -1038,7 +1106,7 @@ function startAerialFlightWithDuo(scene, choice) {
   }
 
   if (scene.objectiveText) {
-    scene.objectiveText.setText(`${choice.name} prend son envol dans les nuages.`);
+        scene.objectiveText.setText(`${choice.name} prennent leur envol dans les nuages.`);
   }
 }
 

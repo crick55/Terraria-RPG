@@ -72,6 +72,7 @@ registerLevel({
 
   buildLevel(scene) {
     hideLevel4BasePlayer(scene);
+    patchVictorySceneForLevel4(scene);
 
     buildLevel4FallbackTextures(scene);
     sliceLevel4SpriteSheets(scene);
@@ -122,7 +123,6 @@ registerLevel({
       .setDepth(140)
       .setAlpha(0);
 
-    st.clouds = [];
     st.obstacles = [];
     st.rings = [];
     st.hearts = [];
@@ -142,15 +142,6 @@ registerLevel({
     st.harpieStateTimer = 0;
     st.harpieBackExposed = false;
     st.harpieHitFlashUntil = 0;
-
-    for (let i = 0; i < 10; i++) {
-      st.clouds.push({
-        lane: Phaser.Math.FloatBetween(-1.45, 1.45),
-        alt: Phaser.Math.FloatBetween(-0.55, 0.55),
-        z: Phaser.Math.FloatBetween(0.05, 0.98),
-        scale: Phaser.Math.FloatBetween(0.75, 1.35)
-      });
-    }
 
     buildFlightProgressHUD(scene);
 
@@ -246,7 +237,6 @@ registerLevel({
       }
     }
 
-    updateCloudsPerspective(scene, dt, speedFactor);
     updateRingsPerspective(scene, now, dt, speedFactor);
     updateHeartsPerspective(scene, dt, speedFactor);
     updateObstaclesPerspective(scene, now, dt, speedFactor);
@@ -277,7 +267,49 @@ function hideLevel4BasePlayer(scene) {
 }
 
 // =========================================================
-// CHARGEMENT & DÉCOUPAGE PROPRE DES SPRITES (SANS BAVURE)
+// ADAPTATION DE VICTORYSCENE POUR LE FOND NUAGE
+// =========================================================
+function patchVictorySceneForLevel4(scene) {
+  const winScene = scene && scene.scene ? scene.scene.get('VictoryScene') : null;
+  if (!winScene || winScene.__l4BgPatched) return;
+  winScene.__l4BgPatched = true;
+
+  const origCreate = winScene.create;
+  winScene.create = function (data) {
+    if (origCreate) origCreate.call(this, data);
+
+    const bgPath = data && data.bgPath ? data.bgPath : null;
+    const bgKey = data && data.bgKey ? data.bgKey : 'l4_victory_bg';
+    if (!bgPath) return;
+
+    const applySkyBg = () => {
+      if (!this.sys || !this.sys.isActive()) return;
+      const w = this.scale ? this.scale.width : 854;
+      const h = this.scale ? this.scale.height : 480;
+      const img = this.add.image(w / 2, h / 2, bgKey).setDisplaySize(w, h).setDepth(-1);
+      // Place juste au-dessus du fond de grotte éventuel mais sous l'UI
+      const existingBg = this.children.list.find(
+        (c) => c !== img && c.type === 'Image' && c.displayWidth >= w * 0.9 && c.displayHeight >= h * 0.9
+      );
+      if (existingBg) {
+        img.setDepth((existingBg.depth || 0) + 0.5);
+      } else {
+        img.setDepth(0);
+      }
+    };
+
+    if (this.textures.exists(bgKey) && this.textures.get(bgKey).key !== '__MISSING') {
+      applySkyBg();
+    } else {
+      this.load.image(bgKey, bgPath);
+      this.load.once('complete', applySkyBg);
+      this.load.start();
+    }
+  };
+}
+
+// =========================================================
+// CHARGEMENT & DÉCOUPAGE PAR TRANSPARENCE (ZERO BAVURE)
 // =========================================================
 function loadLevel4Assets(scene) {
   const base = './images/jeu/level4/';
@@ -303,42 +335,95 @@ function loadLevel4Assets(scene) {
   });
 }
 
-function addHorizontalFramesToTexture(scene, rawKey, targetKey, frameCount, marginPx = 4) {
+/**
+ * Découpe une planche horizontale en détectant les colonnes vides (alpha == 0)
+ * afin qu'aucun bout du sprite voisin ne bave dans une frame.
+ */
+function addSmartFramesToTexture(scene, rawKey, targetKey, expectedFrames = 4) {
   if (scene.textures.exists(targetKey) || !scene.textures.exists(rawKey)) return;
   const srcTex = scene.textures.get(rawKey);
   if (!srcTex || srcTex.key === '__MISSING') return;
   const img = srcTex.getSourceImage();
   if (!img || !img.width || !img.height) return;
 
-  const slotW = img.width / frameCount;
-  const fh = img.height;
+  const w = img.width;
+  const h = img.height;
 
   const c = document.createElement('canvas');
-  c.width = img.width;
-  c.height = img.height;
+  c.width = w;
+  c.height = h;
   const ctx = c.getContext('2d');
-  ctx.clearRect(0, 0, c.width, c.height);
+  ctx.clearRect(0, 0, w, h);
   ctx.drawImage(img, 0, 0);
 
+  let data = null;
+  try {
+    data = ctx.getImageData(0, 0, w, h).data;
+  } catch (e) {
+    data = null;
+  }
+
   const tex = scene.textures.addCanvas(targetKey, c);
-  for (let i = 0; i < frameCount; i++) {
-    const rawLeft = i * slotW;
-    const rawRight = (i + 1) * slotW;
-    const fx = Math.max(0, Math.ceil(rawLeft + marginPx));
-    const rightBound = Math.min(img.width, Math.floor(rawRight - marginPx));
-    const fw = Math.max(1, rightBound - fx);
-    tex.add(i, 0, fx, 0, fw, fh);
+
+  if (!data) {
+    const slotW = w / expectedFrames;
+    for (let i = 0; i < expectedFrames; i++) {
+      tex.add(i, 0, Math.round(i * slotW + 2), 0, Math.max(1, Math.round(slotW - 4)), h);
+    }
+    return;
+  }
+
+  // Détecte les colonnes ayant au moins un pixel opaque
+  const colHasPixel = new Array(w).fill(false);
+  for (let x = 0; x < w; x++) {
+    for (let y = 0; y < h; y++) {
+      if (data[(y * w + x) * 4 + 3] > 12) {
+        colHasPixel[x] = true;
+        break;
+      }
+    }
+  }
+
+  // Regroupe les colonnes opaques en îlots (sprites)
+  const islands = [];
+  let inIsland = false;
+  let startX = 0;
+  for (let x = 0; x < w; x++) {
+    if (colHasPixel[x] && !inIsland) {
+      inIsland = true;
+      startX = x;
+    } else if (!colHasPixel[x] && inIsland) {
+      inIsland = false;
+      if (x - startX >= 4) islands.push([startX, x - 1]);
+    }
+  }
+  if (inIsland && w - startX >= 4) {
+    islands.push([startX, w - 1]);
+  }
+
+  if (islands.length >= expectedFrames) {
+    for (let i = 0; i < expectedFrames; i++) {
+      const [sx, ex] = islands[i];
+      tex.add(i, 0, sx, 0, Math.max(1, ex - sx + 1), h);
+    }
+  } else {
+    const slotW = w / expectedFrames;
+    for (let i = 0; i < expectedFrames; i++) {
+      const fx = Math.max(0, Math.ceil(i * slotW + 3));
+      const fw = Math.max(1, Math.floor(slotW - 6));
+      tex.add(i, 0, fx, 0, fw, h);
+    }
   }
 }
 
 function sliceLevel4SpriteSheets(scene) {
-  addHorizontalFramesToTexture(scene, 'l4_raw_condortimio', 'duo_timio_sheet', 4, 4);
-  addHorizontalFramesToTexture(scene, 'l4_raw_artaxceles', 'duo_celes_sheet', 4, 4);
-  addHorizontalFramesToTexture(scene, 'l4_raw_azzuriagalathea', 'duo_galathea_sheet', 4, 4);
-  addHorizontalFramesToTexture(scene, 'l4_raw_nyxaraface', 'nyxara_face_sheet', 4, 3);
-  addHorizontalFramesToTexture(scene, 'l4_raw_nyxarados', 'nyxara_dos_sheet', 4, 3);
-  addHorizontalFramesToTexture(scene, 'l4_raw_attaquegriffon', 'attaque_griffon_sheet', 4, 3);
-  addHorizontalFramesToTexture(scene, 'l4_raw_attaquenyxara', 'attaque_nyxara_sheet', 4, 3);
+  addSmartFramesToTexture(scene, 'l4_raw_condortimio', 'duo_timio_sheet', 4);
+  addSmartFramesToTexture(scene, 'l4_raw_artaxceles', 'duo_celes_sheet', 4);
+  addSmartFramesToTexture(scene, 'l4_raw_azzuriagalathea', 'duo_galathea_sheet', 4);
+  addSmartFramesToTexture(scene, 'l4_raw_nyxaraface', 'nyxara_face_sheet', 4);
+  addSmartFramesToTexture(scene, 'l4_raw_nyxarados', 'nyxara_dos_sheet', 4);
+  addSmartFramesToTexture(scene, 'l4_raw_attaquegriffon', 'attaque_griffon_sheet', 4);
+  addSmartFramesToTexture(scene, 'l4_raw_attaquenyxara', 'attaque_nyxara_sheet', 4);
 }
 
 // =========================================================
@@ -365,11 +450,12 @@ function buildLevel4FallbackTextures(scene) {
     ctx.fillRect(20, 13, 4, 4);
   });
 
-  makeCanvasTex('sky_player_bolt', 18, 18, (ctx) => {
+  makeCanvasTex('sky_player_bolt', 22, 22, (ctx) => {
     ctx.fillStyle = '#72efdd';
-    ctx.fillRect(4, 4, 10, 10);
+    ctx.fillRect(6, 2, 10, 18);
+    ctx.fillRect(2, 6, 18, 10);
     ctx.fillStyle = '#ffffff';
-    ctx.fillRect(6, 6, 6, 6);
+    ctx.fillRect(8, 6, 6, 10);
   });
 
   makeCanvasTex('harpie_wave', 24, 24, (ctx) => {
@@ -488,26 +574,26 @@ function renderFixedSkyAndTower(scene, time) {
 }
 
 // =========================================================
-// CADRE DE PROGRESSION DÉGAGÉ À DROITE (SOUS OBJECTIF)
+// CADRE DE PROGRESSION (UNIQUEMENT PENDANT LA PHASE DE VOL)
 // =========================================================
 function buildFlightProgressHUD(scene) {
   const st = scene.levelState;
-  const barX = 688;
-  const barY = 74;
-  const barW = 140;
-  const barH = 34;
+  const barX = 710;
+  const barY = 72;
+  const barW = 132;
+  const barH = 30;
 
-  st.progressPanel = makeHDPanel(scene, barX, barY, barW, barH, {
+  const panel = makeHDPanel(scene, barX, barY, barW, barH, {
     topColor: '#1a113b',
     bottomColor: '#0c0720',
     borderColor: '#ffbe0b',
     borderWidth: 2,
-    radius: 10,
+    radius: 9,
     alpha: 0.94
   }).setScrollFactor(0).setDepth(90);
 
-  const trackLeft = barX - 50;
-  const trackRight = barX + 42;
+  const trackLeft = barX - 46;
+  const trackRight = barX + 38;
   const trackY = barY + 5;
   const trackWidth = trackRight - trackLeft;
 
@@ -515,69 +601,63 @@ function buildFlightProgressHUD(scene) {
   st.progTrackWidth = trackWidth;
   st.progTrackY = trackY;
 
-  st.hudBarBg = scene.add.rectangle(barX - 4, trackY, trackWidth, 7, 0x070412, 0.95)
+  const barBg = scene.add.rectangle(barX - 4, trackY, trackWidth, 6, 0x070412, 0.95)
     .setStrokeStyle(1, 0x5c4d9a, 0.8)
     .setScrollFactor(0)
     .setDepth(91);
 
-  st.hudBarFill = scene.add.rectangle(trackLeft, trackY, 2, 5, 0x72efdd, 1)
+  const barFill = scene.add.rectangle(trackLeft, trackY, 2, 4, 0x72efdd, 1)
     .setOrigin(0, 0.5)
     .setScrollFactor(0)
     .setDepth(92);
 
+  let towerIcon;
   if (scene.textures.exists('l4_raw_tournuage') && scene.textures.get('l4_raw_tournuage').key !== '__MISSING') {
-    st.progTowerIcon = scene.add.sprite(trackRight + 10, trackY - 1, 'l4_raw_tournuage')
-      .setDisplaySize(15, 19)
+    towerIcon = scene.add.sprite(trackRight + 9, trackY - 1, 'l4_raw_tournuage')
+      .setDisplaySize(14, 18)
       .setScrollFactor(0)
       .setDepth(93);
   } else {
-    st.progTowerIcon = scene.add.triangle(trackRight + 10, trackY - 1, 0, -8, -7, 7, 7, 7, 0xffbe0b)
+    towerIcon = scene.add.triangle(trackRight + 9, trackY - 1, 0, -7, -6, 6, 6, 6, 0xffbe0b)
       .setScrollFactor(0)
       .setDepth(93);
   }
 
-  st.progGriffonIcon = scene.add.sprite(trackLeft, trackY - 1, 'l4_griffon_marker')
-    .setDisplaySize(17, 13)
+  const griffonIcon = scene.add.sprite(trackLeft, trackY - 1, 'l4_griffon_marker')
+    .setDisplaySize(16, 12)
     .setScrollFactor(0)
     .setDepth(94);
 
-  st.hudBarLabel = makeSharpText(scene, barX - 4, barY - 8, 'CAP : 0%', {
-    fontSize: '10px',
+  const barLabel = makeSharpText(scene, barX - 4, barY - 7, 'CAP : 0%', {
+    fontSize: '9px',
     fontStyle: 'bold',
     color: '#ffe66d'
   }).setOrigin(0.5).setScrollFactor(0).setDepth(95);
+
+  st.progressHudGroup = scene.add.container(0, 0, [panel, barBg, barFill, towerIcon, griffonIcon, barLabel])
+    .setScrollFactor(0)
+    .setDepth(90);
+
+  st.hudBarFill = barFill;
+  st.progGriffonIcon = griffonIcon;
+  st.hudBarLabel = barLabel;
 }
 
 function updateFlightProgressHUD(scene) {
   const st = scene.levelState;
-  if (!st.hudBarFill || !st.hudBarLabel || !st.progGriffonIcon) return;
+  if (!st.progressHudGroup || !st.hudBarFill || !st.hudBarLabel || !st.progGriffonIcon) return;
 
-  let ratio = 0;
-  let label = 'CAP : 0%';
+  // Masqué dès que Nyxara apparaît et après le combat
+  const showBar = st.phase === 'cruise';
+  st.progressHudGroup.setVisible(showBar);
+  if (!showBar) return;
 
-  if (st.phase === 'cruise') {
-    ratio = Phaser.Math.Clamp(st.flightTimeSec / 90, 0, 1);
-    const pct = Math.floor(ratio * 100);
-    st.hudBarFill.setFillStyle(0x72efdd, 1);
-    label = `CAP : ${pct}%`;
-  } else if (st.phase === 'harpie_intro' || st.phase === 'harpie_fight') {
-    const defeatedRatio = Phaser.Math.Clamp((st.harpieMaxHp - st.harpieHp) / st.harpieMaxHp, 0, 1);
-    ratio = defeatedRatio;
-    st.hudBarFill.setFillStyle(0xff4d6d, 1);
-    label = `NYXARA : ${st.harpieHp}/${st.harpieMaxHp}`;
-  } else if (st.phase === 'final_approach') {
-    ratio = Phaser.Math.Clamp(st.finalApproachElapsed / st.finalApproachDuration, 0, 1);
-    st.hudBarFill.setFillStyle(0xffbe0b, 1);
-    label = 'HORIZON';
-  } else if (st.phase === 'victory') {
-    ratio = 1;
-    st.hudBarFill.setFillStyle(0x72efdd, 1);
-    label = 'CAP : 100%';
-  }
-
+  const ratio = Phaser.Math.Clamp(st.flightTimeSec / 90, 0, 1);
+  const pct = Math.floor(ratio * 100);
+  st.hudBarFill.setFillStyle(0x72efdd, 1);
   st.hudBarFill.width = Math.max(2, st.progTrackWidth * ratio);
   st.progGriffonIcon.setPosition(st.progTrackLeft + st.progTrackWidth * ratio, st.progTrackY - 1);
-  st.hudBarLabel.setText(label);
+  st.hudBarLabel.setText(`CAP : ${pct}%`);
 }
 
 // =========================================================
@@ -982,18 +1062,14 @@ function fireAerialAttack(scene) {
   sfx.throwShoe();
   const startX = st.riderX;
   const startY = st.riderY - 22;
-  const hasSheet = scene.textures.exists('attaque_griffon_sheet');
-  const texKey = hasSheet ? 'attaque_griffon_sheet' : 'sky_player_bolt';
-  const bolt = scene.add.sprite(startX, startY, texKey, hasSheet ? 0 : undefined).setDepth(14);
-  if (hasSheet) bolt.setScale(0.20);
+  const bolt = scene.add.sprite(startX, startY, 'sky_player_bolt').setDepth(14).setScale(1.15);
 
   st.bolts.push({
     sprite: bolt,
     x: startX,
     startY,
     y: startY,
-    z: 0.96,
-    hasSheet
+    z: 0.96
   });
 }
 
@@ -1008,25 +1084,6 @@ function projectToScreen(scene, normX, normY, z) {
   const screenY = horizonY + (normY + 0.45) * 235 * persp;
   const scale = 0.16 + persp * 1.25;
   return { x: screenX, y: screenY, scale };
-}
-
-function updateCloudsPerspective(scene, dt, speedFactor) {
-  const st = scene.levelState;
-  st.clouds.forEach((cl) => {
-    cl.z += dt * 0.28 * speedFactor;
-    if (cl.z > 1.08) {
-      cl.z = 0.05;
-      cl.lane = Phaser.Math.FloatBetween(-1.45, 1.45);
-      cl.alt = Phaser.Math.FloatBetween(-0.55, 0.55);
-    }
-    if (!cl.sprite) {
-      cl.sprite = scene.add.ellipse(0, 0, 96, 26, 0xffffff, 0.45).setDepth(-8);
-    }
-    const p = projectToScreen(scene, cl.lane, cl.alt, cl.z);
-    cl.sprite.setPosition(p.x, p.y);
-    cl.sprite.setScale(p.scale * cl.scale);
-    cl.sprite.setAlpha(Math.min(0.6, cl.z * 0.7));
-  });
 }
 
 function spawnWindRing(scene) {
@@ -1158,9 +1215,9 @@ function updateObstaclesPerspective(scene, time, dt, speedFactor) {
     ob.sprite.setScale(ob.hasStormCloud ? p.scale * 0.085 : p.scale * 0.95);
 
     const canTakeHit = now - (st.lastHurtAt || -99999) > 1500;
-    if (ob.z >= 0.93 && ob.z <= 1.01 && canTakeHit && (st.phase === 'cruise' || st.phase === 'harpie_fight')) {
+    if (ob.z >= 0.92 && ob.z <= 1.02 && canTakeHit && (st.phase === 'cruise' || st.phase === 'harpie_fight')) {
       const dist = Math.hypot(p.x - st.riderX, p.y - st.riderY);
-      if (dist <= 22) {
+      if (dist <= 28) {
         ob.destroyed = true;
         ob.sprite.destroy();
         st.obstacles.splice(i, 1);
@@ -1211,12 +1268,26 @@ function damageAerialRider(scene, time) {
   });
 
   sfx.hurt();
-  scene.lives = Math.max(0, (scene.lives ?? 3) - 1);
-  if (scene.updateHeartsUI) scene.updateHeartsUI();
 
-  if (scene.lives <= 0) {
+  // Décrémente les vies de façon compatible avec le HUD du moteur
+  const currentLives = typeof scene.lives === 'number' ? scene.lives : 3;
+  const nextLives = Math.max(0, currentLives - 1);
+  scene.lives = nextLives;
+  if (scene.state && typeof scene.state.lives === 'number') {
+    scene.state.lives = nextLives;
+  }
+  if (typeof scene.updateHeartsUI === 'function') {
+    scene.updateHeartsUI();
+  }
+  if (scene.events && typeof scene.events.emit === 'function') {
+    scene.events.emit('livesChanged', nextLives);
+  }
+
+  if (nextLives <= 0) {
     stopLevel4SkyMusic();
-    scene.triggerGameOver('Épuisé dans les cieux.');
+    if (typeof scene.triggerGameOver === 'function') {
+      scene.triggerGameOver('Épuisé dans les cieux.');
+    }
   }
 }
 
@@ -1227,6 +1298,7 @@ function triggerHarpieAmbush(scene) {
   const st = scene.levelState;
   if (st.phase !== 'cruise') return;
   st.phase = 'harpie_intro';
+  updateFlightProgressHUD(scene);
 
   st.obstacles.forEach((o) => {
     if (o && o.sprite && o.sprite.active) o.sprite.destroy();
@@ -1317,15 +1389,10 @@ function spawnHarpieAttack(scene) {
   const st = scene.levelState;
   sfx.playTone(210, 120, 0.16, 'sawtooth', 0.05);
 
-  const hasAtkSheet = scene.textures.exists('attaque_nyxara_sheet');
-  const attackFrame = Phaser.Math.Between(0, 2);
-  const spr = scene.add
-    .sprite(0, 0, hasAtkSheet ? 'attaque_nyxara_sheet' : 'harpie_wave', hasAtkSheet ? attackFrame : undefined)
-    .setDepth(11);
+  const spr = scene.add.sprite(0, 0, 'harpie_wave').setDepth(11);
 
   st.harpieShots.push({
     sprite: spr,
-    hasAtkSheet,
     normX: st.harpieX,
     normY: st.harpieY + 0.05,
     z: st.harpieZ
@@ -1346,12 +1413,12 @@ function updateHarpieProjectiles(scene, time, dt) {
     shot.z += dt * 0.52;
     const p = projectToScreen(scene, shot.normX, shot.normY, shot.z);
     shot.sprite.setPosition(p.x, p.y);
-    shot.sprite.setScale(shot.hasAtkSheet ? p.scale * 0.28 : p.scale * 1.2);
+    shot.sprite.setScale(p.scale * 1.25);
 
     const canTakeHit = now - (st.lastHurtAt || -99999) > 1500;
-    if (shot.z >= 0.93 && shot.z <= 1.01 && canTakeHit && st.phase === 'harpie_fight') {
+    if (shot.z >= 0.92 && shot.z <= 1.02 && canTakeHit && st.phase === 'harpie_fight') {
       const dist = Math.hypot(p.x - st.riderX, p.y - st.riderY);
-      if (dist <= 24) {
+      if (dist <= 30) {
         shot.sprite.destroy();
         st.harpieShots.splice(i, 1);
         damageAerialRider(scene, now);
@@ -1381,7 +1448,7 @@ function updatePlayerBolts(scene, time, dt) {
     const targetY = Phaser.Math.Linear(b.startY, b.startY - 125, travelFactor);
 
     b.sprite.setPosition(targetX, targetY);
-    b.sprite.setScale(b.hasSheet ? Phaser.Math.Linear(0.20, 0.11, travelFactor) : Phaser.Math.Linear(1.0, 0.45, travelFactor));
+    b.sprite.setScale(Phaser.Math.Linear(1.15, 0.55, travelFactor));
 
     let consumed = false;
 
@@ -1433,6 +1500,7 @@ function beginFinalTowerApproach(scene) {
   if (st.phase !== 'harpie_fight') return;
   st.phase = 'final_approach';
   st.finalApproachElapsed = 0;
+  updateFlightProgressHUD(scene);
 
   st.harpieShots.forEach((s) => s.sprite.destroy());
   st.harpieShots = [];
@@ -1460,6 +1528,7 @@ function beginFadeToBlackAndVictory(scene) {
   const st = scene.levelState;
   if (st.phase === 'victory') return;
   st.phase = 'victory';
+  updateFlightProgressHUD(scene);
 
   stopLevel4SkyMusic();
   sfx.victory();

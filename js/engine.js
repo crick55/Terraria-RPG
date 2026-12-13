@@ -1015,7 +1015,6 @@ class BootScene extends Phaser.Scene {
     this.load.image('cine_armes', './images/jeu/level3/cinematique_armes.jpeg');
     this.load.image('arene_bg', './images/jeu/level3/arene_entrainement.jpeg');
 
-    // Si le niveau 4 a déjà enregistré loadLevel4Assets, on les charge dès le démarrage
     if (typeof loadLevel4Assets === 'function') {
       loadLevel4Assets(this);
     }
@@ -2725,9 +2724,13 @@ class LevelPlayScene extends Phaser.Scene {
     }
 
     const nextHint = this.isMobile ? '[Touchez ▶]' : '[Clic / ESPACE / × ▶]';
-    this.dialogueBox = this.add.container(GAME_WIDTH / 2, 146).setScrollFactor(0).setDepth(105).setVisible(false);
+    const initW = 790;
+    const initH = 114;
+    const initCenterY = 128;
 
-    const dBg = makeHDPanel(this, 0, 0, 790, 114, {
+    this.dialogueBox = this.add.container(GAME_WIDTH / 2, initCenterY).setScrollFactor(0).setDepth(105).setVisible(false);
+
+    this.dBg = makeHDPanel(this, 0, 0, initW, initH, {
       topColor: '#191138',
       bottomColor: '#0b071a',
       borderColor: '#9d4edd',
@@ -2736,7 +2739,7 @@ class LevelPlayScene extends Phaser.Scene {
       alpha: 0.97
     });
 
-    const pBg = makeHDPanel(this, -342, 0, 74, 74, {
+    this.pBg = makeHDPanel(this, -342, 0, 74, 74, {
       topColor: '#251c4f',
       bottomColor: '#120d29',
       borderColor: '#72efdd',
@@ -2748,24 +2751,116 @@ class LevelPlayScene extends Phaser.Scene {
     this.dPortrait = fitSpriteHeight(this.add.sprite(-342, 0, 'portraits', 0), PORTRAIT_TARGET_H);
 
     this.dSpeaker = makeSharpText(this, -290, -45, '', {
-      fontSize: '16.5px', fontStyle: 'bold', color: '#72efdd'
+      fontSize: '15px', fontStyle: 'bold', color: '#72efdd'
     });
     this.dText = makeSharpText(this, -290, -21, '', {
-      fontSize: '15px', fontStyle: 'bold', color: '#ffffff',
-      lineSpacing: 4,
+      fontSize: '13.5px', fontStyle: 'bold', color: '#ffffff',
+      lineSpacing: 3,
       wordWrap: { width: 655 }
     });
     this.dNext = makeSharpText(this, 374, 41, nextHint, {
-      fontSize: '13.5px', fontStyle: 'bold', color: '#e0cfff'
+      fontSize: '12px', fontStyle: 'bold', color: '#e0cfff'
     }).setOrigin(1, 0.5);
 
-    dBg.setInteractive().on('pointerup', () => {
+    this.dBg.setInteractive().on('pointerup', () => {
       if (this.isPaused || this.isGameOver) return;
       sfx.init();
       sfx.blip();
       this.advanceDialogue();
     });
-    this.dialogueBox.add([dBg, pBg, this.dPortrait, this.dSpeaker, this.dText, this.dNext]);
+    this.dialogueBox.add([this.dBg, this.pBg, this.dPortrait, this.dSpeaker, this.dText, this.dNext]);
+  }
+
+  layoutDialogueBox(speakerStr, bodyStr) {
+    if (!this.dialogueBox || !this.dBg || !this.dText) return;
+
+    const cleanBody = String(bodyStr || '').trim();
+    const cleanSpeaker = String(speakerStr || '').trim();
+    const sampleLen = Math.max(cleanBody.length, cleanSpeaker.length * 1.4);
+
+    // Largeur dynamique : plus compacte sur une courte réplique, plus large sur un texte long
+    const boxW = Phaser.Math.Clamp(Math.round(250 + sampleLen * 4.8), 380, 760);
+    const hasPortrait = !!(this.dPortrait && this.dPortrait.visible);
+    const padX = 14;
+    const portraitBoxSize = hasPortrait ? 48 : 0;
+    const gapAfterPortrait = hasPortrait ? 12 : 0;
+
+    const textLeft = -boxW / 2 + padX + portraitBoxSize + gapAfterPortrait;
+    const textMaxW = Math.max(160, boxW / 2 - textLeft - padX);
+
+    if (this.dSpeaker) {
+      this.dSpeaker.setFontSize('14px');
+    }
+    this.dText.setFontSize('13px');
+    this.dText.setWordWrapWidth(textMaxW, true);
+
+    // Estimation du nombre de lignes (retours explicites + retours automatiques)
+    const charsPerLine = Math.max(20, Math.floor(textMaxW / 6.8));
+    const lineCount = Math.max(
+      1,
+      cleanBody.split('\n').reduce((acc, part) => {
+        return acc + Math.max(1, Math.ceil(part.length / charsPerLine));
+      }, 0)
+    );
+
+    const lineHeight = 17;
+    const headerH = cleanSpeaker ? 22 : 8;
+    const footerH = (this.dNext && this.dNext.visible) ? 16 : 8;
+    const boxH = Phaser.Math.Clamp(headerH + lineCount * lineHeight + footerH + 14, 62, 134);
+
+    // Position remontée pour dégager la zone de jeu
+    const boxCenterY = 128;
+    this.dialogueBox.setPosition(GAME_WIDTH / 2, boxCenterY);
+
+    const panelKey = `dlg_panel_${boxW}x${boxH}`;
+    createHDPanelTexture(this, panelKey, boxW, boxH, {
+      topColor: '#191138',
+      bottomColor: '#0b071a',
+      borderColor: '#9d4edd',
+      borderWidth: 2.5,
+      radius: 14,
+      alpha: 0.97
+    });
+    this.dBg.setTexture(panelKey);
+    this.dBg.setPosition(0, 0);
+
+    if (this.pBg) {
+      this.pBg.setVisible(hasPortrait);
+      if (hasPortrait) {
+        const pKey = `dlg_pbg_${portraitBoxSize}`;
+        createHDPanelTexture(this, pKey, portraitBoxSize, portraitBoxSize, {
+          topColor: '#251c4f',
+          bottomColor: '#120d29',
+          borderColor: '#72efdd',
+          borderWidth: 2,
+          radius: 10,
+          gloss: false
+        });
+        this.pBg.setTexture(pKey);
+        this.pBg.setPosition(-boxW / 2 + padX + portraitBoxSize / 2, 0);
+      }
+    }
+
+    if (this.dPortrait && hasPortrait) {
+      this.dPortrait.setPosition(-boxW / 2 + padX + portraitBoxSize / 2, 0);
+      if (this.dPortrait.height > 0) {
+        const targetP = Math.min(PORTRAIT_TARGET_H * 0.72, portraitBoxSize - 6);
+        this.dPortrait.setScale(targetP / this.dPortrait.height);
+      }
+    }
+
+    const topLocalY = -boxH / 2;
+
+    if (this.dSpeaker) {
+      this.dSpeaker.setPosition(textLeft, topLocalY + 9);
+    }
+
+    this.dText.setPosition(textLeft, topLocalY + (cleanSpeaker ? 27 : 12));
+
+    if (this.dNext) {
+      this.dNext.setFontSize('11px');
+      this.dNext.setPosition(boxW / 2 - 12, boxH / 2 - 10);
+    }
   }
 
   setProgressBarVisible(visible) {
@@ -2977,12 +3072,17 @@ class LevelPlayScene extends Phaser.Scene {
 
   applyDialoguePortrait(speaker, portraitFrame, portraitKey) {
     if (!this.dPortrait) return;
+    const s = (speaker || '').toLowerCase();
+    if (s.includes('nyxara') && this.textures.exists('l4_nyxara_portrait') && this.textures.get('l4_nyxara_portrait').key !== '__MISSING') {
+      this.dPortrait.setTexture('l4_nyxara_portrait');
+      fitSpriteHeight(this.dPortrait, PORTRAIT_TARGET_H);
+      return;
+    }
     if (portraitKey && this.textures.exists(portraitKey) && this.textures.get(portraitKey).key !== '__MISSING') {
       this.dPortrait.setTexture(portraitKey);
       fitSpriteHeight(this.dPortrait, PORTRAIT_TARGET_H);
       return;
     }
-    const s = (speaker || '').toLowerCase();
     if ((s.includes('grand ma') || s.includes('grand_ma')) && this.textures.exists('grand_maitre')) {
       this.dPortrait.setTexture('grand_maitre');
       fitSpriteHeight(this.dPortrait, PORTRAIT_TARGET_H);
@@ -3014,6 +3114,7 @@ class LevelPlayScene extends Phaser.Scene {
     this.dText.setText(text);
     this.applyDialoguePortrait(speaker, portraitFrame, portraitKey);
     this.dNext.setVisible(false);
+    this.layoutDialogueBox(speaker, text);
     this.dialogueBox.setVisible(true);
 
     this.banterTimer = this.time.delayedCall(duration, () => {
@@ -3088,7 +3189,7 @@ class LevelPlayScene extends Phaser.Scene {
 
       if (this.dialogueActive) {
         const hitAction = this.actionButtons.some(b => b.circle.visible && Phaser.Math.Distance.Between(pointer.x, pointer.y, b.x, b.y) <= b.hitR);
-        const hitBox = Math.abs(pointer.x - GAME_WIDTH / 2) < 400 && Math.abs(pointer.y - 146) < 62;
+        const hitBox = Math.abs(pointer.x - GAME_WIDTH / 2) < 400 && Math.abs(pointer.y - 128) < 70;
         if (hitAction || hitBox) {
           sfx.blip();
           this.advanceDialogue();
@@ -3372,7 +3473,6 @@ class LevelPlayScene extends Phaser.Scene {
     if (typeof this.levelConfig.onDialogueStart === 'function') {
       this.levelConfig.onDialogueStart(this);
     }
-    this.dialogueBox.setVisible(true);
     this.advanceDialogue();
   }
 
@@ -3380,6 +3480,10 @@ class LevelPlayScene extends Phaser.Scene {
     if (this.dialogueQueue.length === 0) {
       this.dialogueActive = false;
       this.dialogueBox.setVisible(false);
+      if (this.levelState) {
+        this.levelState.dialogueEndedAt = this.time ? this.time.now : performance.now();
+        this.levelState.prevFirePad = true;
+      }
       if (this.onDialogueComplete) {
         const cb = this.onDialogueComplete;
         this.onDialogueComplete = null;
@@ -3388,9 +3492,13 @@ class LevelPlayScene extends Phaser.Scene {
       return;
     }
     const current = this.dialogueQueue.shift();
-    this.dSpeaker.setText(current.speaker).setColor(current.color || '#72efdd');
-    this.dText.setText(current.text);
-    this.applyDialoguePortrait(current.speaker, current.portraitFrame, current.portraitKey);
+    const speaker = current.speaker || '';
+    const text = current.text || '';
+    this.dSpeaker.setText(speaker).setColor(current.color || '#72efdd');
+    this.dText.setText(text);
+    this.applyDialoguePortrait(speaker, current.portraitFrame, current.portraitKey);
+    this.layoutDialogueBox(speaker, text);
+    this.dialogueBox.setVisible(true);
   }
 
   update(time, delta) {

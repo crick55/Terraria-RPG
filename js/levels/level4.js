@@ -22,7 +22,7 @@ registerLevel({
 
   intro: {
     header: 'NIVEAU 4 : LES CIEUX DU BOIS BRISÉ',
-    text: "Le Grand Maître vous confie trois majestueux rapaces : Artax, Condor et Azzuria.\nSurvole les nuages en vue arrière, esquive les nuages menaçants et bourrasques, prends les cercles d'or et affronte Nyxara !",
+    text: "Le Grand Maître vous confie trois majestueux rapaces : Artax, Condor et Azzuria.\nSurvole les nuages en vue arrière, esquive ou détruis les nuages menaçants, prends les cercles d'or et affronte Nyxara !",
     enterLabel: '▶ PRENDRE SON ENVOL'
   },
 
@@ -83,7 +83,6 @@ registerLevel({
     st.skyGfx = scene.add.graphics().setDepth(-20);
     st.skyBgSprite = null;
 
-    // Fond fixe sans défilement pour éviter toute bande noire
     if (scene.textures.exists('l4_raw_fondnuage') && scene.textures.get('l4_raw_fondnuage').key !== '__MISSING') {
       st.skyBgSprite = scene.add
         .image(w / 2, h / 2, 'l4_raw_fondnuage')
@@ -96,12 +95,12 @@ registerLevel({
 
     st.selectedRider = null;
     st.riderChosen = false;
-    st.phase = 'select'; // 'select' | 'cruise' | 'harpie_intro' | 'harpie_fight' | 'final_approach' | 'victory'
-    st.flightTimeSec = 0; // 0 à 90s avant l'embuscade de Nyxara
+    st.phase = 'select';
+    st.flightTimeSec = 0;
     st.heart30Spawned = false;
     st.heart60Spawned = false;
     st.finalApproachElapsed = 0;
-    st.finalApproachDuration = 10; // 10s d'approche finale vers la Tour Nuage
+    st.finalApproachDuration = 10;
 
     st.boostUntil = 0;
     st.hurtCooldownUntil = 0;
@@ -126,14 +125,12 @@ registerLevel({
 
     st.clouds = [];
     st.obstacles = [];
-    st.gusts = [];
     st.rings = [];
     st.hearts = [];
     st.bolts = [];
     st.harpieShots = [];
 
     st.spawnCooldown = 2600;
-    st.gustCooldown = 5200;
     st.ringCooldown = 3600;
     st.lastShotTime = 0;
 
@@ -232,19 +229,12 @@ registerLevel({
         st.spawnCooldown = Phaser.Math.Between(3800, 5200);
       }
 
-      st.gustCooldown -= delta * speedFactor;
-      if (st.gustCooldown <= 0) {
-        spawnWindGust(scene);
-        st.gustCooldown = Phaser.Math.Between(4800, 6800);
-      }
-
       st.ringCooldown -= delta * speedFactor;
       if (st.ringCooldown <= 0) {
         spawnWindRing(scene);
         st.ringCooldown = Phaser.Math.Between(3600, 5000);
       }
 
-      // À 90s (1min30), la Tour Nuage est à sa taille plateau et Nyxara défend son territoire
       if (st.flightTimeSec >= 90) {
         triggerHarpieAmbush(scene);
       }
@@ -260,7 +250,6 @@ registerLevel({
     }
 
     updateCloudsPerspective(scene, dt, speedFactor);
-    updateWindGusts(scene, time, dt, speedFactor);
     updateRingsPerspective(scene, time, dt, speedFactor);
     updateHeartsPerspective(scene, dt, speedFactor);
     updateObstaclesPerspective(scene, time, dt, speedFactor);
@@ -289,7 +278,7 @@ function hideLevel4BasePlayer(scene) {
 }
 
 // =========================================================
-// CHARGEMENT & DÉCOUPAGE DES SPRITES (./images/jeu/level4/)
+// CHARGEMENT & DÉCOUPAGE PROPRE DES SPRITES (SANS BAVURE)
 // =========================================================
 function loadLevel4Assets(scene) {
   const base = './images/jeu/level4/';
@@ -315,40 +304,46 @@ function loadLevel4Assets(scene) {
   });
 }
 
-function addHorizontalFramesToTexture(scene, rawKey, targetKey, frameCount) {
+function addHorizontalFramesToTexture(scene, rawKey, targetKey, frameCount, marginPx = 3) {
   if (scene.textures.exists(targetKey) || !scene.textures.exists(rawKey)) return;
   const srcTex = scene.textures.get(rawKey);
   if (!srcTex || srcTex.key === '__MISSING') return;
   const img = srcTex.getSourceImage();
   if (!img || !img.width || !img.height) return;
 
-  const fw = Math.max(1, Math.floor(img.width / frameCount));
+  const slotW = img.width / frameCount;
   const fh = img.height;
 
   const c = document.createElement('canvas');
   c.width = img.width;
   c.height = img.height;
   const ctx = c.getContext('2d');
+  ctx.clearRect(0, 0, c.width, c.height);
   ctx.drawImage(img, 0, 0);
 
   const tex = scene.textures.addCanvas(targetKey, c);
   for (let i = 0; i < frameCount; i++) {
-    tex.add(i, 0, i * fw, 0, fw, fh);
+    const rawLeft = i * slotW;
+    const rawRight = (i + 1) * slotW;
+    const fx = Math.max(0, Math.ceil(rawLeft + marginPx));
+    const rightBound = Math.min(img.width, Math.floor(rawRight - marginPx));
+    const fw = Math.max(1, rightBound - fx);
+    tex.add(i, 0, fx, 0, fw, fh);
   }
 }
 
 function sliceLevel4SpriteSheets(scene) {
-  addHorizontalFramesToTexture(scene, 'l4_raw_condortimio', 'duo_timio_sheet', 4);
-  addHorizontalFramesToTexture(scene, 'l4_raw_artaxceles', 'duo_celes_sheet', 4);
-  addHorizontalFramesToTexture(scene, 'l4_raw_azzuriagalathea', 'duo_galathea_sheet', 4);
-  addHorizontalFramesToTexture(scene, 'l4_raw_nyxaraface', 'nyxara_face_sheet', 4);
-  addHorizontalFramesToTexture(scene, 'l4_raw_nyxarados', 'nyxara_dos_sheet', 4);
-  addHorizontalFramesToTexture(scene, 'l4_raw_attaquegriffon', 'attaque_griffon_sheet', 4);
-  addHorizontalFramesToTexture(scene, 'l4_raw_attaquenyxara', 'attaque_nyxara_sheet', 4);
+  addHorizontalFramesToTexture(scene, 'l4_raw_condortimio', 'duo_timio_sheet', 4, 4);
+  addHorizontalFramesToTexture(scene, 'l4_raw_artaxceles', 'duo_celes_sheet', 4, 4);
+  addHorizontalFramesToTexture(scene, 'l4_raw_azzuriagalathea', 'duo_galathea_sheet', 4, 4);
+  addHorizontalFramesToTexture(scene, 'l4_raw_nyxaraface', 'nyxara_face_sheet', 4, 3);
+  addHorizontalFramesToTexture(scene, 'l4_raw_nyxarados', 'nyxara_dos_sheet', 4, 3);
+  addHorizontalFramesToTexture(scene, 'l4_raw_attaquegriffon', 'attaque_griffon_sheet', 4, 3);
+  addHorizontalFramesToTexture(scene, 'l4_raw_attaquenyxara', 'attaque_nyxara_sheet', 4, 3);
 }
 
 // =========================================================
-// TEXTURES DE SECOURS
+// TEXTURES DE SECOURS & CŒUR STYLE NIVEAUX PRÉCÉDENTS
 // =========================================================
 function buildLevel4FallbackTextures(scene) {
   const makeCanvasTex = (key, w, h, drawFn) => {
@@ -385,13 +380,40 @@ function buildLevel4FallbackTextures(scene) {
     ctx.fillRect(8, 8, 8, 8);
   });
 
-  makeCanvasTex('l4_heart_fallback', 24, 24, (ctx) => {
-    ctx.fillStyle = '#ff1654';
-    ctx.fillRect(4, 6, 6, 6);
-    ctx.fillRect(14, 6, 6, 6);
-    ctx.fillRect(4, 10, 16, 6);
-    ctx.fillRect(7, 16, 10, 4);
-    ctx.fillRect(10, 20, 4, 2);
+  // Cœur pixel art net, propre et fidèle au style des niveaux précédents
+  makeCanvasTex('l4_heart_classic', 18, 16, (ctx) => {
+    const px = (x, y, col) => {
+      ctx.fillStyle = col;
+      ctx.fillRect(x, y, 2, 2);
+    };
+    // Contour sombre
+    [2, 4, 12, 14].forEach((x) => px(x, 0, '#2b0614'));
+    [0, 6, 8, 10, 16].forEach((x) => px(x, 2, '#2b0614'));
+    [0, 16].forEach((x) => {
+      px(x, 4, '#2b0614');
+      px(x, 6, '#2b0614');
+    });
+    px(2, 8, '#2b0614');
+    px(14, 8, '#2b0614');
+    px(4, 10, '#2b0614');
+    px(12, 10, '#2b0614');
+    px(6, 12, '#2b0614');
+    px(10, 12, '#2b0614');
+    px(8, 14, '#2b0614');
+
+    // Rouge principal
+    for (let y = 2; y <= 12; y += 2) {
+      for (let x = 2; x <= 14; x += 2) {
+        if (y === 2 && (x === 6 || x === 8 || x === 10)) continue;
+        if (y === 10 && (x === 2 || x === 14)) continue;
+        if (y === 12 && (x <= 4 || x >= 12)) continue;
+        px(x, y, '#ff2a55');
+      }
+    }
+
+    // Reflet clair en haut à gauche
+    px(4, 2, '#ff8fa3');
+    px(4, 4, '#ff8fa3');
   });
 
   makeCanvasTex('l4_griffon_marker', 18, 14, (ctx) => {
@@ -401,14 +423,6 @@ function buildLevel4FallbackTextures(scene) {
     ctx.fillStyle = '#72efdd';
     ctx.fillRect(6, 2, 6, 10);
   });
-}
-
-function getHeartTextureKey(scene) {
-  const candidates = ['heart', 'coeur', 'hud_heart', 'life_heart'];
-  for (let i = 0; i < candidates.length; i++) {
-    if (scene.textures.exists(candidates[i])) return candidates[i];
-  }
-  return 'l4_heart_fallback';
 }
 
 // =========================================================
@@ -441,7 +455,6 @@ function renderFixedSkyAndTower(scene, time) {
   const isFight = st.phase === 'harpie_fight';
 
   if (st.skyBgSprite && st.skyBgSprite.active) {
-    // Position strictement fixe pour éviter toute bande noire
     st.skyBgSprite.setPosition(w / 2, h / 2);
     st.skyBgSprite.setDisplaySize(w + 8, h + 8);
     st.skyBgSprite.setTint(isFight ? 0x9b87f5 : 0xffffff);
@@ -459,19 +472,16 @@ function renderFixedSkyAndTower(scene, time) {
   }
 
   if (st.towerContainer) {
-    // 1) Apparition à 60s -> grossit jusqu'à 90s (taille plateau)
     if (st.phase === 'cruise' && st.flightTimeSec >= 60) {
       const growRatio = Phaser.Math.Clamp((st.flightTimeSec - 60) / 30, 0, 1);
       st.towerContainer.setVisible(true);
       st.towerContainer.setScale(0.08 + growRatio * 0.42);
       st.towerContainer.setPosition(w / 2, 150 + growRatio * 26);
     } else if (st.phase === 'harpie_intro' || st.phase === 'harpie_fight') {
-      // Taille fixe pendant le duel contre Nyxara
       st.towerContainer.setVisible(true);
       st.towerContainer.setScale(0.50);
       st.towerContainer.setPosition(w / 2, 176);
     } else if (st.phase === 'final_approach') {
-      // 2) Après la défaite de Nyxara : grossit de nouveau pendant 10 secondes
       const finalRatio = Phaser.Math.Clamp(st.finalApproachElapsed / st.finalApproachDuration, 0, 1);
       st.towerContainer.setVisible(true);
       st.towerContainer.setScale(0.50 + finalRatio * 0.85);
@@ -520,7 +530,6 @@ function buildFlightProgressHUD(scene) {
     .setScrollFactor(0)
     .setDepth(92);
 
-  // Petite Tour Nuage à droite de la barre (atteinte à 100%)
   if (scene.textures.exists('l4_raw_tournuage') && scene.textures.get('l4_raw_tournuage').key !== '__MISSING') {
     st.progTowerIcon = scene.add.sprite(trackRight + 10, trackY - 1, 'l4_raw_tournuage')
       .setDisplaySize(16, 20)
@@ -532,7 +541,6 @@ function buildFlightProgressHUD(scene) {
       .setDepth(93);
   }
 
-  // Petit griffon qui avance sur la barre jusqu'à la Tour Nuage
   st.progGriffonIcon = scene.add.sprite(trackLeft, trackY - 1, 'l4_griffon_marker')
     .setDisplaySize(18, 14)
     .setScrollFactor(0)
@@ -893,7 +901,7 @@ function startAerialFlightWithDuo(scene, choice) {
 
   if (scene.objectiveText) {
     scene.objectiveText.setText(
-      `Envol avec ${choice.name} ! Esquive nuages et bourrasques, prends les cercles d'or jusqu'à Nyxara !`
+      `Envol avec ${choice.name} ! Esquive ou détruis les nuages, prends les cercles d'or jusqu'à Nyxara !`
     );
   }
 }
@@ -980,16 +988,19 @@ function fireAerialAttack(scene) {
   st.lastShotTime = now;
 
   sfx.throwShoe();
+  const startX = st.riderX;
+  const startY = st.riderY - 22;
   const hasSheet = scene.textures.exists('attaque_griffon_sheet');
   const texKey = hasSheet ? 'attaque_griffon_sheet' : 'sky_player_bolt';
-  const bolt = scene.add.sprite(st.riderX, st.riderY - 18, texKey, hasSheet ? 0 : undefined).setDepth(14);
-  if (hasSheet) bolt.setScale(0.24);
+  const bolt = scene.add.sprite(startX, startY, texKey, hasSheet ? 0 : undefined).setDepth(14);
+  if (hasSheet) bolt.setScale(0.20);
 
   st.bolts.push({
     sprite: bolt,
-    x: st.riderX,
-    y: st.riderY - 18,
-    z: 0.95,
+    x: startX,
+    startY,
+    y: startY,
+    z: 0.96,
     hasSheet
   });
 }
@@ -1024,70 +1035,6 @@ function updateCloudsPerspective(scene, dt, speedFactor) {
     cl.sprite.setScale(p.scale * cl.scale);
     cl.sprite.setAlpha(Math.min(0.6, cl.z * 0.7));
   });
-}
-
-function spawnWindGust(scene) {
-  const st = scene.levelState;
-  const fromLeft = Math.random() < 0.5;
-  const yPos = Phaser.Math.FloatBetween(215, 385);
-  const gfx = scene.add.graphics().setDepth(10);
-
-  gfx.lineStyle(3, 0xe0fbfc, 0.85);
-  gfx.beginPath();
-  gfx.moveTo(-42, 0);
-  gfx.lineTo(28, 0);
-  gfx.strokePath();
-
-  gfx.lineStyle(2, 0x98c1d9, 0.75);
-  gfx.beginPath();
-  gfx.moveTo(-26, -9);
-  gfx.lineTo(18, -9);
-  gfx.moveTo(-34, 9);
-  gfx.lineTo(12, 9);
-  gfx.strokePath();
-
-  const startX = fromLeft ? -55 : scene.worldWidth + 55;
-  gfx.setPosition(startX, yPos);
-
-  st.gusts.push({
-    gfx,
-    x: startX,
-    y: yPos,
-    vx: (fromLeft ? 1 : -1) * Phaser.Math.FloatBetween(240, 310),
-    phase: Phaser.Math.FloatBetween(0, Math.PI * 2)
-  });
-}
-
-function updateWindGusts(scene, time, dt, speedFactor) {
-  const st = scene.levelState;
-  const now = time || scene.time.now;
-  st.hurtCooldownUntil = st.hurtCooldownUntil || 0;
-  scene.invulnerableUntil = scene.invulnerableUntil || 0;
-
-  for (let i = st.gusts.length - 1; i >= 0; i--) {
-    const g = st.gusts[i];
-    g.x += g.vx * dt * speedFactor;
-    g.phase += dt * 9;
-    const drawY = g.y + Math.sin(g.phase) * 8;
-    g.gfx.setPosition(g.x, drawY);
-    g.gfx.setScale(g.vx >= 0 ? 1 : -1, 1);
-
-    const canTakeHit = now >= st.hurtCooldownUntil && now >= scene.invulnerableUntil;
-    if (canTakeHit && (st.phase === 'cruise' || st.phase === 'harpie_fight')) {
-      const dist = Math.hypot(g.x - st.riderX, drawY - st.riderY);
-      if (dist <= 36) {
-        g.gfx.destroy();
-        st.gusts.splice(i, 1);
-        damageAerialRider(scene, now, "Dévié par une bourrasque de vent !");
-        continue;
-      }
-    }
-
-    if (g.x < -90 || g.x > scene.worldWidth + 90) {
-      g.gfx.destroy();
-      st.gusts.splice(i, 1);
-    }
-  }
 }
 
 function spawnWindRing(scene) {
@@ -1144,8 +1091,7 @@ function updateRingsPerspective(scene, time, dt, speedFactor) {
 
 function spawnFloatingHeart(scene, fixedNormX = null) {
   const st = scene.levelState;
-  const texKey = getHeartTextureKey(scene);
-  const sprite = scene.add.sprite(0, 0, texKey).setDepth(10);
+  const sprite = scene.add.sprite(0, 0, 'l4_heart_classic').setDepth(10);
   st.hearts.push({
     sprite,
     normX: fixedNormX !== null ? fixedNormX : Phaser.Math.FloatBetween(-0.65, 0.65),
@@ -1163,7 +1109,7 @@ function updateHeartsPerspective(scene, dt, speedFactor) {
     hrt.bob += dt * 5;
     const p = projectToScreen(scene, hrt.normX, hrt.normY + Math.sin(hrt.bob) * 0.03, hrt.z);
     hrt.sprite.setPosition(p.x, p.y);
-    hrt.sprite.setScale(Math.max(0.25, p.scale * 1.15));
+    hrt.sprite.setScale(Math.max(0.35, p.scale * 1.45));
 
     if (hrt.z >= 0.88 && hrt.z <= 1.04) {
       const dist = Math.hypot(p.x - st.riderX, p.y - st.riderY);
@@ -1226,9 +1172,9 @@ function updateObstaclesPerspective(scene, time, dt, speedFactor) {
     ob.sprite.setScale(ob.hasStormCloud ? p.scale * 0.085 : p.scale * 0.95);
 
     const canTakeHit = now >= st.hurtCooldownUntil && now >= scene.invulnerableUntil;
-    if (ob.z >= 0.90 && ob.z <= 1.02 && canTakeHit && (st.phase === 'cruise' || st.phase === 'harpie_fight')) {
+    if (ob.z >= 0.91 && ob.z <= 1.01 && canTakeHit && (st.phase === 'cruise' || st.phase === 'harpie_fight')) {
       const dist = Math.hypot(p.x - st.riderX, p.y - st.riderY);
-      if (dist <= 34) {
+      if (dist <= 26) {
         ob.destroyed = true;
         ob.sprite.destroy();
         st.obstacles.splice(i, 1);
@@ -1270,7 +1216,7 @@ function damageAerialRider(scene, time, reasonText) {
 
   if (now < st.hurtCooldownUntil || now < scene.invulnerableUntil) return;
 
-  const invulnDuration = 1400;
+  const invulnDuration = 1800;
   st.hurtCooldownUntil = now + invulnDuration;
   scene.invulnerableUntil = now + invulnDuration;
 
@@ -1431,15 +1377,20 @@ function updateHarpieProjectiles(scene, time, dt) {
 
   for (let i = st.harpieShots.length - 1; i >= 0; i--) {
     const shot = st.harpieShots[i];
+    if (!shot || !shot.sprite || !shot.sprite.active) {
+      st.harpieShots.splice(i, 1);
+      continue;
+    }
+
     shot.z += dt * 0.52;
     const p = projectToScreen(scene, shot.normX, shot.normY, shot.z);
     shot.sprite.setPosition(p.x, p.y);
     shot.sprite.setScale(shot.hasAtkSheet ? p.scale * 0.28 : p.scale * 1.2);
 
     const canTakeHit = now >= st.hurtCooldownUntil && now >= scene.invulnerableUntil;
-    if (shot.z >= 0.90 && shot.z <= 1.02 && canTakeHit && st.phase === 'harpie_fight') {
+    if (shot.z >= 0.91 && shot.z <= 1.01 && canTakeHit && st.phase === 'harpie_fight') {
       const dist = Math.hypot(p.x - st.riderX, p.y - st.riderY);
-      if (dist <= 38) {
+      if (dist <= 28) {
         shot.sprite.destroy();
         st.harpieShots.splice(i, 1);
         damageAerialRider(scene, now, "Touché par l'attaque de Nyxara !");
@@ -1463,23 +1414,22 @@ function updatePlayerBolts(scene, time, dt) {
       continue;
     }
 
-    b.z -= dt * 1.35;
-    const persp = Math.pow(Math.max(0.1, b.z), 1.2);
-    // Tir droit devant sur l'axe horizontal du joueur, vers l'avant dans le ciel
+    b.z -= dt * 1.45;
+    const travelFactor = Phaser.Math.Clamp((0.96 - b.z) / 0.82, 0, 1);
     const targetX = b.x;
-    const targetY = Phaser.Math.Linear(165, b.y, 1 - persp);
+    const targetY = Phaser.Math.Linear(b.startY, b.startY - 125, travelFactor);
 
     b.sprite.setPosition(targetX, targetY);
-    b.sprite.setScale(b.hasSheet ? 0.09 + persp * 0.15 : 0.35 + persp * 0.75);
+    b.sprite.setScale(b.hasSheet ? Phaser.Math.Linear(0.20, 0.11, travelFactor) : Phaser.Math.Linear(1.0, 0.45, travelFactor));
 
     let consumed = false;
 
     for (let j = st.obstacles.length - 1; j >= 0; j--) {
       const ob = st.obstacles[j];
       if (!ob || ob.destroyed || !ob.sprite || !ob.sprite.active) continue;
-      if (Math.abs(ob.z - b.z) < 0.12) {
+      if (Math.abs(ob.z - b.z) < 0.14) {
         const dist = Math.hypot(ob.sprite.x - targetX, ob.sprite.y - targetY);
-        if (dist <= 38) {
+        if (dist <= 40) {
           ob.destroyed = true;
           sfx.blip();
           ob.sprite.destroy();
@@ -1491,9 +1441,9 @@ function updatePlayerBolts(scene, time, dt) {
     }
 
     if (!consumed && st.phase === 'harpie_fight' && st.harpie && st.harpie.active) {
-      if (Math.abs(st.harpieZ - b.z) < 0.14) {
+      if (Math.abs(st.harpieZ - b.z) < 0.16) {
         const dist = Math.hypot(st.harpie.x - targetX, st.harpie.y - targetY);
-        if (dist <= 52) {
+        if (dist <= 54) {
           consumed = true;
           if (st.harpieBackExposed) {
             st.harpieHp = Math.max(0, st.harpieHp - 1);
@@ -1510,7 +1460,7 @@ function updatePlayerBolts(scene, time, dt) {
       }
     }
 
-    if (consumed || b.z <= 0.14) {
+    if (consumed || travelFactor >= 1 || b.z <= 0.14) {
       b.sprite.destroy();
       st.bolts.splice(i, 1);
     }

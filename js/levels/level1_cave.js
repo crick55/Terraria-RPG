@@ -14,7 +14,7 @@ registerLevel({
   checkpoint: { x: 80, y: FLOOR_Y - 60 },
   initialHero: 'timio',
   initialPortrait: 0,
-  hudTitle: 'TIMIO — Ch.1 Niv.1',
+  hudTitle: 'TIMIO',
   initialObjective: 'Saute et traverse le lac',
   showActionOnStart: false,
   hasDarkness: (scene) => scene.currentAct === 1,
@@ -801,7 +801,7 @@ registerLevel({
 
         scene.setActionButtonVisible(true);
         scene.heroPortrait.setFrame(2);
-        scene.heroNameText.setText('CÉLÈS — Ch.1 Niv.1').setColor('#ff9ebb');
+        scene.heroNameText.setText('CÉLÈS').setColor('#ff9ebb');
         scene.objectiveText.setText(`Cette bestiole te suit ! ${actionKeyLabel} : Flash`);
 
         const brutus = scene.levelState.brutus;
@@ -840,7 +840,7 @@ registerLevel({
 
         scene.setActionButtonVisible(true);
         scene.heroPortrait.setFrame(1);
-        scene.heroNameText.setText('GALATHEA — Ch.1 Niv.1').setColor('#72efdd');
+        scene.heroNameText.setText('GALATHEA').setColor('#72efdd');
         scene.objectiveText.setText(`Grimpe sur les hauteurs et actionne les leviers des ponts (${actionKeyLabel}) !`);
 
         const brutus = scene.levelState.brutus;

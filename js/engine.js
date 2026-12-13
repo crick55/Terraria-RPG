@@ -1502,12 +1502,13 @@ class MenuScene extends Phaser.Scene {
       radius: 13
     });
 
-    makeHDPanel(this, cx, 266, 740, 210, {
+   // 1. Grand cadre conteneur (plus aéré en bas et semi-transparent)
+    makeHDPanel(this, cx, 272, 740, 224, {
       topColor: '#160f30',
       bottomColor: '#0b071a',
       borderColor: '#9d4edd',
       radius: 14,
-      alpha: 0.90
+      alpha: 0.62
     });
 
     const launchResumeLevel = () => {
@@ -1536,7 +1537,7 @@ class MenuScene extends Phaser.Scene {
           bottomColor: '#160e2e',
           borderColor: '#c4b0ff',
           radius: 10,
-          alpha: 0.96
+          alpha: 0.72
         }).setInteractive({ useHandCursor: true });
         lvlBtn.hdRadius = 10;
 

@@ -21,6 +21,8 @@ registerLevel({
   cameraZoom: 1,
   spawn: { x: 427, y: 350 },
   victoryBgKey: 'l4_raw_fondnuage',
+  progressLabel: 'CAP',
+  progressIcons: { start: 'l4_prog_griffon', end: 'l4_prog_tower' },
 
   intro: {
     header: 'NIVEAU 4 : LES CIEUX DU BOIS BRISÉ',
@@ -120,7 +122,7 @@ registerLevel({
     st.riderX = w / 2;
     st.riderY = 340;
 
-    st.shadowEllipse = scene.add.ellipse(st.riderX, 438, 84, 18, 0x09131c, 0.35).setDepth(6);
+    st.shadowEllipse = scene.add.ellipse(st.riderX, 438, 84, 18, 0x09131c, 0).setDepth(6).setVisible(false);
     const initialMountKey = scene.textures.exists('duo_timio_sheet') ? 'duo_timio_sheet' : 'sky_player_bolt';
     st.mountSprite = scene.add.sprite(st.riderX, st.riderY, initialMountKey, 0).setDepth(12);
 
@@ -153,7 +155,7 @@ registerLevel({
     st.harpieHitFlashUntil = 0;
     st.harpieAttackCount = 0;
 
-    buildFlightProgressHUD(scene);
+    buildLevel4ProgressIcons(scene);
 
     scene.events.once('shutdown', () => stopLevel4SkyMusic());
     scene.events.once('destroy', () => stopLevel4SkyMusic());
@@ -331,50 +333,97 @@ function buildNyxaraFacePortrait(scene) {
     data = null;
   }
 
-  let minX = 0;
-  let maxX = w;
+  let x0 = 0;
+  let x1 = Math.max(0, Math.floor(w / 4) - 1);
+  let cropX = 0;
+  let cropY = Math.round(h * 0.03);
+  let size = Math.max(8, Math.min(x1 - x0 + 1, Math.round(h * 0.34)));
+
   if (data) {
-    const colHasPixel = new Array(w).fill(false);
+    const minIsland = Math.max(4, Math.round(w * 0.03));
+    const colHas = new Array(w).fill(false);
     for (let x = 0; x < w; x++) {
       for (let y = 0; y < h; y++) {
         if (data[(y * w + x) * 4 + 3] > 12) {
-          colHasPixel[x] = true;
+          colHas[x] = true;
           break;
         }
       }
     }
+
+    const islands = [];
     let inIsland = false;
     let startX = 0;
     for (let x = 0; x < w; x++) {
-      if (colHasPixel[x] && !inIsland) {
+      if (colHas[x] && !inIsland) {
         inIsland = true;
         startX = x;
-      } else if (!colHasPixel[x] && inIsland) {
+      } else if (!colHas[x] && inIsland) {
         inIsland = false;
-        if (x - startX >= 4) {
-          minX = startX;
-          maxX = x - 1;
+        if (x - startX >= minIsland) islands.push([startX, x - 1]);
+      }
+    }
+    if (inIsland && w - startX >= minIsland) islands.push([startX, w - 1]);
+
+    if (islands.length >= 4) {
+      x0 = islands[0][0];
+      x1 = islands[0][1];
+    }
+
+    let top = -1;
+    let bottom = -1;
+    for (let y = 0; y < h && top < 0; y++) {
+      for (let x = x0; x <= x1; x++) {
+        if (data[(y * w + x) * 4 + 3] > 12) {
+          top = y;
           break;
         }
       }
     }
-    if (inIsland && w - startX >= 4) {
-      minX = startX;
-      maxX = w - 1;
+    for (let y = h - 1; y >= 0 && bottom < 0; y--) {
+      for (let x = x0; x <= x1; x++) {
+        if (data[(y * w + x) * 4 + 3] > 12) {
+          bottom = y;
+          break;
+        }
+      }
+    }
+
+    if (top >= 0 && bottom > top) {
+      size = Math.max(8, Math.min(x1 - x0 + 1, Math.round((bottom - top + 1) * 0.32)));
+
+      let sumX = 0;
+      let count = 0;
+      for (let y = top; y < Math.min(h, top + size); y++) {
+        for (let x = x0; x <= x1; x++) {
+          if (data[(y * w + x) * 4 + 3] > 12) {
+            sumX += x;
+            count++;
+          }
+        }
+      }
+      const centerX = count > 0 ? sumX / count : (x0 + x1) / 2;
+      cropX = Math.round(centerX - size / 2);
+      cropX = Math.max(x0, Math.min(cropX, x1 - size + 1));
+      cropY = Math.max(0, top - Math.round(size * 0.04));
     }
   }
-
-  const sliceW = Math.max(1, maxX - minX + 1);
-  const headCropSize = Math.min(sliceW, Math.round(h * 0.34));
-  const cropX = minX + Math.round((sliceW - headCropSize) * 0.5);
-  const cropY = Math.round(h * 0.03);
 
   const outC = document.createElement('canvas');
   outC.width = 96;
   outC.height = 96;
   const outCtx = outC.getContext('2d');
   outCtx.imageSmoothingEnabled = true;
-  outCtx.drawImage(img, cropX, cropY, headCropSize, headCropSize, 0, 0, 96, 96);
+  outCtx.drawImage(img, cropX, cropY, size, size, 0, 0, 96, 96);
+
+  try {
+    const px = outCtx.getImageData(0, 0, 96, 96).data;
+    let visible = 0;
+    for (let i = 3; i < px.length; i += 4) {
+      if (px[i] > 12) visible++;
+    }
+    if (visible < 96 * 96 * 0.05) return;
+  } catch (e) {}
 
   scene.textures.addCanvas('l4_nyxara_portrait', outC);
 }
@@ -391,6 +440,7 @@ function loadLevel4Assets(scene) {
     ['l4_raw_condortimio', 'condortimio.png'],
     ['l4_raw_nyxaraface', 'nyxaraface.png'],
     ['l4_raw_nyxarados', 'nyxarados.png'],
+    ['l4_nyxara_portrait', 'nyxara_portrait.jpeg'],
     ['l4_raw_fondnuage', 'fondnuage.jpeg'],
     ['l4_raw_tournuage', 'tournuage.png'],
     ['l4_raw_nuagemenacant', 'nuagemenacant.png'],
@@ -639,93 +689,41 @@ function renderFixedSkyAndTower(scene, time) {
 }
 
 // =========================================================
-// CADRE DE PROGRESSION (POSITIONNÉ SOUS LE HUD GAUCHE)
+// ICÔNES ET BARRE DE PROGRESSION DU MOTEUR
 // =========================================================
-function buildFlightProgressHUD(scene) {
-  const st = scene.levelState;
-  const barX = 96;
-  const barY = 66;
-  const barW = 152;
-  const barH = 24;
-
-  const panel = makeHDPanel(scene, barX, barY, barW, barH, {
-    topColor: '#1a113b',
-    bottomColor: '#0c0720',
-    borderColor: '#ffbe0b',
-    borderWidth: 2,
-    radius: 8,
-    alpha: 0.95
-  }).setScrollFactor(0).setDepth(90);
-
-  const trackLeft = barX - 54;
-  const trackRight = barX + 42;
-  const trackY = barY + 4;
-  const trackWidth = trackRight - trackLeft;
-
-  st.progTrackLeft = trackLeft;
-  st.progTrackWidth = trackWidth;
-  st.progTrackY = trackY;
-
-  const barBg = scene.add.rectangle(barX - 6, trackY, trackWidth, 5, 0x070412, 0.95)
-    .setStrokeStyle(1, 0x5c4d9a, 0.8)
-    .setScrollFactor(0)
-    .setDepth(91);
-
-  const barFill = scene.add.rectangle(trackLeft, trackY, 2, 3.5, 0x72efdd, 1)
-    .setOrigin(0, 0.5)
-    .setScrollFactor(0)
-    .setDepth(92);
-
-  let towerIcon;
-  if (scene.textures.exists('l4_raw_tournuage') && scene.textures.get('l4_raw_tournuage').key !== '__MISSING') {
-    towerIcon = scene.add.sprite(trackRight + 10, trackY - 1, 'l4_raw_tournuage')
-      .setDisplaySize(12, 16)
-      .setScrollFactor(0)
-      .setDepth(93);
-  } else {
-    towerIcon = scene.add.triangle(trackRight + 10, trackY - 1, 0, -6, -5, 5, 5, 5, 0xffbe0b)
-      .setScrollFactor(0)
-      .setDepth(93);
-  }
-
-  const griffonIcon = scene.add.sprite(trackLeft, trackY - 1, 'l4_griffon_marker')
-    .setDisplaySize(14, 11)
-    .setScrollFactor(0)
-    .setDepth(94);
-
-  const barLabel = makeSharpText(scene, barX - 6, barY - 6, 'CAP : 0%', {
-    fontSize: '8.5px',
-    fontStyle: 'bold',
-    color: '#ffe66d'
-  }).setOrigin(0.5).setScrollFactor(0).setDepth(95);
-
-  st.progressHudGroup = scene.add.container(0, 0, [panel, barBg, barFill, towerIcon, griffonIcon, barLabel])
-    .setScrollFactor(0)
-    .setDepth(90);
-
-  st.hudBarFill = barFill;
-  st.progGriffonIcon = griffonIcon;
-  st.hudBarLabel = barLabel;
+function buildLevel4ProgressIcons(scene) {
+  const fitIntoSquare = (srcKey, dstKey, size) => {
+    if (scene.textures.exists(dstKey) || !scene.textures.exists(srcKey)) return;
+    const tex = scene.textures.get(srcKey);
+    if (!tex || tex.key === '__MISSING') return;
+    const img = tex.getSourceImage();
+    if (!img || !img.width || !img.height) return;
+    const c = document.createElement('canvas');
+    c.width = size;
+    c.height = size;
+    const ctx = c.getContext('2d');
+    const k = Math.min(size / img.width, size / img.height);
+    const dw = img.width * k;
+    const dh = img.height * k;
+    ctx.drawImage(img, (size - dw) / 2, (size - dh) / 2, dw, dh);
+    scene.textures.addCanvas(dstKey, c);
+  };
+  fitIntoSquare('l4_griffon_marker', 'l4_prog_griffon', 22);
+  fitIntoSquare('l4_raw_tournuage', 'l4_prog_tower', 22);
 }
 
 function updateFlightProgressHUD(scene) {
   const st = scene.levelState;
-  if (!st.progressHudGroup || !st.hudBarFill || !st.hudBarLabel || !st.progGriffonIcon) return;
-
-  const showBar = st.phase === 'cruise';
-  st.progressHudGroup.setVisible(showBar);
-  if (!showBar) return;
-
+  if (st.phase !== 'cruise') {
+    if (scene.setProgressBarVisible) scene.setProgressBarVisible(false);
+    return;
+  }
   const ratio = Phaser.Math.Clamp(st.flightTimeSec / 90, 0, 1);
-  const pct = Math.floor(ratio * 100);
-  st.hudBarFill.setFillStyle(0x72efdd, 1);
-  st.hudBarFill.width = Math.max(2, st.progTrackWidth * ratio);
-  st.progGriffonIcon.setPosition(st.progTrackLeft + st.progTrackWidth * ratio, st.progTrackY - 1);
-  st.hudBarLabel.setText(`CAP : ${pct}%`);
+  if (scene.updateLevelProgress) scene.updateLevelProgress(ratio);
 }
 
 // =========================================================
-// SÉLECTION DU DUO (FICHES ÉPURÉES : VISUELS + NOMS UNIQUEMENT)
+// SÉLECTION DU DUO
 // =========================================================
 function openFlightDuoSelectionModal(scene) {
   const cx = GAME_WIDTH / 2;
@@ -744,7 +742,7 @@ function openFlightDuoSelectionModal(scene) {
     alpha: 0.98
   });
 
-  const title = makeSharpText(scene, cx, cy - 112, 'CHOISIS TON DUO POUR LE VOL', {
+  const title = makeSharpText(scene, cx, cy - 110, 'CHOISIS TON DUO POUR LE VOL', {
     isTitle: true,
     fontSize: '20px',
     color: '#72efdd'
@@ -753,7 +751,7 @@ function openFlightDuoSelectionModal(scene) {
   const navHint = makeSharpText(
     scene,
     cx,
-    cy + 118,
+    cy + 116,
     '◀ ▶ / Stick : Choisir   •   × / Entrée / Clic : Décoller',
     { fontSize: '12px', fontStyle: 'bold', color: '#ffd166' }
   ).setOrigin(0.5);
@@ -766,8 +764,8 @@ function openFlightDuoSelectionModal(scene) {
       frame: 0,
       x: cx - 235,
       name: 'TIMIO & CONDOR',
-      speed: 325,
-      cooldown: 250,
+      speed: 315,
+      cooldown: 260,
       color: '#72efdd'
     },
     {
@@ -778,7 +776,7 @@ function openFlightDuoSelectionModal(scene) {
       x: cx,
       name: 'CÉLÈS & ARTAX',
       speed: 325,
-      cooldown: 250,
+      cooldown: 230,
       color: '#e0aaff'
     },
     {
@@ -788,8 +786,8 @@ function openFlightDuoSelectionModal(scene) {
       frame: 2,
       x: cx + 235,
       name: 'GALATHÉA & AZZURIA',
-      speed: 325,
-      cooldown: 250,
+      speed: 355,
+      cooldown: 270,
       color: '#ff9ebb'
     }
   ];
@@ -1018,7 +1016,7 @@ function startAerialFlightWithDuo(scene, choice) {
   }
 
   if (scene.objectiveText) {
-    scene.objectiveText.setText(`${choice.name} prend son envol dans les nuages.`);
+    scene.objectiveText.setText(`${choice.name} prennent leur envol dans les nuages.`);
   }
 }
 
@@ -1027,7 +1025,7 @@ function startAerialFlightWithDuo(scene, choice) {
 // =========================================================
 function updateRiderControls(scene, now, dt, isBoosted) {
   const st = scene.levelState;
-  const moveSpeed = (st.selectedRider ? st.selectedRider.speed : 325) * (isBoosted ? 1.25 : 1.0);
+  const moveSpeed = (st.selectedRider ? st.selectedRider.speed : 320) * (isBoosted ? 1.25 : 1.0);
 
   let moveX = 0;
   let moveY = 0;
@@ -1110,7 +1108,7 @@ function updateRiderControls(scene, now, dt, isBoosted) {
 function fireAerialAttack(scene) {
   const st = scene.levelState;
   const now = scene.time.now;
-  const cd = st.selectedRider ? st.selectedRider.cooldown : 250;
+  const cd = st.selectedRider ? st.selectedRider.cooldown : 270;
   if (now - st.lastShotTime < cd) return;
   st.lastShotTime = now;
 
@@ -1352,7 +1350,7 @@ function damageAerialRider(scene) {
 }
 
 // =========================================================
-// PHASE 2 : RENCONTRE AVEC NYXARA (AGILE & NERVEUSE)
+// PHASE 2 : RENCONTRE AVEC NYXARA
 // =========================================================
 function triggerHarpieAmbush(scene) {
   const st = scene.levelState;
@@ -1380,7 +1378,7 @@ function triggerHarpieAmbush(scene) {
         speaker: 'TIMIO',
         portraitFrame: 0,
         color: '#72efdd',
-        text: "Elle est rapide ! Vise son cristal dorsal quand elle vire de bord !"
+        text: "Elle nous barre le chemin ! Reste vigilant dans les airs !"
       }
     ],
     () => {
@@ -1412,7 +1410,7 @@ function updateHarpieEncounter(scene, time, dt) {
 
   st.harpieStateTimer += dt;
 
-  // Cycle plus rapide (3.6s) avec exposition du dos réduite à 1.05s
+  // Cycle rapide : 2,55 s de face (attaque) / 1,05 s de dos (vulnérable)
   const cycle = st.harpieStateTimer % 3.6;
   const wasExposed = st.harpieBackExposed;
   st.harpieBackExposed = cycle >= 2.55;
@@ -1427,22 +1425,19 @@ function updateHarpieEncounter(scene, time, dt) {
     }
   }
 
-  const hFrame = Math.floor(st.harpieStateTimer * 10) % 4;
+  const hFrame = Math.floor(st.harpieStateTimer * 9) % 4;
   const activeSheet = st.harpieBackExposed ? 'nyxara_dos_sheet' : 'nyxara_face_sheet';
   if (scene.textures.exists(activeSheet)) {
     st.harpie.setFrame(hFrame);
   }
 
-  // Trajectoire aérienne beaucoup plus vive et ample
-  const t = st.harpieStateTimer;
-  st.harpieX = Math.sin(t * 2.35) * 0.54 + Math.sin(t * 4.1) * 0.24;
-  st.harpieY = -0.10 + Math.cos(t * 3.1) * 0.16 + Math.sin(t * 5.2) * 0.06;
-  st.harpieZ = st.harpieBackExposed ? 0.50 : 0.42;
+  st.harpieX = Math.sin(st.harpieStateTimer * 2.15) * 0.72 + Math.sin(st.harpieStateTimer * 4.3) * 0.14;
+  st.harpieY = -0.14 + Math.cos(st.harpieStateTimer * 2.95) * 0.19;
+  st.harpieZ = st.harpieBackExposed ? 0.50 : 0.43;
 
   const p = projectToScreen(scene, st.harpieX, st.harpieY, st.harpieZ);
   st.harpie.setPosition(p.x, p.y);
   st.harpie.setScale(scene.textures.exists(activeSheet) ? p.scale * 0.34 : p.scale * 1.45);
-  st.harpie.setAngle(Math.cos(t * 2.35) * 10);
 
   if (time < st.harpieHitFlashUntil) {
     st.harpie.setTint(0xffe66d);
@@ -1537,9 +1532,9 @@ function updateHarpieProjectiles(scene, time, dt) {
     }
 
     const canTakeHit = now - (st.lastHurtAt || -99999) > 1500;
-    if (shot.z >= 0.90 && shot.z <= 1.05 && canTakeHit && st.phase === 'harpie_fight') {
+    if (shot.z >= 0.91 && shot.z <= 1.04 && canTakeHit && st.phase === 'harpie_fight') {
       const dist = Math.hypot(p.x - st.riderX, p.y - st.riderY);
-      if (dist <= 46) {
+      if (dist <= 44) {
         shot.sprite.destroy();
         st.harpieShots.splice(i, 1);
         damageAerialRider(scene);
@@ -1578,7 +1573,7 @@ function updatePlayerBolts(scene, time, dt) {
       if (!ob || ob.destroyed || !ob.sprite || !ob.sprite.active) continue;
       if (Math.abs(ob.z - b.z) < 0.14) {
         const dist = Math.hypot(ob.sprite.x - targetX, ob.sprite.y - targetY);
-        if (dist <= 40) {
+        if (dist <= 46) {
           ob.destroyed = true;
           sfx.blip();
           ob.sprite.destroy();
@@ -1592,7 +1587,7 @@ function updatePlayerBolts(scene, time, dt) {
     if (!consumed && st.phase === 'harpie_fight' && st.harpie && st.harpie.active) {
       if (Math.abs(st.harpieZ - b.z) < 0.16) {
         const dist = Math.hypot(st.harpie.x - targetX, st.harpie.y - targetY);
-        if (dist <= 50) {
+        if (dist <= 52) {
           consumed = true;
           if (st.harpieBackExposed) {
             st.harpieHp = Math.max(0, st.harpieHp - 1);

@@ -235,8 +235,12 @@ function getSpriteFootRatio(scene, texKey, frameIndex = 0) {
 
 function drawCaveBackdrop(scene, cx, cy, overlayAlpha = 0.35) {
   scene.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x090714);
-  if (scene.textures.exists('fond_grotte')) {
-    const bgImg = scene.add.image(cx, cy, 'fond_grotte');
+  const bgKey = (scene.textures.exists('menu_terraria_bg') && scene.textures.get('menu_terraria_bg').key !== '__MISSING')
+    ? 'menu_terraria_bg'
+    : 'fond_grotte';
+
+  if (scene.textures.exists(bgKey)) {
+    const bgImg = scene.add.image(cx, cy, bgKey);
     if (bgImg.width > 0 && bgImg.height > 0) {
       const scaleX = GAME_WIDTH / bgImg.width;
       const scaleY = GAME_HEIGHT / bgImg.height;
@@ -1007,6 +1011,7 @@ class BootScene extends Phaser.Scene {
     this.load.image('soldats_raw', './images/jeu/persodef/soldats.png');
 
     this.load.image('terraria_bg', './images/jeu/level2/fond_niveau2.jpg');
+    this.load.image('menu_terraria_bg', './images/jeu/level2/fond2.jpeg');
     this.load.image('timio_coccinelle_raw', './images/jeu/level2/timio_coccinelle_sheet.png');
     this.load.image('wild_ladybugs_sheet', './images/jeu/level2/wild_ladybugs_sheet.png');
     this.load.image('octavius_portrait_raw', './images/jeu/level2/octavius_portrait.jpg');
@@ -1074,7 +1079,7 @@ class BootScene extends Phaser.Scene {
       'ladder_step', 'switch_off', 'switch_on', 'shoe',
       'chain_link', 'chain_tip',
       'cave_door_closed', 'cave_door_open',
-      'cine_grand_maitre', 'cine_armes', 'arene_bg'
+      'cine_grand_maitre', 'cine_armes', 'arene_bg', 'menu_terraria_bg'
     ];
     pixelKeys.forEach(key => {
       if (this.textures.exists(key)) {

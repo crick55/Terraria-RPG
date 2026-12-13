@@ -22,7 +22,7 @@ registerLevel({
 
   intro: {
     header: 'NIVEAU 4 : LES CIEUX DU BOIS BRISÉ',
-    text: "Le Grand Maître vous confie trois majestueux rapaces : Artax, Condor et Azzuria.\nSurvole le Bois Brisé en vue arrière, esquive les nuées sauvages et méfie-toi de la Harpie qui rôde sur la route de la Tour Nuage !",
+    text: "Le Grand Maître vous confie trois majestueux rapaces : Artax, Condor et Azzuria.\nSurvole les nuages en vue arrière, esquive les nuages menaçants, prends les cercles de vitesse et méfie-toi de Nyxara !",
     enterLabel: '▶ PRENDRE SON ENVOL'
   },
 
@@ -66,8 +66,11 @@ registerLevel({
     }
   ],
 
+  preload(scene) {
+    loadLevel4Assets(scene);
+  },
+
   buildLevel(scene) {
-    // Masque le sprite plateforme standard : on pilote notre propre duo vu de derrière
     if (scene.player) {
       scene.player.setVisible(false);
       if (scene.player.body) {
@@ -76,69 +79,77 @@ registerLevel({
       }
     }
 
-    // Génère les textures pixel-art de secours (remplacées auto si tes PNG existent)
     buildLevel4FallbackTextures(scene);
+    sliceLevel4SpriteSheets(scene);
 
     const st = scene.levelState;
     st.skyGfx = scene.add.graphics().setDepth(-20);
-    st.groundGfx = scene.add.graphics().setDepth(-15);
-    st.towerContainer = scene.add.container(scene.worldWidth / 2, 138).setDepth(-12);
+    st.skyBgSprite = null;
+
+    if (scene.textures.exists('l4_raw_fondnuage')) {
+      st.skyBgSprite = scene.add
+        .image(scene.worldWidth / 2, scene.worldHeight / 2, 'l4_raw_fondnuage')
+        .setDisplaySize(scene.worldWidth, scene.worldHeight)
+        .setDepth(-19);
+    }
+
+    // Tour Nuage en sprite dédié qui apparaît vers la fin et grossit à l'approche
+    st.towerContainer = scene.add.container(scene.worldWidth / 2, 165).setDepth(-12);
     buildDistantCloudTower(scene, st.towerContainer);
 
     st.selectedRider = null;
     st.riderChosen = false;
     st.phase = 'select'; // 'select' -> 'cruise' -> 'harpie_intro' -> 'harpie_fight' -> 'victory'
     st.progress = 0; // 0 à 100
-    st.baseSpeed = 1.0;
     st.boostUntil = 0;
     st.scrollOffset = 0;
     st.wingTimer = 0;
     st.wingFrame = 0;
 
-    // Position 2.5D du joueur (x écran, y écran)
+    // Position 2.5D du joueur
     st.riderX = scene.worldWidth / 2;
     st.riderY = 340;
-    st.riderVX = 0;
-    st.riderVY = 0;
 
-    // Conteneur du duo vu de derrière (ombre + monture + héros)
-    st.shadowEllipse = scene.add.ellipse(st.riderX, 438, 76, 16, 0x09131c, 0.35).setDepth(6);
-    st.mountSprite = scene.add.sprite(st.riderX, st.riderY, 'mount_timio_back', 0).setDepth(12);
-    st.riderSprite = scene.add.sprite(st.riderX, st.riderY - 14, 'rider_timio_back', 0).setDepth(13);
+    // Ombre + duo vu de derrière (le cavalier est déjà sur le griffon)
+    st.shadowEllipse = scene.add.ellipse(st.riderX, 438, 84, 18, 0x09131c, 0.35).setDepth(6);
+    st.mountSprite = scene.add.sprite(st.riderX, st.riderY, 'duo_timio_sheet', 0).setDepth(12);
 
-    // Entités aériennes en perspective (nuages, oiseaux obstacles, anneaux de vent, projectiles)
+    // Effet visuel autour du griffon quand il se fait toucher
+    st.hitAuraGfx = scene.add.graphics().setDepth(14).setVisible(false);
+    st.hitAuraUntil = 0;
+
+    // Entités aériennes en perspective
     st.clouds = [];
     st.obstacles = [];
     st.rings = [];
+    st.hearts = [];
     st.bolts = [];
     st.harpieShots = [];
-    st.spawnCooldown = 900;
-    st.ringCooldown = 2400;
+    st.spawnCooldown = 950;
+    st.ringCooldown = 2500;
+    st.heartCooldown = 6500;
     st.lastShotTime = 0;
 
-    // État du duel final contre la Harpie
+    // État du duel final contre Nyxara
     st.harpie = null;
     st.harpieHp = 6;
     st.harpieMaxHp = 6;
-    st.harpieZ = 0.25; // 0.15 (loin) -> 0.85 (proche)
-    st.harpieX = 0; // -1 à +1 en coordonnées normalisées
+    st.harpieZ = 0.25;
+    st.harpieX = 0;
     st.harpieY = -0.15;
-    st.harpieState = 'circling'; // 'circling' | 'charging' | 'turning_back' | 'recover'
     st.harpieStateTimer = 0;
     st.harpieBackExposed = false;
     st.harpieHitFlashUntil = 0;
 
-    // Pré-remplissage de nuages en perspective
-    for (let i = 0; i < 14; i++) {
+    for (let i = 0; i < 10; i++) {
       st.clouds.push({
         lane: Phaser.Math.FloatBetween(-1.45, 1.45),
-        alt: Phaser.Math.FloatBetween(-0.65, 0.55),
+        alt: Phaser.Math.FloatBetween(-0.55, 0.55),
         z: Phaser.Math.FloatBetween(0.05, 0.98),
-        scale: Phaser.Math.FloatBetween(0.8, 1.5)
+        scale: Phaser.Math.FloatBetween(0.75, 1.35)
       });
     }
 
-    // Barre de progression aérienne en haut de l'écran
     buildFlightProgressHUD(scene);
 
     scene.events.once('shutdown', () => stopLevel4SkyMusic());
@@ -161,47 +172,53 @@ registerLevel({
     const st = scene.levelState;
     if (!st.riderChosen || scene.dialogueActive) return;
     sfx.locked();
-    scene.objectiveText.setText("Concentre-toi sur le pilotage et vise le dos de la Harpie !");
+    scene.objectiveText.setText("Concentre-toi sur le pilotage et vise le dos de Nyxara !");
   },
 
   onUpdate(scene, time, delta, isDialogue) {
     const st = scene.levelState;
     const dt = Math.min(0.05, (delta || 16) / 1000);
 
-    // Mise à jour continue du ciel en perspective même pendant le choix initial
+    const isBoosted = time < st.boostUntil;
     const speedFactor =
       st.phase === 'select'
         ? 0.45
-        : time < st.boostUntil
+        : isBoosted
           ? 1.65
           : st.phase === 'harpie_fight'
             ? 1.2
             : 1.0;
 
     st.scrollOffset += dt * 220 * speedFactor;
-    renderSkyPerspective(scene, time, speedFactor);
+    renderSkyPerspective(scene, time);
+    updateHitAuraEffect(scene, time);
 
     if (isDialogue || !st.riderChosen || st.phase === 'victory') return;
 
-    // 1. Pilotage 8 directions du duo (Clavier + Stick/Croix PS5)
-    updateRiderControls(scene, time, dt);
+    updateRiderControls(scene, dt, isBoosted);
 
-    // 2. Progression de distance vers la Tour Nuage
     if (st.phase === 'cruise') {
       st.progress = Math.min(72, st.progress + dt * 2.55 * speedFactor);
       updateFlightProgressHUD(scene);
 
-      // Apparition des nuées d'oiseaux & anneaux de vent
       st.spawnCooldown -= delta * speedFactor;
       if (st.spawnCooldown <= 0) {
         spawnSkyObstacleWave(scene);
-        st.spawnCooldown = Phaser.Math.Between(950, 1450);
+        st.spawnCooldown = Phaser.Math.Between(1000, 1500);
       }
 
       st.ringCooldown -= delta;
       if (st.ringCooldown <= 0) {
         spawnWindRing(scene);
         st.ringCooldown = Phaser.Math.Between(2600, 3600);
+      }
+
+      st.heartCooldown -= delta;
+      if (st.heartCooldown <= 0) {
+        if (scene.lives < (scene.maxLives || 3)) {
+          spawnFloatingHeart(scene);
+        }
+        st.heartCooldown = Phaser.Math.Between(6500, 9000);
       }
 
       if (st.progress >= 72) {
@@ -212,9 +229,9 @@ registerLevel({
       updateFlightProgressHUD(scene);
     }
 
-    // 3. Mise à jour des objets 3D projetés (nuages, anneaux, obstacles, projectiles)
     updateCloudsPerspective(scene, dt, speedFactor);
     updateRingsPerspective(scene, time, dt, speedFactor);
+    updateHeartsPerspective(scene, dt, speedFactor);
     updateObstaclesPerspective(scene, time, dt, speedFactor);
     updatePlayerBolts(scene, time, dt);
     updateHarpieProjectiles(scene, time, dt);
@@ -222,18 +239,72 @@ registerLevel({
 
   victory: {
     title: 'LA TOUR NUAGE EN VUE !',
-    text: "La Harpie a été repoussée dans les cieux du Bois Brisé !\nArtax, Condor et Azzuria amorcent leur descente vers la terrasse des quatre vents de la Tour Nuage.",
+    text: "Nyxara a été repoussée dans les cieux !\nArtax, Condor et Azzuria amorcent leur descente vers la Tour Nuage.",
     replayLabel: '↺ REJOUER LE VOL'
   }
 });
 
 // =========================================================
-// PRÉPARATION DES TEXTURES (PRÊTES POUR TES SPRITES PNG VUS DE DOS)
+// CHARGEMENT & DÉCOUPAGE DES SPRITES (./images/jeu/level4/)
 // =========================================================
-// Dès que tu déposeras tes fichiers PNG dans ./images/jeu/level4/ :
-// - timio_condor_back.png / celes_artax_back.png / galathea_azzuria_back.png
-// - harpie_front.png / harpie_back.png / harpie_side.png
-// il suffira de les précharger et le niveau les utilisera directement !
+function loadLevel4Assets(scene) {
+  const base = './images/jeu/level4/';
+  const files = [
+    ['l4_raw_artaxceles', 'artaxceles.png'],
+    ['l4_raw_azzuriagalathea', 'azzuriagalathea.png'],
+    ['l4_raw_condortimio', 'condortimio.png'],
+    ['l4_raw_nyxaraface', 'nyxaraface.png'],
+    ['l4_raw_nyxarados', 'nyxarados.png'],
+    ['l4_raw_fondnuage', 'fondnuage.jpeg'],
+    ['l4_raw_tournuage', 'tournuage.png'],
+    ['l4_raw_nuagemenacant', 'nuagemenacant.png'],
+    ['l4_raw_cerclevitesse', 'cerclevitesse.png'],
+    ['l4_raw_attaquegriffon', 'attaquegriffon.png'],
+    ['l4_raw_attaquenyxara', 'attaquenyxara.png']
+  ];
+
+  files.forEach(([key, file]) => {
+    if (!scene.textures.exists(key)) {
+      scene.load.image(key, base + file);
+    }
+  });
+}
+
+function addHorizontalFramesToTexture(scene, rawKey, targetKey, frameCount) {
+  if (scene.textures.exists(targetKey) || !scene.textures.exists(rawKey)) return;
+  const srcTex = scene.textures.get(rawKey);
+  const img = srcTex.getSourceImage();
+  if (!img || !img.width || !img.height) return;
+
+  const fw = Math.floor(img.width / frameCount);
+  const fh = img.height;
+
+  // Clone la texture dans une nouvelle clé pour y ajouter les 4 frames proprement
+  const c = document.createElement('canvas');
+  c.width = img.width;
+  c.height = img.height;
+  const ctx = c.getContext('2d');
+  ctx.drawImage(img, 0, 0);
+
+  const tex = scene.textures.addCanvas(targetKey, c);
+  for (let i = 0; i < frameCount; i++) {
+    tex.add(i, 0, i * fw, 0, fw, fh);
+  }
+}
+
+function sliceLevel4SpriteSheets(scene) {
+  addHorizontalFramesToTexture(scene, 'l4_raw_condortimio', 'duo_timio_sheet', 4);
+  addHorizontalFramesToTexture(scene, 'l4_raw_artaxceles', 'duo_celes_sheet', 4);
+  addHorizontalFramesToTexture(scene, 'l4_raw_azzuriagalathea', 'duo_galathea_sheet', 4);
+  addHorizontalFramesToTexture(scene, 'l4_raw_nyxaraface', 'nyxara_face_sheet', 4);
+  addHorizontalFramesToTexture(scene, 'l4_raw_nyxarados', 'nyxara_dos_sheet', 4);
+  addHorizontalFramesToTexture(scene, 'l4_raw_attaquegriffon', 'attaque_griffon_sheet', 4);
+  addHorizontalFramesToTexture(scene, 'l4_raw_attaquenyxara', 'attaque_nyxara_sheet', 4);
+}
+
+// =========================================================
+// TEXTURES DE SECOURS
+// =========================================================
 function buildLevel4FallbackTextures(scene) {
   const makeCanvasTex = (key, w, h, drawFn) => {
     if (scene.textures.exists(key)) return;
@@ -244,144 +315,17 @@ function buildLevel4FallbackTextures(scene) {
     ctx.imageSmoothingEnabled = false;
     drawFn(ctx, w, h);
     scene.textures.addCanvas(key, c);
-    scene.textures.get(key).setFilter(Phaser.Textures.FilterMode.NEAREST);
   };
 
-  // Montures vues de derrière (2 frames d'animation d'ailes : frame 0 haut, frame 1 bas)
-  const buildMountSheet = (key, bodyMain, bodyDark, wingTip) => {
-    if (scene.textures.exists(key)) return;
-    const fw = 96;
-    const fh = 64;
-    const c = document.createElement('canvas');
-    c.width = fw * 2;
-    c.height = fh;
-    const ctx = c.getContext('2d');
-    ctx.imageSmoothingEnabled = false;
-
-    for (let f = 0; f < 2; f++) {
-      const ox = f * fw;
-      const wingY = f === 0 ? 14 : 30;
-
-      // Ailes déployées vues de derrière
-      ctx.fillStyle = '#0d0a1a';
-      ctx.fillRect(ox + 4, wingY - 2, 34, 14);
-      ctx.fillRect(ox + 58, wingY - 2, 34, 14);
-
-      ctx.fillStyle = bodyMain;
-      ctx.fillRect(ox + 6, wingY, 32, 10);
-      ctx.fillRect(ox + 58, wingY, 32, 10);
-
-      ctx.fillStyle = wingTip;
-      ctx.fillRect(ox + 6, wingY + 7, 28, 3);
-      ctx.fillRect(ox + 62, wingY + 7, 28, 3);
-
-      // Plumes de queue en éventail
-      ctx.fillStyle = '#0d0a1a';
-      ctx.fillRect(ox + 38, 42, 20, 16);
-      ctx.fillStyle = bodyDark;
-      ctx.fillRect(ox + 40, 43, 16, 13);
-      ctx.fillStyle = wingTip;
-      ctx.fillRect(ox + 42, 52, 12, 3);
-
-      // Dos / corps central du rapace vu de derrière
-      ctx.fillStyle = '#0d0a1a';
-      ctx.fillRect(ox + 34, 18, 28, 26);
-      ctx.fillStyle = bodyMain;
-      ctx.fillRect(ox + 36, 20, 24, 22);
-      ctx.fillStyle = bodyDark;
-      ctx.fillRect(ox + 38, 32, 20, 10);
-    }
-
-    const tex = scene.textures.addCanvas(key, c);
-    tex.add(0, 0, 0, 0, fw, fh);
-    tex.add(1, 0, fw, 0, fw, fh);
-    scene.textures.get(key).setFilter(Phaser.Textures.FilterMode.NEAREST);
-  };
-
-  // Condor (brun doré), Artax (vert émeraude), Azzuria (bleu saphir)
-  buildMountSheet('mount_timio_back', '#b07d4f', '#7a5230', '#ffd166');
-  buildMountSheet('mount_celes_back', '#2ec4b6', '#1b7a70', '#cbf3f0');
-  buildMountSheet('mount_galathea_back', '#4ea8de', '#275dad', '#bde0fe');
-
-  // Héros vus de dos sur la selle
-  const buildRiderBack = (key, hairColor, cloakColor, accentColor) => {
-    makeCanvasTex(key, 36, 42, (ctx) => {
-      // Contour sombre pixel art
-      ctx.fillStyle = '#0d0a1a';
-      ctx.fillRect(10, 4, 16, 14);
-      ctx.fillRect(8, 17, 20, 18);
-
-      // Cheveux / capuche vus de dos
-      ctx.fillStyle = hairColor;
-      ctx.fillRect(12, 6, 12, 11);
-
-      // Cape / tunique vue de dos
-      ctx.fillStyle = cloakColor;
-      ctx.fillRect(10, 18, 16, 15);
-      ctx.fillStyle = accentColor;
-      ctx.fillRect(12, 20, 12, 3);
-      ctx.fillRect(16, 23, 4, 8);
-    });
-  };
-
-  buildRiderBack('rider_timio_back', '#4a3222', '#1d4ed8', '#72efdd');
-  buildRiderBack('rider_celes_back', '#f1f5f9', '#6d28d9', '#e0aaff'); // Cheveux blancs (bracelet !)
-  buildRiderBack('rider_galathea_back', '#d97706', '#e0f2fe', '#ff9ebb'); // Tenue blanche et bleue
-
-  // Oiseau sauvage obstacle (vu de face)
   makeCanvasTex('sky_bird_enemy', 44, 28, (ctx) => {
     ctx.fillStyle = '#140c24';
     ctx.fillRect(2, 8, 14, 6);
     ctx.fillRect(28, 8, 14, 6);
     ctx.fillRect(15, 6, 14, 14);
-    ctx.fillStyle = '#6c757d';
-    ctx.fillRect(4, 9, 12, 4);
-    ctx.fillRect(28, 9, 12, 4);
-    ctx.fillStyle = '#495057';
-    ctx.fillRect(17, 8, 10, 10);
     ctx.fillStyle = '#ffbe0b';
     ctx.fillRect(20, 13, 4, 4);
   });
 
-  // Harpie : face (blindée) vs dos (point faible lumineux !)
-  makeCanvasTex('harpie_front', 72, 64, (ctx) => {
-    ctx.fillStyle = '#12081c';
-    ctx.fillRect(4, 14, 22, 16);
-    ctx.fillRect(46, 14, 22, 16);
-    ctx.fillRect(22, 10, 28, 38);
-    // Ailes sombres
-    ctx.fillStyle = '#5a189a';
-    ctx.fillRect(6, 16, 20, 12);
-    ctx.fillRect(46, 16, 20, 12);
-    // Torse & griffes de face
-    ctx.fillStyle = '#7b2cbf';
-    ctx.fillRect(24, 12, 24, 32);
-    ctx.fillStyle = '#ff0055';
-    ctx.fillRect(29, 18, 4, 3);
-    ctx.fillRect(39, 18, 4, 3);
-    ctx.fillStyle = '#ffd166';
-    ctx.fillRect(26, 44, 6, 8);
-    ctx.fillRect(40, 44, 6, 8);
-  });
-
-  makeCanvasTex('harpie_back', 72, 64, (ctx) => {
-    ctx.fillStyle = '#12081c';
-    ctx.fillRect(4, 16, 22, 16);
-    ctx.fillRect(46, 16, 22, 16);
-    ctx.fillRect(22, 10, 28, 38);
-    ctx.fillStyle = '#3c096c';
-    ctx.fillRect(6, 18, 20, 12);
-    ctx.fillRect(46, 18, 20, 12);
-    ctx.fillStyle = '#5a189a';
-    ctx.fillRect(24, 12, 24, 32);
-    // Cible / point faible entre les omoplates (mentionné par Azzuria !)
-    ctx.fillStyle = '#ffbe0b';
-    ctx.fillRect(30, 19, 12, 12);
-    ctx.fillStyle = '#ff1654';
-    ctx.fillRect(33, 22, 6, 6);
-  });
-
-  // Trait d'énergie du joueur
   makeCanvasTex('sky_player_bolt', 18, 18, (ctx) => {
     ctx.fillStyle = '#72efdd';
     ctx.fillRect(4, 4, 10, 10);
@@ -389,100 +333,89 @@ function buildLevel4FallbackTextures(scene) {
     ctx.fillRect(6, 6, 6, 6);
   });
 
-  // Onde sonore / plume noire de la Harpie
   makeCanvasTex('harpie_wave', 24, 24, (ctx) => {
     ctx.fillStyle = '#ff0055';
     ctx.fillRect(4, 4, 16, 16);
     ctx.fillStyle = '#ffbe0b';
     ctx.fillRect(8, 8, 8, 8);
   });
+
+  makeCanvasTex('l4_heart_fallback', 24, 24, (ctx) => {
+    ctx.fillStyle = '#ff1654';
+    ctx.fillRect(4, 6, 6, 6);
+    ctx.fillRect(14, 6, 6, 6);
+    ctx.fillRect(4, 10, 16, 6);
+    ctx.fillRect(7, 16, 10, 4);
+    ctx.fillRect(10, 20, 4, 2);
+  });
+}
+
+function getHeartTextureKey(scene) {
+  const candidates = ['heart', 'coeur', 'hud_heart', 'life_heart'];
+  for (let i = 0; i < candidates.length; i++) {
+    if (scene.textures.exists(candidates[i])) return candidates[i];
+  }
+  return 'l4_heart_fallback';
 }
 
 // =========================================================
-// DÉCOR & PERSPECTIVE AÉRIENNE (BOIS BRISÉ EN BAS + TOUR NUAGE AU LOIN)
+// TOUR NUAGE & CIEL EN PERSPECTIVE
 // =========================================================
 function buildDistantCloudTower(scene, container) {
+  if (scene.textures.exists('l4_raw_tournuage')) {
+    const spr = scene.add.sprite(0, 0, 'l4_raw_tournuage').setOrigin(0.5, 0.5);
+    container.add(spr);
+    container.setScale(0.14);
+    return;
+  }
+
   const g = scene.add.graphics();
-  // Nuage socle de la Tour Nuage
   g.fillStyle(0xffffff, 0.85);
   g.fillEllipse(0, 24, 130, 26);
-  g.fillEllipse(-34, 20, 64, 22);
-  g.fillEllipse(34, 20, 64, 22);
-
-  // Flèches de la Tour Nuage
   g.fillStyle(0xd8e2dc, 0.95);
   g.fillRect(-16, -34, 32, 54);
-  g.fillRect(-30, -14, 14, 34);
-  g.fillRect(16, -14, 14, 34);
-
-  // Toits dorés / azur
   g.fillStyle(0xffbe0b, 0.95);
   g.fillTriangle(-18, -34, 0, -56, 18, -34);
-  g.fillTriangle(-32, -14, -23, -28, -14, -14);
-  g.fillTriangle(14, -14, 23, -28, 32, -14);
-
-  // Fenêtres lumineuses
-  g.fillStyle(0x72efdd, 0.9);
-  g.fillRect(-4, -22, 8, 12);
-  g.fillRect(-4, -4, 8, 12);
-
   container.add(g);
-  container.setScale(0.32);
+  container.setScale(0.25);
 }
 
-function renderSkyPerspective(scene, time, speedFactor) {
+function renderSkyPerspective(scene, time) {
   const st = scene.levelState;
   const w = scene.worldWidth;
   const h = scene.worldHeight;
   const horizonY = 175;
-
-  // Dégradé de ciel lumineux (s'assombrit légèrement pendant le combat contre la Harpie)
-  const sky = st.skyGfx;
-  sky.clear();
   const isFight = st.phase === 'harpie_fight';
-  sky.fillStyle(isFight ? 0x1e1b4b : 0x1d4ed8, 1);
-  sky.fillRect(0, 0, w, 75);
-  sky.fillStyle(isFight ? 0x312e81 : 0x3b82f6, 1);
-  sky.fillRect(0, 75, w, 55);
-  sky.fillStyle(isFight ? 0x6d28d9 : 0x93c5fd, 1);
-  sky.fillRect(0, 130, w, horizonY - 130);
 
-  // Soleil / halo derrière la Tour Nuage
-  sky.fillStyle(0xfef08a, isFight ? 0.16 : 0.32);
-  sky.fillCircle(w / 2, horizonY - 12, 86);
+  if (st.skyBgSprite && st.skyBgSprite.active) {
+    const driftX = Math.sin(st.scrollOffset * 0.004) * 14;
+    const driftY = Math.cos(st.scrollOffset * 0.003) * 6;
+    st.skyBgSprite.setPosition(w / 2 + driftX, h / 2 + driftY);
+    st.skyBgSprite.setTint(isFight ? 0x9b87f5 : 0xffffff);
+  } else {
+    const sky = st.skyGfx;
+    sky.clear();
+    sky.fillStyle(isFight ? 0x1e1b4b : 0x1d4ed8, 1);
+    sky.fillRect(0, 0, w, 75);
+    sky.fillStyle(isFight ? 0x312e81 : 0x3b82f6, 1);
+    sky.fillRect(0, 75, w, 55);
+    sky.fillStyle(isFight ? 0x6d28d9 : 0x93c5fd, 1);
+    sky.fillRect(0, 130, w, horizonY - 130);
+    sky.fillStyle(0xfef08a, isFight ? 0.16 : 0.32);
+    sky.fillCircle(w / 2, horizonY - 12, 86);
+  }
 
-  // La Tour Nuage grossit au loin à mesure que la progression avance
+  // La Tour Nuage apparaît vers la fin du vol et grossit plus on s'en approche
   if (st.towerContainer) {
-    const tScale = 0.30 + (st.progress / 100) * 0.85;
-    st.towerContainer.setScale(tScale);
-    st.towerContainer.setPosition(w / 2 + Math.sin(time * 0.0008) * 8, horizonY - 12);
-  }
-
-  // Sol en perspective (la canopée du Bois Brisé tout en bas avec lignes de vitesse)
-  const gnd = st.groundGfx;
-  gnd.clear();
-  const groundTop = 398;
-  gnd.fillStyle(0x143628, 1);
-  gnd.fillRect(0, groundTop, w, h - groundTop);
-
-  // Bandes horizontales en perspective pour la sensation de vitesse
-  const bandCount = 6;
-  for (let i = 0; i < bandCount; i++) {
-    const raw = ((i / bandCount) + (st.scrollOffset * 0.0022)) % 1;
-    const persp = raw * raw;
-    const y = groundTop + persp * (h - groundTop);
-    const bandH = 2 + persp * 10;
-    gnd.fillStyle(0x1f4e3a, 0.75);
-    gnd.fillRect(0, y, w, bandH);
-  }
-
-  // Lignes fuyantes latérales façon jeux de course rétro
-  gnd.lineStyle(2, 0x2d6a4f, 0.55);
-  for (let lane = -3; lane <= 3; lane++) {
-    gnd.beginPath();
-    gnd.moveTo(w / 2 + lane * 38, groundTop);
-    gnd.lineTo(w / 2 + lane * 170, h);
-    gnd.strokePath();
+    const showProgress = Math.max(0, (st.progress - 45) / 55);
+    const visible = st.progress >= 45 || st.phase === 'victory';
+    st.towerContainer.setVisible(visible);
+    if (visible) {
+      const tScale = 0.08 + showProgress * 0.52;
+      const tY = 152 + showProgress * 36;
+      st.towerContainer.setScale(tScale);
+      st.towerContainer.setPosition(w / 2 + Math.sin(time * 0.0008) * 6, tY);
+    }
   }
 }
 
@@ -518,7 +451,7 @@ function updateFlightProgressHUD(scene) {
     const ratio = Math.max(0, st.harpieHp / st.harpieMaxHp);
     st.hudBarFill.width = Math.max(2, 296 * ratio);
     st.hudBarFill.setFillStyle(0xff1654, 1);
-    st.hudBarLabel.setText(`HARPIE FÉROCE — VIE : ${st.harpieHp} / ${st.harpieMaxHp}`);
+    st.hudBarLabel.setText(`NYXARA — VIE : ${st.harpieHp} / ${st.harpieMaxHp}`);
   } else {
     const pct = Math.min(100, Math.floor(st.progress));
     st.hudBarFill.width = Math.max(4, 296 * (pct / 100));
@@ -528,7 +461,7 @@ function updateFlightProgressHUD(scene) {
 }
 
 // =========================================================
-// SÉLECTION DU DUO (TIMIO & CONDOR / CÉLÈS & ARTAX / GALATHÉA & AZZURIA)
+// SÉLECTION DU DUO
 // =========================================================
 function openFlightDuoSelectionModal(scene) {
   const cx = GAME_WIDTH / 2;
@@ -562,38 +495,38 @@ function openFlightDuoSelectionModal(scene) {
   const choices = [
     {
       key: 'timio',
+      sheetKey: 'duo_timio_sheet',
       frame: 0,
       x: cx - 235,
       name: 'TIMIO & CONDOR',
-      weapon: 'Pointes d\'énergie',
       stat1: 'Vitesse : équilibrée',
-      stat2: 'Tir : double trait rapide',
-      speed: 310,
+      stat2: 'Souffle : éclair céleste',
+      speed: 315,
       cooldown: 260,
       color: '#72efdd'
     },
     {
       key: 'celes',
+      sheetKey: 'duo_celes_sheet',
       frame: 1,
       x: cx,
       name: 'CÉLÈS & ARTAX',
-      weapon: 'Dagues astrales',
       stat1: 'Stabilité : élevée',
-      stat2: 'Tir : cadence soutenue',
+      stat2: 'Souffle : cadence vive',
       speed: 325,
       cooldown: 230,
       color: '#e0aaff'
     },
     {
       key: 'galathea',
+      sheetKey: 'duo_galathea_sheet',
       frame: 2,
       x: cx + 235,
       name: 'GALATHÉA & AZZURIA',
-      weapon: 'Carreaux d\'arbalète',
       stat1: 'Agilité : maximale',
-      stat2: 'Tir : précis à longue portée',
+      stat2: 'Souffle : foudre rapide',
       speed: 355,
-      cooldown: 290,
+      cooldown: 270,
       color: '#ff9ebb'
     }
   ];
@@ -655,13 +588,13 @@ function openFlightDuoSelectionModal(scene) {
       scene,
       0,
       36,
-      `Arme : ${ch.weapon}\n${ch.stat1}\n${ch.stat2}`,
+      `${ch.stat1}\n${ch.stat2}`,
       {
         fontSize: '12px',
         fontStyle: 'bold',
         color: '#ffffff',
         align: 'center',
-        lineSpacing: 4
+        lineSpacing: 5
       }
     ).setOrigin(0.5);
 
@@ -704,7 +637,7 @@ function openFlightDuoSelectionModal(scene) {
   let prevLeft = false;
   let prevRight = false;
   let prevConfirm = true;
-  const pollTimer = scene.time.addEvent({
+  const pollTimer = scene.time.add({
     delay: 30,
     loop: true,
     callback: () => {
@@ -758,15 +691,14 @@ function startAerialFlightWithDuo(scene, choice) {
   st.selectedRider = choice;
   st.riderChosen = true;
   st.phase = 'cruise';
+  st.wingFrame = 0;
 
-  // Applique les textures de dos correspondantes (ou tes futurs PNG si chargés)
-  const mountKey = `mount_${choice.key}_back`;
-  const riderKey = `rider_${choice.key}_back`;
-  if (scene.textures.exists(mountKey)) st.mountSprite.setTexture(mountKey, 0);
-  if (scene.textures.exists(riderKey)) st.riderSprite.setTexture(riderKey, 0);
-
-  st.mountSprite.setScale(1.45);
-  st.riderSprite.setScale(1.35);
+  if (scene.textures.exists(choice.sheetKey)) {
+    st.mountSprite.setTexture(choice.sheetKey, 0);
+    st.mountSprite.setScale(0.28);
+  } else {
+    st.mountSprite.setScale(1.45);
+  }
 
   if (scene.heroNameText) scene.heroNameText.setText(`${choice.name} — Niv.4`);
   if (scene.heroPortrait && scene.textures.exists('portraits')) {
@@ -778,16 +710,16 @@ function startAerialFlightWithDuo(scene, choice) {
   }
 
   scene.objectiveText.setText(
-    `Envol avec ${choice.name} ! Esquive les oiseaux et passe dans les anneaux dorés !`
+    `Envol avec ${choice.name} ! Esquive les nuages menaçants et passe dans les cercles de vitesse !`
   );
 }
 
 // =========================================================
 // PILOTAGE EN VUE ARRIÈRE & ATTAQUES AÉRIENNES
 // =========================================================
-function updateRiderControls(scene, time, dt) {
+function updateRiderControls(scene, dt, isBoosted) {
   const st = scene.levelState;
-  const moveSpeed = st.selectedRider ? st.selectedRider.speed : 320;
+  const moveSpeed = (st.selectedRider ? st.selectedRider.speed : 320) * (isBoosted ? 1.25 : 1.0);
 
   let moveX = 0;
   let moveY = 0;
@@ -805,7 +737,6 @@ function updateRiderControls(scene, time, dt) {
     if (scene.keys.down.isDown) moveY += 1;
   }
 
-  // Lecture Manette PS5 (stick gauche + croix directionnelle + bouton tir)
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
   for (let i = 0; i < pads.length; i++) {
     const pad = pads[i];
@@ -833,29 +764,25 @@ function updateRiderControls(scene, time, dt) {
   moveX = Phaser.Math.Clamp(moveX, -1, 1);
   moveY = Phaser.Math.Clamp(moveY, -1, 1);
 
-  st.riderX = Phaser.Math.Clamp(st.riderX + moveX * moveSpeed * dt, 90, scene.worldWidth - 90);
+  st.riderX = Phaser.Math.Clamp(st.riderX + moveX * moveSpeed * dt, 95, scene.worldWidth - 95);
   st.riderY = Phaser.Math.Clamp(st.riderY + moveY * (moveSpeed * 0.85) * dt, 185, 405);
 
-  // Battement d'ailes + léger tangage visuel
-  st.wingTimer += dt * (moveY < 0 ? 11 : 7.5);
-  const frame = Math.floor(st.wingTimer) % 2;
+  // Cycle de 4 frames pour un battement d'ailes fluide
+  st.wingTimer += dt * (isBoosted ? 15 : moveY < 0 ? 11.5 : 8.5);
+  const frame = Math.floor(st.wingTimer) % 4;
   if (frame !== st.wingFrame) {
     st.wingFrame = frame;
-    if (st.mountSprite && st.mountSprite.active) {
+    if (st.mountSprite && st.mountSprite.active && st.selectedRider && scene.textures.exists(st.selectedRider.sheetKey)) {
       st.mountSprite.setFrame(frame);
     }
   }
 
-  const bobY = Math.sin(st.wingTimer * Math.PI) * 3;
-  const bankAngle = moveX * 14;
+  const bobY = Math.sin(st.wingTimer * Math.PI * 0.5) * 4;
+  const bankAngle = moveX * 13;
 
   st.mountSprite.setPosition(st.riderX, st.riderY + bobY);
   st.mountSprite.setAngle(bankAngle);
 
-  st.riderSprite.setPosition(st.riderX + moveX * 3, st.riderY - 16 + bobY);
-  st.riderSprite.setAngle(bankAngle * 0.85);
-
-  // Ombre projetée sur la canopée du Bois Brisé en bas
   const heightRatio = (st.riderY - 185) / (405 - 185);
   st.shadowEllipse.setPosition(st.riderX, 434);
   st.shadowEllipse.setScale(0.55 + heightRatio * 0.65);
@@ -870,20 +797,24 @@ function fireAerialAttack(scene) {
   st.lastShotTime = now;
 
   sfx.throwShoe();
-  const bolt = scene.add.sprite(st.riderX, st.riderY - 12, 'sky_player_bolt').setDepth(14);
+  const hasSheet = scene.textures.exists('attaque_griffon_sheet');
+  const texKey = hasSheet ? 'attaque_griffon_sheet' : 'sky_player_bolt';
+  const bolt = scene.add.sprite(st.riderX, st.riderY - 18, texKey, hasSheet ? 0 : undefined).setDepth(14);
+  if (hasSheet) bolt.setScale(0.24);
+
   st.bolts.push({
     sprite: bolt,
     x: st.riderX,
-    y: st.riderY - 12,
-    z: 0.95 // part du premier plan (0.95) vers l'horizon (0.15)
+    y: st.riderY - 18,
+    z: 0.95,
+    hasSheet
   });
 }
 
 // =========================================================
-// PROJECTION EN PERSPECTIVE (NUAGES, ANNEAUX, OISEAUX, HARPIE)
+// PROJECTION EN PERSPECTIVE
 // =========================================================
 function projectToScreen(scene, normX, normY, z) {
-  // z = 0.05 (très loin à l'horizon) -> z = 1.0 (au niveau du joueur)
   const w = scene.worldWidth;
   const horizonY = 178;
   const persp = Math.pow(Math.max(0.04, z), 1.35);
@@ -900,28 +831,31 @@ function updateCloudsPerspective(scene, dt, speedFactor) {
     if (cl.z > 1.08) {
       cl.z = 0.05;
       cl.lane = Phaser.Math.FloatBetween(-1.45, 1.45);
-      cl.alt = Phaser.Math.FloatBetween(-0.65, 0.45);
+      cl.alt = Phaser.Math.FloatBetween(-0.55, 0.55);
     }
     if (!cl.sprite) {
-      cl.sprite = scene.add.ellipse(0, 0, 96, 26, 0xffffff, 0.55).setDepth(-8);
+      cl.sprite = scene.add.ellipse(0, 0, 96, 26, 0xffffff, 0.45).setDepth(-8);
     }
     const p = projectToScreen(scene, cl.lane, cl.alt, cl.z);
     cl.sprite.setPosition(p.x, p.y);
     cl.sprite.setScale(p.scale * cl.scale);
-    cl.sprite.setAlpha(Math.min(0.75, cl.z * 0.9));
+    cl.sprite.setAlpha(Math.min(0.6, cl.z * 0.7));
   });
 }
 
 function spawnWindRing(scene) {
   const st = scene.levelState;
-  const ringGfx = scene.add.graphics().setDepth(9);
-  ringGfx.lineStyle(4, 0xffbe0b, 0.95);
-  ringGfx.strokeCircle(0, 0, 28);
-  ringGfx.lineStyle(2, 0x72efdd, 0.9);
-  ringGfx.strokeCircle(0, 0, 22);
+  const hasRingPng = scene.textures.exists('l4_raw_cerclevitesse');
+  const obj = hasRingPng ? scene.add.sprite(0, 0, 'l4_raw_cerclevitesse').setDepth(9) : scene.add.graphics().setDepth(9);
+
+  if (!hasRingPng) {
+    obj.lineStyle(4, 0xffbe0b, 0.95);
+    obj.strokeCircle(0, 0, 28);
+  }
 
   st.rings.push({
-    gfx: ringGfx,
+    obj,
+    hasRingPng,
     normX: Phaser.Math.FloatBetween(-0.72, 0.72),
     normY: Phaser.Math.FloatBetween(-0.22, 0.32),
     z: 0.08
@@ -934,37 +868,83 @@ function updateRingsPerspective(scene, time, dt, speedFactor) {
     const r = st.rings[i];
     r.z += dt * 0.52 * speedFactor;
     const p = projectToScreen(scene, r.normX, r.normY, r.z);
-    r.gfx.setPosition(p.x, p.y);
-    r.gfx.setScale(p.scale);
+    r.obj.setPosition(p.x, p.y);
+    r.obj.setScale(r.hasRingPng ? p.scale * 0.24 : p.scale);
 
-    // Passage dans l'anneau doré au niveau du joueur
     if (r.z >= 0.88 && r.z <= 1.02) {
       const dist = Math.hypot(p.x - st.riderX, p.y - st.riderY);
-      if (dist <= 52) {
+      if (dist <= 54) {
         sfx.switchOn();
-        st.boostUntil = time + 1600;
+        st.boostUntil = time + 1700;
         st.progress = Math.min(72, st.progress + 3.5);
-        scene.objectiveText.setText("Courant ascendant ! Vitesse accrue vers la Tour Nuage !");
-        r.gfx.destroy();
+        scene.objectiveText.setText("Cercle de vitesse ! Boost aérien activé !");
+        r.obj.destroy();
         st.rings.splice(i, 1);
         continue;
       }
     }
 
     if (r.z > 1.08) {
-      r.gfx.destroy();
+      r.obj.destroy();
       st.rings.splice(i, 1);
+    }
+  }
+}
+
+function spawnFloatingHeart(scene) {
+  const st = scene.levelState;
+  const texKey = getHeartTextureKey(scene);
+  const sprite = scene.add.sprite(0, 0, texKey).setDepth(10);
+  st.hearts.push({
+    sprite,
+    normX: Phaser.Math.FloatBetween(-0.68, 0.68),
+    normY: Phaser.Math.FloatBetween(-0.18, 0.28),
+    z: 0.08,
+    bob: Phaser.Math.FloatBetween(0, Math.PI * 2)
+  });
+}
+
+function updateHeartsPerspective(scene, dt, speedFactor) {
+  const st = scene.levelState;
+  for (let i = st.hearts.length - 1; i >= 0; i--) {
+    const hrt = st.hearts[i];
+    hrt.z += dt * 0.48 * speedFactor;
+    hrt.bob += dt * 5;
+    const p = projectToScreen(scene, hrt.normX, hrt.normY + Math.sin(hrt.bob) * 0.03, hrt.z);
+    hrt.sprite.setPosition(p.x, p.y);
+    hrt.sprite.setScale(Math.max(0.25, p.scale * 1.15));
+
+    if (hrt.z >= 0.88 && hrt.z <= 1.04) {
+      const dist = Math.hypot(p.x - st.riderX, p.y - st.riderY);
+      if (dist <= 48) {
+        sfx.switchOn();
+        scene.lives = Math.min(scene.maxLives || 3, scene.lives + 1);
+        if (scene.updateHeartsUI) scene.updateHeartsUI();
+        scene.objectiveText.setText("Cœur récupéré en plein vol !");
+        hrt.sprite.destroy();
+        st.hearts.splice(i, 1);
+        continue;
+      }
+    }
+
+    if (hrt.z > 1.08) {
+      hrt.sprite.destroy();
+      st.hearts.splice(i, 1);
     }
   }
 }
 
 function spawnSkyObstacleWave(scene) {
   const st = scene.levelState;
+  const hasStormCloud = scene.textures.exists('l4_raw_nuagemenacant');
+  const texKey = hasStormCloud ? 'l4_raw_nuagemenacant' : 'sky_bird_enemy';
   const count = st.progress > 40 ? 2 : 1;
+
   for (let c = 0; c < count; c++) {
-    const sprite = scene.add.sprite(0, 0, 'sky_bird_enemy').setDepth(10);
+    const sprite = scene.add.sprite(0, 0, texKey).setDepth(10);
     st.obstacles.push({
       sprite,
+      hasStormCloud,
       normX: Phaser.Math.FloatBetween(-0.82, 0.82),
       normY: Phaser.Math.FloatBetween(-0.26, 0.36),
       z: 0.07 - c * 0.05,
@@ -981,15 +961,14 @@ function updateObstaclesPerspective(scene, time, dt, speedFactor) {
     ob.wobble += dt * 6;
     const p = projectToScreen(scene, ob.normX + Math.sin(ob.wobble) * 0.05, ob.normY, ob.z);
     ob.sprite.setPosition(p.x, p.y);
-    ob.sprite.setScale(p.scale * 1.15);
+    ob.sprite.setScale(ob.hasStormCloud ? p.scale * 0.25 : p.scale * 1.15);
 
-    // Collision au plan du joueur
     if (ob.z >= 0.90 && ob.z <= 1.02 && time >= scene.invulnerableUntil) {
       const dist = Math.hypot(p.x - st.riderX, p.y - st.riderY);
-      if (dist <= 38) {
+      if (dist <= 40) {
         ob.sprite.destroy();
         st.obstacles.splice(i, 1);
-        damageAerialRider(scene, "Collision avec un rapace sauvage !");
+        damageAerialRider(scene, time, "Foudroyé par un nuage menaçant !");
         continue;
       }
     }
@@ -1001,23 +980,38 @@ function updateObstaclesPerspective(scene, time, dt, speedFactor) {
   }
 }
 
-function damageAerialRider(scene, reasonText) {
+function updateHitAuraEffect(scene, time) {
+  const st = scene.levelState;
+  if (!st.hitAuraGfx) return;
+
+  if (time < st.hitAuraUntil) {
+    const remain = (st.hitAuraUntil - time) / 450;
+    st.hitAuraGfx.setVisible(true);
+    st.hitAuraGfx.clear();
+    st.hitAuraGfx.lineStyle(3, 0xff2a55, Math.min(1, remain * 1.4));
+    st.hitAuraGfx.strokeEllipse(st.riderX, st.riderY, 92 + (1 - remain) * 24, 64 + (1 - remain) * 18);
+    st.hitAuraGfx.lineStyle(2, 0xffe66d, Math.min(0.9, remain));
+    st.hitAuraGfx.strokeEllipse(st.riderX, st.riderY, 74, 50);
+  } else {
+    st.hitAuraGfx.setVisible(false);
+  }
+}
+
+function damageAerialRider(scene, time, reasonText) {
   const st = scene.levelState;
   if (scene.cameras && scene.cameras.main) {
-    scene.cameras.main.shake(180, 0.01);
+    scene.cameras.main.shake(190, 0.012);
   }
+  st.hitAuraUntil = (time || scene.time.now) + 450;
   st.mountSprite.setTint(0xff2a55);
-  st.riderSprite.setTint(0xff2a55);
-  scene.time.delayedCall(220, () => {
+  scene.time.delayedCall(240, () => {
     if (st.mountSprite && st.mountSprite.active) st.mountSprite.clearTint();
-    if (st.riderSprite && st.riderSprite.active) st.riderSprite.clearTint();
   });
 
-  // Perd un cœur sans réinitialiser tout le vol
   sfx.hurt();
-  scene.invulnerableUntil = scene.time.now + 1300;
+  scene.invulnerableUntil = (time || scene.time.now) + 1300;
   scene.lives = Math.max(0, scene.lives - 1);
-  scene.updateHeartsUI();
+  if (scene.updateHeartsUI) scene.updateHeartsUI();
   scene.objectiveText.setText(reasonText);
 
   if (scene.lives <= 0) {
@@ -1027,18 +1021,16 @@ function damageAerialRider(scene, reasonText) {
 }
 
 // =========================================================
-// PHASE 2 : EMBUSCADE DE LA HARPIE (POINT FAIBLE DANS LE DOS)
+// PHASE 2 : EMBUSCADE DE NYXARA
 // =========================================================
 function triggerHarpieAmbush(scene) {
   const st = scene.levelState;
   if (st.phase !== 'cruise') return;
   st.phase = 'harpie_intro';
 
-  // Nettoie les oiseaux restants
   st.obstacles.forEach((o) => o.sprite.destroy());
   st.obstacles = [];
 
-  // Bascule la musique sur le thème de poursuite aérienne
   startLevel4SkyMusic('harpie');
 
   scene.startDialogue(
@@ -1047,13 +1039,13 @@ function triggerHarpieAmbush(scene) {
         speaker: 'AZZURIA (PAR LE COLLIER)',
         portraitFrame: 2,
         color: '#ff9ebb',
-        text: "Attention Galathéa ! Une Harpie féroce fond sur nous ! Elles sont redoutables de face, mais leur point faible se situe dans leur dos !"
+        text: "Attention Galathéa ! Nyxara fond sur nous ! Elle est protégée de face, mais son point faible brille dans son dos !"
       },
       {
         speaker: 'TIMIO',
         portraitFrame: 0,
         color: '#72efdd',
-        text: "Esquive ses ondes de choc et dès qu'elle vire de bord en exposant son dos, tire ! On la repousse avant d'atteindre la Tour Nuage !"
+        text: "Esquive ses attaques et dès qu'elle tourne le dos, envoie la foudre de nos griffons !"
       }
     ],
     () => {
@@ -1062,21 +1054,30 @@ function triggerHarpieAmbush(scene) {
       st.harpieMaxHp = 6;
       st.harpieX = 0;
       st.harpieY = -0.1;
-      st.harpieZ = 0.42;
-      st.harpieState = 'circling';
+      st.harpieZ = 0.44;
       st.harpieStateTimer = 0;
       st.harpieBackExposed = false;
 
-      st.harpie = scene.add.sprite(scene.worldWidth / 2, 220, 'harpie_front').setDepth(11);
-      st.harpieHintText = makeSharpText(scene, scene.worldWidth / 2, 74, 'DE FACE : PROTÉGÉE — ATTENDS QU\'ELLE TOURNE LE DOS !', {
-        fontSize: '12px',
-        fontStyle: 'bold',
-        color: '#ff9ebb',
-        stroke: '#12081c',
-        strokeThickness: 3
-      }).setOrigin(0.5).setScrollFactor(0).setDepth(92);
+      const hasFace = scene.textures.exists('nyxara_face_sheet');
+      st.harpie = scene.add
+        .sprite(scene.worldWidth / 2, 220, hasFace ? 'nyxara_face_sheet' : 'harpie_front', hasFace ? 0 : undefined)
+        .setDepth(11);
 
-      scene.objectiveText.setText("Duel aérien : esquive ses ondes et vise son dos dès qu'elle vire !");
+      st.harpieHintText = makeSharpText(
+        scene,
+        scene.worldWidth / 2,
+        74,
+        'DE FACE : PROTÉGÉE — ATTENDS QU\'ELLE TOURNE LE DOS !',
+        {
+          fontSize: '12px',
+          fontStyle: 'bold',
+          color: '#ff9ebb',
+          stroke: '#12081c',
+          strokeThickness: 3
+        }
+      ).setOrigin(0.5).setScrollFactor(0).setDepth(92);
+
+      scene.objectiveText.setText("Duel contre Nyxara : esquive ses attaques et vise son dos !");
     }
   );
 }
@@ -1087,34 +1088,38 @@ function updateHarpieEncounter(scene, time, dt) {
 
   st.harpieStateTimer += dt;
 
-  // Cycle d'attaque :
-  // 0.0 -> 2.6s : vol de face (tire une onde sonore)
-  // 2.6 -> 4.8s : virage serré en exposant son dos (vulnérable aux tirs !)
   const cycle = st.harpieStateTimer % 4.8;
   const wasExposed = st.harpieBackExposed;
   st.harpieBackExposed = cycle >= 2.6;
 
   if (st.harpieBackExposed !== wasExposed) {
-    st.harpie.setTexture(st.harpieBackExposed ? 'harpie_back' : 'harpie_front');
+    const sheetKey = st.harpieBackExposed ? 'nyxara_dos_sheet' : 'nyxara_face_sheet';
+    if (scene.textures.exists(sheetKey)) {
+      st.harpie.setTexture(sheetKey, 0);
+    }
     if (st.harpieHintText) {
       st.harpieHintText
-        .setText(st.harpieBackExposed ? '★ DOS EXPOSÉ — TIRE MAINTENANT ! ★' : 'DE FACE : PROTÉGÉE — ESQUIVE SES ONDES !')
+        .setText(st.harpieBackExposed ? '★ DOS EXPOSÉ — TIRE MAINTENANT ! ★' : 'DE FACE : PROTÉGÉE — ESQUIVE SES ATTAQUES !')
         .setColor(st.harpieBackExposed ? '#ffe66d' : '#ff9ebb');
     }
     if (!st.harpieBackExposed) {
-      // Tire une onde d'énergie quand elle repasse de face
-      spawnHarpieWave(scene);
+      spawnHarpieAttack(scene);
     }
   }
 
-  // Déplacement latéral sinusoïdal devant le joueur
+  const hFrame = Math.floor(st.harpieStateTimer * 8) % 4;
+  const activeSheet = st.harpieBackExposed ? 'nyxara_dos_sheet' : 'nyxara_face_sheet';
+  if (scene.textures.exists(activeSheet)) {
+    st.harpie.setFrame(hFrame);
+  }
+
   st.harpieX = Math.sin(st.harpieStateTimer * 1.45) * 0.62;
   st.harpieY = -0.14 + Math.cos(st.harpieStateTimer * 2.1) * 0.14;
   st.harpieZ = st.harpieBackExposed ? 0.52 : 0.44;
 
   const p = projectToScreen(scene, st.harpieX, st.harpieY, st.harpieZ);
   st.harpie.setPosition(p.x, p.y);
-  st.harpie.setScale(p.scale * 1.45);
+  st.harpie.setScale(scene.textures.exists(activeSheet) ? p.scale * 0.34 : p.scale * 1.45);
 
   if (time < st.harpieHitFlashUntil) {
     st.harpie.setTint(0xffe66d);
@@ -1123,12 +1128,19 @@ function updateHarpieEncounter(scene, time, dt) {
   }
 }
 
-function spawnHarpieWave(scene) {
+function spawnHarpieAttack(scene) {
   const st = scene.levelState;
   sfx.playTone(210, 120, 0.16, 'sawtooth', 0.05);
-  const spr = scene.add.sprite(0, 0, 'harpie_wave').setDepth(11);
+
+  const hasAtkSheet = scene.textures.exists('attaque_nyxara_sheet');
+  const attackFrame = Phaser.Math.Between(0, 2);
+  const spr = scene.add
+    .sprite(0, 0, hasAtkSheet ? 'attaque_nyxara_sheet' : 'harpie_wave', hasAtkSheet ? attackFrame : undefined)
+    .setDepth(11);
+
   st.harpieShots.push({
     sprite: spr,
+    hasAtkSheet,
     normX: st.harpieX,
     normY: st.harpieY + 0.05,
     z: st.harpieZ
@@ -1142,15 +1154,14 @@ function updateHarpieProjectiles(scene, time, dt) {
     shot.z += dt * 0.64;
     const p = projectToScreen(scene, shot.normX, shot.normY, shot.z);
     shot.sprite.setPosition(p.x, p.y);
-    shot.sprite.setScale(p.scale * 1.2);
-    shot.sprite.angle += 10;
+    shot.sprite.setScale(shot.hasAtkSheet ? p.scale * 0.28 : p.scale * 1.2);
 
     if (shot.z >= 0.90 && shot.z <= 1.02 && time >= scene.invulnerableUntil) {
       const dist = Math.hypot(p.x - st.riderX, p.y - st.riderY);
       if (dist <= 38) {
         shot.sprite.destroy();
         st.harpieShots.splice(i, 1);
-        damageAerialRider(scene, "Touché par le cri d'énergie de la Harpie !");
+        damageAerialRider(scene, time, "Touché par l'attaque de Nyxara !");
         continue;
       }
     }
@@ -1166,22 +1177,21 @@ function updatePlayerBolts(scene, time, dt) {
   const st = scene.levelState;
   for (let i = st.bolts.length - 1; i >= 0; i--) {
     const b = st.bolts[i];
-    b.z -= dt * 1.35; // s'éloigne vers l'horizon
+    b.z -= dt * 1.35;
     const persp = Math.pow(Math.max(0.1, b.z), 1.2);
     const targetX = Phaser.Math.Linear(scene.worldWidth / 2, b.x, persp);
     const targetY = Phaser.Math.Linear(195, b.y, persp);
 
     b.sprite.setPosition(targetX, targetY);
-    b.sprite.setScale(0.35 + persp * 0.85);
+    b.sprite.setScale(b.hasSheet ? 0.08 + persp * 0.18 : 0.35 + persp * 0.85);
 
-    // Impact sur les oiseaux sauvages ou sur la Harpie
     let consumed = false;
 
     for (let j = st.obstacles.length - 1; j >= 0; j--) {
       const ob = st.obstacles[j];
       if (Math.abs(ob.z - b.z) < 0.10) {
         const dist = Math.hypot(ob.sprite.x - targetX, ob.sprite.y - targetY);
-        if (dist <= 34) {
+        if (dist <= 36) {
           sfx.blip();
           ob.sprite.destroy();
           st.obstacles.splice(j, 1);
@@ -1194,7 +1204,7 @@ function updatePlayerBolts(scene, time, dt) {
     if (!consumed && st.phase === 'harpie_fight' && st.harpie && st.harpie.active) {
       if (Math.abs(st.harpieZ - b.z) < 0.12) {
         const dist = Math.hypot(st.harpie.x - targetX, st.harpie.y - targetY);
-        if (dist <= 48) {
+        if (dist <= 50) {
           consumed = true;
           if (st.harpieBackExposed) {
             st.harpieHp = Math.max(0, st.harpieHp - 1);
@@ -1205,7 +1215,6 @@ function updatePlayerBolts(scene, time, dt) {
               completeLevel4AerialVictory(scene);
             }
           } else {
-            // Tir dévié tant qu'elle est de face
             sfx.locked();
           }
         }
@@ -1229,7 +1238,7 @@ function completeLevel4AerialVictory(scene) {
     scene.tweens.add({
       targets: st.harpie,
       alpha: 0,
-      scale: 0.2,
+      scale: 0.08,
       angle: 360,
       duration: 550,
       onComplete: () => {
@@ -1290,7 +1299,6 @@ function startLevel4SkyMusic(mode = 'cruise') {
     Cs5: 554.37, D5: 587.33, E5: 659.25, Fs5: 739.99, Gs5: 830.61
   };
 
-  // Thème 1 : Envol aérien lumineux (Mi majeur / Do# mineur) — ample et mélodieux
   const cruiseTrack = {
     stepMs: 155,
     padVol: 0.030,
@@ -1340,7 +1348,6 @@ function startLevel4SkyMusic(mode = 'cruise') {
     timpani: { 0: 82, 16: 69, 32: 82, 48: 110, 56: 123 }
   };
 
-  // Thème 2 : Poursuite aérienne contre la Harpie (plus vif et tendu)
   const harpieTrack = {
     stepMs: 128,
     padVol: 0.026,

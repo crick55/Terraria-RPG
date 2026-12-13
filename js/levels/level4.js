@@ -86,39 +86,35 @@ registerLevel({
     st.skyGfx = scene.add.graphics().setDepth(-20);
     st.skyBgSprite = null;
 
-    if (scene.textures.exists('l4_raw_fondnuage')) {
+    if (scene.textures.exists('l4_raw_fondnuage') && scene.textures.get('l4_raw_fondnuage').key !== '__MISSING') {
       st.skyBgSprite = scene.add
         .image(scene.worldWidth / 2, scene.worldHeight / 2, 'l4_raw_fondnuage')
         .setDisplaySize(scene.worldWidth, scene.worldHeight)
         .setDepth(-19);
     }
 
-    // Tour Nuage en sprite dédié qui apparaît vers la fin et grossit à l'approche
     st.towerContainer = scene.add.container(scene.worldWidth / 2, 165).setDepth(-12);
     buildDistantCloudTower(scene, st.towerContainer);
 
     st.selectedRider = null;
     st.riderChosen = false;
-    st.phase = 'select'; // 'select' -> 'cruise' -> 'harpie_intro' -> 'harpie_fight' -> 'victory'
-    st.progress = 0; // 0 à 100
+    st.phase = 'select';
+    st.progress = 0;
     st.boostUntil = 0;
     st.scrollOffset = 0;
     st.wingTimer = 0;
     st.wingFrame = 0;
 
-    // Position 2.5D du joueur
     st.riderX = scene.worldWidth / 2;
     st.riderY = 340;
 
-    // Ombre + duo vu de derrière (le cavalier est déjà sur le griffon)
     st.shadowEllipse = scene.add.ellipse(st.riderX, 438, 84, 18, 0x09131c, 0.35).setDepth(6);
-    st.mountSprite = scene.add.sprite(st.riderX, st.riderY, 'duo_timio_sheet', 0).setDepth(12);
+    const initialMountKey = scene.textures.exists('duo_timio_sheet') ? 'duo_timio_sheet' : 'sky_player_bolt';
+    st.mountSprite = scene.add.sprite(st.riderX, st.riderY, initialMountKey, 0).setDepth(12);
 
-    // Effet visuel autour du griffon quand il se fait toucher
     st.hitAuraGfx = scene.add.graphics().setDepth(14).setVisible(false);
     st.hitAuraUntil = 0;
 
-    // Entités aériennes en perspective
     st.clouds = [];
     st.obstacles = [];
     st.rings = [];
@@ -130,7 +126,6 @@ registerLevel({
     st.heartCooldown = 6500;
     st.lastShotTime = 0;
 
-    // État du duel final contre Nyxara
     st.harpie = null;
     st.harpieHp = 6;
     st.harpieMaxHp = 6;
@@ -250,6 +245,7 @@ registerLevel({
 function loadLevel4Assets(scene) {
   const base = './images/jeu/level4/';
   const files = [
+    ['cine_salle_trone', 'salle_du_trone.png'],
     ['l4_raw_artaxceles', 'artaxceles.png'],
     ['l4_raw_azzuriagalathea', 'azzuriagalathea.png'],
     ['l4_raw_condortimio', 'condortimio.png'],
@@ -273,13 +269,13 @@ function loadLevel4Assets(scene) {
 function addHorizontalFramesToTexture(scene, rawKey, targetKey, frameCount) {
   if (scene.textures.exists(targetKey) || !scene.textures.exists(rawKey)) return;
   const srcTex = scene.textures.get(rawKey);
+  if (!srcTex || srcTex.key === '__MISSING') return;
   const img = srcTex.getSourceImage();
   if (!img || !img.width || !img.height) return;
 
-  const fw = Math.floor(img.width / frameCount);
+  const fw = Math.max(1, Math.floor(img.width / frameCount));
   const fh = img.height;
 
-  // Clone la texture dans une nouvelle clé pour y ajouter les 4 frames proprement
   const c = document.createElement('canvas');
   c.width = img.width;
   c.height = img.height;
@@ -362,7 +358,7 @@ function getHeartTextureKey(scene) {
 // TOUR NUAGE & CIEL EN PERSPECTIVE
 // =========================================================
 function buildDistantCloudTower(scene, container) {
-  if (scene.textures.exists('l4_raw_tournuage')) {
+  if (scene.textures.exists('l4_raw_tournuage') && scene.textures.get('l4_raw_tournuage').key !== '__MISSING') {
     const spr = scene.add.sprite(0, 0, 'l4_raw_tournuage').setOrigin(0.5, 0.5);
     container.add(spr);
     container.setScale(0.14);
@@ -405,7 +401,6 @@ function renderSkyPerspective(scene, time) {
     sky.fillCircle(w / 2, horizonY - 12, 86);
   }
 
-  // La Tour Nuage apparaît vers la fin du vol et grossit plus on s'en approche
   if (st.towerContainer) {
     const showProgress = Math.max(0, (st.progress - 45) / 55);
     const visible = st.progress >= 45 || st.phase === 'victory';
@@ -636,7 +631,7 @@ function openFlightDuoSelectionModal(scene) {
 
   let prevLeft = false;
   let prevRight = false;
-  let prevConfirm = true;
+  let prevConfirm = false;
   const pollTimer = scene.time.add({
     delay: 30,
     loop: true,
@@ -697,7 +692,8 @@ function startAerialFlightWithDuo(scene, choice) {
     st.mountSprite.setTexture(choice.sheetKey, 0);
     st.mountSprite.setScale(0.28);
   } else {
-    st.mountSprite.setScale(1.45);
+    st.mountSprite.setTexture('sky_player_bolt');
+    st.mountSprite.setScale(1.8);
   }
 
   if (scene.heroNameText) scene.heroNameText.setText(`${choice.name} — Niv.4`);
@@ -767,7 +763,6 @@ function updateRiderControls(scene, dt, isBoosted) {
   st.riderX = Phaser.Math.Clamp(st.riderX + moveX * moveSpeed * dt, 95, scene.worldWidth - 95);
   st.riderY = Phaser.Math.Clamp(st.riderY + moveY * (moveSpeed * 0.85) * dt, 185, 405);
 
-  // Cycle de 4 frames pour un battement d'ailes fluide
   st.wingTimer += dt * (isBoosted ? 15 : moveY < 0 ? 11.5 : 8.5);
   const frame = Math.floor(st.wingTimer) % 4;
   if (frame !== st.wingFrame) {
@@ -845,7 +840,7 @@ function updateCloudsPerspective(scene, dt, speedFactor) {
 
 function spawnWindRing(scene) {
   const st = scene.levelState;
-  const hasRingPng = scene.textures.exists('l4_raw_cerclevitesse');
+  const hasRingPng = scene.textures.exists('l4_raw_cerclevitesse') && scene.textures.get('l4_raw_cerclevitesse').key !== '__MISSING';
   const obj = hasRingPng ? scene.add.sprite(0, 0, 'l4_raw_cerclevitesse').setDepth(9) : scene.add.graphics().setDepth(9);
 
   if (!hasRingPng) {
@@ -936,7 +931,7 @@ function updateHeartsPerspective(scene, dt, speedFactor) {
 
 function spawnSkyObstacleWave(scene) {
   const st = scene.levelState;
-  const hasStormCloud = scene.textures.exists('l4_raw_nuagemenacant');
+  const hasStormCloud = scene.textures.exists('l4_raw_nuagemenacant') && scene.textures.get('l4_raw_nuagemenacant').key !== '__MISSING';
   const texKey = hasStormCloud ? 'l4_raw_nuagemenacant' : 'sky_bird_enemy';
   const count = st.progress > 40 ? 2 : 1;
 
@@ -1060,7 +1055,7 @@ function triggerHarpieAmbush(scene) {
 
       const hasFace = scene.textures.exists('nyxara_face_sheet');
       st.harpie = scene.add
-        .sprite(scene.worldWidth / 2, 220, hasFace ? 'nyxara_face_sheet' : 'harpie_front', hasFace ? 0 : undefined)
+        .sprite(scene.worldWidth / 2, 220, hasFace ? 'nyxara_face_sheet' : 'harpie_wave', hasFace ? 0 : undefined)
         .setDepth(11);
 
       st.harpieHintText = makeSharpText(

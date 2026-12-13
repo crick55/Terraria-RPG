@@ -121,9 +121,9 @@ registerLevel({
     st.hearts = [];
     st.bolts = [];
     st.harpieShots = [];
-    st.spawnCooldown = 950;
-    st.ringCooldown = 2500;
-    st.heartCooldown = 6500;
+    st.spawnCooldown = 1900;
+    st.ringCooldown = 4200;
+    st.heartCooldown = 10000;
     st.lastShotTime = 0;
 
     st.harpie = null;
@@ -177,14 +177,14 @@ registerLevel({
     const isBoosted = time < st.boostUntil;
     const speedFactor =
       st.phase === 'select'
-        ? 0.45
+        ? 0.4
         : isBoosted
-          ? 1.65
+          ? 1.35
           : st.phase === 'harpie_fight'
-            ? 1.2
+            ? 1.05
             : 1.0;
 
-    st.scrollOffset += dt * 220 * speedFactor;
+    st.scrollOffset += dt * 165 * speedFactor;
     renderSkyPerspective(scene, time);
     updateHitAuraEffect(scene, time);
 
@@ -193,27 +193,27 @@ registerLevel({
     updateRiderControls(scene, dt, isBoosted);
 
     if (st.phase === 'cruise') {
-      st.progress = Math.min(72, st.progress + dt * 2.55 * speedFactor);
+      st.progress = Math.min(72, st.progress + dt * 0.98 * speedFactor);
       updateFlightProgressHUD(scene);
 
       st.spawnCooldown -= delta * speedFactor;
       if (st.spawnCooldown <= 0) {
         spawnSkyObstacleWave(scene);
-        st.spawnCooldown = Phaser.Math.Between(1000, 1500);
+        st.spawnCooldown = Phaser.Math.Between(2400, 3400);
       }
 
-      st.ringCooldown -= delta;
+      st.ringCooldown -= delta * speedFactor;
       if (st.ringCooldown <= 0) {
         spawnWindRing(scene);
-        st.ringCooldown = Phaser.Math.Between(2600, 3600);
+        st.ringCooldown = Phaser.Math.Between(5200, 6800);
       }
 
-      st.heartCooldown -= delta;
+      st.heartCooldown -= delta * speedFactor;
       if (st.heartCooldown <= 0) {
         if (scene.lives < (scene.maxLives || 3)) {
           spawnFloatingHeart(scene);
         }
-        st.heartCooldown = Phaser.Math.Between(6500, 9000);
+        st.heartCooldown = Phaser.Math.Between(10000, 13000);
       }
 
       if (st.progress >= 72) {
@@ -240,7 +240,7 @@ registerLevel({
 });
 
 // =========================================================
-// CHARGEMENT & DÉCOUPAGE DES SPRITES (./images/jeu/level/)
+// CHARGEMENT & DÉCOUPAGE DES SPRITES (./images/jeu/level4/)
 // =========================================================
 function loadLevel4Assets(scene) {
   const base = './images/jeu/level4/';
@@ -535,13 +535,18 @@ function openFlightDuoSelectionModal(scene) {
   const openedAt = performance.now();
   const cardContainers = [];
   const cardButtons = [];
-  let pollTimer = null;
+  let pollEvent = null;
+  let pollIntervalId = null;
 
   const cleanupModalListeners = () => {
     window.removeEventListener('keydown', onKeyDown);
-    if (pollTimer) {
-      pollTimer.remove(false);
-      pollTimer = null;
+    if (pollEvent && typeof pollEvent.remove === 'function') {
+      pollEvent.remove(false);
+      pollEvent = null;
+    }
+    if (pollIntervalId !== null) {
+      clearInterval(pollIntervalId);
+      pollIntervalId = null;
     }
     cardButtons.forEach((b) => {
       if (b && b.input) b.disableInteractive();
@@ -567,12 +572,18 @@ function openFlightDuoSelectionModal(scene) {
     sfx.switchOn();
 
     group.setVisible(false);
-    scene.time.delayedCall(10, () => {
+    const launchFlight = () => {
       if (group && group.scene) group.destroy(true);
       if (scene && scene.sys && scene.sys.isActive()) {
         startAerialFlightWithDuo(scene, chosen);
       }
-    });
+    };
+
+    if (scene.time && typeof scene.time.delayedCall === 'function') {
+      scene.time.delayedCall(10, launchFlight);
+    } else {
+      setTimeout(launchFlight, 10);
+    }
   };
 
   choices.forEach((ch, idx) => {
@@ -667,52 +678,59 @@ function openFlightDuoSelectionModal(scene) {
   let prevLeft = false;
   let prevRight = false;
   let prevConfirm = false;
-  pollTimer = scene.time.add({
-    delay: 30,
-    loop: true,
-    callback: () => {
-      if (closed || !scene.sys || !scene.sys.isActive()) {
-        cleanupModalListeners();
-        return;
-      }
-      const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-      let pad = null;
-      for (let i = 0; i < pads.length; i++) {
-        if (pads[i] && pads[i].connected) {
-          pad = pads[i];
-          break;
-        }
-      }
-      if (!pad) return;
 
-      const axisX = pad.axes && pad.axes.length > 0 ? pad.axes[0] : 0;
-      const dpadLeft = !!(pad.buttons[14] && pad.buttons[14].pressed);
-      const dpadRight = !!(pad.buttons[15] && pad.buttons[15].pressed);
-      const leftNow = dpadLeft || axisX < -0.55;
-      const rightNow = dpadRight || axisX > 0.55;
-      const confirmNow = !!(
-        (pad.buttons[0] && pad.buttons[0].pressed) ||
-        (pad.buttons[2] && pad.buttons[2].pressed) ||
-        (pad.buttons[9] && pad.buttons[9].pressed)
-      );
-
-      if (leftNow && !prevLeft) {
-        selectedIndex = (selectedIndex + choices.length - 1) % choices.length;
-        sfx.blip();
-        updateHighlight();
-      } else if (rightNow && !prevRight) {
-        selectedIndex = (selectedIndex + 1) % choices.length;
-        sfx.blip();
-        updateHighlight();
-      }
-      if (confirmNow && !prevConfirm && performance.now() - openedAt > 200) {
-        confirmChoice(selectedIndex);
-      }
-      prevLeft = leftNow;
-      prevRight = rightNow;
-      prevConfirm = confirmNow;
+  const pollGamepad = () => {
+    if (closed || !scene.sys || !scene.sys.isActive()) {
+      cleanupModalListeners();
+      return;
     }
-  });
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    let pad = null;
+    for (let i = 0; i < pads.length; i++) {
+      if (pads[i] && pads[i].connected) {
+        pad = pads[i];
+        break;
+      }
+    }
+    if (!pad) return;
+
+    const axisX = pad.axes && pad.axes.length > 0 ? pad.axes[0] : 0;
+    const dpadLeft = !!(pad.buttons[14] && pad.buttons[14].pressed);
+    const dpadRight = !!(pad.buttons[15] && pad.buttons[15].pressed);
+    const leftNow = dpadLeft || axisX < -0.55;
+    const rightNow = dpadRight || axisX > 0.55;
+    const confirmNow = !!(
+      (pad.buttons[0] && pad.buttons[0].pressed) ||
+      (pad.buttons[2] && pad.buttons[2].pressed) ||
+      (pad.buttons[9] && pad.buttons[9].pressed)
+    );
+
+    if (leftNow && !prevLeft) {
+      selectedIndex = (selectedIndex + choices.length - 1) % choices.length;
+      sfx.blip();
+      updateHighlight();
+    } else if (rightNow && !prevRight) {
+      selectedIndex = (selectedIndex + 1) % choices.length;
+      sfx.blip();
+      updateHighlight();
+    }
+    if (confirmNow && !prevConfirm && performance.now() - openedAt > 200) {
+      confirmChoice(selectedIndex);
+    }
+    prevLeft = leftNow;
+    prevRight = rightNow;
+    prevConfirm = confirmNow;
+  };
+
+  if (scene.time && typeof scene.time.addEvent === 'function') {
+    pollEvent = scene.time.addEvent({
+      delay: 30,
+      loop: true,
+      callback: pollGamepad
+    });
+  } else {
+    pollIntervalId = setInterval(pollGamepad, 30);
+  }
 }
 
 function startAerialFlightWithDuo(scene, choice) {
@@ -861,7 +879,7 @@ function projectToScreen(scene, normX, normY, z) {
 function updateCloudsPerspective(scene, dt, speedFactor) {
   const st = scene.levelState;
   st.clouds.forEach((cl) => {
-    cl.z += dt * 0.42 * speedFactor;
+    cl.z += dt * 0.28 * speedFactor;
     if (cl.z > 1.08) {
       cl.z = 0.05;
       cl.lane = Phaser.Math.FloatBetween(-1.45, 1.45);
@@ -900,7 +918,7 @@ function updateRingsPerspective(scene, time, dt, speedFactor) {
   const st = scene.levelState;
   for (let i = st.rings.length - 1; i >= 0; i--) {
     const r = st.rings[i];
-    r.z += dt * 0.52 * speedFactor;
+    r.z += dt * 0.34 * speedFactor;
     const p = projectToScreen(scene, r.normX, r.normY, r.z);
     r.obj.setPosition(p.x, p.y);
     r.obj.setScale(r.hasRingPng ? p.scale * 0.24 : p.scale);
@@ -910,7 +928,7 @@ function updateRingsPerspective(scene, time, dt, speedFactor) {
       if (dist <= 54) {
         sfx.switchOn();
         st.boostUntil = time + 1700;
-        st.progress = Math.min(72, st.progress + 3.5);
+        st.progress = Math.min(72, st.progress + 2.5);
         scene.objectiveText.setText("Cercle de vitesse ! Boost aérien activé !");
         r.obj.destroy();
         st.rings.splice(i, 1);
@@ -942,7 +960,7 @@ function updateHeartsPerspective(scene, dt, speedFactor) {
   const st = scene.levelState;
   for (let i = st.hearts.length - 1; i >= 0; i--) {
     const hrt = st.hearts[i];
-    hrt.z += dt * 0.48 * speedFactor;
+    hrt.z += dt * 0.32 * speedFactor;
     hrt.bob += dt * 5;
     const p = projectToScreen(scene, hrt.normX, hrt.normY + Math.sin(hrt.bob) * 0.03, hrt.z);
     hrt.sprite.setPosition(p.x, p.y);
@@ -972,7 +990,7 @@ function spawnSkyObstacleWave(scene) {
   const st = scene.levelState;
   const hasStormCloud = scene.textures.exists('l4_raw_nuagemenacant') && scene.textures.get('l4_raw_nuagemenacant').key !== '__MISSING';
   const texKey = hasStormCloud ? 'l4_raw_nuagemenacant' : 'sky_bird_enemy';
-  const count = st.progress > 40 ? 2 : 1;
+  const count = st.progress > 55 ? 2 : 1;
 
   for (let c = 0; c < count; c++) {
     const sprite = scene.add.sprite(0, 0, texKey).setDepth(10);
@@ -981,7 +999,7 @@ function spawnSkyObstacleWave(scene) {
       hasStormCloud,
       normX: Phaser.Math.FloatBetween(-0.82, 0.82),
       normY: Phaser.Math.FloatBetween(-0.26, 0.36),
-      z: 0.07 - c * 0.05,
+      z: 0.07 - c * 0.14,
       wobble: Phaser.Math.FloatBetween(0, Math.PI * 2)
     });
   }
@@ -991,8 +1009,8 @@ function updateObstaclesPerspective(scene, time, dt, speedFactor) {
   const st = scene.levelState;
   for (let i = st.obstacles.length - 1; i >= 0; i--) {
     const ob = st.obstacles[i];
-    ob.z += dt * 0.58 * speedFactor;
-    ob.wobble += dt * 6;
+    ob.z += dt * 0.38 * speedFactor;
+    ob.wobble += dt * 5;
     const p = projectToScreen(scene, ob.normX + Math.sin(ob.wobble) * 0.05, ob.normY, ob.z);
     ob.sprite.setPosition(p.x, p.y);
     ob.sprite.setScale(ob.hasStormCloud ? p.scale * 0.25 : p.scale * 1.15);
@@ -1185,7 +1203,7 @@ function updateHarpieProjectiles(scene, time, dt) {
   const st = scene.levelState;
   for (let i = st.harpieShots.length - 1; i >= 0; i--) {
     const shot = st.harpieShots[i];
-    shot.z += dt * 0.64;
+    shot.z += dt * 0.52;
     const p = projectToScreen(scene, shot.normX, shot.normY, shot.z);
     shot.sprite.setPosition(p.x, p.y);
     shot.sprite.setScale(shot.hasAtkSheet ? p.scale * 0.28 : p.scale * 1.2);

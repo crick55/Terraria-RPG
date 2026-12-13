@@ -96,8 +96,14 @@ registerLevel({
     if (scene.textures.exists('l4_raw_fondnuage') && scene.textures.get('l4_raw_fondnuage').key !== '__MISSING') {
       st.skyBgSprite = scene.add
         .image(w / 2, h / 2, 'l4_raw_fondnuage')
-        .setDisplaySize(w + 8, h + 8)
+        .setDisplaySize(w + 18, h + 18)
         .setDepth(-19);
+    }
+
+    st.speedLinesGfx = scene.add.graphics().setDepth(-14);
+    st.speedLines = [];
+    for (let i = 0; i < 34; i++) {
+      st.speedLines.push(createSpeedLineParticle(true));
     }
 
     st.towerContainer = scene.add.container(w / 2, 165).setDepth(-12).setVisible(false);
@@ -110,7 +116,7 @@ registerLevel({
     st.heart30Spawned = false;
     st.heart60Spawned = false;
     st.finalApproachElapsed = 0;
-    st.finalApproachDuration = 10;
+    st.finalApproachDuration = 8;
 
     st.boostUntil = 0;
     st.lastHurtAt = -99999;
@@ -140,13 +146,13 @@ registerLevel({
     st.bolts = [];
     st.harpieShots = [];
 
-    st.spawnCooldown = 3200;
-    st.ringCooldown = 3400;
+    st.spawnCooldown = 1400;
+    st.ringCooldown = 2600;
     st.lastShotTime = 0;
 
     st.harpie = null;
-    st.harpieHp = 16;
-    st.harpieMaxHp = 16;
+    st.harpieHp = 10;
+    st.harpieMaxHp = 10;
     st.harpieZ = 0.44;
     st.harpieX = 0;
     st.harpieY = -0.14;
@@ -157,13 +163,15 @@ registerLevel({
 
     buildLevel4ProgressIcons(scene);
 
-    scene.events.once('shutdown', () => stopLevel4SkyMusic());
+    scene.events.once('shutdown', () => {
+      if (scene.cameras && scene.cameras.main) scene.cameras.main.setZoom(1);
+      stopLevel4SkyMusic();
+    });
     scene.events.once('destroy', () => stopLevel4SkyMusic());
   },
 
   onStart(scene) {
     hideLevel4BasePlayer(scene);
-    startLevel4SkyMusic('cruise');
     openFlightDuoSelectionModal(scene);
   },
 
@@ -195,22 +203,30 @@ registerLevel({
     const isBoosted = now < st.boostUntil;
     const speedFactor =
       st.phase === 'select'
-        ? 0.35
+        ? 0.45
         : st.phase === 'final_approach'
-          ? 1.35
+          ? 1.75
           : isBoosted
-            ? 1.3
+            ? 1.85
             : 1.0;
 
     renderFixedSkyAndTower(scene, now);
+    updateSpeedLinesEffect(scene, dt, speedFactor, isBoosted);
     updateHitAuraEffect(scene, now);
+
+    // Effet caméra subtil lors d'un boost de vitesse
+    if (scene.cameras && scene.cameras.main && st.phase !== 'victory') {
+      const targetZoom = isBoosted ? 0.965 : 1.0;
+      const curZoom = scene.cameras.main.zoom;
+      scene.cameras.main.setZoom(Phaser.Math.Linear(curZoom, targetZoom, Math.min(1, dt * 7)));
+    }
 
     if (isDialogue || !st.riderChosen || st.phase === 'victory') return;
 
     updateRiderControls(scene, now, dt, isBoosted);
 
     if (st.phase === 'cruise') {
-      st.flightTimeSec += dt * (isBoosted ? 1.15 : 1.0);
+      st.flightTimeSec += dt * (isBoosted ? 1.55 : 1.0);
 
       if (!st.heart30Spawned && st.flightTimeSec >= 30) {
         st.heart30Spawned = true;
@@ -227,13 +243,13 @@ registerLevel({
       st.spawnCooldown -= delta * speedFactor;
       if (st.spawnCooldown <= 0) {
         spawnSkyObstacleWave(scene);
-        st.spawnCooldown = Phaser.Math.Between(4800, 6500);
+        st.spawnCooldown = Phaser.Math.Between(1900, 2900);
       }
 
       st.ringCooldown -= delta * speedFactor;
       if (st.ringCooldown <= 0) {
         spawnWindRing(scene);
-        st.ringCooldown = Phaser.Math.Between(3400, 4800);
+        st.ringCooldown = Phaser.Math.Between(3200, 4400);
       }
 
       if (st.flightTimeSec >= 90) {
@@ -274,6 +290,74 @@ function hideLevel4BasePlayer(scene) {
     scene.player.body.setAllowGravity(false);
     scene.player.body.setVelocity(0, 0);
     scene.player.body.enable = false;
+  }
+}
+
+// =========================================================
+// TRAITS DE VITESSE RADIAUX (CENTRE -> EXTÉRIEUR)
+// =========================================================
+function createSpeedLineParticle(randomProgress = false) {
+  // Évite l'axe tout en haut pour laisser l'horizon lisible, privilégie les côtés et le bas
+  let angle = Phaser.Math.FloatBetween(0, Math.PI * 2);
+  if (angle > Math.PI * 1.25 && angle < Math.PI * 1.75 && Math.random() < 0.55) {
+    angle += Math.PI;
+  }
+  return {
+    angle,
+    progress: randomProgress ? Phaser.Math.FloatBetween(0.05, 0.98) : Phaser.Math.FloatBetween(0.02, 0.14),
+    speedMult: Phaser.Math.FloatBetween(0.8, 1.35),
+    alphaBase: Phaser.Math.FloatBetween(0.18, 0.42),
+    widthBase: Phaser.Math.FloatBetween(1.1, 2.2)
+  };
+}
+
+function updateSpeedLinesEffect(scene, dt, speedFactor, isBoosted) {
+  const st = scene.levelState;
+  if (!st.speedLinesGfx || !st.speedLines) return;
+
+  const w = scene.worldWidth;
+  const h = scene.worldHeight;
+  const cx = w / 2;
+  const cy = 186;
+  const maxRadius = Math.hypot(w * 0.58, h * 0.68);
+
+  const g = st.speedLinesGfx;
+  g.clear();
+
+  const advanceRate = (isBoosted ? 1.85 : 0.78) * Math.max(0.45, speedFactor * 0.75);
+
+  for (let i = 0; i < st.speedLines.length; i++) {
+    const line = st.speedLines[i];
+    line.progress += dt * advanceRate * line.speedMult;
+
+    if (line.progress >= 1.05) {
+      Object.assign(line, createSpeedLineParticle(false));
+    }
+
+    const pHead = line.progress;
+    const streakLen = (isBoosted ? 0.24 : 0.11) * (0.35 + pHead * 0.95);
+    const pTail = Math.max(0.03, pHead - streakLen);
+
+    const r1 = pTail * maxRadius;
+    const r2 = pHead * maxRadius;
+
+    const cosA = Math.cos(line.angle);
+    const sinA = Math.sin(line.angle);
+
+    const x1 = cx + cosA * r1;
+    const y1 = cy + sinA * r1;
+    const x2 = cx + cosA * r2;
+    const y2 = cy + sinA * r2;
+
+    const fadeIn = Math.min(1, pHead * 3.2);
+    const alpha = Math.min(0.72, line.alphaBase * fadeIn * (isBoosted ? 1.75 : 1.0));
+    const width = line.widthBase * (0.6 + pHead * 0.9) * (isBoosted ? 1.35 : 1.0);
+
+    g.lineStyle(width, 0xffffff, alpha);
+    g.beginPath();
+    g.moveTo(x1, y1);
+    g.lineTo(x2, y2);
+    g.strokePath();
   }
 }
 
@@ -622,7 +706,7 @@ function buildLevel4FallbackTextures(scene) {
 }
 
 // =========================================================
-// FOND FIXE & TOUR NUAGE
+// FOND FIXE & TOUR NUAGE (SANS ASSOMBRISSEMENT AU COMBAT)
 // =========================================================
 function buildDistantCloudTower(scene, container) {
   if (scene.textures.exists('l4_raw_tournuage') && scene.textures.get('l4_raw_tournuage').key !== '__MISSING') {
@@ -648,22 +732,21 @@ function renderFixedSkyAndTower(scene, time) {
   const w = scene.worldWidth;
   const h = scene.worldHeight;
   const horizonY = 175;
-  const isFight = st.phase === 'harpie_fight';
 
   if (st.skyBgSprite && st.skyBgSprite.active) {
     st.skyBgSprite.setPosition(w / 2, h / 2);
-    st.skyBgSprite.setDisplaySize(w + 8, h + 8);
-    st.skyBgSprite.setTint(isFight ? 0x9b87f5 : 0xffffff);
+    st.skyBgSprite.setDisplaySize(w + 18, h + 18);
+    st.skyBgSprite.clearTint();
   } else {
     const sky = st.skyGfx;
     sky.clear();
-    sky.fillStyle(isFight ? 0x1e1b4b : 0x1d4ed8, 1);
+    sky.fillStyle(0x1d4ed8, 1);
     sky.fillRect(0, 0, w, 75);
-    sky.fillStyle(isFight ? 0x312e81 : 0x3b82f6, 1);
+    sky.fillStyle(0x3b82f6, 1);
     sky.fillRect(0, 75, w, 55);
-    sky.fillStyle(isFight ? 0x6d28d9 : 0x93c5fd, 1);
+    sky.fillStyle(0x93c5fd, 1);
     sky.fillRect(0, 130, w, horizonY - 130);
-    sky.fillStyle(0xfef08a, isFight ? 0.16 : 0.32);
+    sky.fillStyle(0xfef08a, 0.32);
     sky.fillCircle(w / 2, horizonY - 12, 86);
   }
 
@@ -1018,6 +1101,9 @@ function startAerialFlightWithDuo(scene, choice) {
   if (scene.objectiveText) {
     scene.objectiveText.setText(`${choice.name} prennent leur envol dans les nuages.`);
   }
+
+  // Démarre la musique juste après la validation du duo (contexte audio déverrouillé)
+  startLevel4SkyMusic('cruise');
 }
 
 // =========================================================
@@ -1025,7 +1111,7 @@ function startAerialFlightWithDuo(scene, choice) {
 // =========================================================
 function updateRiderControls(scene, now, dt, isBoosted) {
   const st = scene.levelState;
-  const moveSpeed = (st.selectedRider ? st.selectedRider.speed : 320) * (isBoosted ? 1.25 : 1.0);
+  const moveSpeed = (st.selectedRider ? st.selectedRider.speed : 320) * (isBoosted ? 1.38 : 1.0);
 
   let moveX = 0;
   let moveY = 0;
@@ -1084,7 +1170,7 @@ function updateRiderControls(scene, now, dt, isBoosted) {
   st.riderX = Phaser.Math.Clamp(st.riderX + moveX * moveSpeed * dt, 95, scene.worldWidth - 95);
   st.riderY = Phaser.Math.Clamp(st.riderY + moveY * (moveSpeed * 0.85) * dt, 185, 405);
 
-  st.wingTimer += dt * (isBoosted ? 15 : moveY < 0 ? 11.5 : 8.5);
+  st.wingTimer += dt * (isBoosted ? 18 : moveY < 0 ? 11.5 : 8.5);
   const frame = Math.floor(st.wingTimer) % 4;
   if (frame !== st.wingFrame) {
     st.wingFrame = frame;
@@ -1152,10 +1238,10 @@ function spawnWindRing(scene) {
   st.rings.push({
     obj,
     hasRingPng,
-    normX: Phaser.Math.FloatBetween(-0.85, 0.85),
-    normY: Phaser.Math.FloatBetween(-0.30, 0.38),
-    driftX: Phaser.Math.FloatBetween(-0.08, 0.08),
-    driftY: Phaser.Math.FloatBetween(-0.05, 0.05),
+    normX: Phaser.Math.FloatBetween(-0.72, 0.72),
+    normY: Phaser.Math.FloatBetween(-0.22, 0.34),
+    driftX: Phaser.Math.FloatBetween(-0.06, 0.06),
+    driftY: Phaser.Math.FloatBetween(-0.04, 0.04),
     z: 0.08
   });
 }
@@ -1164,19 +1250,41 @@ function updateRingsPerspective(scene, time, dt, speedFactor) {
   const st = scene.levelState;
   for (let i = st.rings.length - 1; i >= 0; i--) {
     const r = st.rings[i];
-    r.z += dt * 0.34 * speedFactor;
-    r.normX = Phaser.Math.Clamp(r.normX + (r.driftX || 0) * dt, -0.88, 0.88);
-    r.normY = Phaser.Math.Clamp(r.normY + (r.driftY || 0) * dt, -0.32, 0.40);
+    r.z += dt * 0.36 * speedFactor;
+    r.normX = Phaser.Math.Clamp(r.normX + (r.driftX || 0) * dt, -0.82, 0.82);
+    r.normY = Phaser.Math.Clamp(r.normY + (r.driftY || 0) * dt, -0.25, 0.38);
 
     const p = projectToScreen(scene, r.normX, r.normY, r.z);
     r.obj.setPosition(p.x, p.y);
     r.obj.setScale(r.hasRingPng ? p.scale * 0.14 : p.scale);
 
-    if (r.z >= 0.88 && r.z <= 1.02) {
+    if (r.z >= 0.86 && r.z <= 1.04) {
       const dist = Math.hypot(p.x - st.riderX, p.y - st.riderY);
-      if (dist <= 54) {
+      if (dist <= 62) {
         sfx.switchOn();
-        st.boostUntil = scene.time.now + 1700;
+        sfx.playTone(587.33, 180, 0.18, 'triangle', 0.06);
+        st.boostUntil = scene.time.now + 2600;
+
+        // Fait gagner du terrain vers la Tour Nuage et accélère immédiatement les traits de vitesse
+        if (st.phase === 'cruise') {
+          st.flightTimeSec = Math.min(89.5, st.flightTimeSec + 3.5);
+        }
+        if (st.speedLines) {
+          for (let k = 0; k < st.speedLines.length; k++) {
+            st.speedLines[k].progress = Math.min(0.85, st.speedLines[k].progress + 0.14);
+          }
+        }
+
+        // Flash doré autour du duo lors de la traversée de l'anneau
+        if (st.mountSprite && st.mountSprite.active) {
+          st.mountSprite.setTint(0xfff3b0);
+          scene.time.delayedCall(260, () => {
+            if (st.mountSprite && st.mountSprite.active && scene.time.now >= (st.hitAuraUntil || 0)) {
+              st.mountSprite.clearTint();
+            }
+          });
+        }
+
         r.obj.destroy();
         st.rings.splice(i, 1);
         continue;
@@ -1195,8 +1303,8 @@ function spawnFloatingHeart(scene, fixedNormX = null) {
   const sprite = scene.add.sprite(0, 0, 'l4_heart_classic').setDepth(10);
   st.hearts.push({
     sprite,
-    normX: fixedNormX !== null ? fixedNormX : Phaser.Math.FloatBetween(-0.65, 0.65),
-    normY: Phaser.Math.FloatBetween(-0.14, 0.24),
+    normX: fixedNormX !== null ? fixedNormX : Phaser.Math.FloatBetween(-0.62, 0.62),
+    normY: Phaser.Math.FloatBetween(-0.10, 0.28),
     z: 0.08,
     bob: Phaser.Math.FloatBetween(0, Math.PI * 2)
   });
@@ -1206,7 +1314,7 @@ function updateHeartsPerspective(scene, dt, speedFactor) {
   const st = scene.levelState;
   for (let i = st.hearts.length - 1; i >= 0; i--) {
     const hrt = st.hearts[i];
-    hrt.z += dt * 0.26 * speedFactor;
+    hrt.z += dt * 0.28 * speedFactor;
     hrt.bob += dt * 5;
     const p = projectToScreen(scene, hrt.normX, hrt.normY + Math.sin(hrt.bob) * 0.03, hrt.z);
     hrt.sprite.setPosition(p.x, p.y);
@@ -1214,7 +1322,7 @@ function updateHeartsPerspective(scene, dt, speedFactor) {
 
     if (hrt.z >= 0.88 && hrt.z <= 1.04) {
       const dist = Math.hypot(p.x - st.riderX, p.y - st.riderY);
-      if (dist <= 48) {
+      if (dist <= 52) {
         sfx.switchOn();
         if (scene.lives < (scene.maxLives || 3)) {
           scene.lives += 1;
@@ -1240,16 +1348,34 @@ function spawnSkyObstacleWave(scene) {
   const hasStormCloud = scene.textures.exists('l4_raw_nuagemenacant') && scene.textures.get('l4_raw_nuagemenacant').key !== '__MISSING';
   const texKey = hasStormCloud ? 'l4_raw_nuagemenacant' : 'sky_bird_enemy';
 
-  const sprite = scene.add.sprite(0, 0, texKey).setDepth(10);
-  st.obstacles.push({
-    sprite,
-    hasStormCloud,
-    destroyed: false,
-    normX: Phaser.Math.FloatBetween(-0.82, 0.82),
-    normY: Phaser.Math.FloatBetween(-0.26, 0.36),
-    z: 0.07,
-    wobble: Phaser.Math.FloatBetween(0, Math.PI * 2)
-  });
+  // Position du joueur convertie en coordonnées normalisées pour viser son couloir de vol
+  const playerNormX = Phaser.Math.Clamp((st.riderX - scene.worldWidth / 2) / (scene.worldWidth * 0.42), -0.78, 0.78);
+  const playerNormY = Phaser.Math.Clamp((st.riderY - 178) / 235 - 0.45, -0.35, 0.46);
+
+  const count = st.flightTimeSec > 35 && Math.random() < 0.45 ? 2 : 1;
+
+  for (let n = 0; n < count; n++) {
+    const aimAtPlayer = n === 0 && Math.random() < 0.65;
+    const normX = aimAtPlayer
+      ? Phaser.Math.Clamp(playerNormX + Phaser.Math.FloatBetween(-0.22, 0.22), -0.80, 0.80)
+      : Phaser.Math.FloatBetween(-0.80, 0.80);
+
+    // Plage calibrée pour croiser réellement la hauteur de vol (185 à 405 px)
+    const normY = aimAtPlayer
+      ? Phaser.Math.Clamp(playerNormY + Phaser.Math.FloatBetween(-0.14, 0.14), -0.32, 0.44)
+      : Phaser.Math.FloatBetween(-0.28, 0.44);
+
+    const sprite = scene.add.sprite(0, 0, texKey).setDepth(10);
+    st.obstacles.push({
+      sprite,
+      hasStormCloud,
+      destroyed: false,
+      normX,
+      normY,
+      z: 0.06 - n * 0.05,
+      wobble: Phaser.Math.FloatBetween(0, Math.PI * 2)
+    });
+  }
 }
 
 function updateObstaclesPerspective(scene, time, dt, speedFactor) {
@@ -1263,16 +1389,17 @@ function updateObstaclesPerspective(scene, time, dt, speedFactor) {
       continue;
     }
 
-    ob.z += dt * 0.34 * speedFactor;
+    ob.z += dt * 0.40 * speedFactor;
     ob.wobble += dt * 5;
     const p = projectToScreen(scene, ob.normX + Math.sin(ob.wobble) * 0.04, ob.normY, ob.z);
     ob.sprite.setPosition(p.x, p.y);
-    ob.sprite.setScale(ob.hasStormCloud ? p.scale * 0.085 : p.scale * 0.95);
+    ob.sprite.setScale(ob.hasStormCloud ? p.scale * 0.095 : p.scale * 1.0);
 
     const canTakeHit = now - (st.lastHurtAt || -99999) > 1500;
-    if (ob.z >= 0.88 && ob.z <= 1.06 && canTakeHit && (st.phase === 'cruise' || st.phase === 'harpie_fight')) {
-      const dist = Math.hypot(p.x - st.riderX, p.y - st.riderY);
-      if (dist <= 62) {
+    if (ob.z >= 0.87 && ob.z <= 1.06 && canTakeHit && (st.phase === 'cruise' || st.phase === 'harpie_fight')) {
+      const dx = Math.abs(p.x - st.riderX);
+      const dy = Math.abs(p.y - st.riderY);
+      if (dx <= 66 && dy <= 48) {
         ob.destroyed = true;
         ob.sprite.destroy();
         st.obstacles.splice(i, 1);
@@ -1350,7 +1477,7 @@ function damageAerialRider(scene) {
 }
 
 // =========================================================
-// PHASE 2 : RENCONTRE AVEC NYXARA
+// PHASE 2 : RENCONTRE AVEC NYXARA (10 PV)
 // =========================================================
 function triggerHarpieAmbush(scene) {
   const st = scene.levelState;
@@ -1383,8 +1510,8 @@ function triggerHarpieAmbush(scene) {
     ],
     () => {
       st.phase = 'harpie_fight';
-      st.harpieHp = 16;
-      st.harpieMaxHp = 16;
+      st.harpieHp = 10;
+      st.harpieMaxHp = 10;
       st.harpieX = 0;
       st.harpieY = -0.14;
       st.harpieZ = 0.44;
@@ -1646,6 +1773,10 @@ function beginFadeToBlackAndVictory(scene) {
   st.phase = 'victory';
   updateFlightProgressHUD(scene);
 
+  if (scene.cameras && scene.cameras.main) {
+    scene.cameras.main.setZoom(1);
+  }
+
   stopLevel4SkyMusic();
   sfx.victory();
 
@@ -1670,14 +1801,14 @@ function beginFadeToBlackAndVictory(scene) {
 }
 
 // =========================================================
-// MUSIQUE ORCHESTRALE AÉRIENNE DÉDIÉE AU NIVEAU 4 (ANTI-SATURATION)
+// MUSIQUE ORCHESTRALE AÉRIENNE DÉDIÉE AU NIVEAU 4 (HORLOGE WEBAUDIO PROPRE)
 // =========================================================
 const level4BgmState = {
   timerId: null,
   step: 0,
   playing: false,
   mode: 'cruise',
-  lastTickAt: 0
+  nextNoteAudioTime: 0
 };
 
 function stopLevel4SkyMusic() {
@@ -1687,7 +1818,7 @@ function stopLevel4SkyMusic() {
     level4BgmState.timerId = null;
   }
   level4BgmState.step = 0;
-  level4BgmState.lastTickAt = 0;
+  level4BgmState.nextNoteAudioTime = 0;
 }
 
 function startLevel4SkyMusic(mode = 'cruise') {
@@ -1718,11 +1849,11 @@ function startLevel4SkyMusic(mode = 'cruise') {
   };
 
   const cruiseTrack = {
-    stepMs: 145,
-    padVol: 0.024,
-    harpVol: 0.038,
-    leadVol: 0.052,
-    bassVol: 0.064,
+    stepMs: 155,
+    padVol: 0.018,
+    harpVol: 0.028,
+    leadVol: 0.040,
+    bassVol: 0.048,
     chords: {
       0:  [N.D3, N.A3, N.D4],
       16: [N.C3, N.G3, N.E4],
@@ -1760,23 +1891,16 @@ function startLevel4SkyMusic(mode = 'cruise') {
       N.A2, 0, 0, N.E2, N.A2, 0, 0, 0
     ],
     timpani: {
-      0: 73, 4: 73,
-      8: 58, 12: 58,
-      16: 65, 20: 65,
-      24: 110, 28: 82, 30: 110,
-      32: 73, 36: 73,
-      40: 98, 44: 98,
-      48: 58, 52: 58,
-      56: 110, 60: 82, 62: 110
+      0: 73, 8: 58, 16: 65, 24: 110, 32: 73, 40: 98, 48: 58, 56: 110
     }
   };
 
   const harpieTrack = {
-    stepMs: 125,
-    padVol: 0.026,
-    harpVol: 0.036,
-    leadVol: 0.054,
-    bassVol: 0.068,
+    stepMs: 135,
+    padVol: 0.020,
+    harpVol: 0.028,
+    leadVol: 0.042,
+    bassVol: 0.052,
     chords: {
       0:  [N.Fs3, N.Cs4, N.Fs4],
       16: [N.G2, N.D3, N.B3]
@@ -1800,62 +1924,75 @@ function startLevel4SkyMusic(mode = 'cruise') {
       N.Cs3, 0, 0, N.Gs2, N.Cs3, 0, N.F2, 0
     ],
     timpani: {
-      0: 92, 4: 69,
-      8: 73, 12: 110,
-      16: 98, 20: 73,
-      24: 69, 28: 69, 30: 104
+      0: 92, 8: 73, 16: 98, 24: 69
     }
   };
 
   const track = mode === 'harpie' ? harpieTrack : cruiseTrack;
+  const stepSec = track.stepMs / 1000;
   level4BgmState.playing = true;
   level4BgmState.step = 0;
-  level4BgmState.lastTickAt = 0;
+  level4BgmState.nextNoteAudioTime = 0;
 
-  const tick = () => {
-    if (!level4BgmState.playing) return;
-    const now = performance.now();
-    if (now - level4BgmState.lastTickAt < track.stepMs * 0.75) return;
-    level4BgmState.lastTickAt = now;
+  const playOneStep = () => {
+    const len = track.lead.length;
+    const idx = level4BgmState.step % len;
 
-    try {
-      if (sfx.ctx && sfx.ctx.state === 'suspended' && !sfx.bgmPaused) {
-        sfx.ctx.resume().catch(() => {});
+    if (track.chords[idx] && typeof sfx.playStringPad === 'function') {
+      sfx.playStringPad(track.chords[idx], stepSec * 10, track.padVol);
+    }
+    if (track.harp[idx] && typeof sfx.playHarpPluck === 'function') {
+      sfx.playHarpPluck(track.harp[idx], stepSec * 1.6, track.harpVol);
+    }
+    if (track.lead[idx] && typeof sfx.playSoloLead === 'function') {
+      let holdSteps = 1;
+      while (idx + holdSteps < len && track.lead[idx + holdSteps] === 0 && holdSteps < 4) {
+        holdSteps++;
       }
-      if (!sfx.bgmPaused && !sfx.bgmMuted) {
-        const len = track.lead.length;
-        const idx = level4BgmState.step % len;
-        const stepSec = track.stepMs / 1000;
+      sfx.playSoloLead(track.lead[idx], stepSec * holdSteps * 0.9, track.leadVol, 'flute');
+    }
+    if (track.bass[idx] && typeof sfx.playOrchestralBass === 'function') {
+      sfx.playOrchestralBass(track.bass[idx], stepSec * 1.5, track.bassVol);
+    }
+    if (track.timpani[idx] && typeof sfx.playTimpani === 'function') {
+      sfx.playTimpani(track.timpani[idx], mode === 'harpie' ? 0.044 : 0.036);
+    }
 
-        if (track.chords[idx] && typeof sfx.playStringPad === 'function') {
-          sfx.playStringPad(track.chords[idx], stepSec * 12, track.padVol);
-        }
-        if (track.harp[idx] && typeof sfx.playHarpPluck === 'function') {
-          sfx.playHarpPluck(track.harp[idx], stepSec * 2.0, track.harpVol);
-        }
-        if (track.lead[idx] && typeof sfx.playSoloLead === 'function') {
-          let holdSteps = 1;
-          while (idx + holdSteps < len && track.lead[idx + holdSteps] === 0 && holdSteps < 4) {
-            holdSteps++;
-          }
-          sfx.playSoloLead(track.lead[idx], stepSec * holdSteps * 0.95, track.leadVol, 'flute');
-        }
-        if (track.bass[idx] && typeof sfx.playOrchestralBass === 'function') {
-          sfx.playOrchestralBass(track.bass[idx], stepSec * 1.8, track.bassVol);
-        }
-        if (track.timpani[idx] && typeof sfx.playTimpani === 'function') {
-          sfx.playTimpani(track.timpani[idx], mode === 'harpie' ? 0.060 : 0.050);
-        }
+    level4BgmState.step++;
+  };
 
-        level4BgmState.step++;
+  const schedulerTick = () => {
+    if (!level4BgmState.playing) return;
+    try {
+      if (!sfx.ctx) sfx.init();
+      if (!sfx.ctx) return;
+
+      if (sfx.ctx.state === 'suspended') {
+        if (!sfx.bgmPaused) sfx.ctx.resume().catch(() => {});
+        return;
+      }
+      if (sfx.bgmPaused || sfx.bgmMuted) {
+        level4BgmState.nextNoteAudioTime = sfx.ctx.currentTime;
+        return;
+      }
+
+      const audioNow = sfx.ctx.currentTime;
+      // Si l'onglet a été mis en pause ou a pris du retard, on resynchronise sans rattraper 20 notes d'un coup
+      if (!level4BgmState.nextNoteAudioTime || audioNow - level4BgmState.nextNoteAudioTime > stepSec * 1.5) {
+        level4BgmState.nextNoteAudioTime = audioNow;
+      }
+
+      if (audioNow >= level4BgmState.nextNoteAudioTime - 0.01) {
+        playOneStep();
+        level4BgmState.nextNoteAudioTime += stepSec;
       }
     } catch (err) {
       level4BgmState.step++;
     }
   };
 
-  tick();
-  level4BgmState.timerId = setInterval(tick, track.stepMs);
+  schedulerTick();
+  level4BgmState.timerId = setInterval(schedulerTick, 25);
 }
 
 if (typeof sfx !== 'undefined' && !sfx.__level4Patched) {

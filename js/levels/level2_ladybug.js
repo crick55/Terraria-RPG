@@ -13,7 +13,7 @@ registerLevel({
   checkpoint: { x: 185, y: 245 },
   initialHero: 'timio',
   initialPortrait: 0,
-  hudTitle: 'TIMIO — Ch.1 Niv.2',
+  hudTitle: 'TIMIO',
   initialObjective: 'Rejoins le Palais à dos de coccinelle !',
   showActionOnStart: false,
   hasDarkness: false,
@@ -106,7 +106,7 @@ registerLevel({
       if (src && src.width > 0 && src.height > 0) {
         scene.textures.addSpriteSheet('timio_coccinelle', src, {
           frameWidth: Math.max(1, Math.floor(src.width / 4)),
-          frameHeight: Math.max(1, src.height)
+          frameHeight: Math.max(1, Math.floor(src.height))
         });
         scene.textures.get('timio_coccinelle').setFilter(Phaser.Textures.FilterMode.NEAREST);
       }

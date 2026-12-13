@@ -79,7 +79,6 @@ registerLevel({
     buildLevel4FallbackTextures(scene);
     sliceLevel4SpriteSheets(scene);
     buildNyxaraFacePortrait(scene);
-    patchLevel4DialogueBox(scene);
 
     const st = scene.levelState;
     const w = scene.worldWidth;
@@ -307,7 +306,7 @@ function patchVictorySceneForLevel4(scene) {
 }
 
 // =========================================================
-// PORTRAIT DE NYXARA & CADRES DE DIALOGUE COMPACTS
+// PORTRAIT DE NYXARA
 // =========================================================
 function buildNyxaraFacePortrait(scene) {
   if (scene.textures.exists('l4_nyxara_portrait')) return;
@@ -378,127 +377,6 @@ function buildNyxaraFacePortrait(scene) {
   outCtx.drawImage(img, cropX, cropY, headCropSize, headCropSize, 0, 0, 96, 96);
 
   scene.textures.addCanvas('l4_nyxara_portrait', outC);
-}
-
-function patchLevel4DialogueBox(scene) {
-  if (!scene || scene.__l4DialoguePatched || typeof scene.startDialogue !== 'function') return;
-  scene.__l4DialoguePatched = true;
-
-  const origStartDialogue = scene.startDialogue.bind(scene);
-  scene.startDialogue = function (lines, onComplete) {
-    const st = this.levelState;
-    if (!st || !Array.isArray(lines) || lines.length === 0) {
-      return origStartDialogue(lines, onComplete);
-    }
-
-    const prepared = lines.map((ln) => {
-      const copy = Object.assign({}, ln);
-      const isNyxara = typeof copy.speaker === 'string' && copy.speaker.toUpperCase().includes('NYXARA');
-      if (isNyxara && this.textures.exists('l4_nyxara_portrait')) {
-        copy.portraitKey = 'l4_nyxara_portrait';
-        delete copy.portraitFrame;
-      }
-      return copy;
-    });
-
-    const beforeIds = new Set(this.children.list.map((ch) => ch.name || ch));
-
-    const wrappedOnComplete = () => {
-      if (st) {
-        st.dialogueEndedAt = this.time ? this.time.now : performance.now();
-        st.prevFirePad = true;
-      }
-      if (typeof onComplete === 'function') onComplete();
-    };
-
-    const res = origStartDialogue(prepared, wrappedOnComplete);
-
-    this.time.delayedCall(0, () => {
-      const added = this.children.list.filter((ch) => !beforeIds.has(ch.name || ch));
-      if (!added.length) return;
-
-      const textObjs = added.filter((o) => o && typeof o.setText === 'function' && typeof o.getBounds === 'function');
-      if (!textObjs.length) return;
-
-      const bodyText = textObjs.find((t) => {
-        const txt = String(t.text || '');
-        return !txt.startsWith('[') && t.y > 140 && txt.length > 14;
-      }) || textObjs[0];
-
-      const speakerText = textObjs.find((t) => t !== bodyText && t.y >= bodyText.y - 45 && t.y <= bodyText.y + 10);
-      const hintText = textObjs.find((t) => String(t.text || '').includes('['));
-      const portraitObj = added.find(
-        (o) =>
-          o &&
-          o.texture &&
-          o !== bodyText &&
-          o !== speakerText &&
-          o !== hintText &&
-          Math.abs((o.y || 0) - bodyText.y) < 90
-      );
-
-      const boxW = 680;
-      const boxCenterX = this.worldWidth / 2;
-      const lineCount = Math.max(1, String(bodyText.text || '').split('\n').length);
-      const estCharsPerLine = 68;
-      const wrappedLines = String(bodyText.text || '')
-        .split('\n')
-        .reduce((acc, s) => acc + Math.max(1, Math.ceil(s.length / estCharsPerLine)), 0);
-      const finalLines = Math.max(lineCount, wrappedLines);
-      const boxH = Phaser.Math.Clamp(64 + finalLines * 19, 86, 146);
-      const boxCenterY = 235;
-      const topY = boxCenterY - boxH / 2;
-
-      added.forEach((o) => {
-        if (!o || o === bodyText || o === speakerText || o === hintText || o === portraitObj) return;
-        if (typeof o.setSize === 'function' && (o.width > 300 || (o.geom && o.geom.width > 300))) {
-          o.setPosition(boxCenterX, boxCenterY);
-          if (o.geom) {
-            o.geom.x = boxCenterX - boxW / 2;
-            o.geom.y = topY;
-            o.geom.width = boxW;
-            o.geom.height = boxH;
-          }
-          if (typeof o.width === 'number' && typeof o.height === 'number') {
-            o.setSize(boxW, boxH);
-            if (typeof o.setDisplaySize === 'function') o.setDisplaySize(boxW, boxH);
-          }
-        }
-      });
-
-      const contentLeft = boxCenterX - boxW / 2 + 16;
-
-      if (portraitObj && typeof portraitObj.setPosition === 'function') {
-        const pSize = Math.min(54, boxH - 22);
-        if (typeof portraitObj.setDisplaySize === 'function') {
-          portraitObj.setDisplaySize(pSize, pSize);
-        }
-        portraitObj.setPosition(contentLeft + pSize / 2, boxCenterY);
-      }
-
-      const textLeft = portraitObj ? contentLeft + 64 : contentLeft;
-      const textMaxW = boxCenterX + boxW / 2 - textLeft - 18;
-
-      if (speakerText) {
-        speakerText.setPosition(textLeft, topY + 12);
-        if (typeof speakerText.setFontSize === 'function') speakerText.setFontSize('13px');
-      }
-
-      bodyText.setPosition(textLeft, topY + 30);
-      if (typeof bodyText.setFontSize === 'function') bodyText.setFontSize('13px');
-      if (typeof bodyText.setWordWrapWidth === 'function') {
-        bodyText.setWordWrapWidth(textMaxW, true);
-      }
-
-      if (hintText) {
-        hintText.setPosition(boxCenterX + boxW / 2 - 14, topY + boxH - 12);
-        if (typeof hintText.setOrigin === 'function') hintText.setOrigin(1, 0.5);
-        if (typeof hintText.setFontSize === 'function') hintText.setFontSize('10px');
-      }
-    });
-
-    return res;
-  };
 }
 
 // =========================================================

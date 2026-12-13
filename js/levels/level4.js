@@ -444,6 +444,7 @@ function loadLevel4Assets(scene) {
     ['l4_raw_condortimio', 'condortimio.png'],
     ['l4_raw_nyxaraface', 'nyxaraface.png'],
     ['l4_raw_nyxarados', 'nyxarados.png'],
+    ['l4_nyxara_portrait', 'nyxara_portrait.jpeg'],
     ['l4_raw_fondnuage', 'fondnuage.jpeg'],
     ['l4_raw_tournuage', 'tournuage.png'],
     ['l4_raw_nuagemenacant', 'nuagemenacant.png'],

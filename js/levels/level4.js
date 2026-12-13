@@ -4,6 +4,7 @@
 registerLevel({
   id: 'level4',
   order: 4,
+  customMovement: true,
   useDefinitiveHeroes: true,
   heroTargetHeight: 96,
   menuLabel: 'Niveau 4 : Envol vers la Tour Nuage',
@@ -19,6 +20,7 @@ registerLevel({
   noCameraFollow: true,
   cameraZoom: 1,
   spawn: { x: 427, y: 350 },
+  victoryBgKey: 'l4_raw_fondnuage',
 
   intro: {
     header: 'NIVEAU 4 : LES CIEUX DU BOIS BRISÉ',
@@ -247,8 +249,6 @@ registerLevel({
   victory: {
     title: 'LA TOUR NUAGE ATTEINTE !',
     text: "Tu as traversé les cieux jusqu'aux hauteurs de la Tour Nuage.",
-    bgKey: 'l4_raw_fondnuage',
-    bgPath: './images/jeu/level4/fondnuage.jpeg',
     replayLabel: '↺ REJOUER LE VOL'
   }
 });
@@ -267,7 +267,7 @@ function hideLevel4BasePlayer(scene) {
 }
 
 // =========================================================
-// ADAPTATION DE VICTORYSCENE POUR LE FOND NUAGE
+// ADAPTATION CIBLÉE DE VICTORYSCENE UNIQUEMENT POUR LEVEL4
 // =========================================================
 function patchVictorySceneForLevel4(scene) {
   const winScene = scene && scene.scene ? scene.scene.get('VictoryScene') : null;
@@ -276,33 +276,21 @@ function patchVictorySceneForLevel4(scene) {
 
   const origCreate = winScene.create;
   winScene.create = function (data) {
-    if (origCreate) origCreate.call(this, data);
+    if (this.levelId !== 'level4') {
+      if (origCreate) origCreate.call(this, data);
+      return;
+    }
 
-    const bgPath = data && data.bgPath ? data.bgPath : null;
-    const bgKey = data && data.bgKey ? data.bgKey : 'l4_victory_bg';
-    if (!bgPath) return;
+    const skyKey = 'l4_raw_fondnuage';
+    const skyPath = './images/jeu/level4/fondnuage.jpeg';
 
-    const applySkyBg = () => {
-      if (!this.sys || !this.sys.isActive()) return;
-      const w = this.scale ? this.scale.width : 854;
-      const h = this.scale ? this.scale.height : 480;
-      const img = this.add.image(w / 2, h / 2, bgKey).setDisplaySize(w, h).setDepth(-1);
-      // Place juste au-dessus du fond de grotte éventuel mais sous l'UI
-      const existingBg = this.children.list.find(
-        (c) => c !== img && c.type === 'Image' && c.displayWidth >= w * 0.9 && c.displayHeight >= h * 0.9
-      );
-      if (existingBg) {
-        img.setDepth((existingBg.depth || 0) + 0.5);
-      } else {
-        img.setDepth(0);
-      }
-    };
-
-    if (this.textures.exists(bgKey) && this.textures.get(bgKey).key !== '__MISSING') {
-      applySkyBg();
+    if (this.textures.exists(skyKey) && this.textures.get(skyKey).key !== '__MISSING') {
+      if (origCreate) origCreate.call(this, data);
     } else {
-      this.load.image(bgKey, bgPath);
-      this.load.once('complete', applySkyBg);
+      this.load.image(skyKey, skyPath);
+      this.load.once('complete', () => {
+        if (origCreate) origCreate.call(this, data);
+      });
       this.load.start();
     }
   };
@@ -335,10 +323,6 @@ function loadLevel4Assets(scene) {
   });
 }
 
-/**
- * Découpe une planche horizontale en détectant les colonnes vides (alpha == 0)
- * afin qu'aucun bout du sprite voisin ne bave dans une frame.
- */
 function addSmartFramesToTexture(scene, rawKey, targetKey, expectedFrames = 4) {
   if (scene.textures.exists(targetKey) || !scene.textures.exists(rawKey)) return;
   const srcTex = scene.textures.get(rawKey);
@@ -373,7 +357,6 @@ function addSmartFramesToTexture(scene, rawKey, targetKey, expectedFrames = 4) {
     return;
   }
 
-  // Détecte les colonnes ayant au moins un pixel opaque
   const colHasPixel = new Array(w).fill(false);
   for (let x = 0; x < w; x++) {
     for (let y = 0; y < h; y++) {
@@ -384,7 +367,6 @@ function addSmartFramesToTexture(scene, rawKey, targetKey, expectedFrames = 4) {
     }
   }
 
-  // Regroupe les colonnes opaques en îlots (sprites)
   const islands = [];
   let inIsland = false;
   let startX = 0;
@@ -647,7 +629,6 @@ function updateFlightProgressHUD(scene) {
   const st = scene.levelState;
   if (!st.progressHudGroup || !st.hudBarFill || !st.hudBarLabel || !st.progGriffonIcon) return;
 
-  // Masqué dès que Nyxara apparaît et après le combat
   const showBar = st.phase === 'cruise';
   st.progressHudGroup.setVisible(showBar);
   if (!showBar) return;
@@ -1215,9 +1196,9 @@ function updateObstaclesPerspective(scene, time, dt, speedFactor) {
     ob.sprite.setScale(ob.hasStormCloud ? p.scale * 0.085 : p.scale * 0.95);
 
     const canTakeHit = now - (st.lastHurtAt || -99999) > 1500;
-    if (ob.z >= 0.92 && ob.z <= 1.02 && canTakeHit && (st.phase === 'cruise' || st.phase === 'harpie_fight')) {
+    if (ob.z >= 0.91 && ob.z <= 1.04 && canTakeHit && (st.phase === 'cruise' || st.phase === 'harpie_fight')) {
       const dist = Math.hypot(p.x - st.riderX, p.y - st.riderY);
-      if (dist <= 28) {
+      if (dist <= 34) {
         ob.destroyed = true;
         ob.sprite.destroy();
         st.obstacles.splice(i, 1);
@@ -1269,24 +1250,20 @@ function damageAerialRider(scene, time) {
 
   sfx.hurt();
 
-  // Décrémente les vies de façon compatible avec le HUD du moteur
   const currentLives = typeof scene.lives === 'number' ? scene.lives : 3;
   const nextLives = Math.max(0, currentLives - 1);
   scene.lives = nextLives;
-  if (scene.state && typeof scene.state.lives === 'number') {
-    scene.state.lives = nextLives;
-  }
+
   if (typeof scene.updateHeartsUI === 'function') {
-    scene.updateHeartsUI();
-  }
-  if (scene.events && typeof scene.events.emit === 'function') {
-    scene.events.emit('livesChanged', nextLives);
+    scene.updateHeartsUI(nextLives);
   }
 
   if (nextLives <= 0) {
     stopLevel4SkyMusic();
-    if (typeof scene.triggerGameOver === 'function') {
-      scene.triggerGameOver('Épuisé dans les cieux.');
+    if (typeof scene.triggerLevelGameOver === 'function') {
+      scene.triggerLevelGameOver();
+    } else if (typeof scene.triggerGameOver === 'function') {
+      scene.triggerGameOver();
     }
   }
 }
@@ -1416,9 +1393,9 @@ function updateHarpieProjectiles(scene, time, dt) {
     shot.sprite.setScale(p.scale * 1.25);
 
     const canTakeHit = now - (st.lastHurtAt || -99999) > 1500;
-    if (shot.z >= 0.92 && shot.z <= 1.02 && canTakeHit && st.phase === 'harpie_fight') {
+    if (shot.z >= 0.91 && shot.z <= 1.04 && canTakeHit && st.phase === 'harpie_fight') {
       const dist = Math.hypot(p.x - st.riderX, p.y - st.riderY);
-      if (dist <= 30) {
+      if (dist <= 36) {
         shot.sprite.destroy();
         st.harpieShots.splice(i, 1);
         damageAerialRider(scene, now);
@@ -1533,11 +1510,7 @@ function beginFadeToBlackAndVictory(scene) {
   stopLevel4SkyMusic();
   sfx.victory();
 
-  const victoryData = {
-    levelId: 'level4',
-    bgKey: 'l4_raw_fondnuage',
-    bgPath: './images/jeu/level4/fondnuage.jpeg'
-  };
+  const victoryData = { levelId: 'level4' };
 
   if (st.fadeOverlay && st.fadeOverlay.active) {
     st.fadeOverlay.setAlpha(0);

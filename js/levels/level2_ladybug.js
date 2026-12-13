@@ -14,7 +14,7 @@ registerLevel({
   initialHero: 'timio',
   initialPortrait: 0,
   hudTitle: 'TIMIO — Ch.1 Niv.2',
-  initialObjective: 'Esquive les coccinelles et rejoins le Palais !',
+  initialObjective: 'Rejoins le Palais à dos de coccinelle !',
   showActionOnStart: false,
   hasDarkness: false,
 
@@ -27,7 +27,7 @@ registerLevel({
   progressIcons: { start: 'hud_mini_ladybug', end: 'hud_mini_palace' },
 
   intro: {
-    header: 'CHAPITRE 1 — NIVEAU 2 : VOL EN COCCINELLE',
+    header: 'NIVEAU 2 : VOL EN COCCINELLE',
     text: "À la sortie de la grotte, le vieil Octavius surgit sur Esibela, sa coccinelle géante.\nAlors que Brutus rugit derrière eux, Timio rate son saut du haut de la falaise et est rattrapé in extremis en plein vol !\nCap sur le Palais de Terraria à dos de coccinelle !",
     enterLabel: '▶ PRENDRE L’ENVOL'
   },

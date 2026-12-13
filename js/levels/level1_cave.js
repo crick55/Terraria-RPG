@@ -15,7 +15,7 @@ registerLevel({
   initialHero: 'timio',
   initialPortrait: 0,
   hudTitle: 'TIMIO',
-  initialObjective: 'Saute et traverse le lac',
+  initialObjective: 'Traverse la grotte et retrouve tes amis',
   showActionOnStart: false,
   hasDarkness: (scene) => scene.currentAct === 1,
   waterZones: [

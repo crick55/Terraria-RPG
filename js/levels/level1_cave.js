@@ -31,7 +31,7 @@ registerLevel({
   },
   victory: {
     title: 'NIVEAU 1 : LA GROTTE TERMINÉ !',
-    text: "Éblouis par la lumière du jour, Timio, Galathea et Célès découvrent les paysages enchanteurs de Terraria... et le vieil Octavius juché sur Esibela, sa coccinelle géante !\n\nMais le rugissement de cette bestiole résonne déjà derrière eux...",
+    text: "Éblouis par la lumière du jour, Timio, Galathea et Célès découvrent les paysages enchanteurs de Terraria... Non loin, un vieil homme, Octavius, les attendait, juché sur Esibela, sa coccinelle géante !\n\nMais le rugissement de Brutus résonne déjà derrière eux, il faut partir vite...",
     replayLabel: '↺ REJOUER NIVEAU 1'
   },
 

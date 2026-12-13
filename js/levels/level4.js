@@ -1760,7 +1760,7 @@ function beginFadeToBlackAndVictory(scene) {
 }
 
 // =========================================================
-// MUSIQUE ORCHESTRALE AÉRIENNE DÉDIÉE AU NIVEAU 4
+// MUSIQUE ORCHESTRALE AÉRIENNE DÉDIÉE AU NIVEAU 4 (VERSION ÉPIQUE)
 // =========================================================
 const level4BgmState = {
   timerId: null,
@@ -1783,102 +1783,124 @@ function startLevel4SkyMusic(mode = 'cruise') {
   stopLevel4SkyMusic();
 
   if (typeof sfx === 'undefined') return;
-  sfx.init();
+  try {
+    sfx.init();
+    if (sfx.ctx && sfx.ctx.state === 'suspended') {
+      sfx.ctx.resume().catch(() => {});
+    }
+  } catch (e) {}
+
   if (sfx.bgmTimer) {
     clearInterval(sfx.bgmTimer);
     sfx.bgmTimer = null;
   }
-  sfx.currentTrack = 'level4_sky';
+  sfx.currentTrack = mode === 'harpie' ? 'level4_harpie' : 'level4_sky';
   sfx.bgmPaused = false;
   level4BgmState.mode = mode;
 
   const N = {
-    E2: 82.41, F2: 87.31, Fs2: 92.50, G2: 98.00, Gs2: 103.83, A2: 110.00, B2: 123.47,
-    Cs3: 138.59, D3: 146.83, E3: 164.81, Fs3: 185.00, Gs3: 207.65, A3: 220.00, B3: 246.94,
-    Cs4: 277.18, D4: 293.66, E4: 329.63, Fs4: 369.99, Gs4: 415.30, A4: 440.00, B4: 493.88,
-    Cs5: 554.37, D5: 587.33, E5: 659.25, Fs5: 739.99, Gs5: 830.61
+    D2: 73.42, E2: 82.41, F2: 87.31, Fs2: 92.50, G2: 98.00, Gs2: 103.83, A2: 110.00, Bb2: 116.54, B2: 123.47,
+    C3: 130.81, Cs3: 138.59, D3: 146.83, Ds3: 155.56, E3: 164.81, F3: 174.61, Fs3: 185.00, G3: 196.00, Gs3: 207.65, A3: 220.00, Bb3: 233.08, B3: 246.94,
+    C4: 261.63, Cs4: 277.18, D4: 293.66, Ds4: 311.13, E4: 329.63, F4: 349.23, Fs4: 369.99, G4: 392.00, Gs4: 415.30, A4: 440.00, Bb4: 466.16, B4: 493.88,
+    C5: 523.25, Cs5: 554.37, D5: 587.33, Ds5: 622.25, E5: 659.25, F5: 698.46, Fs5: 739.99, G5: 783.99, Gs5: 830.61, A5: 880.00
   };
 
+  // Thème de vol héroïque et rapide (Ré mineur épique, rythme galopant)
   const cruiseTrack = {
-    stepMs: 155,
-    padVol: 0.030,
-    harpVol: 0.040,
-    leadVol: 0.046,
-    bassVol: 0.052,
+    stepMs: 118,
+    padVol: 0.028,
+    harpVol: 0.044,
+    leadVol: 0.054,
+    bassVol: 0.068,
     chords: {
-      0:  [N.E3, N.Gs3, N.B3, N.E4],
-      8:  [N.B2, N.Fs3, N.B3, N.Ds4 || 311.13],
-      16: [N.Cs3, N.Gs3, N.Cs4, N.E4],
+      0:  [N.D3, N.F3, N.A3, N.D4],
+      8:  [N.Bb2, N.F3, N.Bb3, N.D4],
+      16: [N.C3, N.G3, N.C4, N.E4],
       24: [N.A2, N.E3, N.A3, N.Cs4],
-      32: [N.E3, N.Gs3, N.B3, N.E4],
-      40: [N.Fs3, N.A3, N.Cs4, N.Fs4],
-      48: [N.A2, N.E3, N.A3, N.Cs4],
-      56: [N.B2, N.Fs3, N.A3, N.B3]
+      32: [N.D3, N.F3, N.A3, N.D4],
+      40: [N.G2, N.D3, N.G3, N.Bb3],
+      48: [N.Bb2, N.F3, N.A3, N.D4],
+      56: [N.A2, N.E3, N.A3, N.Cs4]
     },
     harp: [
-      N.E4, N.B4, N.Gs4, N.B4, N.E5, N.B4, N.Gs4, N.E4,
-      N.B3, N.Fs4, N.B4, N.Fs4, N.E5, N.B4, N.Fs4, N.B3,
-      N.Cs4, N.Gs4, N.E4, N.Gs4, N.Cs5, N.Gs4, N.E4, N.Cs4,
+      N.D4, N.A4, N.F4, N.A4, N.D5, N.A4, N.F4, N.D4,
+      N.Bb3, N.F4, N.D4, N.F4, N.Bb4, N.F4, N.D4, N.Bb3,
+      N.C4, N.G4, N.E4, N.G4, N.C5, N.G4, N.E4, N.C4,
       N.A3, N.E4, N.Cs4, N.E4, N.A4, N.Cs5, N.A4, N.E4,
-      N.E4, N.Gs4, N.B4, N.E5, N.Gs5, N.E5, N.B4, N.Gs4,
-      N.Fs4, N.A4, N.Cs5, N.Fs5, N.A4, N.Cs5, N.Fs4, N.A4,
-      N.A3, N.E4, N.A4, N.Cs5, N.E5, N.Cs5, N.A4, N.E4,
-      N.B3, N.Fs4, N.A4, N.B4, N.E5, N.B4, N.Gs4, 0
+      N.D4, N.F4, N.A4, N.D5, N.F5, N.D5, N.A4, N.F4,
+      N.G3, N.D4, N.Bb4, N.D5, N.G5, N.D5, N.Bb4, N.D4,
+      N.Bb3, N.F4, N.A4, N.D5, N.F5, N.D5, N.A4, N.F4,
+      N.A3, N.E4, N.A4, N.Cs5, N.E5, N.Cs5, N.A4, N.E4
     ],
     lead: [
-      N.B4, 0, N.Cs5, N.E5, N.Gs5, 0, N.Fs5, N.E5,
-      N.Fs5, 0, 0, 0, N.E5, 0, N.Cs5, N.B4,
-      N.Cs5, 0, N.E5, 0, N.Gs5, 0, N.Fs5, N.E5,
-      N.Cs5, 0, 0, 0, N.B4, 0, N.A4, 0,
-      N.Gs4, 0, N.B4, N.E5, N.Fs5, 0, N.Gs5, N.E5,
-      N.A4, 0, N.Cs5, 0, N.Fs5, 0, N.E5, N.Cs5,
-      N.E5, 0, N.Cs5, N.B4, N.A4, 0, N.B4, N.Cs5,
-      N.B4, 0, 0, 0, N.E5, 0, 0, 0
+      N.A4, 0, N.D5, N.E5, N.F5, 0, N.E5, N.D5,
+      N.F5, 0, N.G5, 0, N.A5, 0, 0, 0,
+      N.G5, 0, N.E5, N.C5, N.G5, 0, N.F5, N.E5,
+      N.E5, 0, 0, 0, N.Cs5, 0, N.A4, 0,
+      N.D5, 0, N.F5, N.G5, N.A5, 0, N.G5, N.F5,
+      N.Bb5 || 932.33, 0, N.A5, N.G5, N.F5, 0, N.D5, 0,
+      N.F5, 0, N.G5, N.A5, N.G5, 0, N.F5, N.E5,
+      N.D5, 0, 0, 0, N.A5, 0, 0, 0
     ],
     bass: [
-      N.E2, 0, 0, N.B2, N.E2, 0, 0, 0,
-      N.B2, 0, 0, N.Fs2, N.B2, 0, 0, 0,
-      N.Cs3, 0, 0, N.Gs2, N.Cs3, 0, 0, 0,
-      N.A2, 0, 0, N.E2, N.A2, 0, N.B2, 0,
-      N.E2, 0, 0, N.B2, N.E2, 0, 0, 0,
-      N.Fs2, 0, 0, N.Cs3, N.Fs2, 0, 0, 0,
-      N.A2, 0, 0, N.E2, N.A2, 0, 0, 0,
-      N.B2, 0, 0, N.Fs2, N.B2, 0, 0, 0
+      N.D2, 0, N.D2, N.A2, N.D2, 0, N.D2, N.A2,
+      N.Bb2, 0, N.Bb2, N.F2, N.Bb2, 0, N.Bb2, N.F2,
+      N.C3, 0, N.C3, N.G2, N.C3, 0, N.C3, N.G2,
+      N.A2, 0, N.A2, N.E2, N.A2, 0, N.Cs3, N.E3,
+      N.D2, 0, N.D2, N.A2, N.D2, 0, N.F2, N.A2,
+      N.G2, 0, N.G2, N.D2, N.G2, 0, N.Bb2, N.D3,
+      N.Bb2, 0, N.Bb2, N.F2, N.Bb2, 0, N.A2, N.F2,
+      N.A2, 0, N.A2, N.E2, N.A2, 0, N.Cs3, 0
     ],
-    timpani: { 0: 82, 16: 69, 32: 82, 48: 110, 56: 123 }
+    timpani: {
+      0: 73, 3: 110, 4: 73,
+      8: 58, 11: 87, 12: 58,
+      16: 65, 19: 98, 20: 65,
+      24: 110, 27: 82, 28: 110, 30: 110,
+      32: 73, 35: 110, 36: 73,
+      40: 98, 43: 73, 44: 98,
+      48: 58, 51: 87, 52: 58,
+      56: 110, 58: 110, 60: 82, 62: 110
+    }
   };
 
+  // Thème de boss contre Nyxara (Fa# mineur intense, tempo soutenu)
   const harpieTrack = {
-    stepMs: 128,
-    padVol: 0.026,
-    harpVol: 0.036,
-    leadVol: 0.050,
-    bassVol: 0.064,
+    stepMs: 102,
+    padVol: 0.030,
+    harpVol: 0.042,
+    leadVol: 0.056,
+    bassVol: 0.072,
     chords: {
-      0:  [N.Cs3, N.E3, N.Gs3, N.Cs4],
-      8:  [N.A2, N.E3, N.A3, N.Cs4],
-      16: [N.Fs2, N.Cs3, N.Fs3, N.A3],
-      24: [N.Gs2, N.B2, N.E3, N.Gs3]
+      0:  [N.Fs3, N.A3, N.Cs4, N.Fs4],
+      8:  [N.D3, N.Fs3, N.A3, N.D4],
+      16: [N.G2, N.B2, N.D3, N.G3],
+      24: [N.Cs3, N.F3, N.Gs3, N.Cs4]
     },
     harp: [
-      N.Cs4, N.Gs4, N.E4, N.Gs4, N.Cs5, N.Gs4, N.E4, N.Cs4,
-      N.A3, N.E4, N.Cs4, N.E4, N.A4, N.E4, N.Cs4, N.A3,
-      N.Fs3, N.Cs4, N.A4, N.Cs5, N.Fs5, N.Cs5, N.A4, N.Fs4,
-      N.Gs3, N.B3, N.E4, N.Gs4, N.B4, N.Gs4, N.E4, N.B3
+      N.Fs4, N.Cs5, N.A4, N.Cs5, N.Fs5, N.Cs5, N.A4, N.Fs4,
+      N.D4, N.A4, N.Fs4, N.A4, N.D5, N.A4, N.Fs4, N.D4,
+      N.G3, N.D4, N.B4, N.D5, N.G5, N.D5, N.B4, N.G4,
+      N.Cs4, N.Gs4, N.F4, N.Gs4, N.Cs5, N.Gs4, N.F4, N.Cs4
     ],
     lead: [
-      N.Cs5, 0, N.E5, N.Fs5, N.Gs5, 0, N.Fs5, N.E5,
-      N.Cs5, 0, N.B4, 0, N.A4, 0, N.B4, N.Cs5,
-      N.A4, 0, N.Cs5, N.Fs5, N.E5, 0, N.Cs5, N.B4,
-      N.Gs4, 0, N.B4, 0, N.Cs5, 0, 0, 0
+      N.Fs5, 0, N.G5, N.A5, N.Gs5, 0, N.Fs5, N.E5,
+      N.Fs5, 0, N.D5, 0, N.A4, 0, N.D5, N.Fs5,
+      N.G5, 0, N.Fs5, N.E5, N.D5, 0, N.B4, N.D5,
+      N.Cs5, 0, N.F5, 0, N.Gs5, 0, N.Cs5, 0
     ],
     bass: [
-      N.Cs3, 0, N.Cs3, N.Gs2, N.Cs3, 0, N.E3, N.Gs3,
-      N.A2, 0, N.A2, N.E2, N.A2, 0, N.Cs3, N.E3,
-      N.Fs2, 0, N.Fs2, N.Cs3, N.Fs2, 0, N.A2, N.Cs3,
-      N.Gs2, 0, N.B2, 0, N.Gs2, 0, N.B2, 0
+      N.Fs2, N.Fs2, 0, N.Cs3, N.Fs2, N.Fs2, 0, N.A2,
+      N.D2, N.D2, 0, N.A2, N.D2, N.D2, 0, N.Fs2,
+      N.G2, N.G2, 0, N.D3, N.G2, N.G2, 0, N.B2,
+      N.Cs3, N.Cs3, 0, N.Gs2, N.Cs3, 0, N.F2, N.Gs2
     ],
-    timpani: { 0: 69, 4: 104, 8: 110, 12: 82, 16: 92, 20: 110, 24: 104, 28: 104 }
+    timpani: {
+      0: 92, 2: 92, 4: 69, 6: 92,
+      8: 73, 10: 73, 12: 110, 14: 73,
+      16: 98, 18: 98, 20: 73, 22: 98,
+      24: 69, 26: 104, 28: 69, 30: 104
+    }
   };
 
   const track = mode === 'harpie' ? harpieTrack : cruiseTrack;
@@ -1887,35 +1909,38 @@ function startLevel4SkyMusic(mode = 'cruise') {
 
   const tick = () => {
     if (!level4BgmState.playing) return;
-    if (sfx.ctx && sfx.ctx.state === 'suspended' && !sfx.bgmPaused) {
-      sfx.ctx.resume().catch(() => {});
-    }
-    if (!sfx.bgmPaused && !sfx.bgmMuted) {
-      const len = track.lead.length;
-      const idx = level4BgmState.step % len;
-      const stepSec = track.stepMs / 1000;
+    try {
+      if (sfx.ctx && sfx.ctx.state === 'suspended' && !sfx.bgmPaused) {
+        sfx.ctx.resume().catch(() => {});
+      }
+      if (!sfx.bgmPaused && !sfx.bgmMuted) {
+        const len = track.lead.length;
+        const idx = level4BgmState.step % len;
+        const stepSec = track.stepMs / 1000;
 
-      if (track.chords[idx]) {
-        sfx.playStringPad(track.chords[idx], stepSec * 8.2, track.padVol);
-      }
-      if (track.harp[idx]) {
-        sfx.playHarpPluck(track.harp[idx], stepSec * 3.2, track.harpVol);
-      }
-      if (track.lead[idx]) {
-        let holdSteps = 1;
-        while (idx + holdSteps < len && track.lead[idx + holdSteps] === 0 && holdSteps < 4) {
-          holdSteps++;
+        if (track.chords[idx] && typeof sfx.playStringPad === 'function') {
+          sfx.playStringPad(track.chords[idx], stepSec * 8.2, track.padVol);
         }
-        const timbre = mode === 'harpie' ? 'brass' : 'flute';
-        sfx.playSoloLead(track.lead[idx], stepSec * holdSteps * 1.05, track.leadVol, timbre);
-      }
-      if (track.bass[idx]) {
-        sfx.playOrchestralBass(track.bass[idx], stepSec * 2.5, track.bassVol);
-      }
-      if (track.timpani[idx]) {
-        sfx.playTimpani(track.timpani[idx], 0.045);
-      }
+        if (track.harp[idx] && typeof sfx.playHarpPluck === 'function') {
+          sfx.playHarpPluck(track.harp[idx], stepSec * 2.8, track.harpVol);
+        }
+        if (track.lead[idx] && typeof sfx.playSoloLead === 'function') {
+          let holdSteps = 1;
+          while (idx + holdSteps < len && track.lead[idx + holdSteps] === 0 && holdSteps < 4) {
+            holdSteps++;
+          }
+          sfx.playSoloLead(track.lead[idx], stepSec * holdSteps * 1.05, track.leadVol, 'flute');
+        }
+        if (track.bass[idx] && typeof sfx.playOrchestralBass === 'function') {
+          sfx.playOrchestralBass(track.bass[idx], stepSec * 2.2, track.bassVol);
+        }
+        if (track.timpani[idx] && typeof sfx.playTimpani === 'function') {
+          sfx.playTimpani(track.timpani[idx], mode === 'harpie' ? 0.065 : 0.055);
+        }
 
+        level4BgmState.step++;
+      }
+    } catch (err) {
       level4BgmState.step++;
     }
   };
@@ -1932,7 +1957,12 @@ if (typeof sfx !== 'undefined' && !sfx.__level4Patched) {
   sfx.startBGM = function (trackId) {
     if (trackId === 'level4' || trackId === 'level4_sky') {
       _origStopBGM();
-      startLevel4SkyMusic('cruise');
+      startLevel4SkyMusic(level4BgmState.mode || 'cruise');
+      return;
+    }
+    if (trackId === 'level4_harpie') {
+      _origStopBGM();
+      startLevel4SkyMusic('harpie');
       return;
     }
     stopLevel4SkyMusic();

@@ -40,13 +40,13 @@ registerLevel({
           speaker: 'LE GRAND MAÎTRE',
           portraitKey: 'grand_maitre',
           color: '#ffd166',
-          text: "Voici deux cartes : la première mène à la Tour Nuage au-delà du Bois Brisé, la seconde en dévoile les étages. Les pages du Codex sont dorées et ornées d'or."
+          text: "Voici deux cartes : la première mène à la Tour Nuage au-delà du Bois Brisé, la seconde en dévoile les étages. Le codex est caché en cet endroit."
         },
         {
           speaker: 'LE GRAND MAÎTRE',
           portraitKey: 'grand_maitre',
           color: '#ffd166',
-          text: "Pour franchir les cieux, je vous présente vos compagnons de voyage. Approchez, ils choisiront celui ou celle avec qui ils partagent un lien."
+          text: "Pour franchir les cieux, je vous présente vos compagnons de voyage. Approchez, vous devez créer un lien avec votre monture pour pouvoir la chevaucher."
         },
         {
           speaker: 'CÉLÈS',
@@ -58,7 +58,7 @@ registerLevel({
           speaker: 'TIMIO',
           portraitFrame: 0,
           color: '#72efdd',
-          text: "Hé ! Mais Condor vient de me hisser sur son dos sans prévenir ! En plus... j'ai l'impression d'entendre sa voix dans ma tête grâce à la Pierre de l'Esprit !"
+          text: "Hé ! Mais Condor vient de me hisser sur son dos sans prévenir ! En plus... j'ai l'impression d'entendre sa voix dans ma tête grâce à la pierre de l'Esprit !"
         },
         {
           speaker: 'GALATHÉA',

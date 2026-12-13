@@ -25,7 +25,7 @@ registerLevel({
     { x: 9600, y: FLOOR_Y - 4, width: 640, height: 108 }
   ],
   intro: {
-    header: 'CHAPITRE 1 — NIVEAU 1 : LA GROTTE',
+    header: 'NIVEAU 1 : LA GROTTE',
     text: "Pour l'anniversaire de Timio, ses deux meilleures amies aménagent la cabane en bois de Timio, au fond de son jardin, avec des objets qu'elles ont dénichés spécialement pour lui. Il y trouve une carte en bois aux drôles de runes, la lit sans effet. Le trio s'endort dans la cabane... Mais celle-ci s'effondre dans la nuit et nos amis se réveillent bien loin de là.",
     enterLabel: '▶ ENTRER DANS LA GROTTE'
   },

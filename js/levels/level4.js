@@ -8,7 +8,7 @@ registerLevel({
   useDefinitiveHeroes: true,
   heroTargetHeight: 96,
   menuLabel: 'Niveau 4 : Envol vers la Tour Nuage',
-  hudTitle: 'VOL — Niv.4',
+  hudTitle: 'TIMIO',
   initialHero: 'timio',
   initialPortrait: 0,
   initialObjective: 'Choisis ton duo aérien et prends ton envol.',

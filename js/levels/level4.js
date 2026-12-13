@@ -28,9 +28,9 @@ registerLevel({
 
   cutscenes: [
     {
-      title: 'LA SALLE DU TRÔNE — LES COMPAGNONS AILÉS',
-      imageKey: 'cine_salle_trone',
-      imagePath: './images/jeu/level4/salle_du_trone.png',
+      title: 'LE BUREAU DU GRAND MAÎTRE — LES COMPAGNONS AILÉS',
+      imageKey: 'bureau_grand_maitre',
+      imagePath: './images/jeu/level/bureau_grand_maitre.jpeg',
       lines: [
         {
           speaker: 'LE GRAND MAÎTRE',
@@ -240,12 +240,12 @@ registerLevel({
 });
 
 // =========================================================
-// CHARGEMENT & DÉCOUPAGE DES SPRITES (./images/jeu/level4/)
+// CHARGEMENT & DÉCOUPAGE DES SPRITES (./images/jeu/level/)
 // =========================================================
 function loadLevel4Assets(scene) {
-  const base = './images/jeu/level4/';
+  const base = './images/jeu/level/';
   const files = [
-    ['cine_salle_trone', 'salle_du_trone.png'],
+    ['bureau_grand_maitre', 'bureau_grand_maitre.jpeg'],
     ['l4_raw_artaxceles', 'artaxceles.png'],
     ['l4_raw_azzuriagalathea', 'azzuriagalathea.png'],
     ['l4_raw_condortimio', 'condortimio.png'],
@@ -456,14 +456,16 @@ function updateFlightProgressHUD(scene) {
 }
 
 // =========================================================
-// SÉLECTION DU DUO
+// SÉLECTION DU DUO (CORRIGÉE POUR CLIC, CLAVIER & MANETTE)
 // =========================================================
 function openFlightDuoSelectionModal(scene) {
   const cx = GAME_WIDTH / 2;
   const cy = GAME_HEIGHT / 2;
-  const group = scene.add.container(0, 0).setScrollFactor(0).setDepth(115);
+  const group = scene.add.container(0, 0).setScrollFactor(0).setDepth(125);
 
-  const backdrop = scene.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x05030d, 0.84);
+  const backdrop = scene.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x05030d, 0.86)
+    .setInteractive();
+
   const panel = makeHDPanel(scene, cx, cy, 760, 326, {
     topColor: '#191038',
     bottomColor: '#0b061c',
@@ -532,6 +534,20 @@ function openFlightDuoSelectionModal(scene) {
   let closed = false;
   const openedAt = performance.now();
   const cardContainers = [];
+  const cardButtons = [];
+  let pollTimer = null;
+
+  const cleanupModalListeners = () => {
+    window.removeEventListener('keydown', onKeyDown);
+    if (pollTimer) {
+      pollTimer.remove(false);
+      pollTimer = null;
+    }
+    cardButtons.forEach((b) => {
+      if (b && b.input) b.disableInteractive();
+    });
+    if (backdrop && backdrop.input) backdrop.disableInteractive();
+  };
 
   const updateHighlight = () => {
     cardContainers.forEach((item, idx) => {
@@ -542,14 +558,21 @@ function openFlightDuoSelectionModal(scene) {
   };
 
   const confirmChoice = (idx) => {
-    if (closed) return;
+    if (closed || !scene || !scene.sys || !scene.sys.isActive()) return;
     closed = true;
-    window.removeEventListener('keydown', onKeyDown);
-    if (pollTimer) pollTimer.remove(false);
+    cleanupModalListeners();
+
+    const chosen = choices[idx] || choices[0];
     sfx.init();
     sfx.switchOn();
-    group.destroy();
-    startAerialFlightWithDuo(scene, choices[idx]);
+
+    group.setVisible(false);
+    scene.time.delayedCall(10, () => {
+      if (group && group.scene) group.destroy(true);
+      if (scene && scene.sys && scene.sys.isActive()) {
+        startAerialFlightWithDuo(scene, chosen);
+      }
+    });
   };
 
   choices.forEach((ch, idx) => {
@@ -571,6 +594,8 @@ function openFlightDuoSelectionModal(scene) {
       radius: 12,
       alpha: 0.96
     }).setInteractive({ useHandCursor: true });
+
+    cardButtons.push(card);
 
     const portrait = fitSpriteHeight(scene.add.sprite(0, -64, 'portraits', ch.frame), 54);
     const nameTxt = makeSharpText(scene, 0, -20, ch.name, {
@@ -594,13 +619,21 @@ function openFlightDuoSelectionModal(scene) {
     ).setOrigin(0.5);
 
     card.on('pointerover', () => {
+      if (closed) return;
       if (selectedIndex !== idx) {
         selectedIndex = idx;
         sfx.blip();
         updateHighlight();
       }
     });
-    card.on('pointerup', () => confirmChoice(idx));
+
+    card.on('pointerdown', (pointer, localX, localY, event) => {
+      if (closed) return;
+      if (event && typeof event.stopPropagation === 'function') event.stopPropagation();
+      selectedIndex = idx;
+      updateHighlight();
+      confirmChoice(idx);
+    });
 
     cardContainer.add([glowRing, card, portrait, nameTxt, detailsTxt]);
     group.add(cardContainer);
@@ -622,23 +655,24 @@ function openFlightDuoSelectionModal(scene) {
       sfx.blip();
       updateHighlight();
     } else if (e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyE') {
-      if (performance.now() - openedAt < 250) return;
+      if (performance.now() - openedAt < 200) return;
       e.preventDefault();
       confirmChoice(selectedIndex);
     }
   };
   window.addEventListener('keydown', onKeyDown);
 
+  scene.events.once('shutdown', cleanupModalListeners);
+
   let prevLeft = false;
   let prevRight = false;
   let prevConfirm = false;
-  const pollTimer = scene.time.add({
+  pollTimer = scene.time.add({
     delay: 30,
     loop: true,
     callback: () => {
       if (closed || !scene.sys || !scene.sys.isActive()) {
-        window.removeEventListener('keydown', onKeyDown);
-        if (pollTimer) pollTimer.remove(false);
+        cleanupModalListeners();
         return;
       }
       const pads = navigator.getGamepads ? navigator.getGamepads() : [];
@@ -671,7 +705,7 @@ function openFlightDuoSelectionModal(scene) {
         sfx.blip();
         updateHighlight();
       }
-      if (confirmNow && !prevConfirm && performance.now() - openedAt > 250) {
+      if (confirmNow && !prevConfirm && performance.now() - openedAt > 200) {
         confirmChoice(selectedIndex);
       }
       prevLeft = leftNow;
@@ -683,12 +717,15 @@ function openFlightDuoSelectionModal(scene) {
 
 function startAerialFlightWithDuo(scene, choice) {
   const st = scene.levelState;
+  if (!st || !st.mountSprite) return;
+
   st.selectedRider = choice;
   st.riderChosen = true;
   st.phase = 'cruise';
   st.wingFrame = 0;
+  st.mountSprite.setVisible(true);
 
-  if (scene.textures.exists(choice.sheetKey)) {
+  if (scene.textures.exists(choice.sheetKey) && scene.textures.get(choice.sheetKey).key !== '__MISSING') {
     st.mountSprite.setTexture(choice.sheetKey, 0);
     st.mountSprite.setScale(0.28);
   } else {
@@ -705,9 +742,11 @@ function startAerialFlightWithDuo(scene, choice) {
     scene.setActionButtonVisible(true);
   }
 
-  scene.objectiveText.setText(
-    `Envol avec ${choice.name} ! Esquive les nuages menaçants et passe dans les cercles de vitesse !`
-  );
+  if (scene.objectiveText) {
+    scene.objectiveText.setText(
+      `Envol avec ${choice.name} ! Esquive les nuages menaçants et passe dans les cercles de vitesse !`
+    );
+  }
 }
 
 // =========================================================

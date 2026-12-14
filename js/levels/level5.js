@@ -148,8 +148,14 @@ registerLevel({
   ],
 
   buildLevel(scene) {
+    const lvlCfg = scene.levelConfig || {};
+    const spawnCfg = lvlCfg.spawn || scene.spawn || { x: 110, y: 336 };
+    const floorY = scene.floorY || lvlCfg.floorY || 402;
+    const worldW = scene.worldWidth || lvlCfg.worldWidth || 2600;
+    const worldH = scene.worldHeight || lvlCfg.worldHeight || 480;
+
     // 0. Applique le héros choisi sur l'écran de sélection
-    const chosenHero = scene.selectedHeroId || scene.levelConfig.initialHero || 'timio';
+    const chosenHero = scene.selectedHeroId || lvlCfg.initialHero || 'timio';
     const heroMetaMap = {
       timio: { title: 'TIMIO', portrait: 0 },
       celes: { title: 'CÉLÈS', portrait: 1 },
@@ -160,24 +166,26 @@ registerLevel({
     if (scene.heroNameText) scene.heroNameText.setText(chosenMeta.title);
     if (scene.heroPortrait && scene.textures.exists('portraits')) {
       scene.heroPortrait.setTexture('portraits', chosenMeta.portrait);
-      fitSpriteHeight(scene.heroPortrait, HUD_PORTRAIT_TARGET_H);
+      if (typeof HUD_PORTRAIT_TARGET_H !== 'undefined') {
+        fitSpriteHeight(scene.heroPortrait, HUD_PORTRAIT_TARGET_H);
+      }
     }
 
     // Fond du couloir sans fin
     if (scene.textures.exists('couloir_bg') && scene.textures.get('couloir_bg').key !== '__MISSING') {
-      const bg = scene.add.image(scene.worldWidth / 2, scene.worldHeight / 2, 'couloir_bg').setDepth(-10);
+      const bg = scene.add.image(worldW / 2, worldH / 2, 'couloir_bg').setDepth(-10);
       if (bg.width > 0 && bg.height > 0) {
-        bg.setScale(Math.max(scene.worldWidth / bg.width, scene.worldHeight / bg.height));
+        bg.setScale(Math.max(worldW / bg.width, worldH / bg.height));
       }
     } else {
       const bgGfx = scene.add.graphics().setDepth(-10);
       bgGfx.fillGradientStyle(0x0b0719, 0x0b0719, 0x1e133b, 0x1e133b, 1);
-      bgGfx.fillRect(0, 0, scene.worldWidth, scene.worldHeight);
+      bgGfx.fillRect(0, 0, worldW, worldH);
     }
 
     buildLevel5Textures(scene);
 
-    const st = scene.levelState;
+    const st = scene.levelState || (scene.levelState = {});
     st.corridorLength = 2360;
     st.eyesState = 'closed'; // 'closed' | 'warning' | 'open'
     st.cycleTimer = 0;
@@ -186,31 +194,33 @@ registerLevel({
     st.labReached = false;
 
     // 1. Sol du couloir
-    for (let x = 0; x < scene.worldWidth + 32; x += 32) {
-      scene.platforms.create(x + 16, scene.floorY + 16, 'l5_floor_top');
-      scene.platforms.create(x + 16, scene.floorY + 48, 'l5_floor_deep');
-      scene.platforms.create(x + 16, scene.floorY + 80, 'l5_floor_deep');
+    if (scene.platforms) {
+      for (let x = 0; x < worldW + 32; x += 32) {
+        scene.platforms.create(x + 16, floorY + 16, 'l5_floor_top');
+        scene.platforms.create(x + 16, floorY + 48, 'l5_floor_deep');
+        scene.platforms.create(x + 16, floorY + 80, 'l5_floor_deep');
+      }
     }
 
     // 2. Arches gothiques en arrière-plan
     for (let ax = 140; ax < st.corridorLength; ax += 280) {
-      scene.add.image(ax, scene.floorY - 140, 'l5_arch').setDepth(-6).setAlpha(0.55);
+      scene.add.image(ax, floorY - 140, 'l5_arch').setDepth(-6).setAlpha(0.55);
     }
 
     // 3. Colonnes d'ombre (abris sûrs)
     st.coverPillars = [380, 740, 1120, 1480, 1840, 2140];
     st.coverPillars.forEach((px) => {
-      scene.add.image(px, scene.floorY - 125, 'l5_pillar').setDepth(15);
+      scene.add.image(px, floorY - 125, 'l5_pillar').setDepth(15);
       const zoneGfx = scene.add.graphics().setDepth(2);
       zoneGfx.fillStyle(0x72efdd, 0.14);
-      zoneGfx.fillRoundedRect(px - 26, scene.floorY - 6, 52, 6, 3);
+      zoneGfx.fillRoundedRect(px - 26, floorY - 6, 52, 6, 3);
     });
 
     // 4. Portraits hantés le long du couloir
     st.portraits = [];
     const portraitPositions = [260, 520, 640, 880, 1020, 1260, 1380, 1620, 1740, 1980, 2240];
     portraitPositions.forEach((px, idx) => {
-      const py = scene.floorY - 155 - (idx % 2) * 18;
+      const py = floorY - 155 - (idx % 2) * 18;
       const frame = scene.add.image(px, py, 'l5_portrait_closed').setDepth(-2);
       const coneGfx = scene.add.graphics().setDepth(3);
       const whisperTxt = makeSharpText(scene, px, py - 46, '« Shchauchuooo... »', {
@@ -233,8 +243,8 @@ registerLevel({
 
     // 5. Porte Noire du Laboratoire
     st.doorX = st.corridorLength;
-    st.labDoor = scene.add.image(st.doorX, scene.floorY - 64, 'l5_lab_door').setDepth(4);
-    st.doorAura = scene.add.circle(st.doorX, scene.floorY - 64, 48, 0x72efdd, 0.16).setDepth(3);
+    st.labDoor = scene.add.image(st.doorX, floorY - 64, 'l5_lab_door').setDepth(4);
+    st.doorAura = scene.add.circle(st.doorX, floorY - 64, 48, 0x72efdd, 0.16).setDepth(3);
     scene.tweens.add({
       targets: st.doorAura,
       scale: 1.25,
@@ -245,33 +255,36 @@ registerLevel({
     });
 
     // 6. Compagnons non-joués qui suivent le héros à la même taille
-    const targetH = scene.levelConfig.heroTargetHeight || HERO_TARGET_H;
+    const targetH = lvlCfg.heroTargetHeight || (typeof HERO_TARGET_H !== 'undefined' ? HERO_TARGET_H : 114);
     const allHeroes = [
       { id: 'timio', baseKey: 'timio', offsetX: -38 },
       { id: 'celes', baseKey: 'celes', offsetX: -74 },
       { id: 'galathea', baseKey: 'galathea', offsetX: -110 }
     ];
     st.companions = [];
-    allHeroes.filter(h => h.id !== chosenHero).forEach((compCfg, i) => {
-      const sprKey = scene.resolveSpriteKey(compCfg.baseKey);
+    allHeroes.filter((h) => h.id !== chosenHero).forEach((compCfg, i) => {
+      const sprKey = typeof scene.resolveSpriteKey === 'function'
+        ? scene.resolveSpriteKey(compCfg.baseKey)
+        : compCfg.baseKey;
       if (scene.textures.exists(sprKey)) {
-        const compSpr = scene.add.sprite(
-          Math.max(40, scene.spawn.x - 36 * (i + 1)),
-          scene.floorY,
-          sprKey,
-          0
-        ).setOrigin(0.5, 1).setDepth(9 - i);
-        fitSpriteHeight(compSpr, targetH);
+        const startX = Math.max(40, (spawnCfg.x || 110) - 36 * (i + 1));
+        const compSpr = scene.add.sprite(startX, floorY, sprKey, 0)
+          .setOrigin(0.5, 1)
+          .setDepth(9 - i);
+        if (typeof fitSpriteHeight === 'function') {
+          fitSpriteHeight(compSpr, targetH);
+        }
         st.companions.push({ sprite: compSpr, offsetX: compCfg.offsetX * (i === 0 ? 1 : 0.85) });
       }
     });
 
     // 7. Barre de progression dans le couloir (sans badge "REGARDS BRAQUÉS")
-    st.progressBg = scene.add.rectangle(GAME_WIDTH / 2, 74, 240, 10, 0x160e2e, 0.9)
+    const gw = typeof GAME_WIDTH !== 'undefined' ? GAME_WIDTH : scene.scale.width;
+    st.progressBg = scene.add.rectangle(gw / 2, 74, 240, 10, 0x160e2e, 0.9)
       .setStrokeStyle(1.5, 0xffd166, 0.8)
       .setScrollFactor(0)
       .setDepth(95);
-    st.progressFill = scene.add.rectangle(GAME_WIDTH / 2 - 118, 74, 4, 6, 0x72efdd, 1)
+    st.progressFill = scene.add.rectangle(gw / 2 - 118, 74, 4, 6, 0x72efdd, 1)
       .setOrigin(0, 0.5)
       .setScrollFactor(0)
       .setDepth(96);
@@ -281,9 +294,16 @@ registerLevel({
   },
 
   onAfterPlayerCreate(scene) {
-    scene.applyHeroScaleAndHitbox(scene.activeHeroKey);
+    if (!scene || !scene.player) return;
+    const lvlCfg = scene.levelConfig || {};
+    const spawnCfg = lvlCfg.spawn || scene.spawn || { x: 110, y: 336 };
+    const floorY = scene.floorY || lvlCfg.floorY || 402;
+
+    if (typeof scene.applyHeroScaleAndHitbox === 'function') {
+      scene.applyHeroScaleAndHitbox(scene.activeHeroKey);
+    }
     scene.player.setOrigin(0.5, 1);
-    scene.player.setPosition(scene.spawn.x, scene.floorY);
+    scene.player.setPosition(spawnCfg.x || 110, floorY);
   },
 
   onStart(scene) {
@@ -291,33 +311,36 @@ registerLevel({
   },
 
   onAction(scene) {
-    if (scene.dialogueActive) return;
+    if (!scene || scene.dialogueActive || !scene.player) return;
     const st = scene.levelState;
+    if (!st) return;
     if (!st.labReached && Math.abs(scene.player.x - st.doorX) < 75) {
       triggerLabScene(scene);
-    } else {
+    } else if (typeof sfx !== 'undefined' && sfx.blip) {
       sfx.blip();
     }
   },
 
   onUltimate(scene) {
-    if (scene.dialogueActive) return;
-    sfx.locked();
-    scene.objectiveText.setText("Concentre-toi sur le couloir : avance uniquement quand les yeux sont fermés !");
+    if (!scene || scene.dialogueActive) return;
+    if (typeof sfx !== 'undefined' && sfx.locked) sfx.locked();
+    if (scene.objectiveText) {
+      scene.objectiveText.setText("Concentre-toi sur le couloir : avance uniquement quand les yeux sont fermés !");
+    }
   },
 
   onUpdate(scene, time, delta, isDialogue) {
     syncLevel5MusicState();
 
-    const st = scene.levelState;
-    if (!st || st.labReached) return;
+    const st = scene && scene.levelState;
+    if (!st || st.labReached || !scene.player || !scene.player.body) return;
 
     const ratio = Phaser.Math.Clamp((scene.player.x - 100) / (st.doorX - 100), 0, 1);
     if (st.progressFill) {
       st.progressFill.width = Math.max(4, 236 * ratio);
     }
 
-    st.companions.forEach((comp) => {
+    (st.companions || []).forEach((comp) => {
       if (!comp.sprite || !comp.sprite.active) return;
       const targetX = scene.player.x + comp.offsetX;
       comp.sprite.x = Phaser.Math.Linear(comp.sprite.x, targetX, 0.14);
@@ -348,7 +371,7 @@ registerLevel({
       Math.abs(scene.player.body.velocity.x) > 18 ||
       Math.abs(scene.player.body.velocity.y) > 25;
 
-    const isHiddenBehindPillar = st.coverPillars.some(
+    const isHiddenBehindPillar = (st.coverPillars || []).some(
       (px) => Math.abs(scene.player.x - px) <= 26
     );
 
@@ -373,22 +396,27 @@ registerLevel({
 // LOGIQUE DU COULOIR SANS FIN & DU LABORATOIRE DE MORLA
 // =========================================================
 function updatePortraitsVisualState(scene, state) {
-  const st = scene.levelState;
+  const st = scene && scene.levelState;
+  if (!st || !Array.isArray(st.portraits)) return;
 
   if (state === 'closed') {
-    sfx.blip();
+    if (typeof sfx !== 'undefined' && sfx.blip) sfx.blip();
     st.portraits.forEach((p) => {
       p.sprite.setTexture('l5_portrait_closed');
       p.whisper.setAlpha(0);
     });
   } else if (state === 'warning') {
-    sfx.playTone(320, 90, 0.1, 'triangle', 0.04);
+    if (typeof sfx !== 'undefined' && sfx.playTone) {
+      sfx.playTone(320, 90, 0.1, 'triangle', 0.04);
+    }
     st.portraits.forEach((p) => {
       p.sprite.setTexture('l5_portrait_warn');
       p.whisper.setAlpha(0.95);
     });
   } else if (state === 'open') {
-    sfx.playTone(150, 140, 0.16, 'sawtooth', 0.05);
+    if (typeof sfx !== 'undefined' && sfx.playTone) {
+      sfx.playTone(150, 140, 0.16, 'sawtooth', 0.05);
+    }
     st.portraits.forEach((p) => {
       p.sprite.setTexture('l5_portrait_open');
       p.whisper.setAlpha(0.6);
@@ -397,44 +425,53 @@ function updatePortraitsVisualState(scene, state) {
 }
 
 function renderPortraitVisionCones(scene, time) {
-  const st = scene.levelState;
-  const camX = scene.cameras.main.scrollX;
+  const st = scene && scene.levelState;
+  if (!st || !Array.isArray(st.portraits)) return;
+  const gw = typeof GAME_WIDTH !== 'undefined' ? GAME_WIDTH : scene.scale.width;
+  const floorY = scene.floorY || (scene.levelConfig && scene.levelConfig.floorY) || 402;
+  const camX = scene.cameras && scene.cameras.main ? scene.cameras.main.scrollX : 0;
 
   st.portraits.forEach((p) => {
     p.cone.clear();
     if (st.eyesState !== 'open') return;
-    if (p.x < camX - 180 || p.x > camX + GAME_WIDTH + 180) return;
+    if (p.x < camX - 180 || p.x > camX + gw + 180) return;
 
     const pulse = 0.16 + Math.sin(time * 0.015 + p.x) * 0.05;
     p.cone.fillStyle(0xff2a55, pulse);
     p.cone.beginPath();
     p.cone.moveTo(p.x, p.y - 4);
-    p.cone.lineTo(p.x - 115, scene.floorY);
-    p.cone.lineTo(p.x + 115, scene.floorY);
+    p.cone.lineTo(p.x - 115, floorY);
+    p.cone.lineTo(p.x + 115, floorY);
     p.cone.closePath();
     p.cone.fillPath();
   });
 }
 
 function handleSpottedByPortraits(scene) {
-  const st = scene.levelState;
-  if (!scene || scene.isGameOver || scene.isLeavingScene || st.isKnockingBack) return;
+  const st = scene && scene.levelState;
+  if (!scene || !st || scene.isGameOver || scene.isLeavingScene || st.isKnockingBack) return;
 
   st.isKnockingBack = true;
-  sfx.hurt();
+  if (typeof sfx !== 'undefined') {
+    if (typeof sfx.hurt === 'function') sfx.hurt();
+    else if (typeof sfx.locked === 'function') sfx.locked();
+  }
 
   if (scene.cameras && scene.cameras.main) {
     scene.cameras.main.flash(180, 255, 42, 85, false, null, 0.35);
     scene.cameras.main.shake(180, 0.009);
   }
 
-  // Perte de vie sécurisée (ne fige pas le jeu, déclenche Game Over si 0 cœur)
-  scene.lives = Math.max(0, scene.lives - 1);
-  scene.updateHeartsUI(scene.lives);
-  if (scene.lives <= 0) {
-    st.isKnockingBack = false;
-    scene.triggerLevelGameOver();
-    return;
+  if (typeof scene.lives === 'number') {
+    scene.lives = Math.max(0, scene.lives - 1);
+    if (typeof scene.updateHeartsUI === 'function') {
+      scene.updateHeartsUI(scene.lives);
+    }
+    if (scene.lives <= 0 && typeof scene.triggerLevelGameOver === 'function') {
+      st.isKnockingBack = false;
+      scene.triggerLevelGameOver();
+      return;
+    }
   }
 
   const knockbackX = Math.max(110, scene.player.x - 240);
@@ -450,22 +487,30 @@ function handleSpottedByPortraits(scene) {
     }
   });
 
-  const livesTag = ` (${scene.lives} ${scene.lives > 1 ? 'vies' : 'vie'})`;
-  scene.objectiveText.setText(`Repéré ! Le couloir te repousse en arrière !${livesTag}`);
+  const livesTag = typeof scene.lives === 'number'
+    ? ` (${scene.lives} ${scene.lives > 1 ? 'vies' : 'vie'})`
+    : '';
+  if (scene.objectiveText) {
+    scene.objectiveText.setText(`Repéré ! Le couloir te repousse en arrière !${livesTag}`);
+  }
 }
 
 function triggerLabScene(scene) {
-  const st = scene.levelState;
-  if (st.labReached) return;
+  const st = scene && scene.levelState;
+  if (!st || st.labReached) return;
   st.labReached = true;
 
-  scene.player.setVelocity(0, 0);
-  st.portraits.forEach((p) => {
+  const floorY = scene.floorY || (scene.levelConfig && scene.levelConfig.floorY) || 402;
+  if (scene.player) scene.player.setVelocity(0, 0);
+
+  (st.portraits || []).forEach((p) => {
     p.cone.clear();
     p.whisper.setAlpha(0);
   });
 
-  sfx.switchOn();
+  if (typeof sfx !== 'undefined' && typeof sfx.switchOn === 'function') {
+    sfx.switchOn();
+  }
 
   if (scene.cameras && scene.cameras.main) {
     scene.cameras.main.flash(450, 255, 255, 255);
@@ -473,10 +518,10 @@ function triggerLabScene(scene) {
 
   const labBg = scene.add.graphics().setDepth(-1);
   labBg.fillStyle(0x160d2e, 0.96);
-  labBg.fillRect(st.doorX - 500, 0, 900, scene.floorY);
+  labBg.fillRect(st.doorX - 500, 0, 900, floorY);
 
-  const portraitMorla = scene.add.image(st.doorX - 120, scene.floorY - 125, 'l5_morla_frame').setDepth(5);
-  const codexGlow = scene.add.circle(st.doorX - 120, scene.floorY - 125, 34, 0xffbe0b, 0.35).setDepth(4);
+  const portraitMorla = scene.add.image(st.doorX - 120, floorY - 125, 'l5_morla_frame').setDepth(5);
+  const codexGlow = scene.add.circle(st.doorX - 120, floorY - 125, 34, 0xffbe0b, 0.35).setDepth(4);
 
   scene.tweens.add({
     targets: codexGlow,
@@ -487,7 +532,9 @@ function triggerLabScene(scene) {
     repeat: -1
   });
 
-  scene.objectiveText.setText("Vous êtes entrés dans le laboratoire secret de la véritable Morla !");
+  if (scene.objectiveText) {
+    scene.objectiveText.setText("Vous êtes entrés dans le laboratoire secret de la véritable Morla !");
+  }
 
   const morlaDialogue = [
     {
@@ -533,17 +580,21 @@ function triggerLabScene(scene) {
       duration: 450
     });
 
-    const codexSprite = scene.add.image(st.doorX - 120, scene.floorY - 125, 'l5_codex_page').setDepth(7);
+    const codexSprite = scene.add.image(st.doorX - 120, floorY - 125, 'l5_codex_page').setDepth(7);
     scene.tweens.add({
       targets: codexSprite,
-      y: scene.floorY - 150,
+      y: floorY - 150,
       scale: 1.25,
       duration: 500,
       yoyo: true,
       onComplete: () => {
         stopLevel5Music();
-        scene.playHeroAnim('victory', true);
-        sfx.victory();
+        if (typeof scene.playHeroAnim === 'function') {
+          scene.playHeroAnim('victory', true);
+        }
+        if (typeof sfx !== 'undefined' && typeof sfx.victory === 'function') {
+          sfx.victory();
+        }
         scene.time.delayedCall(750, () => {
           if (scene.sys && scene.sys.isActive()) {
             scene.scene.start('VictoryScene', { levelId: 'level5' });

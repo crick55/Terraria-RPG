@@ -39,7 +39,16 @@ registerLevel({
     replayLabel: '↺ REJOUER LE VOL'
   },
 
+  preload(scene) {
+    if (!scene.cache.audio.exists('bgm_volcoccinelle')) {
+      scene.load.audio('bgm_volcoccinelle', './images/jeu/level2/volcoccinelle.mp3');
+    }
+  },
+
   buildLevel(scene) {
+    scene.events.once('shutdown', () => stopLevel2LadybugMusic());
+    scene.events.once('destroy', () => stopLevel2LadybugMusic());
+
     // 1. Chargement des textures du niveau (icônes HUD incluses avant createHUD)
     this.ensureFlightTextures(scene);
 
@@ -449,6 +458,7 @@ registerLevel({
   },
 
   onStart(scene) {
+    startLevel2LadybugMusic(scene);
     scene.updateLevelProgress(0, 'hud_mini_ladybug', 'hud_mini_palace');
     scene.startDialogue([
       { speaker: 'GALATHEA', portraitFrame: 1, color: '#72efdd', text: "Timio ! Tu nous as fait une peur bleue au-dessus de la falaise ! Heureusement qu'Octavius t'a rattrapé en plein vol !" },
@@ -519,6 +529,8 @@ registerLevel({
   },
 
   onUpdate(scene, time, delta, isDialogueOnly) {
+    syncLevel2LadybugMusicState();
+
     const hasCombinedSprite = scene.textures.exists('timio_coccinelle');
 
     const syncMount = () => {
@@ -623,6 +635,7 @@ registerLevel({
     if (scene.player.x >= scene.levelState.palaceX - 75) {
       scene.levelState.arrived = true;
       scene.levelState.hazards.clear(true, true);
+      stopLevel2LadybugMusic();
       sfx.victory();
       scene.startDialogue([
         { speaker: 'OCTAVIUS', portraitFrame: 0, color: '#ffe66d', text: "Regardez devant vous, mes jeunes amis ! Voici enfin les portes d'or et d'ivoire du Palais de Terraria." },
@@ -633,3 +646,89 @@ registerLevel({
     }
   }
 });
+
+// =========================================================
+// MUSIQUE MP3 DU NIVEAU 2 (images/jeu/level2/volcoccinelle.mp3)
+// =========================================================
+let level2Mp3Sound = null;
+
+function stopLevel2LadybugMusic() {
+  if (level2Mp3Sound) {
+    try {
+      level2Mp3Sound.stop();
+      level2Mp3Sound.destroy();
+    } catch (e) {}
+    level2Mp3Sound = null;
+  }
+}
+
+function syncLevel2LadybugMusicState() {
+  if (!level2Mp3Sound || typeof sfx === 'undefined') return;
+  const shouldMute = !!sfx.bgmMuted;
+  const targetVol = shouldMute ? 0 : 0.45;
+  if (level2Mp3Sound.volume !== targetVol) {
+    level2Mp3Sound.setVolume(targetVol);
+  }
+  if (sfx.bgmPaused && level2Mp3Sound.isPlaying) {
+    level2Mp3Sound.pause();
+  } else if (!sfx.bgmPaused && level2Mp3Sound.isPaused) {
+    level2Mp3Sound.resume();
+  }
+}
+
+function startLevel2LadybugMusic(sceneRef = null) {
+  const activeScene =
+    sceneRef ||
+    (typeof game !== 'undefined' && game && game.scene
+      ? game.scene.getScene('LevelPlayScene') || game.scene.getScenes(true)[0]
+      : null);
+
+  if (!activeScene || !activeScene.sound) return;
+  if (!activeScene.cache.audio.exists('bgm_volcoccinelle')) return;
+
+  if (level2Mp3Sound && (level2Mp3Sound.isPlaying || level2Mp3Sound.isPaused)) {
+    syncLevel2LadybugMusicState();
+    return;
+  }
+
+  stopLevel2LadybugMusic();
+
+  if (typeof sfx !== 'undefined') {
+    if (sfx.bgmTimer) {
+      clearInterval(sfx.bgmTimer);
+      sfx.bgmTimer = null;
+    }
+    sfx.currentTrack = 'level2';
+    sfx.bgmPaused = false;
+  }
+
+  const isMuted = typeof sfx !== 'undefined' && sfx.bgmMuted;
+  const targetVol = isMuted ? 0 : 0.45;
+
+  level2Mp3Sound = activeScene.sound.add('bgm_volcoccinelle', {
+    loop: true,
+    volume: targetVol
+  });
+  level2Mp3Sound.play();
+}
+
+if (typeof sfx !== 'undefined' && !sfx.__level2Patched) {
+  sfx.__level2Patched = true;
+  const _origStartBGM = sfx.startBGM.bind(sfx);
+  const _origStopBGM = sfx.stopBGM.bind(sfx);
+
+  sfx.startBGM = function (trackId) {
+    if (trackId === 'level2') {
+      _origStopBGM();
+      startLevel2LadybugMusic();
+      return;
+    }
+    stopLevel2LadybugMusic();
+    _origStartBGM(trackId);
+  };
+
+  sfx.stopBGM = function () {
+    stopLevel2LadybugMusic();
+    _origStopBGM();
+  };
+}

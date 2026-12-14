@@ -26,7 +26,7 @@ registerLevel({
   hudTitle: 'TIMIO',
   initialHero: 'timio',
   initialPortrait: 0,
-  initialObjective: "Traverse le couloir sans fin uniquement quand les portraits ferment les yeux !",
+  initialObjective: "Choisis ton héros puis traverse le couloir quand les portraits ferment les yeux !",
   maxLives: 3,
   worldWidth: 2600,
   worldHeight: 480,
@@ -154,18 +154,19 @@ registerLevel({
     }
 
     buildLevel5Textures(scene);
+    const st = HeroCombat.init(scene, {
+      defaultTargetHeight: lvlCfg.heroTargetHeight || 114,
+      timioTargetHeight: 120,
+      keepOriginBottom: true
+    });
 
-    const st = scene.levelState || (scene.levelState = {});
     st.corridorLength = 2360;
     st.eyesState = 'closed';
     st.cycleTimer = 0;
     st.spottedCooldown = 0;
-    st.attackCooldownUntil = 0;
     st.isKnockingBack = false;
     st.labReached = false;
-    st.characterSelectOpen = false;
-    st.charSelectNav = null;
-    st.projectiles = [];
+    st.portraitTargets = scene.physics.add.group();
 
     if (scene.platforms) {
       for (let x = 0; x < worldW + 32; x += 32) {
@@ -201,7 +202,12 @@ registerLevel({
         strokeThickness: 3
       }).setOrigin(0.5).setDepth(4).setAlpha(0);
 
-      st.portraits.push({
+      const hitZone = st.portraitTargets.create(px, py, 'sparkle').setAlpha(0.01);
+      hitZone.body.setAllowGravity(false);
+      hitZone.body.setSize(68, 84);
+      hitZone.body.setOffset(-30, -38);
+
+      const pObj = {
         x: px,
         y: py,
         sprite: frame,
@@ -209,7 +215,9 @@ registerLevel({
         whisper: whisperTxt,
         variant: idx % 3,
         stunnedUntil: 0
-      });
+      };
+      hitZone.setData('portraitRef', pObj);
+      st.portraits.push(pObj);
     });
 
     st.doorX = st.corridorLength;
@@ -225,28 +233,7 @@ registerLevel({
     });
 
     const chosenHero = scene.selectedHeroId || lvlCfg.initialHero || 'timio';
-    const targetH = lvlCfg.heroTargetHeight || (typeof HERO_TARGET_H !== 'undefined' ? HERO_TARGET_H : 114);
-    const allHeroes = [
-      { id: 'timio', baseKey: 'timio', offsetX: -38 },
-      { id: 'celes', baseKey: 'celes', offsetX: -74 },
-      { id: 'galathea', baseKey: 'galathea', offsetX: -110 }
-    ];
-    st.companions = [];
-    allHeroes.filter((h) => h.id !== chosenHero).forEach((compCfg, i) => {
-      const sprKey = typeof scene.resolveSpriteKey === 'function'
-        ? scene.resolveSpriteKey(compCfg.baseKey)
-        : compCfg.baseKey;
-      if (scene.textures.exists(sprKey)) {
-        const startX = Math.max(40, (spawnCfg.x || 110) - 36 * (i + 1));
-        const compSpr = scene.add.sprite(startX, floorY, sprKey, 0)
-          .setOrigin(0.5, 1)
-          .setDepth(9 - i);
-        if (typeof fitSpriteHeight === 'function') {
-          fitSpriteHeight(compSpr, targetH);
-        }
-        st.companions.push({ sprite: compSpr, offsetX: compCfg.offsetX * (i === 0 ? 1 : 0.85) });
-      }
-    });
+    rebuildLevel5Companions(scene, chosenHero, spawnCfg.x || 110, floorY);
 
     const gw = typeof GAME_WIDTH !== 'undefined' ? GAME_WIDTH : scene.scale.width;
     st.progressBg = scene.add.rectangle(gw / 2, 74, 240, 10, 0x160e2e, 0.9)
@@ -258,20 +245,8 @@ registerLevel({
       .setScrollFactor(0)
       .setDepth(96);
 
-    scene.events.once('shutdown', () => {
-      if (st.charSelectNav) {
-        st.charSelectNav.destroy();
-        st.charSelectNav = null;
-      }
-      stopLevel5Music();
-    });
-    scene.events.once('destroy', () => {
-      if (st.charSelectNav) {
-        st.charSelectNav.destroy();
-        st.charSelectNav = null;
-      }
-      stopLevel5Music();
-    });
+    scene.events.once('shutdown', () => stopLevel5Music());
+    scene.events.once('destroy', () => stopLevel5Music());
   },
 
   onAfterPlayerCreate(scene) {
@@ -281,60 +256,67 @@ registerLevel({
     const floorY = scene.floorY || lvlCfg.floorY || 402;
     const chosenHero = scene.selectedHeroId || lvlCfg.initialHero || 'timio';
 
-    if (typeof scene.applyHeroScaleAndHitbox === 'function') {
-      scene.applyHeroScaleAndHitbox(chosenHero);
-    }
-    scene.player.setOrigin(0.5, 1);
+    HeroCombat.applyHero(scene, chosenHero);
     scene.player.setPosition(spawnCfg.x || 110, floorY);
-    applyLevel5Hero(scene, chosenHero);
   },
 
   onStart(scene) {
-    openLevel5CharacterSelect(scene, () => {
-      startLevel5Music();
-    });
+    const lvlCfg = scene.levelConfig || {};
+    const spawnCfg = lvlCfg.spawn || scene.spawn || { x: 110, y: 402 };
+    const floorY = scene.floorY || lvlCfg.floorY || 402;
+
+    HeroCombat.openSelectionModal(
+      scene,
+      (choice) => {
+        rebuildLevel5Companions(scene, choice.key, spawnCfg.x || 110, floorY);
+        if (scene.player) {
+          scene.player.setPosition(spawnCfg.x || 110, floorY);
+          scene.player.setVelocity(0, 0);
+        }
+        if (scene.objectiveText) {
+          scene.objectiveText.setText(
+            `${choice.name} (${choice.weapon}) — avance quand les portraits ferment les yeux !`
+          );
+        }
+        startLevel5Music();
+      },
+      { title: 'CHOISIS TON HÉROS POUR LA TOUR NUAGE' }
+    );
   },
 
   onAction(scene) {
     if (!scene || scene.dialogueActive || !scene.player) return;
     const st = scene.levelState;
-    if (!st || st.characterSelectOpen || st.labReached) return;
+    if (!st || !st.heroChosen || st.labReached) return;
 
     if (Math.abs(scene.player.x - st.doorX) < 75) {
       triggerLabScene(scene);
       return;
     }
 
-    fireLevel5HeroAttack(scene, false);
+    HeroCombat.performAttack(scene, st.portraitTargets, stunPortraitTarget);
   },
 
   onUltimate(scene) {
     if (!scene || scene.dialogueActive || !scene.player) return;
     const st = scene.levelState;
-    if (!st || st.characterSelectOpen || st.labReached) return;
-    fireLevel5HeroAttack(scene, true);
+    if (!st || !st.heroChosen || st.labReached) return;
+    HeroCombat.performAttack(scene, st.portraitTargets, stunPortraitTarget);
   },
 
   onUpdate(scene, time, delta, isDialogue) {
     const st = scene && scene.levelState;
     if (!st) return;
 
-    if (st.characterSelectOpen) {
+    if (!st.heroChosen) {
       if (scene.player && scene.player.body) {
         scene.player.setVelocity(0, 0);
-      }
-      if (st.charSelectNav && scene.cursors) {
-        st.charSelectNav.update({
-          left: scene.cursors.left.isDown,
-          right: scene.cursors.right.isDown,
-          confirm: scene.cursors.space.isDown
-        });
       }
       return;
     }
 
     syncLevel5MusicState();
-    updateLevel5Projectiles(scene, time, delta);
+    HeroCombat.update(scene, time);
 
     if (st.labReached || !scene.player || !scene.player.body) return;
 
@@ -412,296 +394,54 @@ registerLevel({
   }
 });
 
-// =========================================================
-// ATTAQUES EN PERMANENCE DES 3 HÉROS (TIMIO, CÉLÈS, GALATHÉA)
-// =========================================================
-function fireLevel5HeroAttack(scene, isUltimate = false) {
-  if (!scene || !scene.player) return;
-  const st = scene.levelState || (scene.levelState = {});
-  const now = scene.time ? scene.time.now : performance.now();
-  const cooldown = isUltimate ? 550 : 240;
+function stunPortraitTarget(scene, target) {
+  const portrait = target && target.getData ? target.getData('portraitRef') : null;
+  if (!portrait) return;
+  portrait.stunnedUntil = (scene.time ? scene.time.now : 0) + 1500;
+  portrait.sprite.setTexture('l5_portrait_closed');
+  portrait.cone.clear();
+  portrait.whisper.setAlpha(0);
 
-  if (st.attackCooldownUntil && now < st.attackCooldownUntil) return;
-  st.attackCooldownUntil = now + cooldown;
-
-  const heroId = scene.selectedHeroId || scene.activeHeroKey || 'timio';
-  const dir = scene.player.flipX ? -1 : 1;
-  const startX = scene.player.x + dir * 28;
-  const startY = scene.player.y - (scene.player.displayHeight || 96) * 0.48;
-
-  if (typeof scene.triggerHeroAttackPose === 'function') {
-    scene.triggerHeroAttackPose(isUltimate ? 340 : 250);
-  }
-
-  if (typeof sfx !== 'undefined') {
-    if (heroId === 'timio' && typeof sfx.throwShoe === 'function') sfx.throwShoe();
-    else if (heroId === 'celes' && typeof sfx.flash === 'function') sfx.flash();
-    else if (typeof sfx.blip === 'function') sfx.blip();
-  }
-
-  const texKey = heroId === 'celes'
-    ? 'l5_atk_celes'
-    : (heroId === 'galathea' ? 'l5_atk_galathea' : 'l5_atk_timio');
-
-  const proj = scene.add.image(startX, startY, texKey)
-    .setDepth(18)
-    .setFlipX(dir < 0)
-    .setScale(isUltimate ? 1.45 : 1.05);
-
-  const speed = isUltimate ? 640 : 500;
-  st.projectiles.push({
-    sprite: proj,
-    vx: dir * speed,
-    vy: 0,
-    lifeMs: isUltimate ? 950 : 720,
-    isUltimate
+  const flash = scene.add.circle(portrait.x, portrait.y, 18, 0x72efdd, 0.55).setDepth(6);
+  scene.tweens.add({
+    targets: flash,
+    scale: 1.8,
+    alpha: 0,
+    duration: 220,
+    onComplete: () => flash.destroy()
   });
 }
 
-function updateLevel5Projectiles(scene, time, delta) {
+function rebuildLevel5Companions(scene, chosenHero, baseX, floorY) {
   const st = scene && scene.levelState;
-  if (!st || !Array.isArray(st.projectiles)) return;
+  if (!st) return;
 
-  const dtSec = (delta || 16) / 1000;
-  for (let i = st.projectiles.length - 1; i >= 0; i--) {
-    const p = st.projectiles[i];
-    if (!p || !p.sprite || !p.sprite.active) {
-      st.projectiles.splice(i, 1);
-      continue;
-    }
-
-    p.sprite.x += p.vx * dtSec;
-    p.sprite.y += p.vy * dtSec;
-    p.lifeMs -= (delta || 16);
-
-    // Si un projectile touche un portrait, il le ferme/étourdit brièvement avec un flash visuel
-    (st.portraits || []).forEach((portrait) => {
-      if (!portrait || !portrait.sprite) return;
-      const dist = Phaser.Math.Distance.Between(p.sprite.x, p.sprite.y, portrait.x, portrait.y);
-      if (dist < 42) {
-        portrait.stunnedUntil = time + (p.isUltimate ? 2200 : 1200);
-        portrait.sprite.setTexture('l5_portrait_closed');
-        portrait.cone.clear();
-        portrait.whisper.setAlpha(0);
-
-        const hitFlash = scene.add.circle(portrait.x, portrait.y, 18, 0x72efdd, 0.55).setDepth(6);
-        scene.tweens.add({
-          targets: hitFlash,
-          scale: 1.8,
-          alpha: 0,
-          duration: 220,
-          onComplete: () => hitFlash.destroy()
-        });
-      }
-    });
-
-    if (p.lifeMs <= 0) {
-      p.sprite.destroy();
-      st.projectiles.splice(i, 1);
-    }
-  }
-}
-
-// =========================================================
-// SÉLECTION DU PERSONNAGE PROPRE AU NIVEAU 5
-// =========================================================
-function applyLevel5Hero(scene, heroId) {
-  if (!scene) return;
-  const lvlCfg = scene.levelConfig || {};
-  const chosenHero = heroId || lvlCfg.initialHero || 'timio';
-  const heroMetaMap = {
-    timio: { title: 'TIMIO', portrait: 0 },
-    celes: { title: 'CÉLÈS', portrait: 1 },
-    galathea: { title: 'GALATHÉA', portrait: 2 }
-  };
-  const chosenMeta = heroMetaMap[chosenHero] || heroMetaMap.timio;
-
-  scene.selectedHeroId = chosenHero;
-  scene.activeHeroKey = chosenHero;
-
-  if (scene.heroNameText) scene.heroNameText.setText(chosenMeta.title);
-  if (scene.heroPortrait && scene.textures.exists('portraits')) {
-    scene.heroPortrait.setTexture('portraits', chosenMeta.portrait);
-    if (typeof HUD_PORTRAIT_TARGET_H !== 'undefined') {
-      fitSpriteHeight(scene.heroPortrait, HUD_PORTRAIT_TARGET_H);
-    }
-  }
-
-  if (scene.player && typeof scene.applyHeroScaleAndHitbox === 'function') {
-    const prevY = scene.player.y;
-    scene.applyHeroScaleAndHitbox(chosenHero);
-    scene.player.setOrigin(0.5, 1);
-    scene.player.y = prevY;
-  }
-
-  const st = scene.levelState;
-  if (st && Array.isArray(st.companions)) {
-    st.companions.forEach((c) => {
-      if (c && c.sprite && c.sprite.destroy) c.sprite.destroy();
-    });
-    st.companions = [];
-
-    const targetH = lvlCfg.heroTargetHeight || (typeof HERO_TARGET_H !== 'undefined' ? HERO_TARGET_H : 114);
-    const floorY = scene.floorY || lvlCfg.floorY || 402;
-    const baseX = scene.player ? scene.player.x : ((lvlCfg.spawn && lvlCfg.spawn.x) || 110);
-    const allHeroes = [
-      { id: 'timio', baseKey: 'timio', offsetX: -38 },
-      { id: 'celes', baseKey: 'celes', offsetX: -74 },
-      { id: 'galathea', baseKey: 'galathea', offsetX: -110 }
-    ];
-
-    allHeroes.filter((h) => h.id !== chosenHero).forEach((compCfg, i) => {
-      const sprKey = typeof scene.resolveSpriteKey === 'function'
-        ? scene.resolveSpriteKey(compCfg.baseKey)
-        : compCfg.baseKey;
-      if (scene.textures.exists(sprKey)) {
-        const compSpr = scene.add.sprite(Math.max(40, baseX - 36 * (i + 1)), floorY, sprKey, 0)
-          .setOrigin(0.5, 1)
-          .setDepth(9 - i);
-        if (typeof fitSpriteHeight === 'function') {
-          fitSpriteHeight(compSpr, targetH);
-        }
-        st.companions.push({ sprite: compSpr, offsetX: compCfg.offsetX * (i === 0 ? 1 : 0.85) });
-      }
-    });
-  }
-}
-
-function openLevel5CharacterSelect(scene, onSelected) {
-  if (!scene) return;
-  const gw = typeof GAME_WIDTH !== 'undefined' ? GAME_WIDTH : scene.scale.width;
-  const gh = typeof GAME_HEIGHT !== 'undefined' ? GAME_HEIGHT : scene.scale.height;
-  const cx = gw / 2;
-  const cy = gh / 2;
-
-  const st = scene.levelState || (scene.levelState = {});
-  st.characterSelectOpen = true;
-  if (scene.player && scene.player.body) {
-    scene.player.setVelocity(0, 0);
-  }
-
-  const container = scene.add.container(0, 0).setScrollFactor(0).setDepth(118);
-
-  const backdrop = scene.add.rectangle(cx, cy, gw, gh, 0x060410, 0.86)
-    .setInteractive();
-  container.add(backdrop);
-
-  const panel = makeHDPanel(scene, cx, cy, 740, 320, {
-    topColor: '#191038',
-    bottomColor: '#0c071e',
-    borderColor: '#ffd166',
-    borderWidth: 2.4,
-    radius: 16,
-    alpha: 0.98
+  (st.companions || []).forEach((c) => {
+    if (c && c.sprite && c.sprite.destroy) c.sprite.destroy();
   });
-  container.add(panel);
+  st.companions = [];
 
-  const title = makeSharpText(scene, cx, cy - 126, 'CHOISIS TON PERSONNAGE', {
-    isTitle: true,
-    fontSize: '21px',
-    color: '#ffd166'
-  }).setOrigin(0.5);
-
-  const subtitle = makeSharpText(scene, cx, cy - 96, 'Qui mène la traversée du couloir sans fin ?', {
-    fontSize: '13.5px',
-    fontStyle: 'bold',
-    color: '#e0aaff'
-  }).setOrigin(0.5);
-
-  container.add([title, subtitle]);
-
-  const chars = [
-    { id: 'timio', name: 'Timio', portraitFrame: 0 },
-    { id: 'celes', name: 'Célès', portraitFrame: 1 },
-    { id: 'galathea', name: 'Galathéa', portraitFrame: 2 }
+  const targetH = (scene.levelConfig && scene.levelConfig.heroTargetHeight) || 114;
+  const allHeroes = [
+    { id: 'timio', baseKey: 'timio', offsetX: -38 },
+    { id: 'celes', baseKey: 'celes', offsetX: -74 },
+    { id: 'galathea', baseKey: 'galathea', offsetX: -110 }
   ];
 
-  const cardW = 204;
-  const cardH = 186;
-  const gap = 24;
-  const totalW = chars.length * cardW + (chars.length - 1) * gap;
-  const startX = cx - totalW / 2 + cardW / 2;
-  const cardY = cy + 14;
-
-  const navItems = [];
-  let picked = false;
-
-  const finishPick = (heroId) => {
-    if (picked) return;
-    picked = true;
-    if (typeof sfx !== 'undefined' && sfx.blip) sfx.blip();
-    if (st.charSelectNav) {
-      st.charSelectNav.destroy();
-      st.charSelectNav = null;
+  allHeroes.filter((h) => h.id !== chosenHero).forEach((compCfg, i) => {
+    const sprKey = typeof scene.resolveSpriteKey === 'function'
+      ? scene.resolveSpriteKey(compCfg.baseKey)
+      : compCfg.baseKey;
+    if (scene.textures.exists(sprKey)) {
+      const compSpr = scene.add.sprite(Math.max(40, baseX - 36 * (i + 1)), floorY, sprKey, 0)
+        .setOrigin(0.5, 1)
+        .setDepth(9 - i);
+      fitSpriteHeight(compSpr, targetH);
+      st.companions.push({ sprite: compSpr, offsetX: compCfg.offsetX * (i === 0 ? 1 : 0.85) });
     }
-    container.destroy();
-    st.characterSelectOpen = false;
-    applyLevel5Hero(scene, heroId);
-    if (typeof onSelected === 'function') onSelected(heroId);
-  };
-
-  chars.forEach((ch, idx) => {
-    const x = startX + idx * (cardW + gap);
-
-    const cardBg = makeHDPanel(scene, x, cardY, cardW, cardH, {
-      topColor: '#231747',
-      bottomColor: '#110a26',
-      borderColor: '#9d4edd',
-      borderWidth: 2,
-      radius: 13,
-      alpha: 0.98
-    }).setInteractive({ useHandCursor: true });
-    cardBg.hdRadius = 13;
-
-    const pBox = makeHDPanel(scene, x, cardY - 30, 78, 78, {
-      topColor: '#160f2e',
-      bottomColor: '#090614',
-      borderColor: '#72efdd',
-      borderWidth: 1.8,
-      radius: 11,
-      gloss: false
-    });
-
-    container.add([cardBg, pBox]);
-
-    if (scene.textures.exists('portraits')) {
-      const pSpr = fitSpriteHeight(
-        scene.add.sprite(x, cardY - 30, 'portraits', ch.portraitFrame),
-        66
-      );
-      container.add(pSpr);
-    }
-
-    const nameTxt = makeSharpText(scene, x, cardY + 34, ch.name.toUpperCase(), {
-      isTitle: true,
-      fontSize: '15.5px',
-      color: '#ffffff'
-    }).setOrigin(0.5);
-
-    const hintTxt = makeSharpText(scene, x, cardY + 66, '▶ CHOISIR', {
-      fontSize: '12px',
-      fontStyle: 'bold',
-      color: '#72efdd'
-    }).setOrigin(0.5);
-
-    container.add([nameTxt, hintTxt]);
-
-    cardBg.on('pointerup', () => finishPick(ch.id));
-    navItems.push({ rect: cardBg, text: nameTxt, onActivate: () => finishPick(ch.id) });
   });
-
-  if (typeof GamepadMenuNavigator !== 'undefined') {
-    st.charSelectNav = new GamepadMenuNavigator(scene, navItems, {
-      axis: 'horizontal',
-      initialIndex: 0
-    });
-    st.charSelectNav.resetInputLatch();
-  }
 }
 
-// =========================================================
-// LOGIQUE DU COULOIR SANS FIN & DU LABORATOIRE DE MORLA
-// =========================================================
 function updatePortraitsVisualState(scene, state, time = 0) {
   const st = scene && scene.levelState;
   if (!st || !Array.isArray(st.portraits)) return;
@@ -761,6 +501,7 @@ function handleSpottedByPortraits(scene) {
   const st = scene && scene.levelState;
   if (!scene || !st || scene.isGameOver || scene.isLeavingScene || st.isKnockingBack) return;
 
+  HeroCombat.clearChainVisual(scene);
   st.isKnockingBack = true;
   if (typeof sfx !== 'undefined') {
     if (typeof sfx.hurt === 'function') sfx.hurt();
@@ -810,6 +551,7 @@ function triggerLabScene(scene) {
   if (!st || st.labReached) return;
   st.labReached = true;
 
+  HeroCombat.clearChainVisual(scene);
   const floorY = scene.floorY || (scene.levelConfig && scene.levelConfig.floorY) || 402;
   if (scene.player) scene.player.setVelocity(0, 0);
 
@@ -921,9 +663,6 @@ function triggerLabScene(scene) {
   }
 }
 
-// =========================================================
-// MUSIQUE MP3 DU NIVEAU 5 (images/jeu/level5/tour_nuage.mp3)
-// =========================================================
 let level5Audio = null;
 let level5AudioActive = false;
 
@@ -1007,55 +746,7 @@ if (typeof sfx !== 'undefined' && !sfx.__level5Patched) {
   };
 }
 
-// =========================================================
-// TEXTURES PIXEL-ART DU NIVEAU 5 (PORTRAITS, PILIERS, ATTAQUES, CODEX)
-// =========================================================
 function buildLevel5Textures(scene) {
-  if (!scene.textures.exists('l5_atk_timio')) {
-    const c = document.createElement('canvas');
-    c.width = 44;
-    c.height = 16;
-    const ctx = c.getContext('2d');
-    ctx.imageSmoothingEnabled = false;
-    ctx.fillStyle = '#cbd5e1';
-    ctx.fillRect(2, 7, 22, 2);
-    ctx.fillStyle = '#ff2a55';
-    ctx.fillRect(24, 5, 12, 6);
-    ctx.fillStyle = '#ffd166';
-    ctx.fillRect(36, 7, 6, 2);
-    scene.textures.addCanvas('l5_atk_timio', c);
-  }
-
-  if (!scene.textures.exists('l5_atk_celes')) {
-    const c = document.createElement('canvas');
-    c.width = 40;
-    c.height = 16;
-    const ctx = c.getContext('2d');
-    ctx.imageSmoothingEnabled = false;
-    ctx.fillStyle = '#72efdd';
-    ctx.fillRect(4, 6, 24, 4);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(10, 7, 24, 2);
-    ctx.fillStyle = '#ffd166';
-    ctx.fillRect(34, 5, 4, 6);
-    scene.textures.addCanvas('l5_atk_celes', c);
-  }
-
-  if (!scene.textures.exists('l5_atk_galathea')) {
-    const c = document.createElement('canvas');
-    c.width = 38;
-    c.height = 14;
-    const ctx = c.getContext('2d');
-    ctx.imageSmoothingEnabled = false;
-    ctx.fillStyle = '#d4a373';
-    ctx.fillRect(2, 6, 24, 2);
-    ctx.fillStyle = '#72efdd';
-    ctx.fillRect(26, 4, 10, 6);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(34, 6, 4, 2);
-    scene.textures.addCanvas('l5_atk_galathea', c);
-  }
-
   if (!scene.textures.exists('l5_floor_top')) {
     const c = document.createElement('canvas');
     c.width = 32;

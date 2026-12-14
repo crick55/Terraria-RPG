@@ -2,6 +2,7 @@
 // NIVEAU 4 : ENVOL VERS LA TOUR NUAGE (VUE ARRIÈRE AÉRIENNE)
 // =========================================================
 const L4_FLIGHT_DURATION_SEC = 108;
+const L4_NYXARA_MAX_HP = 18;
 
 // Sauvegarde persistante du checkpoint (survit au redémarrage de la scène)
 let level4CheckpointState = {
@@ -172,6 +173,7 @@ registerLevel({
     st.boostUntil = 0;
     st.lastHurtAt = -99999;
     st.dialogueEndedAt = -99999;
+    st.dialogueOpenedAt = 0;
     st.dialogueInputLockUntil = 0;
     st.prevFirePad = false;
     st.wingTimer = 0;
@@ -204,8 +206,8 @@ registerLevel({
     st.lastShotTime = 0;
 
     st.harpie = null;
-    st.harpieHp = 10;
-    st.harpieMaxHp = 10;
+    st.harpieHp = L4_NYXARA_MAX_HP;
+    st.harpieMaxHp = L4_NYXARA_MAX_HP;
     st.harpieZ = 0.44;
     st.harpieX = 0;
     st.harpieY = -0.14;
@@ -226,7 +228,6 @@ registerLevel({
   onStart(scene) {
     hideLevel4BasePlayer(scene);
 
-    // Reprise directe au checkpoint du combat contre Nyxara si déjà atteint
     if (level4CheckpointState.reachedHarpie) {
       resumeAtNyxaraCheckpoint(scene);
       return;
@@ -341,23 +342,42 @@ registerLevel({
 
 // =========================================================
 // GARDE ANTI-SKIP POUR LES DIALOGUES DU NIVEAU 4
+// (Affiche immédiatement la 1re bulle et bloque uniquement l'avance)
 // =========================================================
 function installDialogueInputGuard(scene) {
-  if (!scene || scene.__l4DialogueGuardInstalled || typeof scene.advanceDialogue !== 'function') return;
+  if (!scene || scene.__l4DialogueGuardInstalled) return;
   scene.__l4DialogueGuardInstalled = true;
 
-  const origAdvance = scene.advanceDialogue.bind(scene);
-  scene.advanceDialogue = function (...args) {
-    const st = this.levelState;
-    if (this.levelId === 'level4' && st && st.dialogueInputLockUntil && performance.now() < st.dialogueInputLockUntil) {
-      return;
-    }
-    if (this.levelId === 'level4' && st) {
-      // Petit délai entre deux bulles pour éviter les doubles appuis accidentels
-      st.dialogueInputLockUntil = performance.now() + 280;
-    }
-    return origAdvance(...args);
-  };
+  if (typeof scene.startDialogue === 'function') {
+    const origStart = scene.startDialogue.bind(scene);
+    scene.startDialogue = function (...args) {
+      const st = this.levelState;
+      const res = origStart(...args);
+      if (this.levelId === 'level4' && st) {
+        st.dialogueOpenedAt = performance.now();
+      }
+      return res;
+    };
+  }
+
+  if (typeof scene.advanceDialogue === 'function') {
+    const origAdvance = scene.advanceDialogue.bind(scene);
+    scene.advanceDialogue = function (...args) {
+      const st = this.levelState;
+      const now = performance.now();
+      if (this.levelId === 'level4' && st) {
+        // Ignore les appuis résiduels d'attaque juste après l'ouverture de la bulle
+        if (st.dialogueOpenedAt && now - st.dialogueOpenedAt < 1100) {
+          return;
+        }
+        if (st.dialogueInputLockUntil && now < st.dialogueInputLockUntil) {
+          return;
+        }
+        st.dialogueInputLockUntil = now + 280;
+      }
+      return origAdvance(...args);
+    };
+  }
 }
 
 function hideLevel4BasePlayer(scene) {
@@ -1240,8 +1260,8 @@ function startAerialFlightWithDuo(scene, choice) {
 function spawnNyxaraBossEntity(scene) {
   const st = scene.levelState;
   st.phase = 'harpie_fight';
-  st.harpieHp = 10;
-  st.harpieMaxHp = 10;
+  st.harpieHp = L4_NYXARA_MAX_HP;
+  st.harpieMaxHp = L4_NYXARA_MAX_HP;
   st.harpieX = 0;
   st.harpieY = -0.14;
   st.harpieZ = 0.44;
@@ -1249,7 +1269,6 @@ function spawnNyxaraBossEntity(scene) {
   st.harpieBackExposed = false;
   st.harpieAttackCount = 0;
 
-  // Enregistre le checkpoint dès l'engagement du combat
   level4CheckpointState.reachedHarpie = true;
   if (st.selectedRider) {
     level4CheckpointState.selectedRiderKey = st.selectedRider.key;
@@ -1280,7 +1299,6 @@ function resumeAtNyxaraCheckpoint(scene) {
   st.lastHurtAt = scene.time.now - 500;
   updateFlightProgressHUD(scene);
 
-  // Restaure les 3 cœurs complets au checkpoint
   scene.lives = scene.maxLives || 3;
   if (typeof scene.hp === 'number') scene.hp = scene.lives;
   if (typeof scene.playerLives === 'number') scene.playerLives = scene.lives;
@@ -1542,11 +1560,14 @@ function updateHeartsPerspective(scene, dt, speedFactor) {
     hrt.bob += dt * 5;
     const p = projectToScreen(scene, hrt.normX, hrt.normY + Math.sin(hrt.bob) * 0.03, hrt.z);
     hrt.sprite.setPosition(p.x, p.y);
+    // Taille visuelle conservée à l'identique
     hrt.sprite.setScale(Math.max(0.35, p.scale * 1.45));
 
-    if (hrt.z >= 0.88 && hrt.z <= 1.04) {
-      const dist = Math.hypot(p.x - st.riderX, p.y - st.riderY);
-      if (dist <= 52) {
+    // Zone de collecte élargie (profondeur + rayon horizontal/vertical) sans agrandir le cœur
+    if (hrt.z >= 0.82 && hrt.z <= 1.08) {
+      const dx = Math.abs(p.x - st.riderX);
+      const dy = Math.abs(p.y - st.riderY);
+      if (dx <= 86 && dy <= 68) {
         sfx.switchOn();
         if (scene.lives < (scene.maxLives || 3)) {
           scene.lives += 1;
@@ -1560,7 +1581,7 @@ function updateHeartsPerspective(scene, dt, speedFactor) {
       }
     }
 
-    if (hrt.z > 1.08) {
+    if (hrt.z > 1.09) {
       hrt.sprite.destroy();
       st.hearts.splice(i, 1);
     }
@@ -1730,7 +1751,6 @@ function damageAerialRider(scene) {
   if (nextLives <= 0) {
     stopLevel4SkyMusic();
 
-    // Si on était au checkpoint de Nyxara, proposer de reprendre directement le duel
     if (level4CheckpointState.reachedHarpie && st.phase === 'harpie_fight') {
       st.phase = 'gameover_checkpoint';
       openNyxaraCheckpointGameOverModal(scene);
@@ -1753,7 +1773,7 @@ function openNyxaraCheckpointGameOverModal(scene) {
   const group = scene.add.container(0, 0).setScrollFactor(0).setDepth(135);
 
   const backdrop = scene.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x05030d, 0.85).setInteractive();
-  const panel = makeHDPanel(scene, cx, cy, 520, 220, {
+  const panel = makeHDPanel(scene, cx, cy, 520, 210, {
     topColor: '#260d2e',
     bottomColor: '#110617',
     borderColor: '#ff2a55',
@@ -1762,18 +1782,18 @@ function openNyxaraCheckpointGameOverModal(scene) {
     alpha: 0.98
   });
 
-  const title = makeSharpText(scene, cx, cy - 64, 'NYXARA T\'A REPOUSSÉ !', {
+  const title = makeSharpText(scene, cx, cy - 58, 'NYXARA T\'A REPOUSSÉ !', {
     isTitle: true,
     fontSize: '20px',
     color: '#ff9ebb'
   }).setOrigin(0.5);
 
-  const sub = makeSharpText(scene, cx, cy - 26, 'Checkpoint activé : reprends directement le duel.', {
-    fontSize: '13px',
+  const sub = makeSharpText(scene, cx, cy - 20, 'Reprendre au dernier checkpoint', {
+    fontSize: '14px',
     color: '#ffd166'
   }).setOrigin(0.5);
 
-  const retryBtn = makeHDPanel(scene, cx, cy + 36, 310, 46, {
+  const retryBtn = makeHDPanel(scene, cx, cy + 38, 340, 46, {
     topColor: '#3a2473',
     bottomColor: '#1f1242',
     borderColor: '#72efdd',
@@ -1782,8 +1802,8 @@ function openNyxaraCheckpointGameOverModal(scene) {
     alpha: 1
   }).setInteractive({ useHandCursor: true });
 
-  const retryTxt = makeSharpText(scene, cx, cy + 36, '↺ REPRENDRE LE COMBAT (3 ♥)', {
-    fontSize: '14px',
+  const retryTxt = makeSharpText(scene, cx, cy + 38, '↺ REPRENDRE AU DERNIER CHECKPOINT', {
+    fontSize: '13.5px',
     fontStyle: 'bold',
     color: '#72efdd'
   }).setOrigin(0.5);
@@ -1814,7 +1834,7 @@ function openNyxaraCheckpointGameOverModal(scene) {
 }
 
 // =========================================================
-// PHASE 2 : RENCONTRE AVEC NYXARA (10 PV - TEMPO & CHECKPOINT)
+// PHASE 2 : RENCONTRE AVEC NYXARA (18 PV - BULLE IMMÉDIATE & CHECKPOINT)
 // =========================================================
 function triggerHarpieAmbush(scene) {
   const st = scene.levelState;
@@ -1827,14 +1847,10 @@ function triggerHarpieAmbush(scene) {
   });
   st.obstacles = [];
 
-  // Enregistre immédiatement le checkpoint dès l'arrivée de Nyxara
   level4CheckpointState.reachedHarpie = true;
   if (st.selectedRider) {
     level4CheckpointState.selectedRiderKey = st.selectedRider.key;
   }
-
-  // Temporisation de 1.1s pour empêcher de passer le dialogue en attaquant un dernier nuage
-  st.dialogueInputLockUntil = performance.now() + 1100;
 
   startLevel4SkyMusic('harpie', scene);
 
@@ -1855,6 +1871,7 @@ function triggerHarpieAmbush(scene) {
       }
     ],
     () => {
+      st.dialogueOpenedAt = 0;
       st.dialogueInputLockUntil = 0;
       st.dialogueEndedAt = scene.time.now;
       spawnNyxaraBossEntity(scene);
@@ -2091,7 +2108,6 @@ function beginFinalTowerApproach(scene) {
   st.finalApproachElapsed = 0;
   updateFlightProgressHUD(scene);
 
-  // Réinitialise le checkpoint une fois Nyxara vaincue
   resetLevel4Checkpoint();
 
   st.harpieShots.forEach((s) => s.sprite.destroy());

@@ -18,6 +18,7 @@ registerLevel({
   showActionOnStart: false,
   hasDarkness: false,
 
+  
   // Options moteur pour le vol libre & barre de progression unifiée
   noDefaultBg: true,
   noCameraFollow: true,

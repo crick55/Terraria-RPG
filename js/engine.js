@@ -3833,4 +3833,386 @@ class LevelPlayScene extends Phaser.Scene {
         this.isClimbing = false;
         this.climbCooldown = 280;
         this.player.body.setGravityY(0);
-        this.player.setVelocityY
+        this.player.setVelocityY(0);
+      }
+    } else if (isUnderwater) {
+      this.player.body.setGravityY(-650);
+      const swimSpeed = 175;
+      if (left) { this.player.setVelocityX(-swimSpeed); this.player.setFlipX(true); isMoving = true; }
+      else if (right) { this.player.setVelocityX(swimSpeed); this.player.setFlipX(false); isMoving = true; }
+      else { this.player.setVelocityX(this.player.body.velocity.x * 0.9); }
+
+      if (controls.jumpJustPressed) {
+        sfx.swim();
+        this.player.setVelocityY(-270);
+        this.spawnBubble(this.player.x, this.player.y - 12);
+      }
+
+      this.oxygen = Math.max(0, this.oxygen - delta * 0.014);
+      this.updateOxygenUI(true);
+      if (this.oxygen <= 0) {
+        this.respawnAtCheckpoint("L'eau est glacée ! Tu as manqué d'air...", { repositionSafe: true });
+      }
+    } else {
+      this.player.body.setGravityY(0);
+      const runSpeed = this.currentAct === 2 ? 250 : 225;
+      if (left) { this.player.setVelocityX(-runSpeed); this.player.setFlipX(true); isMoving = true; }
+      else if (right) { this.player.setVelocityX(runSpeed); this.player.setFlipX(false); isMoving = true; }
+      else { this.player.setVelocityX(0); }
+
+      if (controls.jumpJustPressed && this.player.body.blocked.down) {
+        sfx.jump();
+        this.player.setVelocityY(-485);
+      }
+
+      if (this.oxygen < 100) {
+        this.oxygen = Math.min(100, this.oxygen + delta * 0.05);
+        this.updateOxygenUI(this.oxygen < 99.5);
+      } else {
+        this.updateOxygenUI(false);
+      }
+    }
+
+    if (!this.actionAnimLock) {
+      if (this.isClimbing) {
+        this.playHeroAnim(isMoving ? 'run' : 'idle', true);
+      } else if (!this.player.body.blocked.down && !isUnderwater) {
+        this.playHeroAnim('action', true);
+      } else if (isMoving) {
+        this.playHeroAnim('run', true);
+      } else {
+        this.playHeroAnim('idle', true);
+      }
+    }
+
+    if (this.player.y > this.floorY + 26 && !isUnderwater && !this.isClimbing) {
+      this.respawnAtCheckpoint("Attention au gouffre !", { repositionSafe: true });
+    }
+
+    if (typeof this.levelConfig.onUpdate === 'function') {
+      this.levelConfig.onUpdate(this, time, delta, false);
+    }
+
+    if (controls.actionJustPressed) {
+      const nearbyObj = this.interactables.find(obj =>
+        Phaser.Math.Distance.Between(this.player.x, this.player.y, obj.x, obj.y) < 95
+      );
+      if (nearbyObj && typeof nearbyObj.onInteract === 'function') {
+        nearbyObj.onInteract();
+      } else if (typeof this.levelConfig.onAction === 'function') {
+        this.levelConfig.onAction(this);
+      }
+    }
+
+    if (controls.ultimateJustPressed) {
+      if (typeof this.levelConfig.onUltimate === 'function') {
+        this.levelConfig.onUltimate(this);
+      } else {
+        sfx.locked();
+        this.objectiveText.setText("Pouvoir Ultime (F / △) : pas encore éveillé !");
+      }
+    }
+
+    this.updateDarknessMask();
+    this.resetJustPressed();
+  }
+
+  resetJustPressed() {
+    controls.jumpJustPressed = false;
+    controls.actionJustPressed = false;
+    controls.ultimateJustPressed = false;
+  }
+
+  updateOxygenUI(visible) {
+    if (!this.oxygenPanel) return;
+    this.oxygenPanel.setVisible(visible);
+    this.oxygenBg.setVisible(visible);
+    this.oxygenBar.setVisible(visible);
+    this.oxygenLabel.setVisible(visible);
+    if (visible) this.oxygenBar.width = 136 * (this.oxygen / 100);
+  }
+
+  spawnBubble(x, y) {
+    const b = this.add.image(x, y - 10, 'sparkle').setDepth(16);
+    this.tweens.add({
+      targets: b, y: y - 50, alpha: 0, duration: 600,
+      onComplete: () => b.destroy()
+    });
+  }
+
+  spawnSplashParticles(x, y) {
+    for (let i = 0; i < 8; i++) {
+      const p = this.add.image(x, y, 'sparkle').setDepth(16);
+      this.tweens.add({
+        targets: p,
+        x: x + Phaser.Math.Between(-35, 35),
+        y: y - Phaser.Math.Between(15, 45),
+        alpha: 0,
+        duration: 450,
+        onComplete: () => p.destroy()
+      });
+    }
+  }
+
+  updateDarknessMask() {
+    if (!this.darknessRT || !this.lightBrush) return;
+    this.darknessRT.clear();
+    const useDarkness = typeof this.levelConfig.hasDarkness === 'function'
+      ? this.levelConfig.hasDarkness(this)
+      : !!this.levelConfig.hasDarkness;
+    if (!useDarkness) return;
+
+    this.darknessRT.fill(0x05040d, 0.86);
+
+    const cam = this.cameras.main;
+    const zoom = cam.zoom || 1;
+    const screenX = (this.player.x - cam.worldView.x) * zoom;
+    const screenY = (this.player.y - cam.worldView.y) * zoom;
+    const dir = this.player.flipX ? -1 : 1;
+
+    this.lightBrush.clear();
+    this.lightBrush.fillStyle(0xffffff, 1);
+    this.lightBrush.fillCircle(screenX, screenY, 54 * zoom);
+
+    this.lightBrush.fillTriangle(
+      screenX + dir * 10 * zoom, screenY - 4 * zoom,
+      screenX + dir * 265 * zoom, screenY - 92 * zoom,
+      screenX + dir * 265 * zoom, screenY + 92 * zoom
+    );
+
+    this.darknessRT.erase(this.lightBrush, 0, 0);
+  }
+}
+
+// =========================================================
+// SCÈNE DE FIN DE NIVEAU (FOND DU NIVEAU + POSE VICTOIRE)
+// =========================================================
+class VictoryScene extends Phaser.Scene {
+  constructor() { super('VictoryScene'); }
+
+  init(data) {
+    this.levelId = (data && data.levelId) || 'level1';
+  }
+
+  getVictoryPose(heroKey) {
+    const defKey = `${heroKey}_def`;
+    if (this.textures.exists(defKey) && this.textures.get(defKey).key !== '__MISSING') {
+      const tex = this.textures.get(defKey);
+      const maxFrame = Math.max(0, (tex.frameTotal || 1) - 1);
+      return { key: defKey, frame: Math.min(5, maxFrame) };
+    }
+    if (this.textures.exists(heroKey) && this.textures.get(heroKey).key !== '__MISSING') {
+      const tex = this.textures.get(heroKey);
+      const maxFrame = Math.max(0, (tex.frameTotal || 1) - 1);
+      return { key: heroKey, frame: maxFrame };
+    }
+    return { key: 'portraits', frame: 0 };
+  }
+
+  drawBackdrop(lvl, cx, cy) {
+    this.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x090617);
+
+    const candidates = [lvl.victoryBgKey, 'fond_grotte'].filter(Boolean);
+    const chosenBg = candidates.find(k => this.textures.exists(k) && this.textures.get(k).key !== '__MISSING');
+
+    if (chosenBg) {
+      const bgImg = this.add.image(cx, cy, chosenBg);
+      if (bgImg.width > 0 && bgImg.height > 0) {
+        bgImg.setScale(Math.max(GAME_WIDTH / bgImg.width, GAME_HEIGHT / bgImg.height));
+      }
+    }
+
+    this.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x070412, 0.34);
+  }
+
+  create() {
+    this.input.addPointer(2);
+    this.isNavigating = false;
+    this.cursors = this.input.keyboard.createCursorKeys();
+
+    const lvl = getLevelConfig(this.levelId);
+    const orderedLevels = Object.values(TERRARIA_LEVELS).sort((a, b) => (a.order || 99) - (b.order || 99));
+    const currentIndex = orderedLevels.findIndex(l => l.id === lvl.id);
+    const nextLevel = (currentIndex !== -1 && currentIndex + 1 < orderedLevels.length)
+      ? orderedLevels[currentIndex + 1]
+      : null;
+
+    if (nextLevel) {
+      unlockAndSaveLevel(nextLevel.id);
+    }
+
+    const victoryCfg = lvl.victory || {
+      title: `${lvl.menuLabel.toUpperCase()} TERMINÉ !`,
+      text: 'Bravo ! Tu as terminé cette étape.',
+      replayLabel: '↺ REJOUER'
+    };
+
+    const cx = GAME_WIDTH / 2;
+    const cy = GAME_HEIGHT / 2;
+
+    this.drawBackdrop(lvl, cx, cy);
+
+    makeSharpText(this, cx, 32, victoryCfg.title, {
+      isTitle: true,
+      fontSize: '23px',
+      color: '#72efdd',
+      stroke: '#090717',
+      strokeThickness: 4
+    }).setOrigin(0.5);
+
+    makeHDPanel(this, cx, 118, 776, 114, {
+      topColor: '#191138',
+      bottomColor: '#0b071c',
+      borderColor: '#ffbe0b',
+      borderWidth: 2.2,
+      radius: 14,
+      alpha: 0.92
+    });
+
+    makeSharpText(this, cx, 118, victoryCfg.text, {
+      fontSize: '14.5px',
+      fontStyle: 'bold',
+      color: '#ffffff',
+      align: 'center',
+      lineSpacing: 5,
+      wordWrap: { width: 736 }
+    }).setOrigin(0.5);
+
+    const stageY = 336;
+    const galPose = this.getVictoryPose('galathea');
+    const timPose = this.getVictoryPose('timio');
+    const celPose = this.getVictoryPose('celes');
+
+    const galSprite = fitSpriteHeight(
+      this.add.sprite(cx - 125, stageY, galPose.key, galPose.frame).setOrigin(0.5, 1),
+      148
+    );
+    const timSprite = fitSpriteHeight(
+      this.add.sprite(cx, stageY, timPose.key, timPose.frame).setOrigin(0.5, 1),
+      156
+    );
+    const celSprite = fitSpriteHeight(
+      this.add.sprite(cx + 125, stageY, celPose.key, celPose.frame).setOrigin(0.5, 1),
+      148
+    );
+
+    [galSprite, timSprite, celSprite].forEach((sp, idx) => {
+      if (!sp) return;
+      this.tweens.add({
+        targets: sp,
+        y: sp.y - 5,
+        duration: 650 + idx * 100,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.easeInOut'
+      });
+    });
+
+    const navigateTo = (targetScene, params) => {
+      if (this.isNavigating) return;
+      this.isNavigating = true;
+      sfx.init();
+      sfx.blip();
+      this.time.delayedCall(15, () => {
+        if (this.sys && this.sys.isActive()) {
+          this.scene.start(targetScene, params);
+        }
+      });
+    };
+
+    const navItems = [];
+
+    if (nextLevel) {
+      const { bg: nextBtn, txt: nextTxt } = makeHDButton(this, cx, 372, 340, 44, '▶ NIVEAU SUIVANT', {
+        topColor: '#8338ec',
+        bottomColor: '#4c1182',
+        borderColor: '#72efdd',
+        borderWidth: 2.2,
+        fontSize: '15px',
+        radius: 11
+      });
+
+      const goNext = () => navigateTo('IntroScene', { levelId: nextLevel.id });
+      nextBtn.on('pointerup', goNext);
+      navItems.push({ rect: nextBtn, text: nextTxt, onActivate: goNext });
+
+      const { bg: replayBtn, txt: replayTxt } = makeHDButton(this, cx - 125, 428, 220, 38, victoryCfg.replayLabel || '↺ REJOUER', {
+        topColor: '#281c4d',
+        bottomColor: '#150e2b',
+        borderColor: '#e0aaff',
+        borderWidth: 2,
+        fontSize: '13.5px',
+        radius: 10
+      });
+
+      const goReplay = () => navigateTo('IntroScene', { levelId: lvl.id });
+      replayBtn.on('pointerup', goReplay);
+      navItems.push({ rect: replayBtn, text: replayTxt, onActivate: goReplay });
+
+      const { bg: menuBtn, txt: menuTxt } = makeHDButton(this, cx + 125, 428, 220, 38, '☰ MENU', {
+        topColor: '#231942',
+        bottomColor: '#120c24',
+        borderColor: '#8b6fd6',
+        textColor: '#e6dcff',
+        borderWidth: 2,
+        fontSize: '13.5px',
+        radius: 10
+      });
+
+      const goMenu = () => navigateTo('MenuScene');
+      menuBtn.on('pointerup', goMenu);
+      navItems.push({ rect: menuBtn, text: menuTxt, onActivate: goMenu });
+    } else {
+      const { bg: replayBtn, txt: replayTxt } = makeHDButton(this, cx - 135, 396, 240, 46, victoryCfg.replayLabel || '↺ REJOUER', {
+        topColor: '#7b2cbf',
+        bottomColor: '#48127a',
+        borderColor: '#e0aaff',
+        borderWidth: 2.2,
+        fontSize: '15px',
+        radius: 11
+      });
+
+      const goReplay = () => navigateTo('IntroScene', { levelId: lvl.id });
+      replayBtn.on('pointerup', goReplay);
+      navItems.push({ rect: replayBtn, text: replayTxt, onActivate: goReplay });
+
+      const { bg: menuBtn, txt: menuTxt } = makeHDButton(this, cx + 135, 396, 240, 46, '☰ MENU', {
+        topColor: '#231942',
+        bottomColor: '#120c24',
+        borderColor: '#8b6fd6',
+        textColor: '#e6dcff',
+        borderWidth: 2.2,
+        fontSize: '15px',
+        radius: 11
+      });
+
+      const goMenu = () => navigateTo('MenuScene');
+      menuBtn.on('pointerup', goMenu);
+      navItems.push({ rect: menuBtn, text: menuTxt, onActivate: goMenu });
+    }
+
+    this.menuNav = new GamepadMenuNavigator(this, navItems, {
+      axis: 'vertical',
+      initialIndex: 0,
+      onBack: () => navigateTo('MenuScene')
+    });
+
+    this.events.once('shutdown', () => {
+      this.isNavigating = true;
+      if (this.menuNav) {
+        this.menuNav.destroy();
+        this.menuNav = null;
+      }
+    });
+  }
+
+  update() {
+    if (this.menuNav && !this.isNavigating) {
+      this.menuNav.update({
+        up: this.cursors.up.isDown || this.cursors.left.isDown,
+        down: this.cursors.down.isDown || this.cursors.right.isDown,
+        confirm: this.cursors.space.isDown
+      });
+    }
+  }
+}

@@ -243,10 +243,22 @@ const HeroCombat = (() => {
       scene.player.body.setOffset(pw * 0.33, offsetY);
     }
 
-    if (scene.heroNameText) scene.heroNameText.setText(choice.name);
-    if (scene.heroPortrait && scene.textures.exists('portraits')) {
-      scene.heroPortrait.setTexture('portraits', choice.frame);
-      fitSpriteHeight(scene.heroPortrait, HUD_PORTRAIT_TARGET_H);
+    if (scene.heroNameText && typeof scene.heroNameText.setText === 'function') {
+      scene.heroNameText.setText(choice.name);
+    }
+    if (
+      scene.heroPortrait &&
+      scene.heroPortrait.scene &&
+      scene.heroPortrait.texture &&
+      scene.textures &&
+      scene.textures.exists('portraits')
+    ) {
+      try {
+        scene.heroPortrait.setTexture('portraits', choice.frame);
+        if (typeof HUD_PORTRAIT_TARGET_H !== 'undefined' && typeof fitSpriteHeight === 'function') {
+          fitSpriteHeight(scene.heroPortrait, HUD_PORTRAIT_TARGET_H);
+        }
+      } catch (e) {}
     }
     if (typeof scene.setActionButtonVisible === 'function') {
       scene.setActionButtonVisible(true);

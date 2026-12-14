@@ -197,6 +197,7 @@ registerLevel({
     const now = scene.time.now;
 
     hideLevel4BasePlayer(scene);
+    syncLevel4MusicState();
 
     if (scene.heroNameText && st.selectedRider && scene.heroNameText.text !== st.selectedRider.shortName) {
       scene.heroNameText.setText(st.selectedRider.shortName);
@@ -535,7 +536,7 @@ function buildNyxaraFacePortrait(scene) {
 }
 
 // =========================================================
-// CHARGEMENT & DÉCOUPAGE PAR TRANSPARENCE (X ET Y)
+// CHARGEMENT DES IMAGES & DES MUSIQUES MP3 DU NIVEAU 4
 // =========================================================
 function loadLevel4Assets(scene) {
   const base = './images/jeu/level4/';
@@ -560,6 +561,13 @@ function loadLevel4Assets(scene) {
       scene.load.image(key, base + file);
     }
   });
+
+  if (!scene.cache.audio.exists('bgm_volgriffon')) {
+    scene.load.audio('bgm_volgriffon', base + 'volgriffon.mp3');
+  }
+  if (!scene.cache.audio.exists('bgm_nyxaracombat')) {
+    scene.load.audio('bgm_nyxaracombat', base + 'nyxaracombat.mp3');
+  }
 }
 
 function addSmartFramesToTexture(scene, rawKey, targetKey, expectedFrames = 4) {
@@ -1171,7 +1179,7 @@ function startAerialFlightWithDuo(scene, choice) {
     scene.objectiveText.setText(`${choice.name} prennent leur envol dans les nuages.`);
   }
 
-  startLevel4SkyMusic('cruise');
+  startLevel4SkyMusic('cruise', scene);
 }
 
 // =========================================================
@@ -1276,13 +1284,13 @@ function fireAerialAttack(scene) {
 
   sfx.throwShoe();
 
-  // Départ au niveau de la tête/du bec du griffon (sans décalage excessif vers le haut)
+  // Départ au niveau de la tête/du bec du griffon
   const currentMountY = st.mountSprite ? st.mountSprite.y : st.riderY;
   const angleRad = Phaser.Math.DegToRad(st.mountSprite ? st.mountSprite.angle : 0);
   const startX = st.riderX + Math.sin(angleRad) * 8;
   const startY = currentMountY - 14;
 
-  // Frame 3 = 4e frame tout à droite de attaquegriffon.png (boule/éclat d'énergie)
+  // Frame 3 = 4e frame tout à droite de attaquegriffon.png (boule d'énergie)
   const projectileFrame = 3;
   const hasSheet = scene.textures.exists('attaque_griffon_sheet');
   const bolt = hasSheet
@@ -1458,7 +1466,6 @@ function spawnSkyObstacleWave(scene) {
   const count = st.flightTimeSec > 35 && Math.random() < 0.50 ? 2 : 1;
 
   for (let n = 0; n < count; n++) {
-    // 8 directions possibles pour les nuages (diagonales, latéral, ascendant, descendant, radial)
     const dirMode = Phaser.Math.Between(0, 7);
     let normX = 0;
     let normY = 0;
@@ -1466,49 +1473,41 @@ function spawnSkyObstacleWave(scene) {
     let velY = 0;
 
     if (dirMode === 0) {
-      // Gauche -> Droite (traverse l'écran horizontalement)
       normX = Phaser.Math.FloatBetween(-0.85, -0.50);
       normY = Phaser.Math.FloatBetween(-0.24, 0.36);
       velX = Phaser.Math.FloatBetween(0.32, 0.55);
       velY = Phaser.Math.FloatBetween(-0.08, 0.08);
     } else if (dirMode === 1) {
-      // Droite -> Gauche
       normX = Phaser.Math.FloatBetween(0.50, 0.85);
       normY = Phaser.Math.FloatBetween(-0.24, 0.36);
       velX = Phaser.Math.FloatBetween(-0.55, -0.32);
       velY = Phaser.Math.FloatBetween(-0.08, 0.08);
     } else if (dirMode === 2) {
-      // Bas -> Haut (remonte dans le ciel)
       normX = Phaser.Math.FloatBetween(-0.65, 0.65);
       normY = Phaser.Math.FloatBetween(0.28, 0.48);
       velX = Phaser.Math.FloatBetween(-0.18, 0.18);
       velY = Phaser.Math.FloatBetween(-0.34, -0.18);
     } else if (dirMode === 3) {
-      // Haut -> Bas
       normX = Phaser.Math.FloatBetween(-0.65, 0.65);
       normY = Phaser.Math.FloatBetween(-0.36, -0.14);
       velX = Phaser.Math.FloatBetween(-0.18, 0.18);
       velY = Phaser.Math.FloatBetween(0.18, 0.34);
     } else if (dirMode === 4) {
-      // Diagonale Haut-Gauche -> Bas-Droite
       normX = Phaser.Math.FloatBetween(-0.82, -0.35);
       normY = Phaser.Math.FloatBetween(-0.34, -0.05);
       velX = Phaser.Math.FloatBetween(0.26, 0.46);
       velY = Phaser.Math.FloatBetween(0.14, 0.28);
     } else if (dirMode === 5) {
-      // Diagonale Haut-Droite -> Bas-Gauche
       normX = Phaser.Math.FloatBetween(0.35, 0.82);
       normY = Phaser.Math.FloatBetween(-0.34, -0.05);
       velX = Phaser.Math.FloatBetween(-0.46, -0.26);
       velY = Phaser.Math.FloatBetween(0.14, 0.28);
     } else if (dirMode === 6) {
-      // Diagonale Bas-Gauche -> Haut-Droite
       normX = Phaser.Math.FloatBetween(-0.82, -0.35);
       normY = Phaser.Math.FloatBetween(0.16, 0.46);
       velX = Phaser.Math.FloatBetween(0.26, 0.46);
       velY = Phaser.Math.FloatBetween(-0.28, -0.14);
     } else {
-      // Diagonale Bas-Droite -> Haut-Gauche
       normX = Phaser.Math.FloatBetween(0.35, 0.82);
       normY = Phaser.Math.FloatBetween(0.16, 0.46);
       velX = Phaser.Math.FloatBetween(-0.46, -0.26);
@@ -1645,7 +1644,8 @@ function triggerHarpieAmbush(scene) {
   });
   st.obstacles = [];
 
-  startLevel4SkyMusic('harpie');
+  // Bascule sur la musique de combat contre Nyxara (nyxaracombat.mp3)
+  startLevel4SkyMusic('harpie', scene);
 
   scene.startDialogue(
     [
@@ -1994,197 +1994,115 @@ function beginFadeToBlackAndVictory(scene) {
 }
 
 // =========================================================
-// MUSIQUE ORCHESTRALE AÉRIENNE DÉDIÉE AU NIVEAU 4
+// MUSIQUES MP3 DU NIVEAU 4 (volgriffon.mp3 & nyxaracombat.mp3)
 // =========================================================
-const level4BgmState = {
-  timerId: null,
-  step: 0,
-  playing: false,
-  mode: 'cruise',
-  nextNoteAudioTime: 0
-};
+let level4Mp3Sound = null;
+let level4Mp3Key = null;
+let level4MusicMode = 'cruise';
 
 function stopLevel4SkyMusic() {
-  level4BgmState.playing = false;
-  if (level4BgmState.timerId) {
-    clearInterval(level4BgmState.timerId);
-    level4BgmState.timerId = null;
+  if (level4Mp3Sound) {
+    try {
+      level4Mp3Sound.stop();
+      level4Mp3Sound.destroy();
+    } catch (e) {}
+    level4Mp3Sound = null;
+    level4Mp3Key = null;
   }
-  level4BgmState.step = 0;
-  level4BgmState.nextNoteAudioTime = 0;
 }
 
-function startLevel4SkyMusic(mode = 'cruise') {
-  if (level4BgmState.playing && level4BgmState.timerId && level4BgmState.mode === mode) return;
-  stopLevel4SkyMusic();
-
-  if (typeof sfx === 'undefined') return;
-  try {
-    sfx.init();
-    if (sfx.ctx && sfx.ctx.state === 'suspended') {
-      sfx.ctx.resume().catch(() => {});
-    }
-  } catch (e) {}
-
-  if (sfx.bgmTimer) {
-    clearInterval(sfx.bgmTimer);
-    sfx.bgmTimer = null;
+function syncLevel4MusicState() {
+  if (!level4Mp3Sound || typeof sfx === 'undefined') return;
+  const shouldMute = !!sfx.bgmMuted;
+  const targetVol = shouldMute ? 0 : 0.45;
+  if (level4Mp3Sound.volume !== targetVol) {
+    level4Mp3Sound.setVolume(targetVol);
   }
-  sfx.currentTrack = mode === 'harpie' ? 'level4_harpie' : 'level4_sky';
-  sfx.bgmPaused = false;
-  level4BgmState.mode = mode;
+  if (sfx.bgmPaused && level4Mp3Sound.isPlaying) {
+    level4Mp3Sound.pause();
+  } else if (!sfx.bgmPaused && level4Mp3Sound.isPaused) {
+    level4Mp3Sound.resume();
+  }
+}
 
-  const N = {
-    D2: 73.42, E2: 82.41, F2: 87.31, Fs2: 92.50, G2: 98.00, Gs2: 103.83, A2: 110.00, Bb2: 116.54, B2: 123.47,
-    C3: 130.81, Cs3: 138.59, D3: 146.83, Ds3: 155.56, E3: 164.81, F3: 174.61, Fs3: 185.00, G3: 196.00, Gs3: 207.65, A3: 220.00, Bb3: 233.08, B3: 246.94,
-    C4: 261.63, Cs4: 277.18, D4: 293.66, Ds4: 311.13, E4: 329.63, F4: 349.23, Fs4: 369.99, G4: 392.00, Gs4: 415.30, A4: 440.00, Bb4: 466.16, B4: 493.88,
-    C5: 523.25, Cs5: 554.37, D5: 587.33, Ds5: 622.25, E5: 659.25, F5: 698.46, Fs5: 739.99, G5: 783.99, Gs5: 830.61, A5: 880.00, Bb5: 932.33
-  };
+function startLevel4SkyMusic(mode = 'cruise', sceneRef = null) {
+  if (mode && typeof mode === 'object') {
+    sceneRef = mode;
+    mode = 'cruise';
+  }
+  level4MusicMode = mode === 'harpie' ? 'harpie' : 'cruise';
 
-  const cruiseTrack = {
-    stepMs: 155,
-    padVol: 0.018,
-    harpVol: 0.028,
-    leadVol: 0.040,
-    bassVol: 0.048,
-    chords: {
-      0:  [N.D3, N.A3, N.D4],
-      16: [N.C3, N.G3, N.E4],
-      32: [N.D3, N.A3, N.F4],
-      48: [N.Bb2, N.F3, N.D4]
-    },
-    harp: [
-      N.D4, 0, N.F4, N.A4, N.D5, 0, N.A4, N.F4,
-      N.Bb3, 0, N.D4, N.F4, N.Bb4, 0, N.F4, N.D4,
-      N.C4, 0, N.E4, N.G4, N.C5, 0, N.G4, N.E4,
-      N.A3, 0, N.Cs4, N.E4, N.A4, 0, N.E4, N.Cs4,
-      N.D4, 0, N.F4, N.A4, N.D5, 0, N.A4, N.F4,
-      N.G3, 0, N.Bb3, N.D4, N.G4, 0, N.D4, N.Bb3,
-      N.Bb3, 0, N.D4, N.F4, N.A4, 0, N.F4, N.D4,
-      N.A3, 0, N.Cs4, N.E4, N.A4, 0, 0, 0
-    ],
-    lead: [
-      N.A4, 0, N.D5, N.E5, N.F5, 0, N.E5, N.D5,
-      N.F5, 0, N.G5, 0, N.A5, 0, 0, 0,
-      N.G5, 0, N.E5, N.C5, N.G5, 0, N.F5, N.E5,
-      N.E5, 0, 0, 0, N.Cs5, 0, N.A4, 0,
-      N.D5, 0, N.F5, N.G5, N.A5, 0, N.G5, N.F5,
-      N.Bb5, 0, N.A5, N.G5, N.F5, 0, N.D5, 0,
-      N.F5, 0, N.G5, N.A5, N.G5, 0, N.F5, N.E5,
-      N.D5, 0, 0, 0, N.A5, 0, 0, 0
-    ],
-    bass: [
-      N.D2, 0, 0, N.A2, N.D2, 0, 0, 0,
-      N.Bb2, 0, 0, N.F2, N.Bb2, 0, 0, 0,
-      N.C3, 0, 0, N.G2, N.C3, 0, 0, 0,
-      N.A2, 0, 0, N.E2, N.A2, 0, N.Cs3, 0,
-      N.D2, 0, 0, N.A2, N.D2, 0, 0, 0,
-      N.G2, 0, 0, N.D2, N.G2, 0, 0, 0,
-      N.Bb2, 0, 0, N.F2, N.Bb2, 0, 0, 0,
-      N.A2, 0, 0, N.E2, N.A2, 0, 0, 0
-    ],
-    timpani: {
-      0: 73, 8: 58, 16: 65, 24: 110, 32: 73, 40: 98, 48: 58, 56: 110
-    }
-  };
+  const activeScene =
+    sceneRef ||
+    (typeof game !== 'undefined' && game && game.scene
+      ? game.scene.getScene('LevelScene') || game.scene.getScenes(true)[0]
+      : null);
 
-  const harpieTrack = {
-    stepMs: 135,
-    padVol: 0.020,
-    harpVol: 0.028,
-    leadVol: 0.042,
-    bassVol: 0.052,
-    chords: {
-      0:  [N.Fs3, N.Cs4, N.Fs4],
-      16: [N.G2, N.D3, N.B3]
-    },
-    harp: [
-      N.Fs4, 0, N.A4, N.Cs5, N.Fs5, 0, N.Cs5, N.A4,
-      N.D4, 0, N.Fs4, N.A4, N.D5, 0, N.A4, N.Fs4,
-      N.G3, 0, N.B3, N.D4, N.G4, 0, N.D4, N.B3,
-      N.Cs4, 0, N.F4, N.Gs4, N.Cs5, 0, N.Gs4, 0
-    ],
-    lead: [
-      N.Fs5, 0, N.G5, N.A5, N.Gs5, 0, N.Fs5, N.E5,
-      N.Fs5, 0, N.D5, 0, N.A4, 0, N.D5, N.Fs5,
-      N.G5, 0, N.Fs5, N.E5, N.D5, 0, N.B4, N.D5,
-      N.Cs5, 0, N.F5, 0, N.Gs5, 0, N.Cs5, 0
-    ],
-    bass: [
-      N.Fs2, 0, 0, N.Cs3, N.Fs2, 0, 0, 0,
-      N.D2, 0, 0, N.A2, N.D2, 0, 0, 0,
-      N.G2, 0, 0, N.D3, N.G2, 0, 0, 0,
-      N.Cs3, 0, 0, N.Gs2, N.Cs3, 0, N.F2, 0
-    ],
-    timpani: {
-      0: 92, 8: 73, 16: 98, 24: 69
-    }
-  };
+  if (!activeScene || !activeScene.sound) return;
 
-  const track = mode === 'harpie' ? harpieTrack : cruiseTrack;
-  const stepSec = track.stepMs / 1000;
-  level4BgmState.playing = true;
-  level4BgmState.step = 0;
-  level4BgmState.nextNoteAudioTime = 0;
+  // Utilise nyxaracombat.mp3 en combat, avec repli sur volgriffon.mp3 si absent
+  let targetKey = level4MusicMode === 'harpie' ? 'bgm_nyxaracombat' : 'bgm_volgriffon';
+  if (!activeScene.cache.audio.exists(targetKey)) {
+    targetKey = 'bgm_volgriffon';
+  }
+  if (!activeScene.cache.audio.exists(targetKey)) return;
 
-  const playOneStep = () => {
-    const len = track.lead.length;
-    const idx = level4BgmState.step % len;
+  if (level4Mp3Sound && level4Mp3Key === targetKey && (level4Mp3Sound.isPlaying || level4Mp3Sound.isPaused)) {
+    syncLevel4MusicState();
+    return;
+  }
 
-    if (track.chords[idx] && typeof sfx.playStringPad === 'function') {
-      sfx.playStringPad(track.chords[idx], stepSec * 10, track.padVol);
-    }
-    if (track.harp[idx] && typeof sfx.playHarpPluck === 'function') {
-      sfx.playHarpPluck(track.harp[idx], stepSec * 1.6, track.harpVol);
-    }
-    if (track.lead[idx] && typeof sfx.playSoloLead === 'function') {
-      let holdSteps = 1;
-      while (idx + holdSteps < len && track.lead[idx + holdSteps] === 0 && holdSteps < 4) {
-        holdSteps++;
-      }
-      sfx.playSoloLead(track.lead[idx], stepSec * holdSteps * 0.9, track.leadVol, 'flute');
-    }
-    if (track.bass[idx] && typeof sfx.playOrchestralBass === 'function') {
-      sfx.playOrchestralBass(track.bass[idx], stepSec * 1.5, track.bassVol);
-    }
-    if (track.timpani[idx] && typeof sfx.playTimpani === 'function') {
-      sfx.playTimpani(track.timpani[idx], mode === 'harpie' ? 0.044 : 0.036);
-    }
+  const prevSound = level4Mp3Sound;
+  level4Mp3Sound = null;
+  level4Mp3Key = null;
 
-    level4BgmState.step++;
-  };
-
-  const schedulerTick = () => {
-    if (!level4BgmState.playing) return;
+  if (prevSound) {
     try {
-      if (!sfx.ctx) sfx.init();
-      if (!sfx.ctx) return;
+      if (activeScene.tweens && prevSound.isPlaying) {
+        activeScene.tweens.add({
+          targets: prevSound,
+          volume: 0,
+          duration: 350,
+          onComplete: () => {
+            try {
+              prevSound.stop();
+              prevSound.destroy();
+            } catch (e) {}
+          }
+        });
+      } else {
+        prevSound.stop();
+        prevSound.destroy();
+      }
+    } catch (e) {}
+  }
 
-      if (sfx.ctx.state === 'suspended') {
-        if (!sfx.bgmPaused) sfx.ctx.resume().catch(() => {});
-        return;
-      }
-      if (sfx.bgmPaused || sfx.bgmMuted) {
-        level4BgmState.nextNoteAudioTime = sfx.ctx.currentTime;
-        return;
-      }
-
-      const audioNow = sfx.ctx.currentTime;
-      if (!level4BgmState.nextNoteAudioTime || audioNow - level4BgmState.nextNoteAudioTime > stepSec * 1.5) {
-        level4BgmState.nextNoteAudioTime = audioNow;
-      }
-
-      if (audioNow >= level4BgmState.nextNoteAudioTime - 0.01) {
-        playOneStep();
-        level4BgmState.nextNoteAudioTime += stepSec;
-      }
-    } catch (err) {
-      level4BgmState.step++;
+  if (typeof sfx !== 'undefined') {
+    if (sfx.bgmTimer) {
+      clearInterval(sfx.bgmTimer);
+      sfx.bgmTimer = null;
     }
-  };
+    sfx.currentTrack = level4MusicMode === 'harpie' ? 'level4_harpie' : 'level4_sky';
+    sfx.bgmPaused = false;
+  }
 
-  schedulerTick();
-  level4BgmState.timerId = setInterval(schedulerTick, 25);
+  const isMuted = typeof sfx !== 'undefined' && sfx.bgmMuted;
+  const targetVol = isMuted ? 0 : 0.45;
+
+  level4Mp3Key = targetKey;
+  level4Mp3Sound = activeScene.sound.add(targetKey, {
+    loop: true,
+    volume: prevSound && !isMuted ? 0.05 : targetVol
+  });
+  level4Mp3Sound.play();
+
+  if (prevSound && !isMuted && activeScene.tweens) {
+    activeScene.tweens.add({
+      targets: level4Mp3Sound,
+      volume: targetVol,
+      duration: 400
+    });
+  }
 }
 
 if (typeof sfx !== 'undefined' && !sfx.__level4Patched) {
@@ -2195,7 +2113,7 @@ if (typeof sfx !== 'undefined' && !sfx.__level4Patched) {
   sfx.startBGM = function (trackId) {
     if (trackId === 'level4' || trackId === 'level4_sky') {
       _origStopBGM();
-      startLevel4SkyMusic(level4BgmState.mode || 'cruise');
+      startLevel4SkyMusic(level4MusicMode || 'cruise');
       return;
     }
     if (trackId === 'level4_harpie') {

@@ -37,22 +37,10 @@ registerLevel({
   cameraZoom: 1,
   spawn: { x: 110, y: 336 },
 
-  // Page explicative (affichée APRÈS les discussions, PUIS suivie du choix du perso)
   intro: {
     header: 'NIVEAU 5 : LA TOUR NUAGE',
     text: "Déposés sur la Terrasse des Quatre Vents, Timio, Célès et Galathéa ont été piégés par une fausse gardienne.\nEn fuyant, ils s'engouffrent dans un couloir sans fin tapissé de portraits aux regards perçants.\nAvance uniquement lorsque les tableaux ferment les yeux, ou cache-toi derrière les colonnes d'ombre !",
-    enterLabel: '▶ CHOISIR LE PERSONNAGE'
-  },
-
-  // Écran de choix du personnage (juste après les discussions et la page explicative)
-  characterSelect: {
-    title: 'CHOISIS TON PERSONNAGE',
-    subtitle: 'Qui mène la traversée du couloir ?',
-    characters: [
-      { id: 'timio', name: 'Timio', portraitFrame: 0 },
-      { id: 'celes', name: 'Célès', portraitFrame: 1 },
-      { id: 'galathea', name: 'Galathéa', portraitFrame: 2 }
-    ]
+    enterLabel: '▶ ENTRER DANS LA TOUR'
   },
 
   cutscenes: [
@@ -154,23 +142,6 @@ registerLevel({
     const worldW = scene.worldWidth || lvlCfg.worldWidth || 2600;
     const worldH = scene.worldHeight || lvlCfg.worldHeight || 480;
 
-    // 0. Applique le héros choisi sur l'écran de sélection
-    const chosenHero = scene.selectedHeroId || lvlCfg.initialHero || 'timio';
-    const heroMetaMap = {
-      timio: { title: 'TIMIO', portrait: 0 },
-      celes: { title: 'CÉLÈS', portrait: 1 },
-      galathea: { title: 'GALATHÉA', portrait: 2 }
-    };
-    const chosenMeta = heroMetaMap[chosenHero] || heroMetaMap.timio;
-    scene.activeHeroKey = chosenHero;
-    if (scene.heroNameText) scene.heroNameText.setText(chosenMeta.title);
-    if (scene.heroPortrait && scene.textures.exists('portraits')) {
-      scene.heroPortrait.setTexture('portraits', chosenMeta.portrait);
-      if (typeof HUD_PORTRAIT_TARGET_H !== 'undefined') {
-        fitSpriteHeight(scene.heroPortrait, HUD_PORTRAIT_TARGET_H);
-      }
-    }
-
     // Fond du couloir sans fin
     if (scene.textures.exists('couloir_bg') && scene.textures.get('couloir_bg').key !== '__MISSING') {
       const bg = scene.add.image(worldW / 2, worldH / 2, 'couloir_bg').setDepth(-10);
@@ -192,6 +163,8 @@ registerLevel({
     st.spottedCooldown = 0;
     st.isKnockingBack = false;
     st.labReached = false;
+    st.characterSelectOpen = false;
+    st.charSelectNav = null;
 
     // 1. Sol du couloir
     if (scene.platforms) {
@@ -255,6 +228,7 @@ registerLevel({
     });
 
     // 6. Compagnons non-joués qui suivent le héros à la même taille
+    const chosenHero = scene.selectedHeroId || lvlCfg.initialHero || 'timio';
     const targetH = lvlCfg.heroTargetHeight || (typeof HERO_TARGET_H !== 'undefined' ? HERO_TARGET_H : 114);
     const allHeroes = [
       { id: 'timio', baseKey: 'timio', offsetX: -38 },
@@ -278,7 +252,7 @@ registerLevel({
       }
     });
 
-    // 7. Barre de progression dans le couloir (sans badge "REGARDS BRAQUÉS")
+    // 7. Barre de progression dans le couloir
     const gw = typeof GAME_WIDTH !== 'undefined' ? GAME_WIDTH : scene.scale.width;
     st.progressBg = scene.add.rectangle(gw / 2, 74, 240, 10, 0x160e2e, 0.9)
       .setStrokeStyle(1.5, 0xffd166, 0.8)
@@ -289,8 +263,20 @@ registerLevel({
       .setScrollFactor(0)
       .setDepth(96);
 
-    scene.events.once('shutdown', () => stopLevel5Music());
-    scene.events.once('destroy', () => stopLevel5Music());
+    scene.events.once('shutdown', () => {
+      if (st.charSelectNav) {
+        st.charSelectNav.destroy();
+        st.charSelectNav = null;
+      }
+      stopLevel5Music();
+    });
+    scene.events.once('destroy', () => {
+      if (st.charSelectNav) {
+        st.charSelectNav.destroy();
+        st.charSelectNav = null;
+      }
+      stopLevel5Music();
+    });
   },
 
   onAfterPlayerCreate(scene) {
@@ -298,22 +284,26 @@ registerLevel({
     const lvlCfg = scene.levelConfig || {};
     const spawnCfg = lvlCfg.spawn || scene.spawn || { x: 110, y: 336 };
     const floorY = scene.floorY || lvlCfg.floorY || 402;
+    const chosenHero = scene.selectedHeroId || lvlCfg.initialHero || 'timio';
 
     if (typeof scene.applyHeroScaleAndHitbox === 'function') {
-      scene.applyHeroScaleAndHitbox(scene.activeHeroKey);
+      scene.applyHeroScaleAndHitbox(chosenHero);
     }
     scene.player.setOrigin(0.5, 1);
     scene.player.setPosition(spawnCfg.x || 110, floorY);
+    applyLevel5Hero(scene, chosenHero);
   },
 
   onStart(scene) {
-    startLevel5Music();
+    openLevel5CharacterSelect(scene, () => {
+      startLevel5Music();
+    });
   },
 
   onAction(scene) {
     if (!scene || scene.dialogueActive || !scene.player) return;
     const st = scene.levelState;
-    if (!st) return;
+    if (!st || st.characterSelectOpen) return;
     if (!st.labReached && Math.abs(scene.player.x - st.doorX) < 75) {
       triggerLabScene(scene);
     } else if (typeof sfx !== 'undefined' && sfx.blip) {
@@ -323,6 +313,8 @@ registerLevel({
 
   onUltimate(scene) {
     if (!scene || scene.dialogueActive) return;
+    const st = scene.levelState;
+    if (st && st.characterSelectOpen) return;
     if (typeof sfx !== 'undefined' && sfx.locked) sfx.locked();
     if (scene.objectiveText) {
       scene.objectiveText.setText("Concentre-toi sur le couloir : avance uniquement quand les yeux sont fermés !");
@@ -330,10 +322,26 @@ registerLevel({
   },
 
   onUpdate(scene, time, delta, isDialogue) {
+    const st = scene && scene.levelState;
+    if (!st) return;
+
+    if (st.characterSelectOpen) {
+      if (scene.player && scene.player.body) {
+        scene.player.setVelocity(0, 0);
+      }
+      if (st.charSelectNav && scene.cursors) {
+        st.charSelectNav.update({
+          left: scene.cursors.left.isDown,
+          right: scene.cursors.right.isDown,
+          confirm: scene.cursors.space.isDown
+        });
+      }
+      return;
+    }
+
     syncLevel5MusicState();
 
-    const st = scene && scene.levelState;
-    if (!st || st.labReached || !scene.player || !scene.player.body) return;
+    if (st.labReached || !scene.player || !scene.player.body) return;
 
     const ratio = Phaser.Math.Clamp((scene.player.x - 100) / (st.doorX - 100), 0, 1);
     if (st.progressFill) {
@@ -391,6 +399,203 @@ registerLevel({
     replayLabel: '↺ REJOUER LA TOUR NUAGE'
   }
 });
+
+// =========================================================
+// SÉLECTION DU PERSONNAGE PROPRE AU NIVEAU 5
+// =========================================================
+function applyLevel5Hero(scene, heroId) {
+  if (!scene) return;
+  const lvlCfg = scene.levelConfig || {};
+  const chosenHero = heroId || lvlCfg.initialHero || 'timio';
+  const heroMetaMap = {
+    timio: { title: 'TIMIO', portrait: 0 },
+    celes: { title: 'CÉLÈS', portrait: 1 },
+    galathea: { title: 'GALATHÉA', portrait: 2 }
+  };
+  const chosenMeta = heroMetaMap[chosenHero] || heroMetaMap.timio;
+
+  scene.selectedHeroId = chosenHero;
+  scene.activeHeroKey = chosenHero;
+
+  if (scene.heroNameText) scene.heroNameText.setText(chosenMeta.title);
+  if (scene.heroPortrait && scene.textures.exists('portraits')) {
+    scene.heroPortrait.setTexture('portraits', chosenMeta.portrait);
+    if (typeof HUD_PORTRAIT_TARGET_H !== 'undefined') {
+      fitSpriteHeight(scene.heroPortrait, HUD_PORTRAIT_TARGET_H);
+    }
+  }
+
+  if (scene.player && typeof scene.applyHeroScaleAndHitbox === 'function') {
+    const prevY = scene.player.y;
+    scene.applyHeroScaleAndHitbox(chosenHero);
+    scene.player.setOrigin(0.5, 1);
+    scene.player.y = prevY;
+  }
+
+  const st = scene.levelState;
+  if (st && Array.isArray(st.companions)) {
+    st.companions.forEach((c) => {
+      if (c && c.sprite && c.sprite.destroy) c.sprite.destroy();
+    });
+    st.companions = [];
+
+    const targetH = lvlCfg.heroTargetHeight || (typeof HERO_TARGET_H !== 'undefined' ? HERO_TARGET_H : 114);
+    const floorY = scene.floorY || lvlCfg.floorY || 402;
+    const baseX = scene.player ? scene.player.x : ((lvlCfg.spawn && lvlCfg.spawn.x) || 110);
+    const allHeroes = [
+      { id: 'timio', baseKey: 'timio', offsetX: -38 },
+      { id: 'celes', baseKey: 'celes', offsetX: -74 },
+      { id: 'galathea', baseKey: 'galathea', offsetX: -110 }
+    ];
+
+    allHeroes.filter((h) => h.id !== chosenHero).forEach((compCfg, i) => {
+      const sprKey = typeof scene.resolveSpriteKey === 'function'
+        ? scene.resolveSpriteKey(compCfg.baseKey)
+        : compCfg.baseKey;
+      if (scene.textures.exists(sprKey)) {
+        const compSpr = scene.add.sprite(Math.max(40, baseX - 36 * (i + 1)), floorY, sprKey, 0)
+          .setOrigin(0.5, 1)
+          .setDepth(9 - i);
+        if (typeof fitSpriteHeight === 'function') {
+          fitSpriteHeight(compSpr, targetH);
+        }
+        st.companions.push({ sprite: compSpr, offsetX: compCfg.offsetX * (i === 0 ? 1 : 0.85) });
+      }
+    });
+  }
+}
+
+function openLevel5CharacterSelect(scene, onSelected) {
+  if (!scene) return;
+  const gw = typeof GAME_WIDTH !== 'undefined' ? GAME_WIDTH : scene.scale.width;
+  const gh = typeof GAME_HEIGHT !== 'undefined' ? GAME_HEIGHT : scene.scale.height;
+  const cx = gw / 2;
+  const cy = gh / 2;
+
+  const st = scene.levelState || (scene.levelState = {});
+  st.characterSelectOpen = true;
+  if (scene.player && scene.player.body) {
+    scene.player.setVelocity(0, 0);
+  }
+
+  const container = scene.add.container(0, 0).setScrollFactor(0).setDepth(118);
+
+  const backdrop = scene.add.rectangle(cx, cy, gw, gh, 0x060410, 0.86)
+    .setInteractive();
+  container.add(backdrop);
+
+  const panel = makeHDPanel(scene, cx, cy, 740, 320, {
+    topColor: '#191038',
+    bottomColor: '#0c071e',
+    borderColor: '#ffd166',
+    borderWidth: 2.4,
+    radius: 16,
+    alpha: 0.98
+  });
+  container.add(panel);
+
+  const title = makeSharpText(scene, cx, cy - 126, 'CHOISIS TON PERSONNAGE', {
+    isTitle: true,
+    fontSize: '21px',
+    color: '#ffd166'
+  }).setOrigin(0.5);
+
+  const subtitle = makeSharpText(scene, cx, cy - 96, 'Qui mène la traversée du couloir sans fin ?', {
+    fontSize: '13.5px',
+    fontStyle: 'bold',
+    color: '#e0aaff'
+  }).setOrigin(0.5);
+
+  container.add([title, subtitle]);
+
+  const chars = [
+    { id: 'timio', name: 'Timio', portraitFrame: 0 },
+    { id: 'celes', name: 'Célès', portraitFrame: 1 },
+    { id: 'galathea', name: 'Galathéa', portraitFrame: 2 }
+  ];
+
+  const cardW = 204;
+  const cardH = 186;
+  const gap = 24;
+  const totalW = chars.length * cardW + (chars.length - 1) * gap;
+  const startX = cx - totalW / 2 + cardW / 2;
+  const cardY = cy + 14;
+
+  const navItems = [];
+  let picked = false;
+
+  const finishPick = (heroId) => {
+    if (picked) return;
+    picked = true;
+    if (typeof sfx !== 'undefined' && sfx.blip) sfx.blip();
+    if (st.charSelectNav) {
+      st.charSelectNav.destroy();
+      st.charSelectNav = null;
+    }
+    container.destroy();
+    st.characterSelectOpen = false;
+    applyLevel5Hero(scene, heroId);
+    if (typeof onSelected === 'function') onSelected(heroId);
+  };
+
+  chars.forEach((ch, idx) => {
+    const x = startX + idx * (cardW + gap);
+
+    const cardBg = makeHDPanel(scene, x, cardY, cardW, cardH, {
+      topColor: '#231747',
+      bottomColor: '#110a26',
+      borderColor: '#9d4edd',
+      borderWidth: 2,
+      radius: 13,
+      alpha: 0.98
+    }).setInteractive({ useHandCursor: true });
+    cardBg.hdRadius = 13;
+
+    const pBox = makeHDPanel(scene, x, cardY - 30, 78, 78, {
+      topColor: '#160f2e',
+      bottomColor: '#090614',
+      borderColor: '#72efdd',
+      borderWidth: 1.8,
+      radius: 11,
+      gloss: false
+    });
+
+    container.add([cardBg, pBox]);
+
+    if (scene.textures.exists('portraits')) {
+      const pSpr = fitSpriteHeight(
+        scene.add.sprite(x, cardY - 30, 'portraits', ch.portraitFrame),
+        66
+      );
+      container.add(pSpr);
+    }
+
+    const nameTxt = makeSharpText(scene, x, cardY + 34, ch.name.toUpperCase(), {
+      isTitle: true,
+      fontSize: '15.5px',
+      color: '#ffffff'
+    }).setOrigin(0.5);
+
+    const hintTxt = makeSharpText(scene, x, cardY + 66, '▶ CHOISIR', {
+      fontSize: '12px',
+      fontStyle: 'bold',
+      color: '#72efdd'
+    }).setOrigin(0.5);
+
+    container.add([nameTxt, hintTxt]);
+
+    cardBg.on('pointerup', () => finishPick(ch.id));
+    navItems.push({ rect: cardBg, text: nameTxt, onActivate: () => finishPick(ch.id) });
+  });
+
+  if (typeof GamepadMenuNavigator !== 'undefined') {
+    st.charSelectNav = new GamepadMenuNavigator(scene, navItems, {
+      axis: 'horizontal',
+      initialIndex: 0
+    });
+    st.charSelectNav.resetInputLatch();
+  }
+}
 
 // =========================================================
 // LOGIQUE DU COULOIR SANS FIN & DU LABORATOIRE DE MORLA

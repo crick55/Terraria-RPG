@@ -193,7 +193,7 @@ const HeroCombat = (() => {
     st.activeChainAnimUntil = 0;
     st.combatOptions = {
       defaultTargetHeight: options.defaultTargetHeight || 114,
-      timioTargetHeight: options.timioTargetHeight || 120,
+      timioTargetHeight: options.timioTargetHeight || 114,
       keepOriginBottom: !!options.keepOriginBottom
     };
 
@@ -203,6 +203,21 @@ const HeroCombat = (() => {
     return st;
   }
 
+  function getBodyMetrics(player) {
+    const fallbackBottom = player.y;
+    const fallbackH = Math.max(40, player.displayHeight || player.height || 114);
+    const bodyW = player.body && player.body.width > 0 ? player.body.width : 36;
+    const bodyH = player.body && player.body.height > 0 ? player.body.height : fallbackH * 0.85;
+    const bodyBottom = player.body && typeof player.body.bottom === 'number' && player.body.bottom > 0
+      ? player.body.bottom
+      : fallbackBottom;
+    const bodyTop = bodyBottom - bodyH;
+    // Hauteur main / buste (~42% en partant du haut de la hitbox)
+    const weaponY = Math.round(bodyTop + bodyH * 0.42);
+
+    return { bodyW, bodyH, bodyBottom, bodyTop, weaponY };
+  }
+
   function applyHero(scene, choiceOrKey) {
     if (!scene || !scene.player) return null;
     const st = scene.levelState || (scene.levelState = {});
@@ -210,6 +225,10 @@ const HeroCombat = (() => {
     const choice = typeof choiceOrKey === 'string'
       ? (HERO_CHOICES.find((c) => c.key === choiceOrKey) || HERO_CHOICES[0])
       : (choiceOrKey || HERO_CHOICES[0]);
+
+    const prevBottom = scene.player.body && scene.player.body.bottom > 0
+      ? scene.player.body.bottom
+      : scene.player.y;
 
     st.selectedHero = choice.key;
     st.heroChosen = true;
@@ -221,9 +240,12 @@ const HeroCombat = (() => {
     }
 
     const targetHeight = choice.key === 'timio'
-      ? (opts.timioTargetHeight || 120)
+      ? (opts.timioTargetHeight || 114)
       : (opts.defaultTargetHeight || 114);
-    fitSpriteHeight(scene.player, targetHeight);
+
+    if (typeof fitSpriteHeight === 'function') {
+      fitSpriteHeight(scene.player, targetHeight);
+    }
 
     if (opts.keepOriginBottom) {
       scene.player.setOrigin(0.5, 1);
@@ -232,15 +254,21 @@ const HeroCombat = (() => {
     const texKey = typeof scene.resolveSpriteKey === 'function'
       ? scene.resolveSpriteKey(choice.key)
       : choice.key;
-    const footRatio = getSpriteFootRatio(scene, texKey, 0);
-    const pw = Math.max(24, scene.player.width);
-    const ph = Math.max(32, scene.player.height);
+    const footRatio = typeof getSpriteFootRatio === 'function'
+      ? getSpriteFootRatio(scene, texKey, 0)
+      : 0.92;
+    const pw = Math.max(24, scene.player.width || 48);
+    const ph = Math.max(32, scene.player.height || 64);
     const offsetY = ph * 0.08;
     const boxH = Math.max(20, ph * footRatio - offsetY);
 
     if (scene.player.body) {
       scene.player.body.setSize(pw * 0.34, boxH);
       scene.player.body.setOffset(pw * 0.33, offsetY);
+    }
+
+    if (opts.keepOriginBottom && Number.isFinite(prevBottom)) {
+      scene.player.y = prevBottom;
     }
 
     if (scene.heroNameText && typeof scene.heroNameText.setText === 'function') {
@@ -416,7 +444,7 @@ const HeroCombat = (() => {
     let prevRight = false;
     let prevConfirm = true;
 
-    const pollTimer = scene.time.addEvent({
+    const pollTimer = scene.time.add({
       delay: 30,
       loop: true,
       callback: () => {
@@ -546,11 +574,13 @@ const HeroCombat = (() => {
       }
     };
 
+    const { bodyW, bodyH, bodyBottom, weaponY } = getBodyMetrics(scene.player);
+
     // 1. Arbalète de Galathéa
     if (st.selectedHero === 'galathea') {
       sfx.throwShoe();
       const boltTex = scene.textures.exists('crossbow_bolt') ? 'crossbow_bolt' : 'shoe';
-      const bolt = st.projectiles.create(scene.player.x + dir * 26, scene.player.y - 26, boltTex);
+      const bolt = st.projectiles.create(scene.player.x + dir * 24, weaponY, boltTex);
       bolt.setScale(1.15);
       bolt.setVelocityX(dir * 560);
       bolt.setFlipX(dir < 0);
@@ -573,30 +603,29 @@ const HeroCombat = (() => {
 
       const reach = 126;
       const closeThreshold = 62;
-      const bodyW = scene.player.body ? scene.player.body.width : 36;
-      const bodyBottom = scene.player.body ? scene.player.body.bottom : scene.player.y;
+      const chainHandY = Math.round(bodyBottom - bodyH * 0.56);
       const handX = scene.player.x + dir * (bodyW * 0.45);
-      const handY = bodyBottom - 48;
 
       st.activeChainAnimUntil = now + 175;
       st.chainDir = dir;
       st.chainReach = reach;
+      st.chainHandY = chainHandY;
 
       st.chainGraphics = scene.add.graphics().setDepth(18);
       const tipTex = scene.textures.exists('chain_tip_ruby') ? 'chain_tip_ruby' : 'chain_tip';
-      st.chainTipSprite = scene.add.image(handX + dir * reach, handY, tipTex)
+      st.chainTipSprite = scene.add.image(handX + dir * reach, chainHandY, tipTex)
         .setScale(1.05)
         .setFlipX(dir < 0)
         .setDepth(19);
 
-      drawFineChain(st.chainGraphics, handX, handY, handX + dir * reach, handY, 3);
+      drawFineChain(st.chainGraphics, handX, chainHandY, handX + dir * reach, chainHandY, 3);
 
       const hitCenterX = handX + dir * (reach * 0.56);
       if (targetsGroup && typeof targetsGroup.getChildren === 'function') {
         targetsGroup.getChildren().forEach((target) => {
           if (!target.active) return;
           const distToTarget = Math.abs(target.x - scene.player.x);
-          if (Math.abs(target.x - hitCenterX) <= reach * 0.68 && Math.abs(target.y - scene.player.y) <= 56) {
+          if (Math.abs(target.x - hitCenterX) <= reach * 0.68 && Math.abs(target.y - chainHandY) <= 68) {
             const dmg = distToTarget <= closeThreshold ? 3 : 2;
             applyHit(target, dmg);
           }
@@ -607,9 +636,9 @@ const HeroCombat = (() => {
 
     // 3. Dague de Célès
     sfx.throwShoe();
-    const startX = scene.player.x + dir * 24;
+    const startX = scene.player.x + dir * 22;
     const daggerTex = scene.textures.exists('celes_dagger') ? 'celes_dagger' : 'sparkle';
-    const dagger = st.projectiles.create(startX, scene.player.y - 26, daggerTex);
+    const dagger = st.projectiles.create(startX, weaponY, daggerTex);
     dagger.setScale(1.15);
     dagger.setFlipX(dir < 0);
     dagger.setVelocityX(dir * 490);
@@ -638,10 +667,9 @@ const HeroCombat = (() => {
       if (st.activeChainAnimUntil && time < st.activeChainAnimUntil) {
         const dir = st.chainDir || (scene.player.flipX ? -1 : 1);
         const reach = st.chainReach || 126;
-        const bodyW = scene.player.body ? scene.player.body.width : 36;
-        const bodyBottom = scene.player.body ? scene.player.body.bottom : scene.player.y;
+        const { bodyW, bodyH, bodyBottom } = getBodyMetrics(scene.player);
         const handX = scene.player.x + dir * (bodyW * 0.45);
-        const handY = bodyBottom - 36;
+        const handY = st.chainHandY || Math.round(bodyBottom - bodyH * 0.56);
 
         const totalDuration = 175;
         const remaining = Math.max(0, st.activeChainAnimUntil - time);

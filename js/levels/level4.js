@@ -5,6 +5,7 @@ registerLevel({
   id: 'level4',
   order: 4,
   customMovement: true,
+  showActionOnStart: true,
   useDefinitiveHeroes: true,
   heroTargetHeight: 96,
   menuLabel: 'Niveau 4 : Envol vers la Tour Nuage',
@@ -211,7 +212,6 @@ registerLevel({
             ? 2.15
             : 1.0;
 
-    // Caméra maintenue à 1.0 pour éviter tout rétrécissement d'image ou bordures noires
     if (scene.cameras && scene.cameras.main && scene.cameras.main.zoom !== 1) {
       scene.cameras.main.setZoom(1);
     }
@@ -374,7 +374,6 @@ function updateBoostAuraEffect(scene, time, isBoosted) {
   g.setVisible(true);
   g.clear();
 
-  // Sillage aérodynamique autour du griffon pendant le boost
   g.lineStyle(2.5, 0x72efdd, 0.35 + pulse * 0.30);
   g.strokeEllipse(st.riderX, st.riderY, 108 + pulse * 14, 72 + pulse * 10);
 
@@ -672,7 +671,6 @@ function buildLevel4FallbackTextures(scene) {
     ctx.fillRect(20, 13, 4, 4);
   });
 
-  // Dard d'énergie ailé (secours si attaque_griffon_sheet absent)
   makeCanvasTex('sky_player_bolt', 26, 40, (ctx) => {
     ctx.fillStyle = 'rgba(114, 239, 221, 0.35)';
     ctx.beginPath();
@@ -851,7 +849,7 @@ function updateFlightProgressHUD(scene) {
 }
 
 // =========================================================
-// SÉLECTION DU DUO
+// SÉLECTION DU DUO (AVEC SUPPORT JOYSTICK & TACTILE MOBILE)
 // =========================================================
 function openFlightDuoSelectionModal(scene) {
   const cx = GAME_WIDTH / 2;
@@ -880,7 +878,7 @@ function openFlightDuoSelectionModal(scene) {
     scene,
     cx,
     cy + 116,
-    '◀ ▶ / Stick : Choisir   •   × / Entrée / Clic : Décoller',
+    '◀ ▶ / Stick : Choisir   •   × / Entrée / Touche : Décoller',
     { fontSize: '12px', fontStyle: 'bold', color: '#ffd166' }
   ).setOrigin(0.5);
 
@@ -1060,11 +1058,12 @@ function openFlightDuoSelectionModal(scene) {
   let prevRight = false;
   let prevConfirm = false;
 
-  const pollGamepad = () => {
+  const pollInputs = () => {
     if (closed || !scene.sys || !scene.sys.isActive()) {
       cleanupModalListeners();
       return;
     }
+
     const pads = navigator.getGamepads ? navigator.getGamepads() : [];
     let pad = null;
     for (let i = 0; i < pads.length; i++) {
@@ -1073,17 +1072,20 @@ function openFlightDuoSelectionModal(scene) {
         break;
       }
     }
-    if (!pad) return;
 
-    const axisX = pad.axes && pad.axes.length > 0 ? pad.axes[0] : 0;
-    const dpadLeft = !!(pad.buttons[14] && pad.buttons[14].pressed);
-    const dpadRight = !!(pad.buttons[15] && pad.buttons[15].pressed);
-    const leftNow = dpadLeft || axisX < -0.55;
-    const rightNow = dpadRight || axisX > 0.55;
+    const axisX = pad && pad.axes && pad.axes.length > 0 ? pad.axes[0] : 0;
+    const dpadLeft = !!(pad && pad.buttons[14] && pad.buttons[14].pressed);
+    const dpadRight = !!(pad && pad.buttons[15] && pad.buttons[15].pressed);
+
+    const hasTouchControls = typeof controls !== 'undefined';
+    const leftNow = (hasTouchControls && controls.left) || dpadLeft || axisX < -0.55;
+    const rightNow = (hasTouchControls && controls.right) || dpadRight || axisX > 0.55;
     const confirmNow = !!(
-      (pad.buttons[0] && pad.buttons[0].pressed) ||
-      (pad.buttons[2] && pad.buttons[2].pressed) ||
-      (pad.buttons[9] && pad.buttons[9].pressed)
+      (hasTouchControls && (controls.jumpJustPressed || controls.actionJustPressed)) ||
+      (pad &&
+        ((pad.buttons[0] && pad.buttons[0].pressed) ||
+          (pad.buttons[2] && pad.buttons[2].pressed) ||
+          (pad.buttons[9] && pad.buttons[9].pressed)))
     );
 
     if (leftNow && !prevLeft) {
@@ -1107,10 +1109,10 @@ function openFlightDuoSelectionModal(scene) {
     pollEvent = scene.time.addEvent({
       delay: 30,
       loop: true,
-      callback: pollGamepad
+      callback: pollInputs
     });
   } else {
-    pollIntervalId = setInterval(pollGamepad, 30);
+    pollIntervalId = setInterval(pollInputs, 30);
   }
 }
 
@@ -1154,7 +1156,7 @@ function startAerialFlightWithDuo(scene, choice) {
 }
 
 // =========================================================
-// PILOTAGE EN VUE ARRIÈRE & ATTAQUES AÉRIENNES (DEPUIS LA TÊTE)
+// PILOTAGE EN VUE ARRIÈRE & ATTAQUES AÉRIENNES (CLAVIER + MANETTE + JOYSTICK MOBILE)
 // =========================================================
 function updateRiderControls(scene, now, dt, isBoosted) {
   const st = scene.levelState;
@@ -1164,6 +1166,16 @@ function updateRiderControls(scene, now, dt, isBoosted) {
   let moveY = 0;
   let fireTriggered = false;
 
+  // Lecture du joystick tactile et des boutons mobiles (controls global de engine.js)
+  if (typeof controls !== 'undefined') {
+    if (controls.left) moveX -= 1;
+    if (controls.right) moveX += 1;
+    if (controls.up) moveY -= 1;
+    if (controls.down) moveY += 1;
+    if (controls.jumpJustPressed) fireTriggered = true;
+  }
+
+  // Lecture des flèches du clavier
   if (scene.cursors) {
     if (scene.cursors.left.isDown) moveX -= 1;
     if (scene.cursors.right.isDown) moveX += 1;
@@ -1177,6 +1189,7 @@ function updateRiderControls(scene, now, dt, isBoosted) {
     if (scene.keys.down.isDown) moveY += 1;
   }
 
+  // Lecture de la manette
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
   let firePadNow = false;
   for (let i = 0; i < pads.length; i++) {
@@ -1247,7 +1260,6 @@ function fireAerialAttack(scene) {
 
   sfx.throwShoe();
 
-  // Départ depuis la tête / le bec du griffon (en tenant compte de l'inclinaison)
   const mountHalfH = st.mountSprite && st.mountSprite.displayHeight
     ? st.mountSprite.displayHeight * 0.44
     : 52;
@@ -1456,7 +1468,6 @@ function updateObstaclesPerspective(scene, time, dt, speedFactor) {
     ob.wobble += dt * 5;
     const p = projectToScreen(scene, ob.normX + Math.sin(ob.wobble) * 0.04, ob.normY, ob.z);
     ob.sprite.setPosition(p.x, p.y);
-    // Nuages menaçants redimensionnés (plus fins et lisibles)
     ob.sprite.setScale(ob.hasStormCloud ? p.scale * 0.062 : p.scale * 0.85);
 
     const canTakeHit = now - (st.lastHurtAt || -99999) > 1500;
@@ -1644,8 +1655,6 @@ function spawnHarpieAttack(scene) {
   const patternIndex = (st.harpieAttackCount || 0) % 4;
   st.harpieAttackCount = (st.harpieAttackCount || 0) + 1;
 
-  // Calcule l'altitude et la position normalisée du joueur au moment du tir
-  // pour que les attaques plongent réellement vers le couloir du griffon (esquivables)
   const targetNormX = Phaser.Math.Clamp((st.riderX - scene.worldWidth / 2) / (scene.worldWidth * 0.44), -0.82, 0.82);
   const targetNormY = Phaser.Math.Clamp((st.riderY - 178) / 235 - 0.45, -0.35, 0.52);
 
@@ -1719,7 +1728,6 @@ function updateHarpieProjectiles(scene, time, dt) {
 
     shot.z += dt * 0.56;
 
-    // Interpolation linéaire de l'altitude et de la trajectoire vers la cible capturée au tir
     const progress = Phaser.Math.Clamp((shot.z - (shot.startZ || 0.43)) / (0.98 - (shot.startZ || 0.43)), 0, 1.15);
     const baseX = Phaser.Math.Linear(shot.startNormX, shot.targetNormX, progress);
     shot.normX = Phaser.Math.Clamp(baseX + (shot.fanOffset || 0) * progress, -0.92, 0.92);

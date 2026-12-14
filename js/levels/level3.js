@@ -1,7 +1,6 @@
 // =========================================================
 // NIVEAU 3 : ARÈNE D'ENTRAÎNEMENT & CHOIX DU HÉROS
 // =========================================================
-
 registerLevel({
   id: 'level3',
   order: 3,
@@ -277,6 +276,8 @@ registerLevel({
   },
 
   onUpdate(scene, time, delta, isDialogue) {
+    syncLevel3TrainingMusicState();
+
     if (isDialogue || !scene.levelState.heroChosen) return;
 
     const st = scene.levelState;
@@ -460,161 +461,69 @@ registerLevel({
 });
 
 // =========================================================
-// MUSIQUE ORCHESTRALE D'ENTRAÎNEMENT (UTILISE LE MOTEUR DE ENGINE.JS)
+// MUSIQUE MP3 DU NIVEAU 3 (images/jeu/level3/entrainementlvl3.mp3)
 // =========================================================
-const level3BgmState = {
-  timerId: null,
-  step: 0,
-  playing: false
-};
+let level3Audio = null;
+let level3AudioActive = false;
 
 function stopLevel3TrainingMusic() {
-  level3BgmState.playing = false;
-  if (level3BgmState.timerId) {
-    clearInterval(level3BgmState.timerId);
-    level3BgmState.timerId = null;
+  level3AudioActive = false;
+  if (level3Audio) {
+    try {
+      level3Audio.pause();
+      level3Audio.currentTime = 0;
+    } catch (e) {}
   }
-  level3BgmState.step = 0;
+}
+
+function syncLevel3TrainingMusicState() {
+  if (!level3Audio || !level3AudioActive) return;
+
+  const isMuted = typeof sfx !== 'undefined' && !!sfx.bgmMuted;
+  const isPaused = typeof sfx !== 'undefined' && !!sfx.bgmPaused;
+
+  level3Audio.muted = isMuted;
+  level3Audio.volume = isMuted ? 0 : 0.45;
+
+  if (isPaused && !level3Audio.paused) {
+    level3Audio.pause();
+  } else if (!isPaused && level3Audio.paused) {
+    level3Audio.play().catch(() => {});
+  }
 }
 
 function startLevel3TrainingMusic() {
-  if (level3BgmState.playing && level3BgmState.timerId) return;
-  stopLevel3TrainingMusic();
-
-  if (typeof sfx === 'undefined') return;
-  sfx.init();
-  if (sfx.bgmTimer) {
-    clearInterval(sfx.bgmTimer);
-    sfx.bgmTimer = null;
+  if (typeof sfx !== 'undefined') {
+    if (sfx.bgmTimer) {
+      clearInterval(sfx.bgmTimer);
+      sfx.bgmTimer = null;
+    }
+    sfx.currentTrack = 'level3';
+    sfx.bgmPaused = false;
   }
-  sfx.currentTrack = 'level3';
-  sfx.bgmPaused = false;
 
-  const N = {
-    A1: 55.00, C2: 65.41, D2: 73.42, E2: 82.41, F2: 87.31, G2: 98.00, A2: 110.00, Bb2: 116.54, B2: 123.47,
-    C3: 130.81, D3: 146.83, E3: 164.81, F3: 174.61, G3: 196.00, A3: 220.00, Bb3: 233.08, B3: 246.94,
-    C4: 261.63, D4: 293.66, E4: 329.63, F4: 349.23, G4: 392.00, A4: 440.00, Bb4: 466.16, B4: 493.88,
-    C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46, G5: 783.99, A5: 880.00
-  };
+  if (!level3Audio) {
+    level3Audio = new Audio('images/jeu/level3/entrainementlvl3.mp3');
+    level3Audio.loop = true;
+    level3Audio.preload = 'auto';
+  }
 
-  // Partition orchestrale complète sur 64 temps (2 phrases de 32 temps)
-  // Ré mineur héroïque -> modulation lumineuse en Fa majeur / Sol mineur -> retour épique
-  const track = {
-    stepMs: 142, // Rythme soutenu et entraînant, tout en gardant l'ampleur orchestrale
-    padVol: 0.028,
-    harpVol: 0.036,
-    leadVol: 0.048,
-    bassVol: 0.060,
+  level3AudioActive = true;
+  syncLevel3TrainingMusicState();
 
-    // Nappes de cordes polyphoniques (1 accord toutes les 2 mesures)
-    chords: {
-      0:  [N.D3, N.F3, N.A3, N.D4],
-      8:  [N.Bb2, N.F3, N.Bb3, N.D4],
-      16: [N.C3, N.G3, N.C4, N.E4],
-      24: [N.A2, N.E3, N.A3, N.C4],
-      32: [N.F2, N.C3, N.F3, N.A3],
-      40: [N.G2, N.D3, N.G3, N.Bb3],
-      48: [N.Bb2, N.F3, N.A3, N.D4],
-      56: [N.A2, N.E3, N.G3, N.C4]
-    },
-
-    // Arpèges de harpe / célesta riches et fluides
-    harp: [
-      N.D4, N.A4, N.F4, N.A4, N.D5, N.A4, N.F4, N.D4,
-      N.Bb3, N.F4, N.D4, N.F4, N.Bb4, N.F4, N.D4, N.Bb3,
-      N.C4, N.G4, N.E4, N.G4, N.C5, N.G4, N.E4, N.C4,
-      N.A3, N.E4, N.C4, N.E4, N.A4, N.C5, N.A4, N.E4,
-      N.F3, N.C4, N.A4, N.C5, N.F5, N.C5, N.A4, N.F4,
-      N.G3, N.D4, N.Bb4, N.D5, N.G5, N.D5, N.Bb4, N.G4,
-      N.Bb3, N.F4, N.A4, N.D5, N.F5, N.D5, N.A4, N.F4,
-      N.A3, N.E4, N.G4, N.C5, N.E5, N.C5, N.A4, 0
-    ],
-
-    // Mélodie principale expressive (alternance cor héroïque / flûte brillante)
-    lead: [
-      N.D5, 0, N.E5, N.F5, N.A5, 0, N.G5, N.F5,
-      N.D5, 0, 0, 0, N.F5, 0, N.E5, N.D5,
-      N.E5, 0, N.G5, 0, N.C5, 0, N.D5, N.E5,
-      N.C5, 0, 0, 0, N.A4, 0, N.C5, 0,
-      N.A4, 0, N.C5, N.F5, N.E5, 0, N.D5, N.C5,
-      N.D5, 0, N.G5, 0, N.F5, 0, N.E5, N.D5,
-      N.F5, 0, N.E5, N.D5, N.C5, 0, N.D5, N.E5,
-      N.E5, 0, 0, 0, N.D5, 0, 0, 0
-    ],
-
-    // Contrebasse orchestrale rythmée (pulsation dynamique)
-    bass: [
-      N.D2, 0, N.A2, 0, N.D2, 0, N.F2, N.A2,
-      N.Bb2, 0, N.F2, 0, N.Bb2, 0, N.D2, N.F2,
-      N.C2, 0, N.G2, 0, N.C2, 0, N.E2, N.G2,
-      N.A1, 0, N.E2, 0, N.A1, 0, N.C2, N.E2,
-      N.F2, 0, N.C3, 0, N.F2, 0, N.A2, N.C3,
-      N.G2, 0, N.D3, 0, N.G2, 0, N.Bb2, N.D3,
-      N.Bb2, 0, N.F2, 0, N.Bb2, 0, N.D2, N.F2,
-      N.A1, 0, N.E2, 0, N.A1, 0, 0, 0
-    ],
-
-    // Timbales d'entraînement pour marquer le rythme sans agresser
-    timpani: {
-      0: 73, 4: 110, 8: 58, 12: 87,
-      16: 65, 20: 98, 24: 55, 28: 82,
-      32: 87, 36: 110, 40: 98, 44: 73,
-      48: 58, 52: 87, 56: 82, 60: 82, 62: 110
-    }
-  };
-
-  level3BgmState.playing = true;
-  level3BgmState.step = 0;
-
-  const tick = () => {
-    if (!level3BgmState.playing) return;
-    if (sfx.ctx && sfx.ctx.state === 'suspended' && !sfx.bgmPaused) {
-      sfx.ctx.resume().catch(() => {});
-    }
-    if (!sfx.bgmPaused && !sfx.bgmMuted) {
-      const len = track.lead.length;
-      const idx = level3BgmState.step % len;
-      const stepSec = track.stepMs / 1000;
-
-      // 1. Nappe de cordes chaleureuse
-      if (track.chords[idx]) {
-        sfx.playStringPad(track.chords[idx], stepSec * 8.2, track.padVol);
-      }
-
-      // 2. Harpe cristalline
-      const harpNote = track.harp[idx];
-      if (harpNote) {
-        sfx.playHarpPluck(harpNote, stepSec * 3.4, track.harpVol);
-      }
-
-      // 3. Mélodie soliste avec vibrato (cor héroïque sur la 1ère moitié, flûte lumineuse sur la 2ème)
-      const leadNote = track.lead[idx];
-      if (leadNote) {
-        let holdSteps = 1;
-        while (idx + holdSteps < len && track.lead[idx + holdSteps] === 0 && holdSteps < 4) {
-          holdSteps++;
+  if (level3Audio.paused && !(typeof sfx !== 'undefined' && sfx.bgmPaused)) {
+    level3Audio.play().catch(() => {
+      const resumeOnGesture = () => {
+        if (level3AudioActive && level3Audio.paused) {
+          level3Audio.play().catch(() => {});
         }
-        const timbre = idx < 32 ? 'brass' : 'flute';
-        sfx.playSoloLead(leadNote, stepSec * holdSteps * 1.05, track.leadVol, timbre);
-      }
-
-      // 4. Contrebasse orchestrale
-      const bassNote = track.bass[idx];
-      if (bassNote) {
-        sfx.playOrchestralBass(bassNote, stepSec * 2.6, track.bassVol);
-      }
-
-      // 5. Timbales
-      if (track.timpani[idx]) {
-        sfx.playTimpani(track.timpani[idx], 0.044);
-      }
-
-      level3BgmState.step++;
-    }
-  };
-
-  tick();
-  level3BgmState.timerId = setInterval(tick, track.stepMs);
+        window.removeEventListener('pointerdown', resumeOnGesture);
+        window.removeEventListener('keydown', resumeOnGesture);
+      };
+      window.addEventListener('pointerdown', resumeOnGesture, { once: true });
+      window.addEventListener('keydown', resumeOnGesture, { once: true });
+    });
+  }
 }
 
 // Intercepte l'appel moteur sfx.startBGM('level3') dès le chargement du script

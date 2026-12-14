@@ -35,6 +35,7 @@ registerLevel({
     replayLabel: '↺ REJOUER NIVEAU 1'
   },
 
+  
   buildLevel(scene) {
     // Supprime uniquement la collision avec le plafond du monde pour ne jamais couper les grands sauts
     if (scene.physics && scene.physics.world && scene.physics.world.checkCollision) {

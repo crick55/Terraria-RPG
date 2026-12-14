@@ -249,14 +249,12 @@ registerLevel({
     scene.events.once('destroy', () => stopLevel5Music());
   },
 
-  onAfterPlayerCreate(scene) {
+ onAfterPlayerCreate(scene) {
     if (!scene || !scene.player) return;
     const lvlCfg = scene.levelConfig || {};
     const spawnCfg = lvlCfg.spawn || scene.spawn || { x: 110, y: 402 };
     const floorY = scene.floorY || lvlCfg.floorY || 402;
-    const chosenHero = scene.selectedHeroId || lvlCfg.initialHero || 'timio';
-
-    HeroCombat.applyHero(scene, chosenHero);
+    scene.player.setOrigin(0.5, 1);
     scene.player.setPosition(spawnCfg.x || 110, floorY);
   },
 

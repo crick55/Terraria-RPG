@@ -576,7 +576,7 @@ const HeroCombat = (() => {
       const bodyW = scene.player.body ? scene.player.body.width : 36;
       const bodyBottom = scene.player.body ? scene.player.body.bottom : scene.player.y;
       const handX = scene.player.x + dir * (bodyW * 0.45);
-      const handY = bodyBottom - 36;
+      const handY = bodyBottom - 48;
 
       st.activeChainAnimUntil = now + 175;
       st.chainDir = dir;

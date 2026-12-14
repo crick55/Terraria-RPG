@@ -1,4 +1,20 @@
 // =========================================================
+// PRÉCHARGEMENT DES ASSETS DU NIVEAU 5 (APPELÉ PAR BOOTSCENE)
+// =========================================================
+function loadLevel5Assets(scene) {
+  if (!scene || !scene.load) return;
+  if (!scene.textures.exists('cine_terrasse_vent')) {
+    scene.load.image('cine_terrasse_vent', './images/jeu/level5/terrasse_vent.jpeg');
+  }
+  if (!scene.textures.exists('cine_salle_potions')) {
+    scene.load.image('cine_salle_potions', './images/jeu/level5/salle_potions.jpeg');
+  }
+  if (!scene.textures.exists('couloir_bg')) {
+    scene.load.image('couloir_bg', './images/jeu/level5/couloir_bg.jpeg');
+  }
+}
+
+// =========================================================
 // NIVEAU 5 : LA TOUR NUAGE — LE COULOIR SANS FIN
 // =========================================================
 registerLevel({
@@ -21,10 +37,22 @@ registerLevel({
   cameraZoom: 1,
   spawn: { x: 110, y: 336 },
 
+  // Page explicative (affichée APRÈS les discussions, PUIS suivie du choix du perso)
   intro: {
     header: 'NIVEAU 5 : LA TOUR NUAGE',
     text: "Déposés sur la Terrasse des Quatre Vents, Timio, Célès et Galathéa ont été piégés par une fausse gardienne.\nEn fuyant, ils s'engouffrent dans un couloir sans fin tapissé de portraits aux regards perçants.\nAvance uniquement lorsque les tableaux ferment les yeux, ou cache-toi derrière les colonnes d'ombre !",
-    enterLabel: '▶ ENTRER DANS LE COULOIR'
+    enterLabel: '▶ CHOISIR LE PERSONNAGE'
+  },
+
+  // Écran de choix du personnage (juste après les discussions et la page explicative)
+  characterSelect: {
+    title: 'CHOISIS TON PERSONNAGE',
+    subtitle: 'Qui mène la traversée du couloir ?',
+    characters: [
+      { id: 'timio', name: 'Timio', portraitFrame: 0 },
+      { id: 'celes', name: 'Célès', portraitFrame: 1 },
+      { id: 'galathea', name: 'Galathéa', portraitFrame: 2 }
+    ]
   },
 
   cutscenes: [
@@ -120,8 +148,23 @@ registerLevel({
   ],
 
   buildLevel(scene) {
-    // Fond du couloir sans fin (image dédiée ou dégradé gothique)
-    if (scene.textures.exists('couloir_bg')) {
+    // 0. Applique le héros choisi sur l'écran de sélection
+    const chosenHero = scene.selectedHeroId || scene.levelConfig.initialHero || 'timio';
+    const heroMetaMap = {
+      timio: { title: 'TIMIO', portrait: 0 },
+      celes: { title: 'CÉLÈS', portrait: 1 },
+      galathea: { title: 'GALATHÉA', portrait: 2 }
+    };
+    const chosenMeta = heroMetaMap[chosenHero] || heroMetaMap.timio;
+    scene.activeHeroKey = chosenHero;
+    if (scene.heroNameText) scene.heroNameText.setText(chosenMeta.title);
+    if (scene.heroPortrait && scene.textures.exists('portraits')) {
+      scene.heroPortrait.setTexture('portraits', chosenMeta.portrait);
+      fitSpriteHeight(scene.heroPortrait, HUD_PORTRAIT_TARGET_H);
+    }
+
+    // Fond du couloir sans fin
+    if (scene.textures.exists('couloir_bg') && scene.textures.get('couloir_bg').key !== '__MISSING') {
       const bg = scene.add.image(scene.worldWidth / 2, scene.worldHeight / 2, 'couloir_bg').setDepth(-10);
       if (bg.width > 0 && bg.height > 0) {
         bg.setScale(Math.max(scene.worldWidth / bg.width, scene.worldHeight / bg.height));
@@ -139,32 +182,31 @@ registerLevel({
     st.eyesState = 'closed'; // 'closed' | 'warning' | 'open'
     st.cycleTimer = 0;
     st.spottedCooldown = 0;
+    st.isKnockingBack = false;
     st.labReached = false;
-    st.codexCollected = false;
 
-    // 1. Sol du couloir en dalles de pierre sombre et dorée
+    // 1. Sol du couloir
     for (let x = 0; x < scene.worldWidth + 32; x += 32) {
       scene.platforms.create(x + 16, scene.floorY + 16, 'l5_floor_top');
       scene.platforms.create(x + 16, scene.floorY + 48, 'l5_floor_deep');
       scene.platforms.create(x + 16, scene.floorY + 80, 'l5_floor_deep');
     }
 
-    // 2. Décor d'arches gothiques en arrière-plan
+    // 2. Arches gothiques en arrière-plan
     for (let ax = 140; ax < st.corridorLength; ax += 280) {
       scene.add.image(ax, scene.floorY - 140, 'l5_arch').setDepth(-6).setAlpha(0.55);
     }
 
-    // 3. Colonnes d'ombre (abris sûrs où le joueur est protégé même quand les portraits ouvrent les yeux)
+    // 3. Colonnes d'ombre (abris sûrs)
     st.coverPillars = [380, 740, 1120, 1480, 1840, 2140];
     st.coverPillars.forEach((px) => {
       scene.add.image(px, scene.floorY - 125, 'l5_pillar').setDepth(15);
-      // Halo discret au sol indiquant la zone d'ombre protectrice
       const zoneGfx = scene.add.graphics().setDepth(2);
       zoneGfx.fillStyle(0x72efdd, 0.14);
       zoneGfx.fillRoundedRect(px - 26, scene.floorY - 6, 52, 6, 3);
     });
 
-    // 4. Portraits hantés le long du couloir (avec yeux animés et rayons de détection)
+    // 4. Portraits hantés le long du couloir
     st.portraits = [];
     const portraitPositions = [260, 520, 640, 880, 1020, 1260, 1380, 1620, 1740, 1980, 2240];
     portraitPositions.forEach((px, idx) => {
@@ -189,7 +231,7 @@ registerLevel({
       });
     });
 
-    // 5. La Porte Noire menant au Laboratoire de la vraie Morla
+    // 5. Porte Noire du Laboratoire
     st.doorX = st.corridorLength;
     st.labDoor = scene.add.image(st.doorX, scene.floorY - 64, 'l5_lab_door').setDepth(4);
     st.doorAura = scene.add.circle(st.doorX, scene.floorY - 64, 48, 0x72efdd, 0.16).setDepth(3);
@@ -202,36 +244,29 @@ registerLevel({
       repeat: -1
     });
 
-    // 6. Compagnons Célès et Galathéa qui suivent Timio main dans la main
+    // 6. Compagnons non-joués qui suivent le héros à la même taille
+    const targetH = scene.levelConfig.heroTargetHeight || HERO_TARGET_H;
+    const allHeroes = [
+      { id: 'timio', baseKey: 'timio', offsetX: -38 },
+      { id: 'celes', baseKey: 'celes', offsetX: -74 },
+      { id: 'galathea', baseKey: 'galathea', offsetX: -110 }
+    ];
     st.companions = [];
-    if (scene.textures.exists('celes')) {
-      const celesFollow = scene.add.sprite(74, scene.floorY - 56, 'celes', 0).setDepth(9);
-      fitSpriteHeight(celesFollow, 110);
-      st.companions.push({ sprite: celesFollow, offsetX: -36 });
-    }
-    if (scene.textures.exists('galathea')) {
-      const galaFollow = scene.add.sprite(42, scene.floorY - 56, 'galathea', 0).setDepth(8);
-      fitSpriteHeight(galaFollow, 110);
-      st.companions.push({ sprite: galaFollow, offsetX: -68 });
-    }
+    allHeroes.filter(h => h.id !== chosenHero).forEach((compCfg, i) => {
+      const sprKey = scene.resolveSpriteKey(compCfg.baseKey);
+      if (scene.textures.exists(sprKey)) {
+        const compSpr = scene.add.sprite(
+          Math.max(40, scene.spawn.x - 36 * (i + 1)),
+          scene.floorY,
+          sprKey,
+          0
+        ).setOrigin(0.5, 1).setDepth(9 - i);
+        fitSpriteHeight(compSpr, targetH);
+        st.companions.push({ sprite: compSpr, offsetX: compCfg.offsetX * (i === 0 ? 1 : 0.85) });
+      }
+    });
 
-    // 7. HUD indicateur d'état des portraits (fixé en haut à droite sous les vies)
-    st.eyeHudBox = makeHDPanel(scene, GAME_WIDTH - 140, 74, 240, 38, {
-      topColor: '#1a1138',
-      bottomColor: '#0c071f',
-      borderColor: '#72efdd',
-      borderWidth: 2,
-      radius: 10,
-      alpha: 0.92
-    }).setScrollFactor(0).setDepth(95);
-
-    st.eyeHudText = makeSharpText(scene, GAME_WIDTH - 140, 74, '👁️ YEUX FERMÉS — AVANCE !', {
-      fontSize: '12px',
-      fontStyle: 'bold',
-      color: '#72efdd'
-    }).setOrigin(0.5).setScrollFactor(0).setDepth(96);
-
-    // Barre de progression dans le couloir
+    // 7. Barre de progression dans le couloir (sans badge "REGARDS BRAQUÉS")
     st.progressBg = scene.add.rectangle(GAME_WIDTH / 2, 74, 240, 10, 0x160e2e, 0.9)
       .setStrokeStyle(1.5, 0xffd166, 0.8)
       .setScrollFactor(0)
@@ -241,9 +276,14 @@ registerLevel({
       .setScrollFactor(0)
       .setDepth(96);
 
-    // Nettoyage audio à la fermeture
     scene.events.once('shutdown', () => stopLevel5Music());
     scene.events.once('destroy', () => stopLevel5Music());
+  },
+
+  onAfterPlayerCreate(scene) {
+    scene.applyHeroScaleAndHitbox(scene.activeHeroKey);
+    scene.player.setOrigin(0.5, 1);
+    scene.player.setPosition(scene.spawn.x, scene.floorY);
   },
 
   onStart(scene) {
@@ -272,13 +312,11 @@ registerLevel({
     const st = scene.levelState;
     if (!st || st.labReached) return;
 
-    // Mise à jour de la barre de progression
     const ratio = Phaser.Math.Clamp((scene.player.x - 100) / (st.doorX - 100), 0, 1);
     if (st.progressFill) {
       st.progressFill.width = Math.max(4, 236 * ratio);
     }
 
-    // Positionnement des amies qui suivent Timio en se tenant la main
     st.companions.forEach((comp) => {
       if (!comp.sprite || !comp.sprite.active) return;
       const targetX = scene.player.x + comp.offsetX;
@@ -287,12 +325,8 @@ registerLevel({
       comp.sprite.setFlipX(scene.player.flipX);
     });
 
-    if (isDialogue) return;
+    if (isDialogue || st.isKnockingBack) return;
 
-    // --- Cycle des yeux des portraits ---
-    // 0.0s -> 3.0s : Yeux fermés (on peut avancer)
-    // 3.0s -> 4.1s : Paupières qui frémissent + chuchotements (alerte !)
-    // 4.1s -> 6.4s : Yeux grands ouverts (immobile ou caché derrière une colonne !)
     const dtSec = (delta || 16) / 1000;
     st.cycleTimer = (st.cycleTimer + dtSec) % 6.4;
 
@@ -308,10 +342,8 @@ registerLevel({
       updatePortraitsVisualState(scene, nextState);
     }
 
-    // Animation des cônes de vision quand les yeux sont ouverts
     renderPortraitVisionCones(scene, time);
 
-    // --- Détection de mouvement quand les yeux sont ouverts ---
     const isMoving =
       Math.abs(scene.player.body.velocity.x) > 18 ||
       Math.abs(scene.player.body.velocity.y) > 25;
@@ -321,11 +353,10 @@ registerLevel({
     );
 
     if (st.eyesState === 'open' && isMoving && !isHiddenBehindPillar && time > st.spottedCooldown) {
-      st.spottedCooldown = time + 1200;
+      st.spottedCooldown = time + 1400;
       handleSpottedByPortraits(scene);
     }
 
-    // Arrivée à la porte du laboratoire
     if (Math.abs(scene.player.x - st.doorX) < 58 && !st.labReached) {
       triggerLabScene(scene);
     }
@@ -346,27 +377,18 @@ function updatePortraitsVisualState(scene, state) {
 
   if (state === 'closed') {
     sfx.blip();
-    if (st.eyeHudText) {
-      st.eyeHudText.setText('😌 YEUX FERMÉS — AVANCE !').setColor('#72efdd');
-    }
     st.portraits.forEach((p) => {
       p.sprite.setTexture('l5_portrait_closed');
       p.whisper.setAlpha(0);
     });
   } else if (state === 'warning') {
     sfx.playTone(320, 90, 0.1, 'triangle', 0.04);
-    if (st.eyeHudText) {
-      st.eyeHudText.setText('⚠️ CHUCHOTEMENTS — STOP !').setColor('#ffbe0b');
-    }
     st.portraits.forEach((p) => {
       p.sprite.setTexture('l5_portrait_warn');
       p.whisper.setAlpha(0.95);
     });
   } else if (state === 'open') {
     sfx.playTone(150, 140, 0.16, 'sawtooth', 0.05);
-    if (st.eyeHudText) {
-      st.eyeHudText.setText('👁️ REGARDS BRAQUÉS — FIGE-TOI !').setColor('#ff595e');
-    }
     st.portraits.forEach((p) => {
       p.sprite.setTexture('l5_portrait_open');
       p.whisper.setAlpha(0.6);
@@ -381,7 +403,6 @@ function renderPortraitVisionCones(scene, time) {
   st.portraits.forEach((p) => {
     p.cone.clear();
     if (st.eyesState !== 'open') return;
-    // Optimisation : ne dessine que les portraits visibles à l'écran
     if (p.x < camX - 180 || p.x > camX + GAME_WIDTH + 180) return;
 
     const pulse = 0.16 + Math.sin(time * 0.015 + p.x) * 0.05;
@@ -397,25 +418,40 @@ function renderPortraitVisionCones(scene, time) {
 
 function handleSpottedByPortraits(scene) {
   const st = scene.levelState;
-  sfx.hit();
+  if (!scene || scene.isGameOver || scene.isLeavingScene || st.isKnockingBack) return;
+
+  st.isKnockingBack = true;
+  sfx.hurt();
 
   if (scene.cameras && scene.cameras.main) {
     scene.cameras.main.flash(180, 255, 42, 85, false, null, 0.35);
     scene.cameras.main.shake(180, 0.009);
   }
 
-  // Le couloir s'étire et repousse le groupe en arrière de 260 px !
-  const knockbackX = Math.max(110, scene.player.x - 260);
+  // Perte de vie sécurisée (ne fige pas le jeu, déclenche Game Over si 0 cœur)
+  scene.lives = Math.max(0, scene.lives - 1);
+  scene.updateHeartsUI(scene.lives);
+  if (scene.lives <= 0) {
+    st.isKnockingBack = false;
+    scene.triggerLevelGameOver();
+    return;
+  }
+
+  const knockbackX = Math.max(110, scene.player.x - 240);
   scene.player.setVelocity(0, 0);
 
   scene.tweens.add({
     targets: scene.player,
     x: knockbackX,
-    duration: 320,
-    ease: 'Cubic.easeOut'
+    duration: 300,
+    ease: 'Cubic.easeOut',
+    onComplete: () => {
+      st.isKnockingBack = false;
+    }
   });
 
-  scene.objectiveText.setText("Repéré ! Le couloir s'étire et te repousse en arrière ! Ferme les yeux et ne bouge plus !");
+  const livesTag = ` (${scene.lives} ${scene.lives > 1 ? 'vies' : 'vie'})`;
+  scene.objectiveText.setText(`Repéré ! Le couloir te repousse en arrière !${livesTag}`);
 }
 
 function triggerLabScene(scene) {
@@ -428,22 +464,17 @@ function triggerLabScene(scene) {
     p.cone.clear();
     p.whisper.setAlpha(0);
   });
-  if (st.eyeHudBox) st.eyeHudBox.setVisible(false);
-  if (st.eyeHudText) st.eyeHudText.setVisible(false);
 
   sfx.switchOn();
 
-  // Flash blanc lumineux comme dans le RP quand Timio ouvre la porte
   if (scene.cameras && scene.cameras.main) {
     scene.cameras.main.flash(450, 255, 255, 255);
   }
 
-  // Remplace le décor par l'intérieur du Laboratoire secret de Morla
   const labBg = scene.add.graphics().setDepth(-1);
   labBg.fillStyle(0x160d2e, 0.96);
   labBg.fillRect(st.doorX - 500, 0, 900, scene.floorY);
 
-  // Le tableau vivant de la vraie Morla + plume qui bouge + Codex
   const portraitMorla = scene.add.image(st.doorX - 120, scene.floorY - 125, 'l5_morla_frame').setDepth(5);
   const codexGlow = scene.add.circle(st.doorX - 120, scene.floorY - 125, 34, 0xffbe0b, 0.35).setDepth(4);
 
@@ -458,7 +489,6 @@ function triggerLabScene(scene) {
 
   scene.objectiveText.setText("Vous êtes entrés dans le laboratoire secret de la véritable Morla !");
 
-  // Dialogue de révélation avec la vraie Morla
   const morlaDialogue = [
     {
       speaker: 'CÉLÈS',
@@ -496,7 +526,6 @@ function triggerLabScene(scene) {
   ];
 
   const finishLevel5 = () => {
-    // Animation du portrait qui pivote et apparition du Codex
     scene.tweens.add({
       targets: portraitMorla,
       scaleX: 0.15,
@@ -621,7 +650,6 @@ if (typeof sfx !== 'undefined' && !sfx.__level5Patched) {
 // TEXTURES PIXEL-ART DU NIVEAU 5 (PORTRAITS, PILIERS, CODEX)
 // =========================================================
 function buildLevel5Textures(scene) {
-  // 1. Sol du couloir
   if (!scene.textures.exists('l5_floor_top')) {
     const c = document.createElement('canvas');
     c.width = 32;
@@ -656,7 +684,6 @@ function buildLevel5Textures(scene) {
     scene.textures.addCanvas('l5_floor_deep', c);
   }
 
-  // 2. Arche gothique
   if (!scene.textures.exists('l5_arch')) {
     const c = document.createElement('canvas');
     c.width = 96;
@@ -673,7 +700,6 @@ function buildLevel5Textures(scene) {
     scene.textures.addCanvas('l5_arch', c);
   }
 
-  // 3. Colonne d'ombre (abri)
   if (!scene.textures.exists('l5_pillar')) {
     const c = document.createElement('canvas');
     c.width = 44;
@@ -689,7 +715,6 @@ function buildLevel5Textures(scene) {
     scene.textures.addCanvas('l5_pillar', c);
   }
 
-  // 4. Les 3 états des portraits hantés (yeux fermés, alerte, yeux ouverts)
   ['closed', 'warn', 'open'].forEach((mode) => {
     const key = `l5_portrait_${mode}`;
     if (scene.textures.exists(key)) return;
@@ -699,22 +724,18 @@ function buildLevel5Textures(scene) {
     const ctx = c.getContext('2d');
     ctx.imageSmoothingEnabled = false;
 
-    // Cadre doré ancien
     ctx.fillStyle = '#8f6b32';
     ctx.fillRect(0, 0, 56, 72);
     ctx.fillStyle = '#ffd166';
     ctx.fillRect(2, 2, 52, 68);
-    // Fond toile sombre
     ctx.fillStyle = '#160f29';
     ctx.fillRect(6, 6, 44, 60);
 
-    // Silhouette mystérieuse
     ctx.fillStyle = '#3b2d5e';
     ctx.fillRect(16, 38, 24, 28);
     ctx.fillStyle = '#c8b8db';
     ctx.fillRect(20, 18, 16, 20);
 
-    // Yeux selon l'état
     if (mode === 'closed') {
       ctx.fillStyle = '#160f29';
       ctx.fillRect(22, 26, 4, 2);
@@ -735,7 +756,6 @@ function buildLevel5Textures(scene) {
     scene.textures.addCanvas(key, c);
   });
 
-  // 5. Porte Noire du Laboratoire
   if (!scene.textures.exists('l5_lab_door')) {
     const c = document.createElement('canvas');
     c.width = 64;
@@ -751,7 +771,6 @@ function buildLevel5Textures(scene) {
     scene.textures.addCanvas('l5_lab_door', c);
   }
 
-  // 6. Tableau de la vraie Morla + Page du Codex
   if (!scene.textures.exists('l5_morla_frame')) {
     const c = document.createElement('canvas');
     c.width = 72;
@@ -761,7 +780,6 @@ function buildLevel5Textures(scene) {
     ctx.fillRect(0, 0, 72, 92);
     ctx.fillStyle = '#241445';
     ctx.fillRect(6, 6, 60, 80);
-    // Cheveux blancs + chapeau de sorcière + citrine dorée
     ctx.fillStyle = '#f8fafc';
     ctx.fillRect(22, 22, 28, 36);
     ctx.fillStyle = '#d8b4fe';

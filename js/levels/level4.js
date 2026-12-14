@@ -2,7 +2,7 @@
 // NIVEAU 4 : ENVOL VERS LA TOUR NUAGE (VUE ARRIÈRE AÉRIENNE)
 // =========================================================
 const L4_FLIGHT_DURATION_SEC = 108;
-const L4_NYXARA_MAX_HP = 18;
+const L4_NYXARA_MAX_HP = 20;
 
 // Sauvegarde persistante du checkpoint (survit au redémarrage de la scène)
 let level4CheckpointState = {
@@ -342,7 +342,6 @@ registerLevel({
 
 // =========================================================
 // GARDE ANTI-SKIP POUR LES DIALOGUES DU NIVEAU 4
-// (Affiche immédiatement la 1re bulle et bloque uniquement l'avance)
 // =========================================================
 function installDialogueInputGuard(scene) {
   if (!scene || scene.__l4DialogueGuardInstalled) return;
@@ -366,7 +365,6 @@ function installDialogueInputGuard(scene) {
       const st = this.levelState;
       const now = performance.now();
       if (this.levelId === 'level4' && st) {
-        // Ignore les appuis résiduels d'attaque juste après l'ouverture de la bulle
         if (st.dialogueOpenedAt && now - st.dialogueOpenedAt < 1100) {
           return;
         }
@@ -925,7 +923,7 @@ function renderFixedSkyAndTower(scene, time) {
       st.towerContainer.setVisible(true);
       st.towerContainer.setScale(0.08 + growRatio * 0.42);
       st.towerContainer.setPosition(w / 2, 150 + growRatio * 26);
-    } else if (st.phase === 'harpie_intro' || st.phase === 'harpie_fight') {
+    } else if (st.phase === 'harpie_intro' || st.phase === 'harpie_fight' || st.phase === 'gameover_checkpoint') {
       st.towerContainer.setVisible(true);
       st.towerContainer.setScale(0.50);
       st.towerContainer.setPosition(w / 2, 176);
@@ -1274,10 +1272,11 @@ function spawnNyxaraBossEntity(scene) {
     level4CheckpointState.selectedRiderKey = st.selectedRider.key;
   }
 
+  // Nyxara est au depth 10.5 (derrière les projectiles lointains à 11 et la monture à 12)
   const hasFace = scene.textures.exists('nyxara_face_sheet');
   st.harpie = scene.add
     .sprite(scene.worldWidth / 2, 220, hasFace ? 'nyxara_face_sheet' : 'harpie_wave', hasFace ? 0 : undefined)
-    .setDepth(11);
+    .setDepth(10.5);
 
   if (scene.objectiveText) {
     scene.objectiveText.setText("Nyxara te barre la route vers la Tour Nuage !");
@@ -1420,8 +1419,8 @@ function fireAerialAttack(scene) {
   const projectileFrame = 3;
   const hasSheet = scene.textures.exists('attaque_griffon_sheet');
   const bolt = hasSheet
-    ? scene.add.sprite(startX, startY, 'attaque_griffon_sheet', projectileFrame).setDepth(13)
-    : scene.add.sprite(startX, startY, 'sky_player_bolt').setDepth(13);
+    ? scene.add.sprite(startX, startY, 'attaque_griffon_sheet', projectileFrame).setDepth(11.5)
+    : scene.add.sprite(startX, startY, 'sky_player_bolt').setDepth(11.5);
 
   const baseScale = hasSheet ? 0.21 : 0.78;
   bolt.setScale(baseScale);
@@ -1501,6 +1500,7 @@ function updateRingsPerspective(scene, time, dt, speedFactor) {
     const p = projectToScreen(scene, r.normX, r.normY, r.z);
     r.obj.setPosition(p.x, p.y);
     r.obj.setScale(r.hasRingPng ? p.scale * 0.14 : p.scale);
+    r.obj.setDepth(r.z >= 0.92 ? 13 : 9);
 
     if (r.z >= 0.86 && r.z <= 1.04) {
       const dist = Math.hypot(p.x - st.riderX, p.y - st.riderY);
@@ -1560,10 +1560,9 @@ function updateHeartsPerspective(scene, dt, speedFactor) {
     hrt.bob += dt * 5;
     const p = projectToScreen(scene, hrt.normX, hrt.normY + Math.sin(hrt.bob) * 0.03, hrt.z);
     hrt.sprite.setPosition(p.x, p.y);
-    // Taille visuelle conservée à l'identique
     hrt.sprite.setScale(Math.max(0.35, p.scale * 1.45));
+    hrt.sprite.setDepth(hrt.z >= 0.90 ? 13 : 10);
 
-    // Zone de collecte élargie (profondeur + rayon horizontal/vertical) sans agrandir le cœur
     if (hrt.z >= 0.82 && hrt.z <= 1.08) {
       const dx = Math.abs(p.x - st.riderX);
       const dy = Math.abs(p.y - st.riderY);
@@ -1678,6 +1677,7 @@ function updateObstaclesPerspective(scene, time, dt, speedFactor) {
     const p = projectToScreen(scene, ob.normX + Math.sin(ob.wobble) * 0.03, ob.normY, ob.z);
     ob.sprite.setPosition(p.x, p.y);
     ob.sprite.setScale(ob.hasStormCloud ? p.scale * 0.062 : p.scale * 0.85);
+    ob.sprite.setDepth(ob.z >= 0.90 ? 13 : 10);
 
     const canTakeHit = now - (st.lastHurtAt || -99999) > 1500;
     if (ob.z >= 0.88 && ob.z <= 1.05 && canTakeHit && (st.phase === 'cruise' || st.phase === 'harpie_fight')) {
@@ -1767,13 +1767,16 @@ function damageAerialRider(scene) {
   }
 }
 
+// =========================================================
+// MODALE DE REPRISE AU CHECKPOINT (CLAVIER + MANETTE + TACTILE)
+// =========================================================
 function openNyxaraCheckpointGameOverModal(scene) {
   const cx = GAME_WIDTH / 2;
   const cy = GAME_HEIGHT / 2;
   const group = scene.add.container(0, 0).setScrollFactor(0).setDepth(135);
 
   const backdrop = scene.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x05030d, 0.85).setInteractive();
-  const panel = makeHDPanel(scene, cx, cy, 520, 210, {
+  const panel = makeHDPanel(scene, cx, cy, 540, 224, {
     topColor: '#260d2e',
     bottomColor: '#110617',
     borderColor: '#ff2a55',
@@ -1782,55 +1785,131 @@ function openNyxaraCheckpointGameOverModal(scene) {
     alpha: 0.98
   });
 
-  const title = makeSharpText(scene, cx, cy - 58, 'NYXARA T\'A REPOUSSÉ !', {
+  const title = makeSharpText(scene, cx, cy - 66, "NYXARA T'A REPOUSSÉ !", {
     isTitle: true,
     fontSize: '20px',
     color: '#ff9ebb'
   }).setOrigin(0.5);
 
-  const sub = makeSharpText(scene, cx, cy - 20, 'Reprendre au dernier checkpoint', {
+  const sub = makeSharpText(scene, cx, cy - 28, 'Reprendre au dernier checkpoint', {
     fontSize: '14px',
     color: '#ffd166'
   }).setOrigin(0.5);
 
-  const retryBtn = makeHDPanel(scene, cx, cy + 38, 340, 46, {
+  const retryBtn = makeHDPanel(scene, cx, cy + 28, 356, 46, {
     topColor: '#3a2473',
     bottomColor: '#1f1242',
     borderColor: '#72efdd',
-    borderWidth: 2,
+    borderWidth: 2.5,
     radius: 12,
     alpha: 1
   }).setInteractive({ useHandCursor: true });
 
-  const retryTxt = makeSharpText(scene, cx, cy + 38, '↺ REPRENDRE AU DERNIER CHECKPOINT', {
+  const retryTxt = makeSharpText(scene, cx, cy + 28, '↺ REPRENDRE AU DERNIER CHECKPOINT', {
     fontSize: '13.5px',
     fontStyle: 'bold',
     color: '#72efdd'
   }).setOrigin(0.5);
 
+  const hintTxt = makeSharpText(scene, cx, cy + 78, '× / Entrée / Touche : Continuer', {
+    fontSize: '11.5px',
+    fontStyle: 'bold',
+    color: '#ffd166'
+  }).setOrigin(0.5);
+
   let triggered = false;
-  const triggerRetry = () => {
-    if (triggered) return;
-    triggered = true;
+  const openedAt = performance.now();
+  let pollEvent = null;
+  let pollIntervalId = null;
+
+  const cleanupModal = () => {
     window.removeEventListener('keydown', onKey);
+    if (pollEvent && typeof pollEvent.remove === 'function') {
+      pollEvent.remove(false);
+      pollEvent = null;
+    }
+    if (pollIntervalId !== null) {
+      clearInterval(pollIntervalId);
+      pollIntervalId = null;
+    }
+    if (retryBtn && retryBtn.input) retryBtn.disableInteractive();
+    if (backdrop && backdrop.input) backdrop.disableInteractive();
+  };
+
+  const triggerRetry = () => {
+    if (triggered || !scene || !scene.sys || !scene.sys.isActive()) return;
+    triggered = true;
+    cleanupModal();
     sfx.init();
     sfx.switchOn();
     group.destroy(true);
     scene.scene.restart();
   };
 
-  retryBtn.on('pointerdown', triggerRetry);
+  retryBtn.on('pointerdown', (pointer, localX, localY, event) => {
+    if (event && typeof event.stopPropagation === 'function') event.stopPropagation();
+    triggerRetry();
+  });
 
   const onKey = (e) => {
+    if (triggered) return;
+    if (performance.now() - openedAt < 350) return;
     if (e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyE') {
       e.preventDefault();
       triggerRetry();
     }
   };
   window.addEventListener('keydown', onKey);
-  scene.events.once('shutdown', () => window.removeEventListener('keydown', onKey));
 
-  group.add([backdrop, panel, title, sub, retryBtn, retryTxt]);
+  // Scrutation manette + boutons tactiles
+  let prevConfirm = true; // Évite un déclenchement immédiat si le joueur maintenait déjà la touche
+  const pollCheckpointInputs = () => {
+    if (triggered || !scene.sys || !scene.sys.isActive()) {
+      cleanupModal();
+      return;
+    }
+
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    let padConfirm = false;
+    for (let i = 0; i < pads.length; i++) {
+      const pad = pads[i];
+      if (pad && pad.connected) {
+        padConfirm = !!(
+          (pad.buttons[0] && pad.buttons[0].pressed) ||
+          (pad.buttons[2] && pad.buttons[2].pressed) ||
+          (pad.buttons[7] && pad.buttons[7].pressed) ||
+          (pad.buttons[9] && pad.buttons[9].pressed)
+        );
+        break;
+      }
+    }
+
+    const hasTouchControls = typeof controls !== 'undefined';
+    const touchConfirm = !!(
+      hasTouchControls &&
+      (controls.jumpJustPressed || controls.actionJustPressed)
+    );
+
+    const confirmNow = padConfirm || touchConfirm;
+    if (confirmNow && !prevConfirm && performance.now() - openedAt >= 400) {
+      triggerRetry();
+    }
+    prevConfirm = confirmNow;
+  };
+
+  if (scene.time && typeof scene.time.addEvent === 'function') {
+    pollEvent = scene.time.addEvent({
+      delay: 30,
+      loop: true,
+      callback: pollCheckpointInputs
+    });
+  } else {
+    pollIntervalId = setInterval(pollCheckpointInputs, 30);
+  }
+
+  scene.events.once('shutdown', cleanupModal);
+
+  group.add([backdrop, panel, title, sub, retryBtn, retryTxt, hintTxt]);
 }
 
 // =========================================================
@@ -1933,9 +2012,10 @@ function spawnHarpieAttack(scene) {
   const riderNormY = Phaser.Math.Clamp((st.riderY - 178) / 235 - 0.45, -0.25, 0.45);
 
   const addShot = (frameIdx, targetNormX, targetNormY, driftX = 0, driftY = 0) => {
+    // Démarre à depth 11 : devant Nyxara (10.5) mais derrière le joueur (12) tant qu'il est loin
     const spr = hasNyxaraAtk
-      ? scene.add.sprite(0, 0, 'attaque_nyxara_sheet', frameIdx).setDepth(13)
-      : scene.add.sprite(0, 0, 'harpie_wave').setDepth(13);
+      ? scene.add.sprite(0, 0, 'attaque_nyxara_sheet', frameIdx).setDepth(11)
+      : scene.add.sprite(0, 0, 'harpie_wave').setDepth(11);
 
     st.harpieShots.push({
       sprite: spr,
@@ -1998,6 +2078,22 @@ function updateHarpieProjectiles(scene, time, dt) {
     const p = projectToScreen(scene, shot.normX, shot.normY, shot.z);
     shot.sprite.setPosition(p.x, p.y);
 
+    // Gestion fidèle de la profondeur par rapport au joueur (depth 12) :
+    // - z < 0.89 : encore loin -> passe DERRIÈRE le joueur (depth 11)
+    // - 0.89 <= z <= 1.05 : dans le plan d'impact -> passe DEVANT (depth 13)
+    // - z > 1.05 : a dépassé le joueur vers la caméra -> inoffensif et s'estompe
+    if (shot.z < 0.89) {
+      shot.sprite.setDepth(11);
+      shot.sprite.setAlpha(1);
+    } else if (shot.z <= 1.05) {
+      shot.sprite.setDepth(13);
+      shot.sprite.setAlpha(1);
+    } else {
+      shot.sprite.setDepth(13.5);
+      const fadeOut = Phaser.Math.Clamp(1 - (shot.z - 1.05) / 0.06, 0, 1);
+      shot.sprite.setAlpha(fadeOut);
+    }
+
     if (shot.hasNyxaraAtk) {
       if (shot.patternIndex === 0) {
         shot.sprite.setScale(p.scale * (0.135 + shot.z * 0.08));
@@ -2013,7 +2109,7 @@ function updateHarpieProjectiles(scene, time, dt) {
     }
 
     const canTakeHit = now - (st.lastHurtAt || -99999) > 1500;
-    if (shot.z >= 0.89 && shot.z <= 1.06 && canTakeHit && st.phase === 'harpie_fight') {
+    if (shot.z >= 0.89 && shot.z <= 1.05 && canTakeHit && st.phase === 'harpie_fight') {
       const dx = Math.abs(p.x - st.riderX);
       const dy = Math.abs(p.y - st.riderY);
       if (dx <= 45 && dy <= 35) {
@@ -2024,7 +2120,7 @@ function updateHarpieProjectiles(scene, time, dt) {
       }
     }
 
-    if (shot.z > 1.09) {
+    if (shot.z > 1.11) {
       shot.sprite.destroy();
       st.harpieShots.splice(i, 1);
     }

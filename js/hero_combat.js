@@ -708,8 +708,8 @@ const HeroCombat = (() => {
         applyHit(target, dmg);
       });
     }
+  }
 
-    
   function update(scene, time) {
     const st = scene && scene.levelState;
     if (!st || !scene.player) return;

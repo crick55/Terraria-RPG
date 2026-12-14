@@ -32,6 +32,14 @@ const HeroCombat = (() => {
     }
   ];
 
+  function safeSfx(fnName) {
+    try {
+      if (typeof sfx !== 'undefined' && sfx && typeof sfx[fnName] === 'function') {
+        sfx[fnName]();
+      }
+    } catch (e) {}
+  }
+
   function ensureWeaponTextures(scene) {
     if (!scene || !scene.textures) return;
 
@@ -212,7 +220,6 @@ const HeroCombat = (() => {
       ? player.body.bottom
       : fallbackBottom;
     const bodyTop = bodyBottom - bodyH;
-    // Hauteur main / buste (~42% en partant du haut de la hitbox)
     const weaponY = Math.round(bodyTop + bodyH * 0.42);
 
     return { bodyW, bodyH, bodyBottom, bodyTop, weaponY };
@@ -236,7 +243,9 @@ const HeroCombat = (() => {
     scene.activeHeroKey = choice.key;
 
     if (typeof scene.applyHeroScaleAndHitbox === 'function') {
-      scene.applyHeroScaleAndHitbox(choice.key);
+      try {
+        scene.applyHeroScaleAndHitbox(choice.key);
+      } catch (e) {}
     }
 
     const targetHeight = choice.key === 'timio'
@@ -244,10 +253,12 @@ const HeroCombat = (() => {
       : (opts.defaultTargetHeight || 114);
 
     if (typeof fitSpriteHeight === 'function') {
-      fitSpriteHeight(scene.player, targetHeight);
+      try {
+        fitSpriteHeight(scene.player, targetHeight);
+      } catch (e) {}
     }
 
-    if (opts.keepOriginBottom) {
+    if (opts.keepOriginBottom && typeof scene.player.setOrigin === 'function') {
       scene.player.setOrigin(0.5, 1);
     }
 
@@ -272,7 +283,9 @@ const HeroCombat = (() => {
     }
 
     if (scene.heroNameText && typeof scene.heroNameText.setText === 'function') {
-      scene.heroNameText.setText(choice.name);
+      try {
+        scene.heroNameText.setText(choice.name);
+      } catch (e) {}
     }
     if (
       scene.heroPortrait &&
@@ -289,7 +302,9 @@ const HeroCombat = (() => {
       } catch (e) {}
     }
     if (typeof scene.setActionButtonVisible === 'function') {
-      scene.setActionButtonVisible(true);
+      try {
+        scene.setActionButtonVisible(true);
+      } catch (e) {}
     }
 
     return choice;
@@ -297,11 +312,13 @@ const HeroCombat = (() => {
 
   function openSelectionModal(scene, onSelected, modalCfg = {}) {
     if (!scene) return;
-    const cx = GAME_WIDTH / 2;
-    const cy = GAME_HEIGHT / 2;
+    const gw = typeof GAME_WIDTH !== 'undefined' ? GAME_WIDTH : scene.scale.width;
+    const gh = typeof GAME_HEIGHT !== 'undefined' ? GAME_HEIGHT : scene.scale.height;
+    const cx = gw / 2;
+    const cy = gh / 2;
     const group = scene.add.container(0, 0).setScrollFactor(0).setDepth(modalCfg.depth || 115);
 
-    const backdrop = scene.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x05030d, 0.86);
+    const backdrop = scene.add.rectangle(cx, cy, gw, gh, 0x05030d, 0.86);
     const panel = makeHDPanel(scene, cx, cy, 760, 326, {
       topColor: '#191038',
       bottomColor: '#0b061c',
@@ -336,6 +353,7 @@ const HeroCombat = (() => {
     let selectedIndex = 0;
     let closed = false;
     const openedAt = performance.now();
+    let lastConfirmAt = openedAt;
     const cardContainers = [];
 
     const positions = [cx - 235, cx, cx + 235];
@@ -348,18 +366,43 @@ const HeroCombat = (() => {
       });
     };
 
+    const cleanupModalListeners = () => {
+      window.removeEventListener('keydown', onKeyDown);
+      if (pollTimer && typeof pollTimer.remove === 'function') {
+        try {
+          pollTimer.remove(false);
+        } catch (e) {}
+      }
+    };
+
     const confirmChoice = (idx) => {
       if (closed) return;
       closed = true;
-      window.removeEventListener('keydown', onKeyDown);
-      if (pollTimer) pollTimer.remove(false);
-      sfx.init();
-      sfx.switchOn();
-      group.destroy();
-      const chosen = HERO_CHOICES[idx];
-      applyHero(scene, chosen);
+      cleanupModalListeners();
+      safeSfx('init');
+      safeSfx('switchOn');
+
+      const chosen = HERO_CHOICES[idx] || HERO_CHOICES[0];
+
+      try {
+        if (group && group.scene) {
+          group.destroy();
+        }
+      } catch (e) {}
+
+      try {
+        applyHero(scene, chosen);
+      } catch (e) {
+        if (scene.levelState) {
+          scene.levelState.selectedHero = chosen.key;
+          scene.levelState.heroChosen = true;
+        }
+      }
+
       if (typeof onSelected === 'function') {
-        onSelected(chosen);
+        try {
+          onSelected(chosen);
+        } catch (e) {}
       }
     };
 
@@ -406,7 +449,7 @@ const HeroCombat = (() => {
       card.on('pointerover', () => {
         if (selectedIndex !== idx) {
           selectedIndex = idx;
-          sfx.blip();
+          safeSfx('blip');
           updateSelectionHighlight();
         }
       });
@@ -425,12 +468,12 @@ const HeroCombat = (() => {
       if (e.code === 'ArrowLeft' || e.code === 'KeyA' || e.code === 'KeyQ') {
         e.preventDefault();
         selectedIndex = (selectedIndex + HERO_CHOICES.length - 1) % HERO_CHOICES.length;
-        sfx.blip();
+        safeSfx('blip');
         updateSelectionHighlight();
       } else if (e.code === 'ArrowRight' || e.code === 'KeyD') {
         e.preventDefault();
         selectedIndex = (selectedIndex + 1) % HERO_CHOICES.length;
-        sfx.blip();
+        safeSfx('blip');
         updateSelectionHighlight();
       } else if (e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyE') {
         if (performance.now() - openedAt < 250) return;
@@ -442,15 +485,14 @@ const HeroCombat = (() => {
 
     let prevLeft = false;
     let prevRight = false;
-    let prevConfirm = true;
+    let lastNavAt = 0;
 
     const pollTimer = scene.time.add({
       delay: 30,
       loop: true,
       callback: () => {
         if (closed || !scene.sys || !scene.sys.isActive()) {
-          window.removeEventListener('keydown', onKeyDown);
-          if (pollTimer) pollTimer.remove(false);
+          cleanupModalListeners();
           return;
         }
 
@@ -464,6 +506,7 @@ const HeroCombat = (() => {
         }
         if (!pad) return;
 
+        const nowPerf = performance.now();
         const axisX = pad.axes && pad.axes.length > 0 ? pad.axes[0] : 0;
         const dpadLeft = !!(pad.buttons[14] && pad.buttons[14].pressed);
         const dpadRight = !!(pad.buttons[15] && pad.buttons[15].pressed);
@@ -471,28 +514,32 @@ const HeroCombat = (() => {
         const rightNow = dpadRight || axisX > 0.55;
         const confirmNow = !!(
           (pad.buttons[0] && pad.buttons[0].pressed) ||
+          (pad.buttons[1] && pad.buttons[1].pressed) ||
           (pad.buttons[2] && pad.buttons[2].pressed) ||
+          (pad.buttons[3] && pad.buttons[3].pressed) ||
           (pad.buttons[9] && pad.buttons[9].pressed)
         );
 
-        if (leftNow && !prevLeft) {
+        if (leftNow && (!prevLeft || nowPerf - lastNavAt > 240)) {
+          lastNavAt = nowPerf;
           selectedIndex = (selectedIndex + HERO_CHOICES.length - 1) % HERO_CHOICES.length;
-          sfx.blip();
+          safeSfx('blip');
           updateSelectionHighlight();
-        } else if (rightNow && !prevRight) {
+        } else if (rightNow && (!prevRight || nowPerf - lastNavAt > 240)) {
+          lastNavAt = nowPerf;
           selectedIndex = (selectedIndex + 1) % HERO_CHOICES.length;
-          sfx.blip();
+          safeSfx('blip');
           updateSelectionHighlight();
         }
 
-        if (confirmNow && !prevConfirm && performance.now() - openedAt > 250) {
+        if (confirmNow && nowPerf - openedAt > 350 && nowPerf - lastConfirmAt > 260) {
+          lastConfirmAt = nowPerf;
           confirmChoice(selectedIndex);
           return;
         }
 
         prevLeft = leftNow;
         prevRight = rightNow;
-        prevConfirm = confirmNow;
       }
     });
   }
@@ -502,11 +549,11 @@ const HeroCombat = (() => {
     if (!st) return;
     st.activeChainAnimUntil = 0;
     if (st.chainGraphics) {
-      st.chainGraphics.destroy();
+      try { st.chainGraphics.destroy(); } catch (e) {}
       st.chainGraphics = null;
     }
     if (st.chainTipSprite) {
-      st.chainTipSprite.destroy();
+      try { st.chainTipSprite.destroy(); } catch (e) {}
       st.chainTipSprite = null;
     }
   }
@@ -562,7 +609,9 @@ const HeroCombat = (() => {
       scene.triggerHeroAttackPose(220);
     } else {
       scene.actionAnimLock = true;
-      scene.playHeroAnim('action', true);
+      if (typeof scene.playHeroAnim === 'function') {
+        scene.playHeroAnim('action', true);
+      }
       scene.time.delayedCall(220, () => {
         scene.actionAnimLock = false;
       });
@@ -578,7 +627,7 @@ const HeroCombat = (() => {
 
     // 1. Arbalète de Galathéa
     if (st.selectedHero === 'galathea') {
-      sfx.throwShoe();
+      safeSfx('throwShoe');
       const boltTex = scene.textures.exists('crossbow_bolt') ? 'crossbow_bolt' : 'shoe';
       const bolt = st.projectiles.create(scene.player.x + dir * 24, weaponY, boltTex);
       bolt.setScale(1.15);
@@ -598,7 +647,7 @@ const HeroCombat = (() => {
 
     // 2. Pointes à chaîne de Timio
     if (st.selectedHero === 'timio') {
-      sfx.throwShoe();
+      safeSfx('throwShoe');
       clearChainVisual(scene);
 
       const reach = 126;
@@ -635,7 +684,7 @@ const HeroCombat = (() => {
     }
 
     // 3. Dague de Célès
-    sfx.throwShoe();
+    safeSfx('throwShoe');
     const startX = scene.player.x + dir * 22;
     const daggerTex = scene.textures.exists('celes_dagger') ? 'celes_dagger' : 'sparkle';
     const dagger = st.projectiles.create(startX, weaponY, daggerTex);

@@ -535,7 +535,7 @@ function buildNyxaraFacePortrait(scene) {
 }
 
 // =========================================================
-// CHARGEMENT & DÉCOUPAGE PAR TRANSPARENCE (ZERO BAVURE)
+// CHARGEMENT & DÉCOUPAGE PAR TRANSPARENCE (X ET Y)
 // =========================================================
 function loadLevel4Assets(scene) {
   const base = './images/jeu/level4/';
@@ -596,6 +596,23 @@ function addSmartFramesToTexture(scene, rawKey, targetKey, expectedFrames = 4) {
     return;
   }
 
+  // Rogne également le vide transparent en haut et en bas pour centrer le sprite sur son contenu réel
+  const getVerticalBounds = (sx, ex) => {
+    let top = h;
+    let bottom = -1;
+    for (let y = 0; y < h; y++) {
+      for (let x = sx; x <= ex; x++) {
+        if (data[(y * w + x) * 4 + 3] > 12) {
+          if (y < top) top = y;
+          if (y > bottom) bottom = y;
+          break;
+        }
+      }
+    }
+    if (bottom < top) return { y: 0, height: h };
+    return { y: top, height: Math.max(1, bottom - top + 1) };
+  };
+
   const colHasPixel = new Array(w).fill(false);
   for (let x = 0; x < w; x++) {
     for (let y = 0; y < h; y++) {
@@ -625,14 +642,16 @@ function addSmartFramesToTexture(scene, rawKey, targetKey, expectedFrames = 4) {
   if (islands.length >= expectedFrames) {
     for (let i = 0; i < expectedFrames; i++) {
       const [sx, ex] = islands[i];
-      tex.add(i, 0, sx, 0, Math.max(1, ex - sx + 1), h);
+      const vb = getVerticalBounds(sx, ex);
+      tex.add(i, 0, sx, vb.y, Math.max(1, ex - sx + 1), vb.height);
     }
   } else {
     const slotW = w / expectedFrames;
     for (let i = 0; i < expectedFrames; i++) {
       const fx = Math.max(0, Math.ceil(i * slotW + 3));
       const fw = Math.max(1, Math.floor(slotW - 6));
-      tex.add(i, 0, fx, 0, fw, h);
+      const vb = getVerticalBounds(fx, Math.min(w - 1, fx + fw - 1));
+      tex.add(i, 0, fx, vb.y, fw, vb.height);
     }
   }
 }
@@ -1257,23 +1276,20 @@ function fireAerialAttack(scene) {
 
   sfx.throwShoe();
 
-  // Départ directement au niveau de la tête/du bec du griffon
-  const mountTopOffset = st.mountSprite && st.mountSprite.displayHeight
-    ? st.mountSprite.displayHeight * 0.16
-    : 22;
+  // Départ au niveau de la tête/du bec du griffon (sans décalage excessif vers le haut)
   const currentMountY = st.mountSprite ? st.mountSprite.y : st.riderY;
   const angleRad = Phaser.Math.DegToRad(st.mountSprite ? st.mountSprite.angle : 0);
-  const startX = st.riderX + Math.sin(angleRad) * (mountTopOffset * 0.45);
-  const startY = currentMountY - Math.cos(angleRad) * mountTopOffset;
+  const startX = st.riderX + Math.sin(angleRad) * 8;
+  const startY = currentMountY - 14;
 
-  // Frame 2 = 3e sprite de attaquegriffon.png (sphère électrique avec traînée)
-  const projectileFrame = 2;
+  // Frame 3 = 4e frame tout à droite de attaquegriffon.png (boule/éclat d'énergie)
+  const projectileFrame = 3;
   const hasSheet = scene.textures.exists('attaque_griffon_sheet');
   const bolt = hasSheet
     ? scene.add.sprite(startX, startY, 'attaque_griffon_sheet', projectileFrame).setDepth(13)
     : scene.add.sprite(startX, startY, 'sky_player_bolt').setDepth(13);
 
-  const baseScale = hasSheet ? 0.34 : 1.05;
+  const baseScale = hasSheet ? 0.32 : 1.05;
   bolt.setScale(baseScale);
 
   if (st.selectedRider && st.selectedRider.boltTint) {
@@ -1292,18 +1308,12 @@ function fireAerialAttack(scene) {
 }
 
 function spawnBoltImpactSpark(scene, x, y, scale, tint) {
-  if (!scene.textures.exists('attaque_griffon_sheet')) return;
-  // Frame 3 = 4e sprite tout à droite de attaquegriffon.png (éclat électrique d'impact)
-  const spark = scene.add.sprite(x, y, 'attaque_griffon_sheet', 3).setDepth(15);
-  spark.setScale(scale * 1.2);
-  if (tint) spark.setTint(tint);
-
+  const spark = scene.add.circle(x, y, Math.max(8, 22 * scale), tint || 0x72efdd, 0.85).setDepth(15);
   scene.tweens.add({
     targets: spark,
-    scale: scale * 1.7,
+    scale: 1.7,
     alpha: 0,
-    angle: 45,
-    duration: 180,
+    duration: 150,
     ease: 'Quad.easeOut',
     onComplete: () => {
       if (spark && spark.active) spark.destroy();
@@ -1445,20 +1455,65 @@ function spawnSkyObstacleWave(scene) {
   const hasStormCloud = scene.textures.exists('l4_raw_nuagemenacant') && scene.textures.get('l4_raw_nuagemenacant').key !== '__MISSING';
   const texKey = hasStormCloud ? 'l4_raw_nuagemenacant' : 'sky_bird_enemy';
 
-  const playerNormX = Phaser.Math.Clamp((st.riderX - scene.worldWidth / 2) / (scene.worldWidth * 0.42), -0.78, 0.78);
-  const playerNormY = Phaser.Math.Clamp((st.riderY - 178) / 235 - 0.45, -0.35, 0.46);
-
-  const count = st.flightTimeSec > 35 && Math.random() < 0.45 ? 2 : 1;
+  const count = st.flightTimeSec > 35 && Math.random() < 0.50 ? 2 : 1;
 
   for (let n = 0; n < count; n++) {
-    const aimAtPlayer = n === 0 && Math.random() < 0.65;
-    const normX = aimAtPlayer
-      ? Phaser.Math.Clamp(playerNormX + Phaser.Math.FloatBetween(-0.22, 0.22), -0.80, 0.80)
-      : Phaser.Math.FloatBetween(-0.80, 0.80);
+    // 8 directions possibles pour les nuages (diagonales, latéral, ascendant, descendant, radial)
+    const dirMode = Phaser.Math.Between(0, 7);
+    let normX = 0;
+    let normY = 0;
+    let velX = 0;
+    let velY = 0;
 
-    const normY = aimAtPlayer
-      ? Phaser.Math.Clamp(playerNormY + Phaser.Math.FloatBetween(-0.14, 0.14), -0.32, 0.44)
-      : Phaser.Math.FloatBetween(-0.28, 0.44);
+    if (dirMode === 0) {
+      // Gauche -> Droite (traverse l'écran horizontalement)
+      normX = Phaser.Math.FloatBetween(-0.85, -0.50);
+      normY = Phaser.Math.FloatBetween(-0.24, 0.36);
+      velX = Phaser.Math.FloatBetween(0.32, 0.55);
+      velY = Phaser.Math.FloatBetween(-0.08, 0.08);
+    } else if (dirMode === 1) {
+      // Droite -> Gauche
+      normX = Phaser.Math.FloatBetween(0.50, 0.85);
+      normY = Phaser.Math.FloatBetween(-0.24, 0.36);
+      velX = Phaser.Math.FloatBetween(-0.55, -0.32);
+      velY = Phaser.Math.FloatBetween(-0.08, 0.08);
+    } else if (dirMode === 2) {
+      // Bas -> Haut (remonte dans le ciel)
+      normX = Phaser.Math.FloatBetween(-0.65, 0.65);
+      normY = Phaser.Math.FloatBetween(0.28, 0.48);
+      velX = Phaser.Math.FloatBetween(-0.18, 0.18);
+      velY = Phaser.Math.FloatBetween(-0.34, -0.18);
+    } else if (dirMode === 3) {
+      // Haut -> Bas
+      normX = Phaser.Math.FloatBetween(-0.65, 0.65);
+      normY = Phaser.Math.FloatBetween(-0.36, -0.14);
+      velX = Phaser.Math.FloatBetween(-0.18, 0.18);
+      velY = Phaser.Math.FloatBetween(0.18, 0.34);
+    } else if (dirMode === 4) {
+      // Diagonale Haut-Gauche -> Bas-Droite
+      normX = Phaser.Math.FloatBetween(-0.82, -0.35);
+      normY = Phaser.Math.FloatBetween(-0.34, -0.05);
+      velX = Phaser.Math.FloatBetween(0.26, 0.46);
+      velY = Phaser.Math.FloatBetween(0.14, 0.28);
+    } else if (dirMode === 5) {
+      // Diagonale Haut-Droite -> Bas-Gauche
+      normX = Phaser.Math.FloatBetween(0.35, 0.82);
+      normY = Phaser.Math.FloatBetween(-0.34, -0.05);
+      velX = Phaser.Math.FloatBetween(-0.46, -0.26);
+      velY = Phaser.Math.FloatBetween(0.14, 0.28);
+    } else if (dirMode === 6) {
+      // Diagonale Bas-Gauche -> Haut-Droite
+      normX = Phaser.Math.FloatBetween(-0.82, -0.35);
+      normY = Phaser.Math.FloatBetween(0.16, 0.46);
+      velX = Phaser.Math.FloatBetween(0.26, 0.46);
+      velY = Phaser.Math.FloatBetween(-0.28, -0.14);
+    } else {
+      // Diagonale Bas-Droite -> Haut-Gauche
+      normX = Phaser.Math.FloatBetween(0.35, 0.82);
+      normY = Phaser.Math.FloatBetween(0.16, 0.46);
+      velX = Phaser.Math.FloatBetween(-0.46, -0.26);
+      velY = Phaser.Math.FloatBetween(-0.28, -0.14);
+    }
 
     const sprite = scene.add.sprite(0, 0, texKey).setDepth(10);
     st.obstacles.push({
@@ -1467,6 +1522,8 @@ function spawnSkyObstacleWave(scene) {
       destroyed: false,
       normX,
       normY,
+      velX,
+      velY,
       z: 0.06 - n * 0.05,
       wobble: Phaser.Math.FloatBetween(0, Math.PI * 2)
     });
@@ -1485,8 +1542,11 @@ function updateObstaclesPerspective(scene, time, dt, speedFactor) {
     }
 
     ob.z += dt * 0.40 * speedFactor;
-    ob.wobble += dt * 5;
-    const p = projectToScreen(scene, ob.normX + Math.sin(ob.wobble) * 0.04, ob.normY, ob.z);
+    ob.wobble += dt * 4.5;
+    ob.normX += (ob.velX || 0) * dt * (0.75 + speedFactor * 0.25);
+    ob.normY += (ob.velY || 0) * dt * (0.75 + speedFactor * 0.25);
+
+    const p = projectToScreen(scene, ob.normX + Math.sin(ob.wobble) * 0.03, ob.normY, ob.z);
     ob.sprite.setPosition(p.x, p.y);
     ob.sprite.setScale(ob.hasStormCloud ? p.scale * 0.062 : p.scale * 0.85);
 
@@ -1503,7 +1563,7 @@ function updateObstaclesPerspective(scene, time, dt, speedFactor) {
       }
     }
 
-    if (ob.z > 1.08) {
+    if (ob.z > 1.08 || Math.abs(ob.normX) > 1.25 || ob.normY < -0.65 || ob.normY > 0.78) {
       ob.destroyed = true;
       ob.sprite.destroy();
       st.obstacles.splice(i, 1);
@@ -1813,13 +1873,14 @@ function updatePlayerBolts(scene, time, dt) {
     }
 
     b.z -= dt * 1.45;
+    b.sprite.angle += dt * 260;
 
     const travelFactor = Phaser.Math.Clamp((0.96 - b.z) / 0.82, 0, 1);
     const targetX = b.x;
     const targetY = Phaser.Math.Linear(b.startY, b.startY - 125, travelFactor);
 
     b.sprite.setPosition(targetX, targetY);
-    const startSc = b.baseScale || 0.34;
+    const startSc = b.baseScale || 0.32;
     const curScale = Phaser.Math.Linear(startSc, startSc * 0.52, travelFactor);
     b.sprite.setScale(curScale);
 

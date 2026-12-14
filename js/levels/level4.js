@@ -3,6 +3,53 @@
 // =========================================================
 const L4_FLIGHT_DURATION_SEC = 108;
 
+// Sauvegarde persistante du checkpoint (survit au redémarrage de la scène)
+let level4CheckpointState = {
+  reachedHarpie: false,
+  selectedRiderKey: 'timio'
+};
+
+const L4_RIDER_CHOICES = [
+  {
+    key: 'timio',
+    shortName: 'TIMIO',
+    sheetKey: 'duo_timio_sheet',
+    frame: 0,
+    boltTint: 0x72efdd,
+    name: 'TIMIO & CONDOR',
+    speed: 315,
+    cooldown: 260,
+    color: '#72efdd'
+  },
+  {
+    key: 'celes',
+    shortName: 'CÉLÈS',
+    sheetKey: 'duo_celes_sheet',
+    frame: 1,
+    boltTint: 0xe0aaff,
+    name: 'CÉLÈS & ARTAX',
+    speed: 325,
+    cooldown: 230,
+    color: '#e0aaff'
+  },
+  {
+    key: 'galathea',
+    shortName: 'GALATHÉA',
+    sheetKey: 'duo_galathea_sheet',
+    frame: 2,
+    boltTint: 0xff9ebb,
+    name: 'GALATHÉA & AZZURIA',
+    speed: 355,
+    cooldown: 270,
+    color: '#ff9ebb'
+  }
+];
+
+function resetLevel4Checkpoint() {
+  level4CheckpointState.reachedHarpie = false;
+  level4CheckpointState.selectedRiderKey = 'timio';
+}
+
 registerLevel({
   id: 'level4',
   order: 4,
@@ -80,6 +127,7 @@ registerLevel({
   buildLevel(scene) {
     hideLevel4BasePlayer(scene);
     patchVictorySceneForLevel4(scene);
+    installDialogueInputGuard(scene);
 
     buildLevel4FallbackTextures(scene);
     sliceLevel4SpriteSheets(scene);
@@ -124,6 +172,7 @@ registerLevel({
     st.boostUntil = 0;
     st.lastHurtAt = -99999;
     st.dialogueEndedAt = -99999;
+    st.dialogueInputLockUntil = 0;
     st.prevFirePad = false;
     st.wingTimer = 0;
     st.wingFrame = 0;
@@ -176,6 +225,13 @@ registerLevel({
 
   onStart(scene) {
     hideLevel4BasePlayer(scene);
+
+    // Reprise directe au checkpoint du combat contre Nyxara si déjà atteint
+    if (level4CheckpointState.reachedHarpie) {
+      resumeAtNyxaraCheckpoint(scene);
+      return;
+    }
+
     openFlightDuoSelectionModal(scene);
   },
 
@@ -282,6 +338,27 @@ registerLevel({
     replayLabel: '↺ REJOUER LE VOL'
   }
 });
+
+// =========================================================
+// GARDE ANTI-SKIP POUR LES DIALOGUES DU NIVEAU 4
+// =========================================================
+function installDialogueInputGuard(scene) {
+  if (!scene || scene.__l4DialogueGuardInstalled || typeof scene.advanceDialogue !== 'function') return;
+  scene.__l4DialogueGuardInstalled = true;
+
+  const origAdvance = scene.advanceDialogue.bind(scene);
+  scene.advanceDialogue = function (...args) {
+    const st = this.levelState;
+    if (this.levelId === 'level4' && st && st.dialogueInputLockUntil && performance.now() < st.dialogueInputLockUntil) {
+      return;
+    }
+    if (this.levelId === 'level4' && st) {
+      // Petit délai entre deux bulles pour éviter les doubles appuis accidentels
+      st.dialogueInputLockUntil = performance.now() + 280;
+    }
+    return origAdvance(...args);
+  };
+}
 
 function hideLevel4BasePlayer(scene) {
   if (!scene || !scene.player) return;
@@ -911,44 +988,11 @@ function openFlightDuoSelectionModal(scene) {
     { fontSize: '12px', fontStyle: 'bold', color: '#ffd166' }
   ).setOrigin(0.5);
 
-  const choices = [
-    {
-      key: 'timio',
-      shortName: 'TIMIO',
-      sheetKey: 'duo_timio_sheet',
-      frame: 0,
-      boltTint: 0x72efdd,
-      x: cx - 235,
-      name: 'TIMIO & CONDOR',
-      speed: 315,
-      cooldown: 260,
-      color: '#72efdd'
-    },
-    {
-      key: 'celes',
-      shortName: 'CÉLÈS',
-      sheetKey: 'duo_celes_sheet',
-      frame: 1,
-      boltTint: 0xe0aaff,
-      x: cx,
-      name: 'CÉLÈS & ARTAX',
-      speed: 325,
-      cooldown: 230,
-      color: '#e0aaff'
-    },
-    {
-      key: 'galathea',
-      shortName: 'GALATHÉA',
-      sheetKey: 'duo_galathea_sheet',
-      frame: 2,
-      boltTint: 0xff9ebb,
-      x: cx + 235,
-      name: 'GALATHÉA & AZZURIA',
-      speed: 355,
-      cooldown: 270,
-      color: '#ff9ebb'
-    }
-  ];
+  const slotPositions = [cx - 235, cx, cx + 235];
+  const choices = L4_RIDER_CHOICES.map((c, idx) => ({
+    ...c,
+    x: slotPositions[idx]
+  }));
 
   group.add([backdrop, panel, title, navHint]);
 
@@ -1145,18 +1189,10 @@ function openFlightDuoSelectionModal(scene) {
   }
 }
 
-function startAerialFlightWithDuo(scene, choice) {
+function applyRiderToScene(scene, choice) {
   const st = scene.levelState;
-  if (!st || !st.mountSprite) return;
-
-  hideLevel4BasePlayer(scene);
-
   st.selectedRider = choice;
   st.riderChosen = true;
-  st.phase = 'cruise';
-  st.flightTimeSec = 0;
-  st.heart30Spawned = false;
-  st.heart60Spawned = false;
   st.wingFrame = 0;
   st.mountSprite.setVisible(true);
 
@@ -1176,12 +1212,84 @@ function startAerialFlightWithDuo(scene, choice) {
   if (scene.setActionButtonVisible) {
     scene.setActionButtonVisible(true);
   }
+}
+
+function startAerialFlightWithDuo(scene, choice) {
+  const st = scene.levelState;
+  if (!st || !st.mountSprite) return;
+
+  hideLevel4BasePlayer(scene);
+  level4CheckpointState.selectedRiderKey = choice.key;
+  applyRiderToScene(scene, choice);
+
+  st.phase = 'cruise';
+  st.flightTimeSec = 0;
+  st.heart30Spawned = false;
+  st.heart60Spawned = false;
 
   if (scene.objectiveText) {
     scene.objectiveText.setText(`${choice.name} prennent leur envol dans les nuages.`);
   }
 
   startLevel4SkyMusic('cruise', scene);
+}
+
+// =========================================================
+// REPRISE DIRECTE AU CHECKPOINT DE NYXARA
+// =========================================================
+function spawnNyxaraBossEntity(scene) {
+  const st = scene.levelState;
+  st.phase = 'harpie_fight';
+  st.harpieHp = 10;
+  st.harpieMaxHp = 10;
+  st.harpieX = 0;
+  st.harpieY = -0.14;
+  st.harpieZ = 0.44;
+  st.harpieStateTimer = 0;
+  st.harpieBackExposed = false;
+  st.harpieAttackCount = 0;
+
+  // Enregistre le checkpoint dès l'engagement du combat
+  level4CheckpointState.reachedHarpie = true;
+  if (st.selectedRider) {
+    level4CheckpointState.selectedRiderKey = st.selectedRider.key;
+  }
+
+  const hasFace = scene.textures.exists('nyxara_face_sheet');
+  st.harpie = scene.add
+    .sprite(scene.worldWidth / 2, 220, hasFace ? 'nyxara_face_sheet' : 'harpie_wave', hasFace ? 0 : undefined)
+    .setDepth(11);
+
+  if (scene.objectiveText) {
+    scene.objectiveText.setText("Nyxara te barre la route vers la Tour Nuage !");
+  }
+}
+
+function resumeAtNyxaraCheckpoint(scene) {
+  const st = scene.levelState;
+  hideLevel4BasePlayer(scene);
+
+  const savedChoice =
+    L4_RIDER_CHOICES.find((c) => c.key === level4CheckpointState.selectedRiderKey) || L4_RIDER_CHOICES[0];
+
+  applyRiderToScene(scene, savedChoice);
+
+  st.flightTimeSec = L4_FLIGHT_DURATION_SEC;
+  st.riderX = scene.worldWidth / 2;
+  st.riderY = 340;
+  st.lastHurtAt = scene.time.now - 500;
+  updateFlightProgressHUD(scene);
+
+  // Restaure les 3 cœurs complets au checkpoint
+  scene.lives = scene.maxLives || 3;
+  if (typeof scene.hp === 'number') scene.hp = scene.lives;
+  if (typeof scene.playerLives === 'number') scene.playerLives = scene.lives;
+  if (typeof scene.updateHeartsUI === 'function') {
+    scene.updateHeartsUI(scene.lives);
+  }
+
+  startLevel4SkyMusic('harpie', scene);
+  spawnNyxaraBossEntity(scene);
 }
 
 // =========================================================
@@ -1621,6 +1729,14 @@ function damageAerialRider(scene) {
 
   if (nextLives <= 0) {
     stopLevel4SkyMusic();
+
+    // Si on était au checkpoint de Nyxara, proposer de reprendre directement le duel
+    if (level4CheckpointState.reachedHarpie && st.phase === 'harpie_fight') {
+      st.phase = 'gameover_checkpoint';
+      openNyxaraCheckpointGameOverModal(scene);
+      return;
+    }
+
     if (typeof scene.triggerLevelGameOver === 'function') {
       scene.triggerLevelGameOver();
     } else if (typeof scene.triggerGameOver === 'function') {
@@ -1631,8 +1747,74 @@ function damageAerialRider(scene) {
   }
 }
 
+function openNyxaraCheckpointGameOverModal(scene) {
+  const cx = GAME_WIDTH / 2;
+  const cy = GAME_HEIGHT / 2;
+  const group = scene.add.container(0, 0).setScrollFactor(0).setDepth(135);
+
+  const backdrop = scene.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x05030d, 0.85).setInteractive();
+  const panel = makeHDPanel(scene, cx, cy, 520, 220, {
+    topColor: '#260d2e',
+    bottomColor: '#110617',
+    borderColor: '#ff2a55',
+    borderWidth: 2.5,
+    radius: 16,
+    alpha: 0.98
+  });
+
+  const title = makeSharpText(scene, cx, cy - 64, 'NYXARA T\'A REPOUSSÉ !', {
+    isTitle: true,
+    fontSize: '20px',
+    color: '#ff9ebb'
+  }).setOrigin(0.5);
+
+  const sub = makeSharpText(scene, cx, cy - 26, 'Checkpoint activé : reprends directement le duel.', {
+    fontSize: '13px',
+    color: '#ffd166'
+  }).setOrigin(0.5);
+
+  const retryBtn = makeHDPanel(scene, cx, cy + 36, 310, 46, {
+    topColor: '#3a2473',
+    bottomColor: '#1f1242',
+    borderColor: '#72efdd',
+    borderWidth: 2,
+    radius: 12,
+    alpha: 1
+  }).setInteractive({ useHandCursor: true });
+
+  const retryTxt = makeSharpText(scene, cx, cy + 36, '↺ REPRENDRE LE COMBAT (3 ♥)', {
+    fontSize: '14px',
+    fontStyle: 'bold',
+    color: '#72efdd'
+  }).setOrigin(0.5);
+
+  let triggered = false;
+  const triggerRetry = () => {
+    if (triggered) return;
+    triggered = true;
+    window.removeEventListener('keydown', onKey);
+    sfx.init();
+    sfx.switchOn();
+    group.destroy(true);
+    scene.scene.restart();
+  };
+
+  retryBtn.on('pointerdown', triggerRetry);
+
+  const onKey = (e) => {
+    if (e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyE') {
+      e.preventDefault();
+      triggerRetry();
+    }
+  };
+  window.addEventListener('keydown', onKey);
+  scene.events.once('shutdown', () => window.removeEventListener('keydown', onKey));
+
+  group.add([backdrop, panel, title, sub, retryBtn, retryTxt]);
+}
+
 // =========================================================
-// PHASE 2 : RENCONTRE AVEC NYXARA (10 PV - VITESSE & HITBOX ÉQUILIBRÉES)
+// PHASE 2 : RENCONTRE AVEC NYXARA (10 PV - TEMPO & CHECKPOINT)
 // =========================================================
 function triggerHarpieAmbush(scene) {
   const st = scene.levelState;
@@ -1644,6 +1826,15 @@ function triggerHarpieAmbush(scene) {
     if (o && o.sprite && o.sprite.active) o.sprite.destroy();
   });
   st.obstacles = [];
+
+  // Enregistre immédiatement le checkpoint dès l'arrivée de Nyxara
+  level4CheckpointState.reachedHarpie = true;
+  if (st.selectedRider) {
+    level4CheckpointState.selectedRiderKey = st.selectedRider.key;
+  }
+
+  // Temporisation de 1.1s pour empêcher de passer le dialogue en attaquant un dernier nuage
+  st.dialogueInputLockUntil = performance.now() + 1100;
 
   startLevel4SkyMusic('harpie', scene);
 
@@ -1664,24 +1855,9 @@ function triggerHarpieAmbush(scene) {
       }
     ],
     () => {
-      st.phase = 'harpie_fight';
-      st.harpieHp = 10;
-      st.harpieMaxHp = 10;
-      st.harpieX = 0;
-      st.harpieY = -0.14;
-      st.harpieZ = 0.44;
-      st.harpieStateTimer = 0;
-      st.harpieBackExposed = false;
-      st.harpieAttackCount = 0;
-
-      const hasFace = scene.textures.exists('nyxara_face_sheet');
-      st.harpie = scene.add
-        .sprite(scene.worldWidth / 2, 220, hasFace ? 'nyxara_face_sheet' : 'harpie_wave', hasFace ? 0 : undefined)
-        .setDepth(11);
-
-      if (scene.objectiveText) {
-        scene.objectiveText.setText("Nyxara te barre la route vers la Tour Nuage !");
-      }
+      st.dialogueInputLockUntil = 0;
+      st.dialogueEndedAt = scene.time.now;
+      spawnNyxaraBossEntity(scene);
     }
   );
 }
@@ -1692,7 +1868,6 @@ function updateHarpieEncounter(scene, time, dt) {
 
   st.harpieStateTimer += dt;
 
-  // Cycle de 4.4s : 2.85s de face (attaque) puis 1.55s de dos exposé
   const cycle = st.harpieStateTimer % 4.4;
   const wasExposed = st.harpieBackExposed;
   st.harpieBackExposed = cycle >= 2.85;
@@ -1713,7 +1888,6 @@ function updateHarpieEncounter(scene, time, dt) {
     st.harpie.setFrame(hFrame);
   }
 
-  // Vitesse intermédiaire : dynamique pour demander de viser, sans être incontrôlable
   const moveTempo = st.harpieBackExposed ? 0.78 : 1.08;
   st.harpieX = Math.sin(st.harpieStateTimer * moveTempo) * 0.52 + Math.sin(st.harpieStateTimer * 1.75) * 0.08;
   st.harpieY = -0.14 + Math.cos(st.harpieStateTimer * 1.45) * 0.12;
@@ -1917,6 +2091,9 @@ function beginFinalTowerApproach(scene) {
   st.finalApproachElapsed = 0;
   updateFlightProgressHUD(scene);
 
+  // Réinitialise le checkpoint une fois Nyxara vaincue
+  resetLevel4Checkpoint();
+
   st.harpieShots.forEach((s) => s.sprite.destroy());
   st.harpieShots = [];
 
@@ -1944,6 +2121,8 @@ function beginFadeToBlackAndVictory(scene) {
   if (st.phase === 'victory') return;
   st.phase = 'victory';
   updateFlightProgressHUD(scene);
+
+  resetLevel4Checkpoint();
 
   if (scene.cameras && scene.cameras.main) {
     scene.cameras.main.setZoom(1);

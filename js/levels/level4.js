@@ -1257,7 +1257,7 @@ function fireAerialAttack(scene) {
 
   sfx.throwShoe();
 
-  // Départ directement au niveau de la tête/du bec du griffon (cohérent avec sa silhouette)
+  // Départ directement au niveau de la tête/du bec du griffon
   const mountTopOffset = st.mountSprite && st.mountSprite.displayHeight
     ? st.mountSprite.displayHeight * 0.16
     : 22;
@@ -1266,15 +1266,17 @@ function fireAerialAttack(scene) {
   const startX = st.riderX + Math.sin(angleRad) * (mountTopOffset * 0.45);
   const startY = currentMountY - Math.cos(angleRad) * mountTopOffset;
 
+  // Frame 2 = 3e sprite de attaquegriffon.png (sphère électrique avec traînée)
+  const projectileFrame = 2;
   const hasSheet = scene.textures.exists('attaque_griffon_sheet');
   const bolt = hasSheet
-    ? scene.add.sprite(startX, startY, 'attaque_griffon_sheet', 0).setDepth(13)
+    ? scene.add.sprite(startX, startY, 'attaque_griffon_sheet', projectileFrame).setDepth(13)
     : scene.add.sprite(startX, startY, 'sky_player_bolt').setDepth(13);
 
-  const baseScale = hasSheet ? 0.20 : 1.05;
+  const baseScale = hasSheet ? 0.34 : 1.05;
   bolt.setScale(baseScale);
 
-  if (!hasSheet && st.selectedRider && st.selectedRider.boltTint) {
+  if (st.selectedRider && st.selectedRider.boltTint) {
     bolt.setTint(st.selectedRider.boltTint);
   }
 
@@ -1282,11 +1284,30 @@ function fireAerialAttack(scene) {
     sprite: bolt,
     hasSheet,
     baseScale,
-    animTimer: 0,
     x: startX,
     startY,
     y: startY,
     z: 0.96
+  });
+}
+
+function spawnBoltImpactSpark(scene, x, y, scale, tint) {
+  if (!scene.textures.exists('attaque_griffon_sheet')) return;
+  // Frame 3 = 4e sprite tout à droite de attaquegriffon.png (éclat électrique d'impact)
+  const spark = scene.add.sprite(x, y, 'attaque_griffon_sheet', 3).setDepth(15);
+  spark.setScale(scale * 1.2);
+  if (tint) spark.setTint(tint);
+
+  scene.tweens.add({
+    targets: spark,
+    scale: scale * 1.7,
+    alpha: 0,
+    angle: 45,
+    duration: 180,
+    ease: 'Quad.easeOut',
+    onComplete: () => {
+      if (spark && spark.active) spark.destroy();
+    }
   });
 }
 
@@ -1611,7 +1632,6 @@ function updateHarpieEncounter(scene, time, dt) {
 
   st.harpieStateTimer += dt;
 
-  // Cycle de 4.2s : attaque pendant 2.75s, puis expose son dos de 2.75s à 4.2s
   const cycle = st.harpieStateTimer % 4.2;
   const wasExposed = st.harpieBackExposed;
   st.harpieBackExposed = cycle >= 2.75;
@@ -1632,7 +1652,6 @@ function updateHarpieEncounter(scene, time, dt) {
     st.harpie.setFrame(hFrame);
   }
 
-  // Déplacement plus fluide et un peu moins rapide pour mieux la viser
   const moveTempo = st.harpieBackExposed ? 0.95 : 1.35;
   st.harpieX = Math.sin(st.harpieStateTimer * moveTempo) * 0.58 + Math.sin(st.harpieStateTimer * 2.1) * 0.10;
   st.harpieY = -0.14 + Math.cos(st.harpieStateTimer * 1.75) * 0.14;
@@ -1684,7 +1703,6 @@ function spawnHarpieAttack(scene) {
   };
 
   if (patternIndex === 0) {
-    // Motif 1 : Éventail large de 5 projectiles couvrant gauche, centre, droite et différentes hauteurs
     const spreadTargets = [
       { x: -0.78, y: 0.12 },
       { x: -0.40, y: 0.36 },
@@ -1696,7 +1714,6 @@ function spawnHarpieAttack(scene) {
       addShot(0, pt.x, pt.y, (idx - 2) * 0.06, 0.02);
     });
   } else if (patternIndex === 1) {
-    // Motif 2 : Spirale tournante de 4 plumes qui s'écartent dans toutes les directions
     for (let k = 0; k < 4; k++) {
       const baseAngle = (Math.PI * 2 * k) / 4;
       const tx = Math.cos(baseAngle) * 0.65;
@@ -1704,13 +1721,11 @@ function spawnHarpieAttack(scene) {
       addShot(1, tx, ty, 0, 0, 0.22, 5.2, baseAngle);
     }
   } else if (patternIndex === 2) {
-    // Motif 3 : Salve croisée diagonale (haut-gauche -> bas-droite et haut-droite -> bas-gauche)
     addShot(2, -0.72, 0.46, -0.10, 0.05);
     addShot(2, 0.72, 0.46, 0.10, 0.05);
     addShot(2, -0.58, -0.12, -0.08, -0.03);
     addShot(2, 0.58, -0.12, 0.08, -0.03);
   } else {
-    // Motif 4 : Dispersion chaotique multidirectionnelle sur tout le champ aérien
     for (let k = 0; k < 5; k++) {
       const rx = Phaser.Math.FloatBetween(-0.82, 0.82);
       const ry = Phaser.Math.FloatBetween(-0.18, 0.48);
@@ -1788,6 +1803,8 @@ function updateHarpieProjectiles(scene, time, dt) {
 
 function updatePlayerBolts(scene, time, dt) {
   const st = scene.levelState;
+  const boltTint = st.selectedRider ? st.selectedRider.boltTint : null;
+
   for (let i = st.bolts.length - 1; i >= 0; i--) {
     const b = st.bolts[i];
     if (!b || !b.sprite || !b.sprite.active) {
@@ -1796,18 +1813,15 @@ function updatePlayerBolts(scene, time, dt) {
     }
 
     b.z -= dt * 1.45;
-    b.animTimer = (b.animTimer || 0) + dt * 18;
-    if (b.hasSheet && b.sprite.anims !== undefined) {
-      b.sprite.setFrame(Math.floor(b.animTimer) % 4);
-    }
 
     const travelFactor = Phaser.Math.Clamp((0.96 - b.z) / 0.82, 0, 1);
     const targetX = b.x;
     const targetY = Phaser.Math.Linear(b.startY, b.startY - 125, travelFactor);
 
     b.sprite.setPosition(targetX, targetY);
-    const startSc = b.baseScale || 1.05;
-    b.sprite.setScale(Phaser.Math.Linear(startSc, startSc * 0.48, travelFactor));
+    const startSc = b.baseScale || 0.34;
+    const curScale = Phaser.Math.Linear(startSc, startSc * 0.52, travelFactor);
+    b.sprite.setScale(curScale);
 
     let consumed = false;
 
@@ -1819,6 +1833,7 @@ function updatePlayerBolts(scene, time, dt) {
         if (dist <= 44) {
           ob.destroyed = true;
           sfx.blip();
+          spawnBoltImpactSpark(scene, ob.sprite.x, ob.sprite.y, curScale, boltTint);
           ob.sprite.destroy();
           st.obstacles.splice(j, 1);
           consumed = true;
@@ -1832,6 +1847,7 @@ function updatePlayerBolts(scene, time, dt) {
         const dist = Math.hypot(st.harpie.x - targetX, st.harpie.y - targetY);
         if (dist <= 56) {
           consumed = true;
+          spawnBoltImpactSpark(scene, targetX, targetY, curScale, boltTint);
           if (st.harpieBackExposed) {
             st.harpieHp = Math.max(0, st.harpieHp - 1);
             st.harpieHitFlashUntil = time + 180;

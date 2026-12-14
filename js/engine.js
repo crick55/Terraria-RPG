@@ -255,6 +255,202 @@ function drawCaveBackdrop(scene, cx, cy, overlayAlpha = 0.35) {
 }
 
 // =========================================================
+// NETTOYAGE AUTOMATIQUE DES SPRITESHEETS (TOUS NIVEAUX)
+// =========================================================
+function cleanHorizontalStripCanvas(source, expectedCols, preserveHeight = true) {
+  const w = source.width;
+  const h = source.height;
+  if (!w || !h || expectedCols <= 1) return null;
+
+  const tmpCanvas = document.createElement('canvas');
+  tmpCanvas.width = w;
+  tmpCanvas.height = h;
+  const tmpCtx = tmpCanvas.getContext('2d');
+  tmpCtx.drawImage(source, 0, 0);
+
+  let imgData = null;
+  try {
+    imgData = tmpCtx.getImageData(0, 0, w, h);
+  } catch (e) {
+    return null;
+  }
+
+  const data = imgData.data;
+  const totalPixels = w * h;
+  const labels = new Int32Array(totalPixels);
+  const queue = new Int32Array(totalPixels);
+  const components = [];
+  let currentLabel = 0;
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const idx = y * w + x;
+      if (labels[idx] !== 0 || data[idx * 4 + 3] <= 20) continue;
+
+      currentLabel++;
+      let head = 0;
+      let tail = 0;
+      queue[tail++] = idx;
+      labels[idx] = currentLabel;
+
+      let minX = x, maxX = x, minY = y, maxY = y;
+      let sumX = 0, count = 0;
+
+      while (head < tail) {
+        const curr = queue[head++];
+        const cx = curr % w;
+        const cy = (curr - cx) / w;
+
+        if (cx < minX) minX = cx;
+        if (cx > maxX) maxX = cx;
+        if (cy < minY) minY = cy;
+        if (cy > maxY) maxY = cy;
+        sumX += cx;
+        count++;
+
+        for (let dy = -1; dy <= 1; dy++) {
+          const ny = cy + dy;
+          if (ny < 0 || ny >= h) continue;
+          for (let dx = -1; dx <= 1; dx++) {
+            if (dx === 0 && dy === 0) continue;
+            const nx = cx + dx;
+            if (nx < 0 || nx >= w) continue;
+            const nIdx = ny * w + nx;
+            if (labels[nIdx] === 0 && data[nIdx * 4 + 3] > 20) {
+              labels[nIdx] = currentLabel;
+              queue[tail++] = nIdx;
+            }
+          }
+        }
+      }
+
+      components.push({
+        label: currentLabel,
+        minX, maxX, minY, maxY,
+        centerX: sumX / count,
+        count
+      });
+    }
+  }
+
+  if (components.length < expectedCols) return null;
+
+  components.sort((a, b) => b.count - a.count);
+  const mainSprites = components.slice(0, expectedCols);
+  const extras = components.slice(expectedCols);
+
+  const remap = new Int32Array(currentLabel + 1);
+  mainSprites.forEach((sp, i) => { remap[sp.label] = i + 1; });
+
+  for (let i = 0; i < extras.length; i++) {
+    const ex = extras[i];
+    let bestIdx = 0;
+    let bestDist = Infinity;
+    for (let m = 0; m < mainSprites.length; m++) {
+      const d = Math.abs(ex.centerX - mainSprites[m].centerX);
+      if (d < bestDist) {
+        bestDist = d;
+        bestIdx = m;
+      }
+    }
+    remap[ex.label] = bestIdx + 1;
+    const target = mainSprites[bestIdx];
+    if (ex.minX < target.minX) target.minX = ex.minX;
+    if (ex.maxX > target.maxX) target.maxX = ex.maxX;
+    if (ex.minY < target.minY) target.minY = ex.minY;
+    if (ex.maxY > target.maxY) target.maxY = ex.maxY;
+  }
+
+  const ordered = mainSprites
+    .map((sp, origIdx) => ({ ...sp, groupId: origIdx + 1 }))
+    .sort((a, b) => a.centerX - b.centerX);
+
+  const rawSlotW = Math.floor(w / expectedCols);
+  const pad = 20;
+  const cellW = Math.max(rawSlotW, ...ordered.map(s => s.maxX - s.minX + 1)) + pad * 2;
+  const cellH = preserveHeight ? h : Math.max(...ordered.map(s => s.maxY - s.minY + 1)) + pad * 2;
+
+  const cleanCanvas = document.createElement('canvas');
+  cleanCanvas.width = cellW * expectedCols;
+  cleanCanvas.height = cellH;
+  const cleanCtx = cleanCanvas.getContext('2d');
+  const outImgData = cleanCtx.createImageData(cleanCanvas.width, cleanCanvas.height);
+  const outData = outImgData.data;
+
+  for (let i = 0; i < expectedCols; i++) {
+    const sp = ordered[i];
+    const cellX = i * cellW;
+    const anchorOffsetX = sp.centerX - sp.minX;
+    const destX = Math.round(cellX + cellW / 2 - anchorOffsetX);
+    const destYOffset = preserveHeight ? 0 : Math.round(pad + (cellH - pad * 2 - (sp.maxY - sp.minY + 1)) / 2) - sp.minY;
+
+    for (let sy = sp.minY; sy <= sp.maxY; sy++) {
+      const dy = preserveHeight ? sy : sy + destYOffset;
+      if (dy < 0 || dy >= cellH) continue;
+      for (let sx = sp.minX; sx <= sp.maxX; sx++) {
+        const srcIdx = sy * w + sx;
+        if (remap[labels[srcIdx]] !== sp.groupId) continue;
+
+        const dx = destX + (sx - sp.minX);
+        if (dx < 0 || dx >= cleanCanvas.width) continue;
+
+        const s4 = srcIdx * 4;
+        const d4 = (dy * cleanCanvas.width + dx) * 4;
+        outData[d4] = data[s4];
+        outData[d4 + 1] = data[s4 + 1];
+        outData[d4 + 2] = data[s4 + 2];
+        outData[d4 + 3] = data[s4 + 3];
+      }
+    }
+  }
+
+  cleanCtx.putImageData(outImgData, 0, 0);
+  return { canvas: cleanCanvas, frameWidth: cellW, frameHeight: cellH };
+}
+
+(function installGlobalSpritesheetCleaner() {
+  if (window.__spritesheetCleanerInstalled || typeof Phaser === 'undefined') return;
+  window.__spritesheetCleanerInstalled = true;
+
+  Phaser.Loader.LoaderPlugin.prototype.spritesheet = function (key, url, frameConfig, xhrSettings) {
+    if (this.scene && this.scene.textures && this.scene.textures.exists(key)) {
+      return this;
+    }
+
+    const rawKey = `__raw_sheet_${key}`;
+    this.image(rawKey, url, xhrSettings);
+
+    this.once(`filecomplete-image-${rawKey}`, () => {
+      if (!this.scene || !this.scene.textures || this.scene.textures.exists(key)) return;
+      const srcTex = this.scene.textures.get(rawKey);
+      if (!srcTex || srcTex.key === '__MISSING') return;
+      const img = srcTex.getSourceImage();
+      if (!img || !img.width || !img.height) return;
+
+      const frameW = frameConfig && frameConfig.frameWidth ? frameConfig.frameWidth : img.width;
+      const frameH = frameConfig && frameConfig.frameHeight ? frameConfig.frameHeight : img.height;
+      const cols = Math.max(1, Math.round(img.width / frameW));
+      const rows = Math.max(1, Math.round(img.height / frameH));
+
+      if (rows === 1 && cols > 1) {
+        const cleaned = cleanHorizontalStripCanvas(img, cols, true);
+        if (cleaned) {
+          this.scene.textures.addSpriteSheet(key, cleaned.canvas, {
+            frameWidth: cleaned.frameWidth,
+            frameHeight: cleaned.frameHeight
+          });
+          return;
+        }
+      }
+
+      this.scene.textures.addSpriteSheet(key, img, frameConfig);
+    });
+
+    return this;
+  };
+})();
+
+// =========================================================
 // LECTURE UNIFIÉE DE LA MANETTE (DUALSENSE / STANDARD)
 // =========================================================
 function readGamepadSnapshot() {
@@ -1089,17 +1285,27 @@ class BootScene extends Phaser.Scene {
   }
 
   sliceSheetInFour(rawKey, targetKey) {
-    if (!this.textures.exists(rawKey)) return;
+    if (!this.textures.exists(rawKey) || this.textures.exists(targetKey)) return;
     const source = this.textures.get(rawKey).getSourceImage();
     if (!source || !source.width || !source.height) return;
+
+    if (targetKey !== 'portraits') {
+      const cleaned = cleanHorizontalStripCanvas(source, 4, true);
+      if (cleaned) {
+        this.textures.addSpriteSheet(targetKey, cleaned.canvas, {
+          frameWidth: cleaned.frameWidth,
+          frameHeight: cleaned.frameHeight
+        });
+        return;
+      }
+    }
+
     const frameW = Math.max(1, Math.floor(source.width / 4));
     const frameH = Math.max(1, source.height);
-    if (!this.textures.exists(targetKey)) {
-      this.textures.addSpriteSheet(targetKey, source, {
-        frameWidth: frameW,
-        frameHeight: frameH
-      });
-    }
+    this.textures.addSpriteSheet(targetKey, source, {
+      frameWidth: frameW,
+      frameHeight: frameH
+    });
   }
 
   sliceGridRow(rawKey, targetKey, rowIndex, totalRows, totalCols, cropTopRatio = 0) {
@@ -1114,34 +1320,46 @@ class BootScene extends Phaser.Scene {
     const clampedCrop = Math.max(0, Math.min(0.35, cropTopRatio || 0));
     const topTrim = Math.floor(cellH * clampedCrop);
 
-    const sideTrim = Math.max(2, Math.round(cellW * 0.03));
-    const frameW = Math.max(1, cellW - sideTrim * 2);
-    const frameH = Math.max(1, cellH - topTrim - 2);
-
-    const stripCanvas = document.createElement('canvas');
-    stripCanvas.width = frameW * totalCols;
-    stripCanvas.height = frameH;
-    const ctx = stripCanvas.getContext('2d');
-    ctx.imageSmoothingEnabled = false;
-    ctx.clearRect(0, 0, stripCanvas.width, stripCanvas.height);
+    const rowH = Math.max(1, cellH - topTrim - 2);
+    const rawRowCanvas = document.createElement('canvas');
+    rawRowCanvas.width = source.width;
+    rawRowCanvas.height = rowH;
+    const rawRowCtx = rawRowCanvas.getContext('2d');
+    rawRowCtx.imageSmoothingEnabled = false;
 
     const sy = Math.min(
-      source.height - frameH,
+      source.height - rowH,
       Math.max(0, rowIndex * cellH + topTrim + 1)
     );
+    rawRowCtx.drawImage(source, 0, sy, source.width, rowH, 0, 0, source.width, rowH);
+
+    const cleaned = cleanHorizontalStripCanvas(rawRowCanvas, totalCols, true);
+    if (cleaned) {
+      this.textures.addSpriteSheet(targetKey, cleaned.canvas, {
+        frameWidth: cleaned.frameWidth,
+        frameHeight: cleaned.frameHeight,
+        margin: 0,
+        spacing: 0
+      });
+      return;
+    }
+
+    const sideTrim = Math.max(2, Math.round(cellW * 0.03));
+    const frameW = Math.max(1, cellW - sideTrim * 2);
+    const stripCanvas = document.createElement('canvas');
+    stripCanvas.width = frameW * totalCols;
+    stripCanvas.height = rowH;
+    const ctx = stripCanvas.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
 
     for (let col = 0; col < totalCols; col++) {
-      const sx = Math.min(
-        source.width - frameW,
-        Math.max(0, col * cellW + sideTrim)
-      );
-      const dx = col * frameW;
-      ctx.drawImage(source, sx, sy, frameW, frameH, dx, 0, frameW, frameH);
+      const sx = Math.min(source.width - frameW, Math.max(0, col * cellW + sideTrim));
+      ctx.drawImage(rawRowCanvas, sx, 0, frameW, rowH, col * frameW, 0, frameW, rowH);
     }
 
     this.textures.addSpriteSheet(targetKey, stripCanvas, {
       frameWidth: frameW,
-      frameHeight: frameH,
+      frameHeight: rowH,
       margin: 0,
       spacing: 0
     });
@@ -1502,7 +1720,6 @@ class MenuScene extends Phaser.Scene {
       radius: 13
     });
 
-   // 1. Grand cadre conteneur (plus aéré en bas et semi-transparent)
     makeHDPanel(this, cx, 272, 740, 224, {
       topColor: '#160f30',
       bottomColor: '#0b071a',
@@ -2784,7 +3001,6 @@ class LevelPlayScene extends Phaser.Scene {
     const cleanSpeaker = String(speakerStr || '').trim();
     const sampleLen = Math.max(cleanBody.length, cleanSpeaker.length * 1.4);
 
-    // Largeur dynamique : plus compacte sur une courte réplique, plus large sur un texte long
     const boxW = Phaser.Math.Clamp(Math.round(250 + sampleLen * 4.8), 380, 760);
     const hasPortrait = !!(this.dPortrait && this.dPortrait.visible);
     const padX = 14;
@@ -2800,7 +3016,6 @@ class LevelPlayScene extends Phaser.Scene {
     this.dText.setFontSize('13px');
     this.dText.setWordWrapWidth(textMaxW, true);
 
-    // Estimation du nombre de lignes (retours explicites + retours automatiques)
     const charsPerLine = Math.max(20, Math.floor(textMaxW / 6.8));
     const lineCount = Math.max(
       1,
@@ -2814,7 +3029,6 @@ class LevelPlayScene extends Phaser.Scene {
     const footerH = (this.dNext && this.dNext.visible) ? 16 : 8;
     const boxH = Phaser.Math.Clamp(headerH + lineCount * lineHeight + footerH + 14, 62, 134);
 
-        // Boîte collée sous la barre d'infos (elle grandit vers le bas)
     const boxTopY = 68;
     const boxCenterY = boxTopY + boxH / 2;
     this.dialogueBox.setPosition(GAME_WIDTH / 2, boxCenterY);
@@ -3619,386 +3833,4 @@ class LevelPlayScene extends Phaser.Scene {
         this.isClimbing = false;
         this.climbCooldown = 280;
         this.player.body.setGravityY(0);
-        this.player.setVelocityY(0);
-      }
-    } else if (isUnderwater) {
-      this.player.body.setGravityY(-650);
-      const swimSpeed = 175;
-      if (left) { this.player.setVelocityX(-swimSpeed); this.player.setFlipX(true); isMoving = true; }
-      else if (right) { this.player.setVelocityX(swimSpeed); this.player.setFlipX(false); isMoving = true; }
-      else { this.player.setVelocityX(this.player.body.velocity.x * 0.9); }
-
-      if (controls.jumpJustPressed) {
-        sfx.swim();
-        this.player.setVelocityY(-270);
-        this.spawnBubble(this.player.x, this.player.y - 12);
-      }
-
-      this.oxygen = Math.max(0, this.oxygen - delta * 0.014);
-      this.updateOxygenUI(true);
-      if (this.oxygen <= 0) {
-        this.respawnAtCheckpoint("L'eau est glacée ! Tu as manqué d'air...", { repositionSafe: true });
-      }
-    } else {
-      this.player.body.setGravityY(0);
-      const runSpeed = this.currentAct === 2 ? 250 : 225;
-      if (left) { this.player.setVelocityX(-runSpeed); this.player.setFlipX(true); isMoving = true; }
-      else if (right) { this.player.setVelocityX(runSpeed); this.player.setFlipX(false); isMoving = true; }
-      else { this.player.setVelocityX(0); }
-
-      if (controls.jumpJustPressed && this.player.body.blocked.down) {
-        sfx.jump();
-        this.player.setVelocityY(-485);
-      }
-
-      if (this.oxygen < 100) {
-        this.oxygen = Math.min(100, this.oxygen + delta * 0.05);
-        this.updateOxygenUI(this.oxygen < 99.5);
-      } else {
-        this.updateOxygenUI(false);
-      }
-    }
-
-    if (!this.actionAnimLock) {
-      if (this.isClimbing) {
-        this.playHeroAnim(isMoving ? 'run' : 'idle', true);
-      } else if (!this.player.body.blocked.down && !isUnderwater) {
-        this.playHeroAnim('action', true);
-      } else if (isMoving) {
-        this.playHeroAnim('run', true);
-      } else {
-        this.playHeroAnim('idle', true);
-      }
-    }
-
-    if (this.player.y > this.floorY + 26 && !isUnderwater && !this.isClimbing) {
-      this.respawnAtCheckpoint("Attention au gouffre !", { repositionSafe: true });
-    }
-
-    if (typeof this.levelConfig.onUpdate === 'function') {
-      this.levelConfig.onUpdate(this, time, delta, false);
-    }
-
-    if (controls.actionJustPressed) {
-      const nearbyObj = this.interactables.find(obj =>
-        Phaser.Math.Distance.Between(this.player.x, this.player.y, obj.x, obj.y) < 95
-      );
-      if (nearbyObj && typeof nearbyObj.onInteract === 'function') {
-        nearbyObj.onInteract();
-      } else if (typeof this.levelConfig.onAction === 'function') {
-        this.levelConfig.onAction(this);
-      }
-    }
-
-    if (controls.ultimateJustPressed) {
-      if (typeof this.levelConfig.onUltimate === 'function') {
-        this.levelConfig.onUltimate(this);
-      } else {
-        sfx.locked();
-        this.objectiveText.setText("Pouvoir Ultime (F / △) : pas encore éveillé !");
-      }
-    }
-
-    this.updateDarknessMask();
-    this.resetJustPressed();
-  }
-
-  resetJustPressed() {
-    controls.jumpJustPressed = false;
-    controls.actionJustPressed = false;
-    controls.ultimateJustPressed = false;
-  }
-
-  updateOxygenUI(visible) {
-    if (!this.oxygenPanel) return;
-    this.oxygenPanel.setVisible(visible);
-    this.oxygenBg.setVisible(visible);
-    this.oxygenBar.setVisible(visible);
-    this.oxygenLabel.setVisible(visible);
-    if (visible) this.oxygenBar.width = 136 * (this.oxygen / 100);
-  }
-
-  spawnBubble(x, y) {
-    const b = this.add.image(x, y - 10, 'sparkle').setDepth(16);
-    this.tweens.add({
-      targets: b, y: y - 50, alpha: 0, duration: 600,
-      onComplete: () => b.destroy()
-    });
-  }
-
-  spawnSplashParticles(x, y) {
-    for (let i = 0; i < 8; i++) {
-      const p = this.add.image(x, y, 'sparkle').setDepth(16);
-      this.tweens.add({
-        targets: p,
-        x: x + Phaser.Math.Between(-35, 35),
-        y: y - Phaser.Math.Between(15, 45),
-        alpha: 0,
-        duration: 450,
-        onComplete: () => p.destroy()
-      });
-    }
-  }
-
-  updateDarknessMask() {
-    if (!this.darknessRT || !this.lightBrush) return;
-    this.darknessRT.clear();
-    const useDarkness = typeof this.levelConfig.hasDarkness === 'function'
-      ? this.levelConfig.hasDarkness(this)
-      : !!this.levelConfig.hasDarkness;
-    if (!useDarkness) return;
-
-    this.darknessRT.fill(0x05040d, 0.86);
-
-    const cam = this.cameras.main;
-    const zoom = cam.zoom || 1;
-    const screenX = (this.player.x - cam.worldView.x) * zoom;
-    const screenY = (this.player.y - cam.worldView.y) * zoom;
-    const dir = this.player.flipX ? -1 : 1;
-
-    this.lightBrush.clear();
-    this.lightBrush.fillStyle(0xffffff, 1);
-    this.lightBrush.fillCircle(screenX, screenY, 54 * zoom);
-
-    this.lightBrush.fillTriangle(
-      screenX + dir * 10 * zoom, screenY - 4 * zoom,
-      screenX + dir * 265 * zoom, screenY - 92 * zoom,
-      screenX + dir * 265 * zoom, screenY + 92 * zoom
-    );
-
-    this.darknessRT.erase(this.lightBrush, 0, 0);
-  }
-}
-
-// =========================================================
-// SCÈNE DE FIN DE NIVEAU (FOND DU NIVEAU + POSE VICTOIRE)
-// =========================================================
-class VictoryScene extends Phaser.Scene {
-  constructor() { super('VictoryScene'); }
-
-  init(data) {
-    this.levelId = (data && data.levelId) || 'level1';
-  }
-
-  getVictoryPose(heroKey) {
-    const defKey = `${heroKey}_def`;
-    if (this.textures.exists(defKey) && this.textures.get(defKey).key !== '__MISSING') {
-      const tex = this.textures.get(defKey);
-      const maxFrame = Math.max(0, (tex.frameTotal || 1) - 1);
-      return { key: defKey, frame: Math.min(5, maxFrame) };
-    }
-    if (this.textures.exists(heroKey) && this.textures.get(heroKey).key !== '__MISSING') {
-      const tex = this.textures.get(heroKey);
-      const maxFrame = Math.max(0, (tex.frameTotal || 1) - 1);
-      return { key: heroKey, frame: maxFrame };
-    }
-    return { key: 'portraits', frame: 0 };
-  }
-
-  drawBackdrop(lvl, cx, cy) {
-    this.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x090617);
-
-    const candidates = [lvl.victoryBgKey, 'fond_grotte'].filter(Boolean);
-    const chosenBg = candidates.find(k => this.textures.exists(k) && this.textures.get(k).key !== '__MISSING');
-
-    if (chosenBg) {
-      const bgImg = this.add.image(cx, cy, chosenBg);
-      if (bgImg.width > 0 && bgImg.height > 0) {
-        bgImg.setScale(Math.max(GAME_WIDTH / bgImg.width, GAME_HEIGHT / bgImg.height));
-      }
-    }
-
-    this.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x070412, 0.34);
-  }
-
-  create() {
-    this.input.addPointer(2);
-    this.isNavigating = false;
-    this.cursors = this.input.keyboard.createCursorKeys();
-
-    const lvl = getLevelConfig(this.levelId);
-    const orderedLevels = Object.values(TERRARIA_LEVELS).sort((a, b) => (a.order || 99) - (b.order || 99));
-    const currentIndex = orderedLevels.findIndex(l => l.id === lvl.id);
-    const nextLevel = (currentIndex !== -1 && currentIndex + 1 < orderedLevels.length)
-      ? orderedLevels[currentIndex + 1]
-      : null;
-
-    if (nextLevel) {
-      unlockAndSaveLevel(nextLevel.id);
-    }
-
-    const victoryCfg = lvl.victory || {
-      title: `${lvl.menuLabel.toUpperCase()} TERMINÉ !`,
-      text: 'Bravo ! Tu as terminé cette étape.',
-      replayLabel: '↺ REJOUER'
-    };
-
-    const cx = GAME_WIDTH / 2;
-    const cy = GAME_HEIGHT / 2;
-
-    this.drawBackdrop(lvl, cx, cy);
-
-    makeSharpText(this, cx, 32, victoryCfg.title, {
-      isTitle: true,
-      fontSize: '23px',
-      color: '#72efdd',
-      stroke: '#090717',
-      strokeThickness: 4
-    }).setOrigin(0.5);
-
-    makeHDPanel(this, cx, 118, 776, 114, {
-      topColor: '#191138',
-      bottomColor: '#0b071c',
-      borderColor: '#ffbe0b',
-      borderWidth: 2.2,
-      radius: 14,
-      alpha: 0.92
-    });
-
-    makeSharpText(this, cx, 118, victoryCfg.text, {
-      fontSize: '14.5px',
-      fontStyle: 'bold',
-      color: '#ffffff',
-      align: 'center',
-      lineSpacing: 5,
-      wordWrap: { width: 736 }
-    }).setOrigin(0.5);
-
-    const stageY = 336;
-    const galPose = this.getVictoryPose('galathea');
-    const timPose = this.getVictoryPose('timio');
-    const celPose = this.getVictoryPose('celes');
-
-    const galSprite = fitSpriteHeight(
-      this.add.sprite(cx - 125, stageY, galPose.key, galPose.frame).setOrigin(0.5, 1),
-      148
-    );
-    const timSprite = fitSpriteHeight(
-      this.add.sprite(cx, stageY, timPose.key, timPose.frame).setOrigin(0.5, 1),
-      156
-    );
-    const celSprite = fitSpriteHeight(
-      this.add.sprite(cx + 125, stageY, celPose.key, celPose.frame).setOrigin(0.5, 1),
-      148
-    );
-
-    [galSprite, timSprite, celSprite].forEach((sp, idx) => {
-      if (!sp) return;
-      this.tweens.add({
-        targets: sp,
-        y: sp.y - 5,
-        duration: 650 + idx * 100,
-        yoyo: true,
-        repeat: -1,
-        ease: 'Sine.easeInOut'
-      });
-    });
-
-    const navigateTo = (targetScene, params) => {
-      if (this.isNavigating) return;
-      this.isNavigating = true;
-      sfx.init();
-      sfx.blip();
-      this.time.delayedCall(15, () => {
-        if (this.sys && this.sys.isActive()) {
-          this.scene.start(targetScene, params);
-        }
-      });
-    };
-
-    const navItems = [];
-
-    if (nextLevel) {
-      const { bg: nextBtn, txt: nextTxt } = makeHDButton(this, cx, 372, 340, 44, '▶ NIVEAU SUIVANT', {
-        topColor: '#8338ec',
-        bottomColor: '#4c1182',
-        borderColor: '#72efdd',
-        borderWidth: 2.2,
-        fontSize: '15px',
-        radius: 11
-      });
-
-      const goNext = () => navigateTo('IntroScene', { levelId: nextLevel.id });
-      nextBtn.on('pointerup', goNext);
-      navItems.push({ rect: nextBtn, text: nextTxt, onActivate: goNext });
-
-      const { bg: replayBtn, txt: replayTxt } = makeHDButton(this, cx - 125, 428, 220, 38, victoryCfg.replayLabel || '↺ REJOUER', {
-        topColor: '#281c4d',
-        bottomColor: '#150e2b',
-        borderColor: '#e0aaff',
-        borderWidth: 2,
-        fontSize: '13.5px',
-        radius: 10
-      });
-
-      const goReplay = () => navigateTo('IntroScene', { levelId: lvl.id });
-      replayBtn.on('pointerup', goReplay);
-      navItems.push({ rect: replayBtn, text: replayTxt, onActivate: goReplay });
-
-      const { bg: menuBtn, txt: menuTxt } = makeHDButton(this, cx + 125, 428, 220, 38, '☰ MENU', {
-        topColor: '#231942',
-        bottomColor: '#120c24',
-        borderColor: '#8b6fd6',
-        textColor: '#e6dcff',
-        borderWidth: 2,
-        fontSize: '13.5px',
-        radius: 10
-      });
-
-      const goMenu = () => navigateTo('MenuScene');
-      menuBtn.on('pointerup', goMenu);
-      navItems.push({ rect: menuBtn, text: menuTxt, onActivate: goMenu });
-    } else {
-      const { bg: replayBtn, txt: replayTxt } = makeHDButton(this, cx - 135, 396, 240, 46, victoryCfg.replayLabel || '↺ REJOUER', {
-        topColor: '#7b2cbf',
-        bottomColor: '#48127a',
-        borderColor: '#e0aaff',
-        borderWidth: 2.2,
-        fontSize: '15px',
-        radius: 11
-      });
-
-      const goReplay = () => navigateTo('IntroScene', { levelId: lvl.id });
-      replayBtn.on('pointerup', goReplay);
-      navItems.push({ rect: replayBtn, text: replayTxt, onActivate: goReplay });
-
-      const { bg: menuBtn, txt: menuTxt } = makeHDButton(this, cx + 135, 396, 240, 46, '☰ MENU', {
-        topColor: '#231942',
-        bottomColor: '#120c24',
-        borderColor: '#8b6fd6',
-        textColor: '#e6dcff',
-        borderWidth: 2.2,
-        fontSize: '15px',
-        radius: 11
-      });
-
-      const goMenu = () => navigateTo('MenuScene');
-      menuBtn.on('pointerup', goMenu);
-      navItems.push({ rect: menuBtn, text: menuTxt, onActivate: goMenu });
-    }
-
-    this.menuNav = new GamepadMenuNavigator(this, navItems, {
-      axis: 'vertical',
-      initialIndex: 0,
-      onBack: () => navigateTo('MenuScene')
-    });
-
-    this.events.once('shutdown', () => {
-      this.isNavigating = true;
-      if (this.menuNav) {
-        this.menuNav.destroy();
-        this.menuNav = null;
-      }
-    });
-  }
-
-  update() {
-    if (this.menuNav && !this.isNavigating) {
-      this.menuNav.update({
-        up: this.cursors.up.isDown || this.cursors.left.isDown,
-        down: this.cursors.down.isDown || this.cursors.right.isDown,
-        confirm: this.cursors.space.isDown
-      });
-    }
-  }
-}
+        this.player.setVelocityY

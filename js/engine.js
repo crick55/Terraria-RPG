@@ -2105,7 +2105,7 @@ class CutsceneScene extends Phaser.Scene {
     }
   }
 
-  create() {
+create() {
     this.input.addPointer(2);
     this.isTransitioning = false;
     this.isFinishing = false;
@@ -2218,7 +2218,6 @@ class CutsceneScene extends Phaser.Scene {
 
     const skipAll = () => {
       if (this.isFinishing) return;
-      if (padSkipTimer) padSkipTimer.remove(false);
       sfx.init();
       sfx.blip();
       this.finishCutscene();
@@ -2226,39 +2225,6 @@ class CutsceneScene extends Phaser.Scene {
 
     dBg.on('pointerup', advance);
     skipBtn.on('pointerup', skipAll);
-
-    // Bouton Start / Options (9, ou 16 selon mapping navigateur) pour passer toute la cinématique.
-    // Triangle (3) et Rond (1) sont laissés libres pour Ultimes et Attaques Spéciales.
-    const padSkipTimer = this.time.add({
-      delay: 35,
-      loop: true,
-      callback: () => {
-        if (this.isFinishing || !this.sys || !this.sys.isActive()) {
-          if (padSkipTimer) padSkipTimer.remove(false);
-          return;
-        }
-        const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-        let pad = null;
-        for (let i = 0; i < pads.length; i++) {
-          if (pads[i] && pads[i].connected) {
-            pad = pads[i];
-            break;
-          }
-        }
-        if (!pad) return;
-
-        const nowPerf = performance.now();
-        const startPressed = !!(
-          (pad.buttons[9] && (pad.buttons[9].pressed || pad.buttons[9].value > 0.5)) ||
-          (pad.buttons[16] && (pad.buttons[16].pressed || pad.buttons[16].value > 0.5))
-        );
-
-        if (startPressed && nowPerf - this.sceneOpenedAt > 350 && nowPerf - this.lastSkipPadAt > 300) {
-          this.lastSkipPadAt = nowPerf;
-          skipAll();
-        }
-      }
-    });
 
     this.input.on('pointerup', (pointer) => {
       if (pointer.y > 50) {
@@ -2274,13 +2240,12 @@ class CutsceneScene extends Phaser.Scene {
 
     this.events.once('shutdown', () => {
       this.isFinishing = true;
-      if (padSkipTimer) padSkipTimer.remove(false);
     });
 
     this.loadSlide(0, true);
   }
 
-  resolveNamedPortraitKey(speaker, portraitKey) {
+   resolveNamedPortraitKey(speaker, portraitKey) {
     if (portraitKey && this.textures.exists(portraitKey) && this.textures.get(portraitKey).key !== '__MISSING') {
       return portraitKey;
     }
@@ -2435,6 +2400,22 @@ class CutsceneScene extends Phaser.Scene {
         break;
       }
     }
+
+    const nowPerf = performance.now();
+    const startPressed = !!(
+      activePad &&
+      ((activePad.buttons[9] && (activePad.buttons[9].pressed || activePad.buttons[9].value > 0.5)) ||
+       (activePad.buttons[16] && (activePad.buttons[16].pressed || activePad.buttons[16].value > 0.5)))
+    );
+
+    if (startPressed && nowPerf - this.sceneOpenedAt > 350 && nowPerf - this.lastSkipPadAt > 300) {
+      this.lastSkipPadAt = nowPerf;
+      sfx.init();
+      sfx.blip();
+      this.finishCutscene();
+      return;
+    }
+
     const crossHeld = !!(
       activePad &&
       activePad.buttons[0] &&
@@ -2453,7 +2434,7 @@ class CutsceneScene extends Phaser.Scene {
 
     this.prevConfirm = confirmHeld;
   }
-}
+  }
 
 // =========================================================
 // SCÈNE DE JEU GÉNÉRIQUE (MOTEUR COMMUN À TOUS LES NIVEAUX)

@@ -434,7 +434,7 @@ function rebuildLevel5Companions(scene, chosenHero, baseX, floorY) {
       const compSpr = scene.add.sprite(Math.max(40, baseX - 36 * (i + 1)), floorY, sprKey, 0)
         .setOrigin(0.5, 1)
         .setDepth(9 - i);
-      fitSpriteHeight(compSpr, targetH);
+      fitSpriteHeight(compSpr, 112);
       st.companions.push({ sprite: compSpr, offsetX: compCfg.offsetX * (i === 0 ? 1 : 0.85) });
     }
   });

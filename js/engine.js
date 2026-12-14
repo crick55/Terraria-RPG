@@ -1723,7 +1723,6 @@ class MenuScene extends Phaser.Scene {
       radius: 13
     });
 
-    // Cadre de la liste des niveaux
     const panelX = cx;
     const panelY = 272;
     const panelW = 740;
@@ -1755,7 +1754,6 @@ class MenuScene extends Phaser.Scene {
       { rect: playBtn, text: playTxt, onActivate: launchResumeLevel, isListItem: false }
     ];
 
-    // --- SYSTÈME DE DÉFILEMENT DE LA LISTE ---
     const listTopY = panelY - panelH / 2 + 12;
     const listHeight = panelH - 24;
     const rowSpacing = 48;
@@ -1772,7 +1770,6 @@ class MenuScene extends Phaser.Scene {
     maskShape.fillRect(panelX - panelW / 2 + 6, listTopY, panelW - 12, listHeight);
     this.levelListContainer.setMask(maskShape.createGeometryMask());
 
-    // Barre de défilement visuelle (si plus de 4 niveaux)
     if (this.maxScrollOffset > 0) {
       const trackX = panelX + panelW / 2 - 14;
       const trackH = listHeight - 16;
@@ -1852,7 +1849,6 @@ class MenuScene extends Phaser.Scene {
       }
     });
 
-    // Défilement à la molette de souris
     this.input.on('wheel', (pointer, gameObjects, deltaX, deltaY) => {
       if (this.maxScrollOffset <= 0 || this.isLaunching) return;
       this.targetScrollOffset = Phaser.Math.Clamp(
@@ -2051,6 +2047,8 @@ class IntroScene extends Phaser.Scene {
         if (this.sys && this.sys.isActive()) {
           if (Array.isArray(lvl.cutscenes) && lvl.cutscenes.length > 0 && this.scene.get('CutsceneScene')) {
             this.scene.start('CutsceneScene', { levelId: lvl.id });
+          } else if (lvl.characterSelect && this.scene.get('CharacterSelectScene')) {
+            this.scene.start('CharacterSelectScene', { levelId: lvl.id });
           } else {
             this.scene.start('LevelPlayScene', { levelId: lvl.id });
           }
@@ -2092,6 +2090,178 @@ class IntroScene extends Phaser.Scene {
 }
 
 // =========================================================
+// SCÈNE 2C-BIS : SÉLECTION DU PERSONNAGE
+// =========================================================
+class CharacterSelectScene extends Phaser.Scene {
+  constructor() { super('CharacterSelectScene'); }
+
+  init(data) {
+    this.levelId = (data && data.levelId) || 'level5';
+  }
+
+  create() {
+    this.input.addPointer(2);
+    this.isSelecting = false;
+    this.cursors = this.input.keyboard.createCursorKeys();
+
+    const lvl = getLevelConfig(this.levelId);
+    const cfg = lvl.characterSelect || {
+      title: 'CHOISIS TON PERSONNAGE',
+      subtitle: 'Qui mène la traversée ?',
+      characters: [
+        { id: 'timio', name: 'Timio', portraitFrame: 0 },
+        { id: 'celes', name: 'Célès', portraitFrame: 1 },
+        { id: 'galathea', name: 'Galathéa', portraitFrame: 2 }
+      ]
+    };
+
+    const cx = GAME_WIDTH / 2;
+    const cy = GAME_HEIGHT / 2;
+
+    drawCaveBackdrop(this, cx, cy, 0.52);
+
+    makeSharpText(this, cx, 42, cfg.title, {
+      isTitle: true,
+      fontSize: '22px',
+      color: '#ffd166',
+      stroke: '#090617',
+      strokeThickness: 4
+    }).setOrigin(0.5);
+
+    makeSharpText(this, cx, 74, cfg.subtitle, {
+      fontSize: '14.5px',
+      fontStyle: 'bold',
+      color: '#e0aaff'
+    }).setOrigin(0.5);
+
+    const chars = Array.isArray(cfg.characters) && cfg.characters.length > 0
+      ? cfg.characters
+      : [{ id: 'timio', name: 'Timio', portraitFrame: 0 }];
+
+    const cardW = 216;
+    const cardH = 228;
+    const gap = 28;
+    const totalW = chars.length * cardW + (chars.length - 1) * gap;
+    const startX = cx - totalW / 2 + cardW / 2;
+    const cardY = 216;
+
+    const navItems = [];
+
+    chars.forEach((ch, idx) => {
+      const x = startX + idx * (cardW + gap);
+
+      const cardBg = makeHDPanel(this, x, cardY, cardW, cardH, {
+        topColor: '#211642',
+        bottomColor: '#100a24',
+        borderColor: '#9d4edd',
+        borderWidth: 2.2,
+        radius: 14,
+        alpha: 0.96
+      }).setInteractive({ useHandCursor: true });
+      cardBg.hdRadius = 14;
+
+      makeHDPanel(this, x, cardY - 38, 92, 92, {
+        topColor: '#160f2e',
+        bottomColor: '#090614',
+        borderColor: '#72efdd',
+        borderWidth: 2,
+        radius: 12,
+        gloss: false
+      });
+
+      if (this.textures.exists('portraits')) {
+        const frameIdx = ch.portraitFrame !== undefined ? ch.portraitFrame : idx;
+        fitSpriteHeight(this.add.sprite(x, cardY - 38, 'portraits', frameIdx), 78);
+      }
+
+      const nameTxt = makeSharpText(this, x, cardY + 38, (ch.name || ch.id).toUpperCase(), {
+        isTitle: true,
+        fontSize: '16px',
+        color: '#ffffff'
+      }).setOrigin(0.5);
+
+      makeSharpText(this, x, cardY + 72, '▶ SÉLECTIONNER', {
+        fontSize: '12px',
+        fontStyle: 'bold',
+        color: '#72efdd'
+      }).setOrigin(0.5);
+
+      const pickHero = () => {
+        if (this.isSelecting) return;
+        this.isSelecting = true;
+        cardBg.disableInteractive();
+        sfx.init();
+        sfx.blip();
+        this.time.delayedCall(15, () => {
+          if (this.sys && this.sys.isActive()) {
+            this.scene.start('LevelPlayScene', {
+              levelId: lvl.id,
+              selectedHeroId: ch.id
+            });
+          }
+        });
+      };
+
+      cardBg.on('pointerup', pickHero);
+      navItems.push({ rect: cardBg, text: nameTxt, onActivate: pickHero });
+    });
+
+    const { bg: backBtn, txt: backTxt } = makeHDButton(this, cx, 396, 220, 42, '◀ RETOUR', {
+      topColor: '#231942',
+      bottomColor: '#120c24',
+      borderColor: '#8b6fd6',
+      textColor: '#e6dcff',
+      fontSize: '14.5px',
+      radius: 11
+    });
+
+    const goBack = () => {
+      if (this.isSelecting) return;
+      this.isSelecting = true;
+      backBtn.disableInteractive();
+      sfx.init();
+      sfx.blip();
+      this.time.delayedCall(15, () => {
+        if (this.sys && this.sys.isActive()) {
+          this.scene.start('IntroScene', { levelId: lvl.id });
+        }
+      });
+    };
+
+    backBtn.on('pointerup', goBack);
+    navItems.push({ rect: backBtn, text: backTxt, onActivate: goBack });
+
+    makeSharpText(this, cx, 452, '🎮 Gauche / Droite : Choisir   |   × / ESPACE : Valider   |   ○ : Retour', {
+      fontSize: '12px', fontStyle: 'bold', color: '#d8cbff'
+    }).setOrigin(0.5);
+
+    this.menuNav = new GamepadMenuNavigator(this, navItems, {
+      axis: 'horizontal',
+      initialIndex: 0,
+      onBack: goBack
+    });
+
+    this.events.once('shutdown', () => {
+      this.isSelecting = true;
+      if (this.menuNav) {
+        this.menuNav.destroy();
+        this.menuNav = null;
+      }
+    });
+  }
+
+  update() {
+    if (this.menuNav && !this.isSelecting) {
+      this.menuNav.update({
+        left: this.cursors.left.isDown,
+        right: this.cursors.right.isDown,
+        confirm: this.cursors.space.isDown || this.cursors.down.isDown
+      });
+    }
+  }
+}
+
+// =========================================================
 // SCÈNE 2D : CINÉMATIQUE INTERACTIVE (IMAGES PIXEL ART + BULLES)
 // =========================================================
 class CutsceneScene extends Phaser.Scene {
@@ -2121,7 +2291,11 @@ class CutsceneScene extends Phaser.Scene {
     this.slides = Array.isArray(lvl.cutscenes) ? lvl.cutscenes : [];
 
     if (this.slides.length === 0) {
-      this.scene.start('LevelPlayScene', { levelId: lvl.id });
+      if (lvl.characterSelect && this.scene.get('CharacterSelectScene')) {
+        this.scene.start('CharacterSelectScene', { levelId: lvl.id });
+      } else {
+        this.scene.start('LevelPlayScene', { levelId: lvl.id });
+      }
       return;
     }
 
@@ -2380,13 +2554,19 @@ class CutsceneScene extends Phaser.Scene {
     if (this.isFinishing) return;
     this.isFinishing = true;
 
+    const lvl = getLevelConfig(this.levelId);
+
     this.tweens.add({
       targets: this.fadeOverlay,
       alpha: 1,
       duration: 280,
       onComplete: () => {
         if (this.sys && this.sys.isActive()) {
-          this.scene.start('LevelPlayScene', { levelId: this.levelId });
+          if (lvl && lvl.characterSelect && this.scene.get('CharacterSelectScene')) {
+            this.scene.start('CharacterSelectScene', { levelId: this.levelId });
+          } else {
+            this.scene.start('LevelPlayScene', { levelId: this.levelId });
+          }
         }
       }
     });
@@ -2428,6 +2608,7 @@ class LevelPlayScene extends Phaser.Scene {
   init(data) {
     this.levelId = (data && data.levelId) || 'level1';
     this.levelConfig = getLevelConfig(this.levelId);
+    this.selectedHeroId = (data && data.selectedHeroId) || (this.levelConfig && this.levelConfig.initialHero) || 'timio';
   }
 
   preload() {
@@ -2478,7 +2659,7 @@ class LevelPlayScene extends Phaser.Scene {
       this.floorY = cfg.floorY || FLOOR_Y;
       this.currentAct = 1;
       this.useDefinitiveHeroes = !!(cfg.useDefinitiveHeroes || (cfg.order && cfg.order >= 3));
-      this.activeHeroKey = cfg.initialHero || 'timio';
+      this.activeHeroKey = this.selectedHeroId || cfg.initialHero || 'timio';
 
       const initialSpawn = cfg.spawn || { x: 80, y: this.floorY - 60 };
       this.checkpoint = { ...(cfg.checkpoint || initialSpawn) };
@@ -2750,7 +2931,7 @@ class LevelPlayScene extends Phaser.Scene {
       this.physics.world.resume();
       this.time.delayedCall(20, () => {
         if (this.sys && this.sys.isActive()) {
-          this.scene.restart({ levelId: this.levelId });
+          this.scene.restart({ levelId: this.levelId, selectedHeroId: this.selectedHeroId });
         }
       });
     });
@@ -3310,7 +3491,7 @@ class LevelPlayScene extends Phaser.Scene {
       this.physics.world.resume();
       this.time.delayedCall(20, () => {
         if (this.sys && this.sys.isActive()) {
-          this.scene.restart({ levelId: this.levelId });
+          this.scene.restart({ levelId: this.levelId, selectedHeroId: this.selectedHeroId });
         }
       });
     };
@@ -4222,79 +4403,105 @@ class VictoryScene extends Phaser.Scene {
     };
 
     const navItems = [];
+    const btnY = 412;
 
     if (nextLevel) {
-      const { bg: nextBtn, txt: nextTxt } = makeHDButton(this, cx, 372, 340, 44, '▶ NIVEAU SUIVANT', {
-        topColor: '#8338ec',
-        bottomColor: '#4c1182',
-        borderColor: '#72efdd',
-        borderWidth: 2.2,
-        fontSize: '15px',
-        radius: 11
-      });
+      const { bg: replayBtn, txt: replayTxt } = makeHDButton(
+        this, cx - 265, btnY, 224, 48,
+        victoryCfg.replayLabel || '↺ REJOUER',
+        {
+          topColor: '#231942',
+          bottomColor: '#120c24',
+          borderColor: '#8b6fd6',
+          textColor: '#e6dcff',
+          fontSize: '14.5px',
+          radius: 12
+        }
+      );
 
-      const goNext = () => navigateTo('IntroScene', { levelId: nextLevel.id });
-      nextBtn.on('pointerup', goNext);
-      navItems.push({ rect: nextBtn, text: nextTxt, onActivate: goNext });
+      const { bg: menuBtn, txt: menuTxt } = makeHDButton(
+        this, cx - 25, btnY, 200, 48,
+        '☰ MENU',
+        {
+          topColor: '#2c1d59',
+          bottomColor: '#160e30',
+          borderColor: '#c4b0ff',
+          textColor: '#ffffff',
+          fontSize: '14.5px',
+          radius: 12
+        }
+      );
 
-      const { bg: replayBtn, txt: replayTxt } = makeHDButton(this, cx - 125, 428, 220, 38, victoryCfg.replayLabel || '↺ REJOUER', {
-        topColor: '#281c4d',
-        bottomColor: '#150e2b',
-        borderColor: '#e0aaff',
-        borderWidth: 2,
-        fontSize: '13.5px',
-        radius: 10
-      });
+      const { bg: nextBtn, txt: nextTxt } = makeHDButton(
+        this, cx + 235, btnY, 272, 48,
+        `▶ NIVEAU ${nextLevel.order || currentIndex + 2}`,
+        {
+          topColor: '#8338ec',
+          bottomColor: '#4c1182',
+          borderColor: '#f3d9fa',
+          fontSize: '16px',
+          radius: 12
+        }
+      );
 
-      const goReplay = () => navigateTo('IntroScene', { levelId: lvl.id });
-      replayBtn.on('pointerup', goReplay);
-      navItems.push({ rect: replayBtn, text: replayTxt, onActivate: goReplay });
+      const doReplay = () => navigateTo('IntroScene', { levelId: lvl.id });
+      const doMenu = () => navigateTo('MenuScene');
+      const doNext = () => navigateTo('IntroScene', { levelId: nextLevel.id });
 
-      const { bg: menuBtn, txt: menuTxt } = makeHDButton(this, cx + 125, 428, 220, 38, '☰ MENU', {
-        topColor: '#231942',
-        bottomColor: '#120c24',
-        borderColor: '#8b6fd6',
-        textColor: '#e6dcff',
-        borderWidth: 2,
-        fontSize: '13.5px',
-        radius: 10
-      });
+      replayBtn.on('pointerup', doReplay);
+      menuBtn.on('pointerup', doMenu);
+      nextBtn.on('pointerup', doNext);
 
-      const goMenu = () => navigateTo('MenuScene');
-      menuBtn.on('pointerup', goMenu);
-      navItems.push({ rect: menuBtn, text: menuTxt, onActivate: goMenu });
+      navItems.push(
+        { rect: replayBtn, text: replayTxt, onActivate: doReplay },
+        { rect: menuBtn, text: menuTxt, onActivate: doMenu },
+        { rect: nextBtn, text: nextTxt, onActivate: doNext }
+      );
     } else {
-      const { bg: replayBtn, txt: replayTxt } = makeHDButton(this, cx - 135, 396, 240, 46, victoryCfg.replayLabel || '↺ REJOUER', {
-        topColor: '#7b2cbf',
-        bottomColor: '#48127a',
-        borderColor: '#e0aaff',
-        borderWidth: 2.2,
-        fontSize: '15px',
-        radius: 11
-      });
+      const { bg: replayBtn, txt: replayTxt } = makeHDButton(
+        this, cx - 150, btnY, 250, 48,
+        victoryCfg.replayLabel || '↺ REJOUER',
+        {
+          topColor: '#231942',
+          bottomColor: '#120c24',
+          borderColor: '#8b6fd6',
+          textColor: '#e6dcff',
+          fontSize: '15px',
+          radius: 12
+        }
+      );
 
-      const goReplay = () => navigateTo('IntroScene', { levelId: lvl.id });
-      replayBtn.on('pointerup', goReplay);
-      navItems.push({ rect: replayBtn, text: replayTxt, onActivate: goReplay });
+      const { bg: menuBtn, txt: menuTxt } = makeHDButton(
+        this, cx + 150, btnY, 250, 48,
+        '☰ RETOUR AU MENU',
+        {
+          topColor: '#8338ec',
+          bottomColor: '#4c1182',
+          borderColor: '#f3d9fa',
+          fontSize: '15.5px',
+          radius: 12
+        }
+      );
 
-      const { bg: menuBtn, txt: menuTxt } = makeHDButton(this, cx + 135, 396, 240, 46, '☰ MENU', {
-        topColor: '#231942',
-        bottomColor: '#120c24',
-        borderColor: '#8b6fd6',
-        textColor: '#e6dcff',
-        borderWidth: 2.2,
-        fontSize: '15px',
-        radius: 11
-      });
+      const doReplay = () => navigateTo('IntroScene', { levelId: lvl.id });
+      const doMenu = () => navigateTo('MenuScene');
 
-      const goMenu = () => navigateTo('MenuScene');
-      menuBtn.on('pointerup', goMenu);
-      navItems.push({ rect: menuBtn, text: menuTxt, onActivate: goMenu });
+      replayBtn.on('pointerup', doReplay);
+      menuBtn.on('pointerup', doMenu);
+
+      navItems.push(
+        { rect: replayBtn, text: replayTxt, onActivate: doReplay },
+        { rect: menuBtn, text: menuTxt, onActivate: doMenu }
+      );
     }
 
+    makeSharpText(this, cx, 456, '🎮 Gauche / Droite : Choisir   |   × / ESPACE : Valider', {
+      fontSize: '12px', fontStyle: 'bold', color: '#d8cbff'
+    }).setOrigin(0.5);
+
     this.menuNav = new GamepadMenuNavigator(this, navItems, {
-      axis: 'vertical',
-      initialIndex: 0,
+      axis: 'horizontal',
+      initialIndex: nextLevel ? 2 : 1,
       onBack: () => navigateTo('MenuScene')
     });
 
@@ -4310,8 +4517,8 @@ class VictoryScene extends Phaser.Scene {
   update() {
     if (this.menuNav && !this.isNavigating) {
       this.menuNav.update({
-        up: this.cursors.up.isDown || this.cursors.left.isDown,
-        down: this.cursors.down.isDown || this.cursors.right.isDown,
+        left: this.cursors.left.isDown,
+        right: this.cursors.right.isDown,
         confirm: this.cursors.space.isDown
       });
     }

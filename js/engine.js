@@ -1219,6 +1219,9 @@ class BootScene extends Phaser.Scene {
     if (typeof loadLevel4Assets === 'function') {
       loadLevel4Assets(this);
     }
+    if (typeof loadLevel5Assets === 'function') {
+      loadLevel5Assets(this);
+    }
   }
 
   create() {
@@ -1677,7 +1680,7 @@ class TitleScene extends Phaser.Scene {
 }
 
 // =========================================================
-// SCÈNE 2B : MENU PRINCIPAL DYNAMIQUE (LIT TERRARIA_LEVELS)
+// SCÈNE 2B : MENU PRINCIPAL DYNAMIQUE AVEC DÉFILEMENT AUTO
 // =========================================================
 class MenuScene extends Phaser.Scene {
   constructor() { super('MenuScene'); }
@@ -1720,7 +1723,13 @@ class MenuScene extends Phaser.Scene {
       radius: 13
     });
 
-    makeHDPanel(this, cx, 272, 740, 224, {
+    // Cadre de la liste des niveaux
+    const panelX = cx;
+    const panelY = 272;
+    const panelW = 740;
+    const panelH = 224;
+
+    makeHDPanel(this, panelX, panelY, panelW, panelH, {
       topColor: '#160f30',
       bottomColor: '#0b071a',
       borderColor: '#9d4edd',
@@ -1743,13 +1752,42 @@ class MenuScene extends Phaser.Scene {
     playBtn.on('pointerup', launchResumeLevel);
 
     const navItems = [
-      { rect: playBtn, text: playTxt, onActivate: launchResumeLevel }
+      { rect: playBtn, text: playTxt, onActivate: launchResumeLevel, isListItem: false }
     ];
 
+    // --- SYSTÈME DE DÉFILEMENT DE LA LISTE ---
+    const listTopY = panelY - panelH / 2 + 12;
+    const listHeight = panelH - 24;
+    const rowSpacing = 48;
+    const firstRowOffsetY = 28;
+
+    this.levelListContainer = this.add.container(0, 0);
+    this.scrollOffset = 0;
+    this.targetScrollOffset = 0;
+    const contentHeight = firstRowOffsetY + Math.max(0, orderedLevels.length - 1) * rowSpacing + 28;
+    this.maxScrollOffset = Math.max(0, contentHeight - listHeight);
+
+    const maskShape = this.make.graphics({ x: 0, y: 0, add: false });
+    maskShape.fillStyle(0xffffff);
+    maskShape.fillRect(panelX - panelW / 2 + 6, listTopY, panelW - 12, listHeight);
+    this.levelListContainer.setMask(maskShape.createGeometryMask());
+
+    // Barre de défilement visuelle (si plus de 4 niveaux)
+    if (this.maxScrollOffset > 0) {
+      const trackX = panelX + panelW / 2 - 14;
+      const trackH = listHeight - 16;
+      this.add.rectangle(trackX, panelY, 4, trackH, 0x3b2d63, 0.6);
+      const thumbH = Math.max(28, (listHeight / contentHeight) * trackH);
+      this.scrollThumb = this.add.rectangle(trackX, panelY - trackH / 2 + thumbH / 2, 6, thumbH, 0x72efdd, 0.9);
+      this.scrollTrackTop = panelY - trackH / 2 + thumbH / 2;
+      this.scrollTrackRange = trackH - thumbH;
+    }
+
     orderedLevels.forEach((lvl, idx) => {
-      const rowY = 200 + idx * 48;
+      const localRowY = listTopY + firstRowOffsetY + idx * rowSpacing;
+
       if (lvl.unlocked) {
-        const lvlBtn = makeHDPanel(this, cx, rowY, 680, 40, {
+        const lvlBtn = makeHDPanel(this, cx - 6, localRowY, 668, 40, {
           topColor: '#261a4a',
           bottomColor: '#160e2e',
           borderColor: '#c4b0ff',
@@ -1758,16 +1796,21 @@ class MenuScene extends Phaser.Scene {
         }).setInteractive({ useHandCursor: true });
         lvlBtn.hdRadius = 10;
 
-        const lvlLabelTxt = makeSharpText(this, cx - 318, rowY, `▶ ${lvl.menuLabel}`, {
+        const lvlLabelTxt = makeSharpText(this, cx - 322, localRowY, `▶ ${lvl.menuLabel}`, {
           fontSize: '15.5px', fontStyle: 'bold', color: '#ffffff'
         }).setOrigin(0, 0.5);
 
-        makeSharpText(this, cx + 318, rowY, 'JOUER', {
+        const playTagTxt = makeSharpText(this, cx + 310, localRowY, 'JOUER', {
           fontSize: '14.5px', fontStyle: 'bold', color: '#72efdd'
         }).setOrigin(1, 0.5);
 
+        this.levelListContainer.add([lvlBtn, lvlLabelTxt, playTagTxt]);
+
         const openThisLevel = () => {
           if (this.isLaunching) return;
+          const worldY = lvlBtn.y + this.levelListContainer.y;
+          if (worldY < listTopY || worldY > listTopY + listHeight) return;
+
           this.isLaunching = true;
           lvlBtn.disableInteractive();
           sfx.init();
@@ -1780,9 +1823,15 @@ class MenuScene extends Phaser.Scene {
         };
 
         lvlBtn.on('pointerup', openThisLevel);
-        navItems.push({ rect: lvlBtn, text: lvlLabelTxt, onActivate: openThisLevel });
+        navItems.push({
+          rect: lvlBtn,
+          text: lvlLabelTxt,
+          onActivate: openThisLevel,
+          isListItem: true,
+          localY: localRowY
+        });
       } else {
-        makeHDPanel(this, cx, rowY, 680, 38, {
+        const lockBg = makeHDPanel(this, cx - 6, localRowY, 668, 38, {
           topColor: '#151029',
           bottomColor: '#0e0a1c',
           borderColor: '#4a3b78',
@@ -1791,14 +1840,26 @@ class MenuScene extends Phaser.Scene {
           alpha: 0.78
         });
 
-        makeSharpText(this, cx - 318, rowY, `🔒 Niveau ${lvl.order || idx + 1} : ???`, {
+        const lockLabel = makeSharpText(this, cx - 322, localRowY, `🔒 Niveau ${lvl.order || idx + 1} : ???`, {
           fontSize: '15px', color: '#a79cc9'
         }).setOrigin(0, 0.5);
 
-        makeSharpText(this, cx + 318, rowY, 'VERROUILLÉ', {
+        const lockTag = makeSharpText(this, cx + 310, localRowY, 'VERROUILLÉ', {
           fontSize: '13.5px', fontStyle: 'bold', color: '#8d7fb8'
         }).setOrigin(1, 0.5);
+
+        this.levelListContainer.add([lockBg, lockLabel, lockTag]);
       }
+    });
+
+    // Défilement à la molette de souris
+    this.input.on('wheel', (pointer, gameObjects, deltaX, deltaY) => {
+      if (this.maxScrollOffset <= 0 || this.isLaunching) return;
+      this.targetScrollOffset = Phaser.Math.Clamp(
+        this.targetScrollOffset + (deltaY > 0 ? 48 : -48),
+        0,
+        this.maxScrollOffset
+      );
     });
 
     const { bg: backBtn, txt: backTxt } = makeHDButton(this, cx, 424, 220, 38, '◀ ACCUEIL', {
@@ -1824,7 +1885,7 @@ class MenuScene extends Phaser.Scene {
     };
 
     backBtn.on('pointerup', goBackTitle);
-    navItems.push({ rect: backBtn, text: backTxt, onActivate: goBackTitle });
+    navItems.push({ rect: backBtn, text: backTxt, onActivate: goBackTitle, isListItem: false });
 
     makeSharpText(this, cx, 464, '🎮 Stick / Croix : Naviguer   |   × : Valider   |   ○ : Retour', {
       fontSize: '12px', fontStyle: 'bold', color: '#d8cbff'
@@ -1836,8 +1897,18 @@ class MenuScene extends Phaser.Scene {
       onBack: goBackTitle
     });
 
+    this.menuNav.items.forEach(item => {
+      if (item.isListItem && item.focusRing) {
+        item.focusRing.setMask(maskShape.createGeometryMask());
+      }
+    });
+
+    this.listTopY = listTopY;
+    this.listBottomY = listTopY + listHeight;
+
     this.events.once('shutdown', () => {
       this.isLaunching = true;
+      maskShape.destroy();
       if (this.menuNav) {
         this.menuNav.destroy();
         this.menuNav = null;
@@ -1846,11 +1917,41 @@ class MenuScene extends Phaser.Scene {
   }
 
   update() {
-    if (this.menuNav && !this.isLaunching) {
-      this.menuNav.update({
-        up: this.cursors.up.isDown,
-        down: this.cursors.down.isDown,
-        confirm: this.cursors.space.isDown
+    if (!this.menuNav || this.isLaunching) return;
+
+    const prevIndex = this.menuNav.selectedIndex;
+
+    this.menuNav.update({
+      up: this.cursors.up.isDown,
+      down: this.cursors.down.isDown,
+      confirm: this.cursors.space.isDown
+    });
+
+    if (this.menuNav.selectedIndex !== prevIndex && this.maxScrollOffset > 0) {
+      const selected = this.menuNav.items[this.menuNav.selectedIndex];
+      if (selected && selected.isListItem) {
+        const currentScreenY = selected.localY - this.targetScrollOffset;
+        if (currentScreenY > this.listBottomY - 26) {
+          this.targetScrollOffset = Math.min(this.maxScrollOffset, selected.localY - (this.listBottomY - 30));
+        } else if (currentScreenY < this.listTopY + 26) {
+          this.targetScrollOffset = Math.max(0, selected.localY - (this.listTopY + 30));
+        }
+      }
+    }
+
+    if (Math.abs(this.targetScrollOffset - this.scrollOffset) > 0.2) {
+      this.scrollOffset += (this.targetScrollOffset - this.scrollOffset) * 0.22;
+      this.levelListContainer.y = -this.scrollOffset;
+
+      if (this.scrollThumb && this.maxScrollOffset > 0) {
+        const ratio = this.scrollOffset / this.maxScrollOffset;
+        this.scrollThumb.y = this.scrollTrackTop + ratio * this.scrollTrackRange;
+      }
+
+      this.menuNav.items.forEach(item => {
+        if (item.isListItem && item.focusRing) {
+          item.focusRing.y = item.localY - this.scrollOffset;
+        }
       });
     }
   }

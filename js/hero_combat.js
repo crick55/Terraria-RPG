@@ -487,7 +487,7 @@ const HeroCombat = (() => {
     let prevRight = false;
     let lastNavAt = 0;
 
-    const pollTimer = scene.time.add({
+    const pollTimer = scene.time.addEvent({
       delay: 30,
       loop: true,
       callback: () => {

@@ -645,14 +645,15 @@ const HeroCombat = (() => {
       return;
     }
 
-    // 2. Pointes à chaîne de Timio
+   // 2. Pointes à chaîne de Timio
     if (st.selectedHero === 'timio') {
       safeSfx('throwShoe');
       clearChainVisual(scene);
 
       const reach = 126;
       const closeThreshold = 62;
-      const chainHandY = Math.round(bodyBottom - bodyH * 0.56);
+      const spriteH = scene.player.displayHeight || bodyH || 114;
+      const chainHandY = Math.round(scene.player.y - spriteH * 0.38);
       const handX = scene.player.x + dir * (bodyW * 0.45);
 
       st.activeChainAnimUntil = now + 175;
@@ -716,9 +717,10 @@ const HeroCombat = (() => {
       if (st.activeChainAnimUntil && time < st.activeChainAnimUntil) {
         const dir = st.chainDir || (scene.player.flipX ? -1 : 1);
         const reach = st.chainReach || 126;
-        const { bodyW, bodyH, bodyBottom } = getBodyMetrics(scene.player);
+        const { bodyW, bodyH } = getBodyMetrics(scene.player);
+        const spriteH = scene.player.displayHeight || bodyH || 114;
         const handX = scene.player.x + dir * (bodyW * 0.45);
-        const handY = st.chainHandY || Math.round(bodyBottom - bodyH * 0.56);
+        const handY = st.chainHandY || Math.round(scene.player.y - spriteH * 0.38);
 
         const totalDuration = 175;
         const remaining = Math.max(0, st.activeChainAnimUntil - time);

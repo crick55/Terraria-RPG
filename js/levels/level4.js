@@ -1156,7 +1156,7 @@ function startAerialFlightWithDuo(scene, choice) {
 }
 
 // =========================================================
-// PILOTAGE EN VUE ARRIÈRE & ATTAQUES AÉRIENNES (CLAVIER + MANETTE + JOYSTICK MOBILE)
+// PILOTAGE EN VUE ARRIÈRE & ATTAQUES AÉRIENNES
 // =========================================================
 function updateRiderControls(scene, now, dt, isBoosted) {
   const st = scene.levelState;
@@ -1166,7 +1166,6 @@ function updateRiderControls(scene, now, dt, isBoosted) {
   let moveY = 0;
   let fireTriggered = false;
 
-  // Lecture du joystick tactile et des boutons mobiles (controls global de engine.js)
   if (typeof controls !== 'undefined') {
     if (controls.left) moveX -= 1;
     if (controls.right) moveX += 1;
@@ -1175,7 +1174,6 @@ function updateRiderControls(scene, now, dt, isBoosted) {
     if (controls.jumpJustPressed) fireTriggered = true;
   }
 
-  // Lecture des flèches du clavier
   if (scene.cursors) {
     if (scene.cursors.left.isDown) moveX -= 1;
     if (scene.cursors.right.isDown) moveX += 1;
@@ -1189,7 +1187,6 @@ function updateRiderControls(scene, now, dt, isBoosted) {
     if (scene.keys.down.isDown) moveY += 1;
   }
 
-  // Lecture de la manette
   const pads = navigator.getGamepads ? navigator.getGamepads() : [];
   let firePadNow = false;
   for (let i = 0; i < pads.length; i++) {
@@ -1260,19 +1257,21 @@ function fireAerialAttack(scene) {
 
   sfx.throwShoe();
 
-  const mountHalfH = st.mountSprite && st.mountSprite.displayHeight
-    ? st.mountSprite.displayHeight * 0.44
-    : 52;
+  // Départ directement au niveau de la tête/du bec du griffon (cohérent avec sa silhouette)
+  const mountTopOffset = st.mountSprite && st.mountSprite.displayHeight
+    ? st.mountSprite.displayHeight * 0.16
+    : 22;
+  const currentMountY = st.mountSprite ? st.mountSprite.y : st.riderY;
   const angleRad = Phaser.Math.DegToRad(st.mountSprite ? st.mountSprite.angle : 0);
-  const startX = st.riderX + Math.sin(angleRad) * (mountHalfH * 0.55);
-  const startY = st.riderY - Math.cos(angleRad) * mountHalfH;
+  const startX = st.riderX + Math.sin(angleRad) * (mountTopOffset * 0.45);
+  const startY = currentMountY - Math.cos(angleRad) * mountTopOffset;
 
   const hasSheet = scene.textures.exists('attaque_griffon_sheet');
   const bolt = hasSheet
-    ? scene.add.sprite(startX, startY, 'attaque_griffon_sheet', 0).setDepth(14)
-    : scene.add.sprite(startX, startY, 'sky_player_bolt').setDepth(14);
+    ? scene.add.sprite(startX, startY, 'attaque_griffon_sheet', 0).setDepth(13)
+    : scene.add.sprite(startX, startY, 'sky_player_bolt').setDepth(13);
 
-  const baseScale = hasSheet ? 0.22 : 1.1;
+  const baseScale = hasSheet ? 0.20 : 1.05;
   bolt.setScale(baseScale);
 
   if (!hasSheet && st.selectedRider && st.selectedRider.boltTint) {
@@ -1612,9 +1611,10 @@ function updateHarpieEncounter(scene, time, dt) {
 
   st.harpieStateTimer += dt;
 
-  const cycle = st.harpieStateTimer % 3.6;
+  // Cycle de 4.2s : attaque pendant 2.75s, puis expose son dos de 2.75s à 4.2s
+  const cycle = st.harpieStateTimer % 4.2;
   const wasExposed = st.harpieBackExposed;
-  st.harpieBackExposed = cycle >= 2.55;
+  st.harpieBackExposed = cycle >= 2.75;
 
   if (st.harpieBackExposed !== wasExposed) {
     const sheetKey = st.harpieBackExposed ? 'nyxara_dos_sheet' : 'nyxara_face_sheet';
@@ -1626,14 +1626,16 @@ function updateHarpieEncounter(scene, time, dt) {
     }
   }
 
-  const hFrame = Math.floor(st.harpieStateTimer * 9) % 4;
+  const hFrame = Math.floor(st.harpieStateTimer * 8) % 4;
   const activeSheet = st.harpieBackExposed ? 'nyxara_dos_sheet' : 'nyxara_face_sheet';
   if (scene.textures.exists(activeSheet)) {
     st.harpie.setFrame(hFrame);
   }
 
-  st.harpieX = Math.sin(st.harpieStateTimer * 2.15) * 0.72 + Math.sin(st.harpieStateTimer * 4.3) * 0.14;
-  st.harpieY = -0.14 + Math.cos(st.harpieStateTimer * 2.95) * 0.19;
+  // Déplacement plus fluide et un peu moins rapide pour mieux la viser
+  const moveTempo = st.harpieBackExposed ? 0.95 : 1.35;
+  st.harpieX = Math.sin(st.harpieStateTimer * moveTempo) * 0.58 + Math.sin(st.harpieStateTimer * 2.1) * 0.10;
+  st.harpieY = -0.14 + Math.cos(st.harpieStateTimer * 1.75) * 0.14;
   st.harpieZ = st.harpieBackExposed ? 0.50 : 0.43;
 
   const p = projectToScreen(scene, st.harpieX, st.harpieY, st.harpieZ);
@@ -1655,64 +1657,68 @@ function spawnHarpieAttack(scene) {
   const patternIndex = (st.harpieAttackCount || 0) % 4;
   st.harpieAttackCount = (st.harpieAttackCount || 0) + 1;
 
-  const targetNormX = Phaser.Math.Clamp((st.riderX - scene.worldWidth / 2) / (scene.worldWidth * 0.44), -0.82, 0.82);
-  const targetNormY = Phaser.Math.Clamp((st.riderY - 178) / 235 - 0.45, -0.35, 0.52);
+  const addShot = (frameIdx, targetNormX, targetNormY, driftX = 0, driftY = 0, spiralAmp = 0, spiralFreq = 0, phaseOffset = 0) => {
+    const spr = hasNyxaraAtk
+      ? scene.add.sprite(0, 0, 'attaque_nyxara_sheet', frameIdx).setDepth(13)
+      : scene.add.sprite(0, 0, 'harpie_wave').setDepth(13);
 
-  if (!hasNyxaraAtk) {
-    const spr = scene.add.sprite(0, 0, 'harpie_wave').setDepth(13);
     st.harpieShots.push({
       sprite: spr,
-      hasNyxaraAtk: false,
-      patternIndex,
+      hasNyxaraAtk,
+      patternIndex: frameIdx,
       startNormX: st.harpieX,
-      startNormY: st.harpieY + 0.05,
-      targetNormX,
-      targetNormY,
-      fanOffset: 0,
+      startNormY: st.harpieY + 0.04,
+      targetNormX: Phaser.Math.Clamp(targetNormX, -0.92, 0.92),
+      targetNormY: Phaser.Math.Clamp(targetNormY, -0.34, 0.54),
+      driftX,
+      driftY,
+      spiralAmp,
+      spiralFreq,
+      phaseOffset,
+      age: 0,
       normX: st.harpieX,
-      normY: st.harpieY + 0.05,
+      normY: st.harpieY + 0.04,
       startZ: st.harpieZ,
       z: st.harpieZ
     });
-    return;
-  }
+  };
 
-  if (patternIndex === 1) {
-    [-0.24, 0, 0.24].forEach((offsetX, idx) => {
-      const spr = scene.add.sprite(0, 0, 'attaque_nyxara_sheet', 1).setDepth(13);
-      st.harpieShots.push({
-        sprite: spr,
-        hasNyxaraAtk: true,
-        patternIndex: 1,
-        startNormX: st.harpieX,
-        startNormY: st.harpieY + 0.05,
-        targetNormX: Phaser.Math.Clamp(targetNormX + offsetX, -0.88, 0.88),
-        targetNormY,
-        fanOffset: (idx - 1) * 0.14,
-        normX: st.harpieX,
-        normY: st.harpieY + 0.05,
-        startZ: st.harpieZ,
-        z: st.harpieZ
-      });
+  if (patternIndex === 0) {
+    // Motif 1 : Éventail large de 5 projectiles couvrant gauche, centre, droite et différentes hauteurs
+    const spreadTargets = [
+      { x: -0.78, y: 0.12 },
+      { x: -0.40, y: 0.36 },
+      { x: 0.0,   y: 0.22 },
+      { x: 0.40,  y: 0.36 },
+      { x: 0.78,  y: 0.12 }
+    ];
+    spreadTargets.forEach((pt, idx) => {
+      addShot(0, pt.x, pt.y, (idx - 2) * 0.06, 0.02);
     });
-    return;
+  } else if (patternIndex === 1) {
+    // Motif 2 : Spirale tournante de 4 plumes qui s'écartent dans toutes les directions
+    for (let k = 0; k < 4; k++) {
+      const baseAngle = (Math.PI * 2 * k) / 4;
+      const tx = Math.cos(baseAngle) * 0.65;
+      const ty = 0.20 + Math.sin(baseAngle) * 0.26;
+      addShot(1, tx, ty, 0, 0, 0.22, 5.2, baseAngle);
+    }
+  } else if (patternIndex === 2) {
+    // Motif 3 : Salve croisée diagonale (haut-gauche -> bas-droite et haut-droite -> bas-gauche)
+    addShot(2, -0.72, 0.46, -0.10, 0.05);
+    addShot(2, 0.72, 0.46, 0.10, 0.05);
+    addShot(2, -0.58, -0.12, -0.08, -0.03);
+    addShot(2, 0.58, -0.12, 0.08, -0.03);
+  } else {
+    // Motif 4 : Dispersion chaotique multidirectionnelle sur tout le champ aérien
+    for (let k = 0; k < 5; k++) {
+      const rx = Phaser.Math.FloatBetween(-0.82, 0.82);
+      const ry = Phaser.Math.FloatBetween(-0.18, 0.48);
+      const dx = Phaser.Math.FloatBetween(-0.14, 0.14);
+      const dy = Phaser.Math.FloatBetween(-0.08, 0.08);
+      addShot(3, rx, ry, dx, dy);
+    }
   }
-
-  const spr = scene.add.sprite(0, 0, 'attaque_nyxara_sheet', patternIndex).setDepth(13);
-  st.harpieShots.push({
-    sprite: spr,
-    hasNyxaraAtk: true,
-    patternIndex,
-    startNormX: st.harpieX,
-    startNormY: st.harpieY + 0.05,
-    targetNormX,
-    targetNormY,
-    fanOffset: 0,
-    normX: st.harpieX,
-    normY: st.harpieY + 0.05,
-    startZ: st.harpieZ,
-    z: st.harpieZ
-  });
 }
 
 function updateHarpieProjectiles(scene, time, dt) {
@@ -1726,38 +1732,46 @@ function updateHarpieProjectiles(scene, time, dt) {
       continue;
     }
 
-    shot.z += dt * 0.56;
+    shot.age = (shot.age || 0) + dt;
+    shot.z += dt * 0.52;
 
-    const progress = Phaser.Math.Clamp((shot.z - (shot.startZ || 0.43)) / (0.98 - (shot.startZ || 0.43)), 0, 1.15);
-    const baseX = Phaser.Math.Linear(shot.startNormX, shot.targetNormX, progress);
-    shot.normX = Phaser.Math.Clamp(baseX + (shot.fanOffset || 0) * progress, -0.92, 0.92);
-    shot.normY = Phaser.Math.Linear(shot.startNormY, shot.targetNormY, progress);
+    const progress = Phaser.Math.Clamp((shot.z - (shot.startZ || 0.43)) / (0.98 - (shot.startZ || 0.43)), 0, 1.2);
+    let nx = Phaser.Math.Linear(shot.startNormX, shot.targetNormX, progress) + (shot.driftX || 0) * shot.age;
+    let ny = Phaser.Math.Linear(shot.startNormY, shot.targetNormY, progress) + (shot.driftY || 0) * shot.age;
+
+    if (shot.spiralAmp) {
+      nx += Math.cos(shot.age * shot.spiralFreq + shot.phaseOffset) * shot.spiralAmp * progress;
+      ny += Math.sin(shot.age * shot.spiralFreq + shot.phaseOffset) * (shot.spiralAmp * 0.65) * progress;
+    }
+
+    shot.normX = Phaser.Math.Clamp(nx, -0.96, 0.96);
+    shot.normY = Phaser.Math.Clamp(ny, -0.40, 0.58);
 
     const p = projectToScreen(scene, shot.normX, shot.normY, shot.z);
     shot.sprite.setPosition(p.x, p.y);
 
     if (shot.hasNyxaraAtk) {
       if (shot.patternIndex === 0) {
-        shot.sprite.setScale(p.scale * (0.20 + shot.z * 0.15));
+        shot.sprite.setScale(p.scale * (0.19 + shot.z * 0.14));
       } else if (shot.patternIndex === 1) {
-        shot.sprite.setScale(p.scale * 0.24);
-        shot.sprite.setAngle((shot.fanOffset || 0) * 55);
+        shot.sprite.setScale(p.scale * 0.22);
+        shot.sprite.angle += dt * 220;
       } else if (shot.patternIndex === 2) {
-        shot.sprite.setScale(p.scale * 0.25);
-        shot.sprite.angle += dt * 260;
+        shot.sprite.setScale(p.scale * 0.23);
+        shot.sprite.angle -= dt * 260;
       } else {
         const pulse = 1 + Math.sin(now * 0.03) * 0.14;
-        shot.sprite.setScale(p.scale * 0.25 * pulse);
+        shot.sprite.setScale(p.scale * 0.23 * pulse);
       }
     } else {
-      shot.sprite.setScale(p.scale * 1.35);
+      shot.sprite.setScale(p.scale * 1.3);
     }
 
     const canTakeHit = now - (st.lastHurtAt || -99999) > 1500;
     if (shot.z >= 0.89 && shot.z <= 1.07 && canTakeHit && st.phase === 'harpie_fight') {
       const dx = Math.abs(p.x - st.riderX);
       const dy = Math.abs(p.y - st.riderY);
-      if (dx <= 58 && dy <= 46) {
+      if (dx <= 52 && dy <= 42) {
         shot.sprite.destroy();
         st.harpieShots.splice(i, 1);
         damageAerialRider(scene);
@@ -1792,7 +1806,7 @@ function updatePlayerBolts(scene, time, dt) {
     const targetY = Phaser.Math.Linear(b.startY, b.startY - 125, travelFactor);
 
     b.sprite.setPosition(targetX, targetY);
-    const startSc = b.baseScale || 1.1;
+    const startSc = b.baseScale || 1.05;
     b.sprite.setScale(Phaser.Math.Linear(startSc, startSc * 0.48, travelFactor));
 
     let consumed = false;
@@ -1816,7 +1830,7 @@ function updatePlayerBolts(scene, time, dt) {
     if (!consumed && st.phase === 'harpie_fight' && st.harpie && st.harpie.active) {
       if (Math.abs(st.harpieZ - b.z) < 0.16) {
         const dist = Math.hypot(st.harpie.x - targetX, st.harpie.y - targetY);
-        if (dist <= 54) {
+        if (dist <= 56) {
           consumed = true;
           if (st.harpieBackExposed) {
             st.harpieHp = Math.max(0, st.harpieHp - 1);

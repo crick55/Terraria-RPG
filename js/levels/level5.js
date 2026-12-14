@@ -35,7 +35,7 @@ registerLevel({
   victoryBgKey: 'couloir_bg',
   noCameraFollow: false,
   cameraZoom: 1,
-  spawn: { x: 110, y: 336 },
+  spawn: { x: 110, y: 402 },
 
   intro: {
     header: 'NIVEAU 5 : LA TOUR NUAGE',
@@ -137,12 +137,11 @@ registerLevel({
 
   buildLevel(scene) {
     const lvlCfg = scene.levelConfig || {};
-    const spawnCfg = lvlCfg.spawn || scene.spawn || { x: 110, y: 336 };
+    const spawnCfg = lvlCfg.spawn || scene.spawn || { x: 110, y: 402 };
     const floorY = scene.floorY || lvlCfg.floorY || 402;
     const worldW = scene.worldWidth || lvlCfg.worldWidth || 2600;
     const worldH = scene.worldHeight || lvlCfg.worldHeight || 480;
 
-    // Fond du couloir sans fin
     if (scene.textures.exists('couloir_bg') && scene.textures.get('couloir_bg').key !== '__MISSING') {
       const bg = scene.add.image(worldW / 2, worldH / 2, 'couloir_bg').setDepth(-10);
       if (bg.width > 0 && bg.height > 0) {
@@ -158,15 +157,16 @@ registerLevel({
 
     const st = scene.levelState || (scene.levelState = {});
     st.corridorLength = 2360;
-    st.eyesState = 'closed'; // 'closed' | 'warning' | 'open'
+    st.eyesState = 'closed';
     st.cycleTimer = 0;
     st.spottedCooldown = 0;
+    st.attackCooldownUntil = 0;
     st.isKnockingBack = false;
     st.labReached = false;
     st.characterSelectOpen = false;
     st.charSelectNav = null;
+    st.projectiles = [];
 
-    // 1. Sol du couloir
     if (scene.platforms) {
       for (let x = 0; x < worldW + 32; x += 32) {
         scene.platforms.create(x + 16, floorY + 16, 'l5_floor_top');
@@ -175,12 +175,10 @@ registerLevel({
       }
     }
 
-    // 2. Arches gothiques en arrière-plan
     for (let ax = 140; ax < st.corridorLength; ax += 280) {
       scene.add.image(ax, floorY - 140, 'l5_arch').setDepth(-6).setAlpha(0.55);
     }
 
-    // 3. Colonnes d'ombre (abris sûrs)
     st.coverPillars = [380, 740, 1120, 1480, 1840, 2140];
     st.coverPillars.forEach((px) => {
       scene.add.image(px, floorY - 125, 'l5_pillar').setDepth(15);
@@ -189,7 +187,6 @@ registerLevel({
       zoneGfx.fillRoundedRect(px - 26, floorY - 6, 52, 6, 3);
     });
 
-    // 4. Portraits hantés le long du couloir
     st.portraits = [];
     const portraitPositions = [260, 520, 640, 880, 1020, 1260, 1380, 1620, 1740, 1980, 2240];
     portraitPositions.forEach((px, idx) => {
@@ -210,11 +207,11 @@ registerLevel({
         sprite: frame,
         cone: coneGfx,
         whisper: whisperTxt,
-        variant: idx % 3
+        variant: idx % 3,
+        stunnedUntil: 0
       });
     });
 
-    // 5. Porte Noire du Laboratoire
     st.doorX = st.corridorLength;
     st.labDoor = scene.add.image(st.doorX, floorY - 64, 'l5_lab_door').setDepth(4);
     st.doorAura = scene.add.circle(st.doorX, floorY - 64, 48, 0x72efdd, 0.16).setDepth(3);
@@ -227,7 +224,6 @@ registerLevel({
       repeat: -1
     });
 
-    // 6. Compagnons non-joués qui suivent le héros à la même taille
     const chosenHero = scene.selectedHeroId || lvlCfg.initialHero || 'timio';
     const targetH = lvlCfg.heroTargetHeight || (typeof HERO_TARGET_H !== 'undefined' ? HERO_TARGET_H : 114);
     const allHeroes = [
@@ -252,7 +248,6 @@ registerLevel({
       }
     });
 
-    // 7. Barre de progression dans le couloir
     const gw = typeof GAME_WIDTH !== 'undefined' ? GAME_WIDTH : scene.scale.width;
     st.progressBg = scene.add.rectangle(gw / 2, 74, 240, 10, 0x160e2e, 0.9)
       .setStrokeStyle(1.5, 0xffd166, 0.8)
@@ -282,7 +277,7 @@ registerLevel({
   onAfterPlayerCreate(scene) {
     if (!scene || !scene.player) return;
     const lvlCfg = scene.levelConfig || {};
-    const spawnCfg = lvlCfg.spawn || scene.spawn || { x: 110, y: 336 };
+    const spawnCfg = lvlCfg.spawn || scene.spawn || { x: 110, y: 402 };
     const floorY = scene.floorY || lvlCfg.floorY || 402;
     const chosenHero = scene.selectedHeroId || lvlCfg.initialHero || 'timio';
 
@@ -303,22 +298,21 @@ registerLevel({
   onAction(scene) {
     if (!scene || scene.dialogueActive || !scene.player) return;
     const st = scene.levelState;
-    if (!st || st.characterSelectOpen) return;
-    if (!st.labReached && Math.abs(scene.player.x - st.doorX) < 75) {
+    if (!st || st.characterSelectOpen || st.labReached) return;
+
+    if (Math.abs(scene.player.x - st.doorX) < 75) {
       triggerLabScene(scene);
-    } else if (typeof sfx !== 'undefined' && sfx.blip) {
-      sfx.blip();
+      return;
     }
+
+    fireLevel5HeroAttack(scene, false);
   },
 
   onUltimate(scene) {
-    if (!scene || scene.dialogueActive) return;
+    if (!scene || scene.dialogueActive || !scene.player) return;
     const st = scene.levelState;
-    if (st && st.characterSelectOpen) return;
-    if (typeof sfx !== 'undefined' && sfx.locked) sfx.locked();
-    if (scene.objectiveText) {
-      scene.objectiveText.setText("Concentre-toi sur le couloir : avance uniquement quand les yeux sont fermés !");
-    }
+    if (!st || st.characterSelectOpen || st.labReached) return;
+    fireLevel5HeroAttack(scene, true);
   },
 
   onUpdate(scene, time, delta, isDialogue) {
@@ -340,6 +334,7 @@ registerLevel({
     }
 
     syncLevel5MusicState();
+    updateLevel5Projectiles(scene, time, delta);
 
     if (st.labReached || !scene.player || !scene.player.body) return;
 
@@ -348,12 +343,29 @@ registerLevel({
       st.progressFill.width = Math.max(4, 236 * ratio);
     }
 
-    (st.companions || []).forEach((comp) => {
+    const movingNow = Math.abs(scene.player.body.velocity.x) > 12;
+    (st.companions || []).forEach((comp, idx) => {
       if (!comp.sprite || !comp.sprite.active) return;
       const targetX = scene.player.x + comp.offsetX;
       comp.sprite.x = Phaser.Math.Linear(comp.sprite.x, targetX, 0.14);
       comp.sprite.y = scene.player.y;
       comp.sprite.setFlipX(scene.player.flipX);
+
+      const compKey = comp.sprite.texture.key;
+      if (movingNow) {
+        if (scene.anims.exists(`${compKey}_run`)) {
+          if (!comp.sprite.anims.isPlaying || comp.sprite.anims.currentAnim.key !== `${compKey}_run`) {
+            comp.sprite.anims.play(`${compKey}_run`, true);
+          }
+        } else {
+          comp.sprite.setFrame((Math.floor(time / 130) + idx) % 2 === 0 ? 1 : 2);
+        }
+      } else {
+        if (comp.sprite.anims && comp.sprite.anims.isPlaying) {
+          comp.sprite.anims.stop();
+        }
+        comp.sprite.setFrame(0);
+      }
     });
 
     if (isDialogue || st.isKnockingBack) return;
@@ -370,7 +382,7 @@ registerLevel({
 
     if (nextState !== st.eyesState) {
       st.eyesState = nextState;
-      updatePortraitsVisualState(scene, nextState);
+      updatePortraitsVisualState(scene, nextState, time);
     }
 
     renderPortraitVisionCones(scene, time);
@@ -399,6 +411,96 @@ registerLevel({
     replayLabel: '↺ REJOUER LA TOUR NUAGE'
   }
 });
+
+// =========================================================
+// ATTAQUES EN PERMANENCE DES 3 HÉROS (TIMIO, CÉLÈS, GALATHÉA)
+// =========================================================
+function fireLevel5HeroAttack(scene, isUltimate = false) {
+  if (!scene || !scene.player) return;
+  const st = scene.levelState || (scene.levelState = {});
+  const now = scene.time ? scene.time.now : performance.now();
+  const cooldown = isUltimate ? 550 : 240;
+
+  if (st.attackCooldownUntil && now < st.attackCooldownUntil) return;
+  st.attackCooldownUntil = now + cooldown;
+
+  const heroId = scene.selectedHeroId || scene.activeHeroKey || 'timio';
+  const dir = scene.player.flipX ? -1 : 1;
+  const startX = scene.player.x + dir * 28;
+  const startY = scene.player.y - (scene.player.displayHeight || 96) * 0.48;
+
+  if (typeof scene.triggerHeroAttackPose === 'function') {
+    scene.triggerHeroAttackPose(isUltimate ? 340 : 250);
+  }
+
+  if (typeof sfx !== 'undefined') {
+    if (heroId === 'timio' && typeof sfx.throwShoe === 'function') sfx.throwShoe();
+    else if (heroId === 'celes' && typeof sfx.flash === 'function') sfx.flash();
+    else if (typeof sfx.blip === 'function') sfx.blip();
+  }
+
+  const texKey = heroId === 'celes'
+    ? 'l5_atk_celes'
+    : (heroId === 'galathea' ? 'l5_atk_galathea' : 'l5_atk_timio');
+
+  const proj = scene.add.image(startX, startY, texKey)
+    .setDepth(18)
+    .setFlipX(dir < 0)
+    .setScale(isUltimate ? 1.45 : 1.05);
+
+  const speed = isUltimate ? 640 : 500;
+  st.projectiles.push({
+    sprite: proj,
+    vx: dir * speed,
+    vy: 0,
+    lifeMs: isUltimate ? 950 : 720,
+    isUltimate
+  });
+}
+
+function updateLevel5Projectiles(scene, time, delta) {
+  const st = scene && scene.levelState;
+  if (!st || !Array.isArray(st.projectiles)) return;
+
+  const dtSec = (delta || 16) / 1000;
+  for (let i = st.projectiles.length - 1; i >= 0; i--) {
+    const p = st.projectiles[i];
+    if (!p || !p.sprite || !p.sprite.active) {
+      st.projectiles.splice(i, 1);
+      continue;
+    }
+
+    p.sprite.x += p.vx * dtSec;
+    p.sprite.y += p.vy * dtSec;
+    p.lifeMs -= (delta || 16);
+
+    // Si un projectile touche un portrait, il le ferme/étourdit brièvement avec un flash visuel
+    (st.portraits || []).forEach((portrait) => {
+      if (!portrait || !portrait.sprite) return;
+      const dist = Phaser.Math.Distance.Between(p.sprite.x, p.sprite.y, portrait.x, portrait.y);
+      if (dist < 42) {
+        portrait.stunnedUntil = time + (p.isUltimate ? 2200 : 1200);
+        portrait.sprite.setTexture('l5_portrait_closed');
+        portrait.cone.clear();
+        portrait.whisper.setAlpha(0);
+
+        const hitFlash = scene.add.circle(portrait.x, portrait.y, 18, 0x72efdd, 0.55).setDepth(6);
+        scene.tweens.add({
+          targets: hitFlash,
+          scale: 1.8,
+          alpha: 0,
+          duration: 220,
+          onComplete: () => hitFlash.destroy()
+        });
+      }
+    });
+
+    if (p.lifeMs <= 0) {
+      p.sprite.destroy();
+      st.projectiles.splice(i, 1);
+    }
+  }
+}
 
 // =========================================================
 // SÉLECTION DU PERSONNAGE PROPRE AU NIVEAU 5
@@ -600,7 +702,7 @@ function openLevel5CharacterSelect(scene, onSelected) {
 // =========================================================
 // LOGIQUE DU COULOIR SANS FIN & DU LABORATOIRE DE MORLA
 // =========================================================
-function updatePortraitsVisualState(scene, state) {
+function updatePortraitsVisualState(scene, state, time = 0) {
   const st = scene && scene.levelState;
   if (!st || !Array.isArray(st.portraits)) return;
 
@@ -615,6 +717,7 @@ function updatePortraitsVisualState(scene, state) {
       sfx.playTone(320, 90, 0.1, 'triangle', 0.04);
     }
     st.portraits.forEach((p) => {
+      if (p.stunnedUntil && time < p.stunnedUntil) return;
       p.sprite.setTexture('l5_portrait_warn');
       p.whisper.setAlpha(0.95);
     });
@@ -623,6 +726,7 @@ function updatePortraitsVisualState(scene, state) {
       sfx.playTone(150, 140, 0.16, 'sawtooth', 0.05);
     }
     st.portraits.forEach((p) => {
+      if (p.stunnedUntil && time < p.stunnedUntil) return;
       p.sprite.setTexture('l5_portrait_open');
       p.whisper.setAlpha(0.6);
     });
@@ -639,6 +743,7 @@ function renderPortraitVisionCones(scene, time) {
   st.portraits.forEach((p) => {
     p.cone.clear();
     if (st.eyesState !== 'open') return;
+    if (p.stunnedUntil && time < p.stunnedUntil) return;
     if (p.x < camX - 180 || p.x > camX + gw + 180) return;
 
     const pulse = 0.16 + Math.sin(time * 0.015 + p.x) * 0.05;
@@ -903,9 +1008,54 @@ if (typeof sfx !== 'undefined' && !sfx.__level5Patched) {
 }
 
 // =========================================================
-// TEXTURES PIXEL-ART DU NIVEAU 5 (PORTRAITS, PILIERS, CODEX)
+// TEXTURES PIXEL-ART DU NIVEAU 5 (PORTRAITS, PILIERS, ATTAQUES, CODEX)
 // =========================================================
 function buildLevel5Textures(scene) {
+  if (!scene.textures.exists('l5_atk_timio')) {
+    const c = document.createElement('canvas');
+    c.width = 44;
+    c.height = 16;
+    const ctx = c.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(2, 7, 22, 2);
+    ctx.fillStyle = '#ff2a55';
+    ctx.fillRect(24, 5, 12, 6);
+    ctx.fillStyle = '#ffd166';
+    ctx.fillRect(36, 7, 6, 2);
+    scene.textures.addCanvas('l5_atk_timio', c);
+  }
+
+  if (!scene.textures.exists('l5_atk_celes')) {
+    const c = document.createElement('canvas');
+    c.width = 40;
+    c.height = 16;
+    const ctx = c.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = '#72efdd';
+    ctx.fillRect(4, 6, 24, 4);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(10, 7, 24, 2);
+    ctx.fillStyle = '#ffd166';
+    ctx.fillRect(34, 5, 4, 6);
+    scene.textures.addCanvas('l5_atk_celes', c);
+  }
+
+  if (!scene.textures.exists('l5_atk_galathea')) {
+    const c = document.createElement('canvas');
+    c.width = 38;
+    c.height = 14;
+    const ctx = c.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = '#d4a373';
+    ctx.fillRect(2, 6, 24, 2);
+    ctx.fillStyle = '#72efdd';
+    ctx.fillRect(26, 4, 10, 6);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(34, 6, 4, 2);
+    scene.textures.addCanvas('l5_atk_galathea', c);
+  }
+
   if (!scene.textures.exists('l5_floor_top')) {
     const c = document.createElement('canvas');
     c.width = 32;
@@ -997,16 +1147,16 @@ function buildLevel5Textures(scene) {
       ctx.fillRect(22, 26, 4, 2);
       ctx.fillRect(30, 26, 4, 2);
     } else if (mode === 'warn') {
-      ctx.fillStyle = '#ffbe0b';
-      ctx.fillRect(22, 25, 4, 2);
-      ctx.fillRect(30, 25, 4, 2);
+      ctx.fillStyle = '#ffe66d';
+      ctx.fillRect(22, 24, 4, 4);
+      ctx.fillRect(30, 24, 4, 4);
     } else {
       ctx.fillStyle = '#ff2a55';
-      ctx.fillRect(21, 24, 5, 4);
-      ctx.fillRect(30, 24, 5, 4);
+      ctx.fillRect(21, 23, 5, 5);
+      ctx.fillRect(30, 23, 5, 5);
       ctx.fillStyle = '#ffffff';
-      ctx.fillRect(23, 25, 2, 2);
-      ctx.fillRect(32, 25, 2, 2);
+      ctx.fillRect(22, 24, 2, 2);
+      ctx.fillRect(31, 24, 2, 2);
     }
 
     scene.textures.addCanvas(key, c);
@@ -1014,51 +1164,58 @@ function buildLevel5Textures(scene) {
 
   if (!scene.textures.exists('l5_lab_door')) {
     const c = document.createElement('canvas');
-    c.width = 64;
+    c.width = 68;
     c.height = 128;
     const ctx = c.getContext('2d');
-    ctx.fillStyle = '#090612';
-    ctx.fillRect(4, 4, 56, 124);
-    ctx.strokeStyle = '#ffd166';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(4, 4, 56, 124);
+    ctx.fillStyle = '#241842';
+    ctx.fillRect(0, 0, 68, 128);
+    ctx.fillStyle = '#ffd166';
+    ctx.fillRect(3, 3, 62, 122);
+    ctx.fillStyle = '#120b24';
+    ctx.fillRect(8, 8, 52, 112);
     ctx.fillStyle = '#72efdd';
-    ctx.fillRect(46, 62, 6, 6);
+    ctx.beginPath();
+    ctx.arc(48, 66, 5, 0, Math.PI * 2);
+    ctx.fill();
     scene.textures.addCanvas('l5_lab_door', c);
   }
 
   if (!scene.textures.exists('l5_morla_frame')) {
     const c = document.createElement('canvas');
-    c.width = 72;
-    c.height = 92;
+    c.width = 64;
+    c.height = 80;
     const ctx = c.getContext('2d');
-    ctx.fillStyle = '#ffd166';
-    ctx.fillRect(0, 0, 72, 92);
-    ctx.fillStyle = '#241445';
-    ctx.fillRect(6, 6, 60, 80);
-    ctx.fillStyle = '#f8fafc';
-    ctx.fillRect(22, 22, 28, 36);
-    ctx.fillStyle = '#d8b4fe';
-    ctx.fillRect(28, 26, 16, 18);
-    ctx.fillStyle = '#ffbe0b';
-    ctx.fillRect(34, 48, 4, 4);
+    ctx.fillStyle = '#d4af37';
+    ctx.fillRect(0, 0, 64, 80);
+    ctx.fillStyle = '#2b1647';
+    ctx.fillRect(6, 6, 52, 68);
+    ctx.fillStyle = '#f8f9fa';
+    ctx.fillRect(18, 16, 28, 22);
+    ctx.fillStyle = '#e0aaff';
+    ctx.fillRect(22, 22, 20, 16);
+    ctx.fillStyle = '#72efdd';
+    ctx.fillRect(24, 27, 3, 3);
+    ctx.fillRect(37, 27, 3, 3);
     scene.textures.addCanvas('l5_morla_frame', c);
   }
 
   if (!scene.textures.exists('l5_codex_page')) {
     const c = document.createElement('canvas');
-    c.width = 36;
-    c.height = 44;
+    c.width = 40;
+    c.height = 48;
     const ctx = c.getContext('2d');
-    ctx.fillStyle = '#faecc3';
-    ctx.fillRect(2, 2, 32, 40);
-    ctx.strokeStyle = '#ffbe0b';
+    ctx.fillStyle = '#fff3b0';
+    ctx.fillRect(2, 2, 36, 44);
+    ctx.strokeStyle = '#d4af37';
     ctx.lineWidth = 2;
-    ctx.strokeRect(2, 2, 32, 40);
-    ctx.fillStyle = '#7209b7';
-    ctx.fillRect(8, 10, 20, 3);
-    ctx.fillRect(8, 18, 16, 3);
-    ctx.fillRect(8, 26, 20, 3);
+    ctx.strokeRect(2, 2, 36, 44);
+    ctx.fillStyle = '#5a189a';
+    ctx.fillRect(8, 10, 24, 3);
+    ctx.fillRect(8, 17, 20, 3);
+    ctx.fillStyle = '#ff2a55';
+    ctx.beginPath();
+    ctx.arc(20, 31, 6, 0, Math.PI * 2);
+    ctx.fill();
     scene.textures.addCanvas('l5_codex_page', c);
   }
 }

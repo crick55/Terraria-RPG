@@ -511,7 +511,8 @@ function readGamepadSnapshot() {
   state.up = axisY < -deadzone || isBtn(12) || povUp;
   state.down = axisY > deadzone || isBtn(13) || povDown;
 
-  state.confirm = isBtn(0) || isBtn(2) || isBtn(3) || isBtn(9);
+  // Croix (0) pour valider dans les menus ; Rond (1) pour retour
+  state.confirm = isBtn(0);
   state.back = isBtn(1);
   return state;
 }
@@ -2109,9 +2110,9 @@ class CutsceneScene extends Phaser.Scene {
     this.isTransitioning = false;
     this.isFinishing = false;
     this.prevConfirm = true;
-    this.prevBack = true;
     this.confirmReleased = false;
-    this.backReleased = false;
+    this.sceneOpenedAt = performance.now();
+    this.lastSkipPadAt = 0;
 
     const lvl = getLevelConfig(this.levelId);
     this.slides = Array.isArray(lvl.cutscenes) ? lvl.cutscenes : [];
@@ -2217,6 +2218,7 @@ class CutsceneScene extends Phaser.Scene {
 
     const skipAll = () => {
       if (this.isFinishing) return;
+      if (padSkipTimer) padSkipTimer.remove(false);
       sfx.init();
       sfx.blip();
       this.finishCutscene();
@@ -2224,6 +2226,39 @@ class CutsceneScene extends Phaser.Scene {
 
     dBg.on('pointerup', advance);
     skipBtn.on('pointerup', skipAll);
+
+    // Bouton Start / Options (9, ou 16 selon mapping navigateur) pour passer toute la cinématique.
+    // Triangle (3) et Rond (1) sont laissés libres pour Ultimes et Attaques Spéciales.
+    const padSkipTimer = this.time.add({
+      delay: 35,
+      loop: true,
+      callback: () => {
+        if (this.isFinishing || !this.sys || !this.sys.isActive()) {
+          if (padSkipTimer) padSkipTimer.remove(false);
+          return;
+        }
+        const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+        let pad = null;
+        for (let i = 0; i < pads.length; i++) {
+          if (pads[i] && pads[i].connected) {
+            pad = pads[i];
+            break;
+          }
+        }
+        if (!pad) return;
+
+        const nowPerf = performance.now();
+        const startPressed = !!(
+          (pad.buttons[9] && (pad.buttons[9].pressed || pad.buttons[9].value > 0.5)) ||
+          (pad.buttons[16] && (pad.buttons[16].pressed || pad.buttons[16].value > 0.5))
+        );
+
+        if (startPressed && nowPerf - this.sceneOpenedAt > 350 && nowPerf - this.lastSkipPadAt > 300) {
+          this.lastSkipPadAt = nowPerf;
+          skipAll();
+        }
+      }
+    });
 
     this.input.on('pointerup', (pointer) => {
       if (pointer.y > 50) {
@@ -2239,6 +2274,7 @@ class CutsceneScene extends Phaser.Scene {
 
     this.events.once('shutdown', () => {
       this.isFinishing = true;
+      if (padSkipTimer) padSkipTimer.remove(false);
     });
 
     this.loadSlide(0, true);
@@ -2391,27 +2427,31 @@ class CutsceneScene extends Phaser.Scene {
   update() {
     if (this.isTransitioning || this.isFinishing) return;
 
-    const pad = readGamepadSnapshot();
-    const confirmHeld = pad.confirm || (this.cursors && this.cursors.space.isDown);
-    const backHeld = pad.back;
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    let activePad = null;
+    for (let i = 0; i < pads.length; i++) {
+      if (pads[i] && pads[i].connected) {
+        activePad = pads[i];
+        break;
+      }
+    }
+    const crossHeld = !!(
+      activePad &&
+      activePad.buttons[0] &&
+      (activePad.buttons[0].pressed || activePad.buttons[0].value > 0.5)
+    );
+    const confirmHeld = crossHeld || (this.cursors && this.cursors.space.isDown);
 
     if (!confirmHeld) this.confirmReleased = true;
-    if (!backHeld) this.backReleased = true;
 
     if (confirmHeld && !this.prevConfirm && this.confirmReleased) {
       this.confirmReleased = false;
       sfx.init();
       sfx.blip();
       this.nextStep();
-    } else if (backHeld && !this.prevBack && this.backReleased) {
-      this.backReleased = false;
-      sfx.init();
-      sfx.blip();
-      this.finishCutscene();
     }
 
     this.prevConfirm = confirmHeld;
-    this.prevBack = backHeld;
   }
 }
 
@@ -2553,6 +2593,10 @@ class LevelPlayScene extends Phaser.Scene {
       this.events.once('shutdown', () => {
         this.isLeavingScene = true;
         this.isPaused = false;
+        if (this.banterTimer) {
+          this.banterTimer.remove(false);
+          this.banterTimer = null;
+        }
         sfx.stopBGM();
         if (this.pauseNav) {
           this.pauseNav.destroy();
@@ -3439,7 +3483,7 @@ class LevelPlayScene extends Phaser.Scene {
     this.banterTimer = this.time.delayedCall(duration, () => {
       this.banterTimer = null;
       this.dNext.setVisible(true);
-      if (!this.dialogueActive) {
+      if (!this.dialogueActive && this.dialogueBox) {
         this.dialogueBox.setVisible(false);
       }
     });
@@ -3638,7 +3682,7 @@ class LevelPlayScene extends Phaser.Scene {
       this.lastGamepadConnected = isConnected;
       if (this.controlsHintText) {
         const status = isConnected ? '🎮 DualSense OK' : '🎮 Appuie sur PS / ×';
-        this.controlsHintText.setText(`◀ ▶ / Stick | × Saut | □ Action | △ Ultime | ${status}`);
+        this.controlsHintText.setText(`◀ ▶ / Stick | × Saut | □/○ Action | △ Ultime | ${status}`);
       }
     }
 
@@ -3660,6 +3704,7 @@ class LevelPlayScene extends Phaser.Scene {
     const startJustPressed = startDown && !this.prevPadStart;
     this.prevPadStart = startDown;
 
+    // Croix (0) = Saut / Valider, Rond (1) & Carré (2) = Action / Spéciale, Triangle (3) = Ultime
     const jumpDown = isBtnDown(0);
     const actionDown = isBtnDown(2) || isBtnDown(1);
     const ultDown = isBtnDown(3);
@@ -3745,36 +3790,41 @@ class LevelPlayScene extends Phaser.Scene {
   setupKeyboard() {
     this.cursors = this.input.keyboard.createCursorKeys();
 
-    this.input.keyboard.on('keydown-ESC', () => {
+    const onPauseKey = () => {
       sfx.init();
       sfx.blip();
       this.togglePause();
-    });
-
-    this.input.keyboard.on('keydown-P', () => {
-      sfx.init();
-      sfx.blip();
-      this.togglePause();
-    });
-
-    this.input.keyboard.on('keydown-SPACE', () => {
+    };
+    const onSpaceKey = () => {
       if (this.isPaused || this.isGameOver) return;
       sfx.init();
       if (this.dialogueActive) { sfx.blip(); this.advanceDialogue(); }
       else controls.jumpJustPressed = true;
-    });
-
-    this.input.keyboard.on('keydown-E', () => {
+    };
+    const onActionKey = () => {
       if (this.isPaused || this.isGameOver) return;
       sfx.init();
       if (this.dialogueActive) { sfx.blip(); this.advanceDialogue(); }
       else controls.actionJustPressed = true;
-    });
-
-    this.input.keyboard.on('keydown-F', () => {
+    };
+    const onUltimateKey = () => {
       if (this.isPaused || this.isGameOver) return;
       sfx.init();
       if (!this.dialogueActive) controls.ultimateJustPressed = true;
+    };
+
+    this.input.keyboard.on('keydown-ESC', onPauseKey);
+    this.input.keyboard.on('keydown-P', onPauseKey);
+    this.input.keyboard.on('keydown-SPACE', onSpaceKey);
+    this.input.keyboard.on('keydown-E', onActionKey);
+    this.input.keyboard.on('keydown-F', onUltimateKey);
+
+    this.events.once('shutdown', () => {
+      this.input.keyboard.off('keydown-ESC', onPauseKey);
+      this.input.keyboard.off('keydown-P', onPauseKey);
+      this.input.keyboard.off('keydown-SPACE', onSpaceKey);
+      this.input.keyboard.off('keydown-E', onActionKey);
+      this.input.keyboard.off('keydown-F', onUltimateKey);
     });
   }
 

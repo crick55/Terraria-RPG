@@ -624,12 +624,14 @@ const HeroCombat = (() => {
     };
 
     const { bodyW, bodyH, bodyBottom, weaponY } = getBodyMetrics(scene.player);
+    const spriteH = scene.player.displayHeight || bodyH || 114;
+    const shotY = Math.round(scene.player.y - spriteH * 0.36);
 
     // 1. Arbalète de Galathéa
     if (st.selectedHero === 'galathea') {
       safeSfx('throwShoe');
       const boltTex = scene.textures.exists('crossbow_bolt') ? 'crossbow_bolt' : 'shoe';
-      const bolt = st.projectiles.create(scene.player.x + dir * 24, weaponY, boltTex);
+      const bolt = st.projectiles.create(scene.player.x + dir * 24, shotY, boltTex);
       bolt.setScale(1.15);
       bolt.setVelocityX(dir * 560);
       bolt.setFlipX(dir < 0);
@@ -645,14 +647,13 @@ const HeroCombat = (() => {
       return;
     }
 
-   // 2. Pointes à chaîne de Timio
+    // 2. Pointes à chaîne de Timio
     if (st.selectedHero === 'timio') {
       safeSfx('throwShoe');
       clearChainVisual(scene);
 
       const reach = 126;
       const closeThreshold = 62;
-      const spriteH = scene.player.displayHeight || bodyH || 114;
       const chainHandY = Math.round(scene.player.y - spriteH * 0.38);
       const handX = scene.player.x + dir * (bodyW * 0.45);
 
@@ -688,7 +689,7 @@ const HeroCombat = (() => {
     safeSfx('throwShoe');
     const startX = scene.player.x + dir * 22;
     const daggerTex = scene.textures.exists('celes_dagger') ? 'celes_dagger' : 'sparkle';
-    const dagger = st.projectiles.create(startX, weaponY, daggerTex);
+    const dagger = st.projectiles.create(startX, shotY, daggerTex);
     dagger.setScale(1.15);
     dagger.setFlipX(dir < 0);
     dagger.setVelocityX(dir * 490);
@@ -707,8 +708,8 @@ const HeroCombat = (() => {
         applyHit(target, dmg);
       });
     }
-  }
 
+    
   function update(scene, time) {
     const st = scene && scene.levelState;
     if (!st || !scene.player) return;

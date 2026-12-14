@@ -35,12 +35,20 @@ registerLevel({
     replayLabel: '↺ REJOUER NIVEAU 1'
   },
 
-  
+  preload(scene) {
+    if (!scene.cache.audio.exists('bgm_lagrotte')) {
+      scene.load.audio('bgm_lagrotte', './images/jeu/lagrotte.mp3');
+    }
+  },
+
   buildLevel(scene) {
     // Supprime uniquement la collision avec le plafond du monde pour ne jamais couper les grands sauts
     if (scene.physics && scene.physics.world && scene.physics.world.checkCollision) {
       scene.physics.world.checkCollision.up = false;
     }
+
+    scene.events.once('shutdown', () => stopLevel1CaveMusic());
+    scene.events.once('destroy', () => stopLevel1CaveMusic());
 
     // 1. Texture escarpin rouge à talon aiguille pour Galathea
     const heelCanvas = document.createElement('canvas');
@@ -627,6 +635,7 @@ registerLevel({
   },
 
   onStart(scene) {
+    startLevel1CaveMusic(scene);
     const jumpHint = scene.isMobile ? 'SAUT' : 'ESPACE / ×';
     scene.startDialogue([
       { speaker: 'GALATHEA (au loin)', portraitFrame: 1, color: '#72efdd', text: "Mais où sommes-nous ?! La cabane s'est effondrée... Est-ce que tout le monde va bien ?" },
@@ -716,6 +725,8 @@ registerLevel({
   },
 
   onUpdate(scene, time, delta, isDialogueOnly) {
+    syncLevel1CaveMusicState();
+
     const addFollower = (heroKey, startX, startY) => {
       if (!scene.levelState.followers) scene.levelState.followers = [];
       if (scene.levelState.followers.some(f => f.key === heroKey)) return;
@@ -862,6 +873,7 @@ registerLevel({
 
       // Passage par la porte du sanctuaire une fois ouverte
       if (scene.levelState.doorOpen && scene.player.x >= 12155) {
+        stopLevel1CaveMusic();
         sfx.victory();
         scene.scene.start('VictoryScene', { levelId: scene.levelId });
       }
@@ -977,3 +989,89 @@ registerLevel({
     }
   }
 });
+
+// =========================================================
+// MUSIQUE MP3 DU NIVEAU 1 (images/jeu/lagrotte.mp3)
+// =========================================================
+let level1Mp3Sound = null;
+
+function stopLevel1CaveMusic() {
+  if (level1Mp3Sound) {
+    try {
+      level1Mp3Sound.stop();
+      level1Mp3Sound.destroy();
+    } catch (e) {}
+    level1Mp3Sound = null;
+  }
+}
+
+function syncLevel1CaveMusicState() {
+  if (!level1Mp3Sound || typeof sfx === 'undefined') return;
+  const shouldMute = !!sfx.bgmMuted;
+  const targetVol = shouldMute ? 0 : 0.45;
+  if (level1Mp3Sound.volume !== targetVol) {
+    level1Mp3Sound.setVolume(targetVol);
+  }
+  if (sfx.bgmPaused && level1Mp3Sound.isPlaying) {
+    level1Mp3Sound.pause();
+  } else if (!sfx.bgmPaused && level1Mp3Sound.isPaused) {
+    level1Mp3Sound.resume();
+  }
+}
+
+function startLevel1CaveMusic(sceneRef = null) {
+  const activeScene =
+    sceneRef ||
+    (typeof game !== 'undefined' && game && game.scene
+      ? game.scene.getScene('LevelPlayScene') || game.scene.getScenes(true)[0]
+      : null);
+
+  if (!activeScene || !activeScene.sound) return;
+  if (!activeScene.cache.audio.exists('bgm_lagrotte')) return;
+
+  if (level1Mp3Sound && (level1Mp3Sound.isPlaying || level1Mp3Sound.isPaused)) {
+    syncLevel1CaveMusicState();
+    return;
+  }
+
+  stopLevel1CaveMusic();
+
+  if (typeof sfx !== 'undefined') {
+    if (sfx.bgmTimer) {
+      clearInterval(sfx.bgmTimer);
+      sfx.bgmTimer = null;
+    }
+    sfx.currentTrack = 'level1';
+    sfx.bgmPaused = false;
+  }
+
+  const isMuted = typeof sfx !== 'undefined' && sfx.bgmMuted;
+  const targetVol = isMuted ? 0 : 0.45;
+
+  level1Mp3Sound = activeScene.sound.add('bgm_lagrotte', {
+    loop: true,
+    volume: targetVol
+  });
+  level1Mp3Sound.play();
+}
+
+if (typeof sfx !== 'undefined' && !sfx.__level1Patched) {
+  sfx.__level1Patched = true;
+  const _origStartBGM = sfx.startBGM.bind(sfx);
+  const _origStopBGM = sfx.stopBGM.bind(sfx);
+
+  sfx.startBGM = function (trackId) {
+    if (trackId === 'level1') {
+      _origStopBGM();
+      startLevel1CaveMusic();
+      return;
+    }
+    stopLevel1CaveMusic();
+    _origStartBGM(trackId);
+  };
+
+  sfx.stopBGM = function () {
+    stopLevel1CaveMusic();
+    _origStopBGM();
+  };
+}

@@ -132,7 +132,6 @@ registerLevel({
 
     buildLevel4FallbackTextures(scene);
     sliceLevel4SpriteSheets(scene);
-    buildNyxaraFacePortrait(scene);
 
     const st = scene.levelState;
     const w = scene.worldWidth;
@@ -512,127 +511,6 @@ function patchVictorySceneForLevel4(scene) {
 }
 
 // =========================================================
-// PORTRAIT DE NYXARA
-// =========================================================
-function buildNyxaraFacePortrait(scene) {
-  if (scene.textures.exists('l4_nyxara_portrait')) return;
-  if (!scene.textures.exists('l4_raw_nyxaraface')) return;
-  const srcTex = scene.textures.get('l4_raw_nyxaraface');
-  if (!srcTex || srcTex.key === '__MISSING') return;
-  const img = srcTex.getSourceImage();
-  if (!img || !img.width || !img.height) return;
-
-  const w = img.width;
-  const h = img.height;
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  const ctx = c.getContext('2d');
-  ctx.drawImage(img, 0, 0);
-
-  let data = null;
-  try {
-    data = ctx.getImageData(0, 0, w, h).data;
-  } catch (e) {
-    data = null;
-  }
-
-  let x0 = 0;
-  let x1 = Math.max(0, Math.floor(w / 4) - 1);
-  let cropX = 0;
-  let cropY = Math.round(h * 0.03);
-  let size = Math.max(8, Math.min(x1 - x0 + 1, Math.round(h * 0.34)));
-
-  if (data) {
-    const minIsland = Math.max(4, Math.round(w * 0.03));
-    const colHas = new Array(w).fill(false);
-    for (let x = 0; x < w; x++) {
-      for (let y = 0; y < h; y++) {
-        if (data[(y * w + x) * 4 + 3] > 12) {
-          colHas[x] = true;
-          break;
-        }
-      }
-    }
-
-    const islands = [];
-    let inIsland = false;
-    let startX = 0;
-    for (let x = 0; x < w; x++) {
-      if (colHas[x] && !inIsland) {
-        inIsland = true;
-        startX = x;
-      } else if (!colHas[x] && inIsland) {
-        inIsland = false;
-        if (x - startX >= minIsland) islands.push([startX, x - 1]);
-      }
-    }
-    if (inIsland && w - startX >= minIsland) islands.push([startX, w - 1]);
-
-    if (islands.length >= 4) {
-      x0 = islands[0][0];
-      x1 = islands[0][1];
-    }
-
-    let top = -1;
-    let bottom = -1;
-    for (let y = 0; y < h && top < 0; y++) {
-      for (let x = x0; x <= x1; x++) {
-        if (data[(y * w + x) * 4 + 3] > 12) {
-          top = y;
-          break;
-        }
-      }
-    }
-    for (let y = h - 1; y >= 0 && bottom < 0; y--) {
-      for (let x = x0; x <= x1; x++) {
-        if (data[(y * w + x) * 4 + 3] > 12) {
-          bottom = y;
-          break;
-        }
-      }
-    }
-
-    if (top >= 0 && bottom > top) {
-      size = Math.max(8, Math.min(x1 - x0 + 1, Math.round((bottom - top + 1) * 0.32)));
-
-      let sumX = 0;
-      let count = 0;
-      for (let y = top; y < Math.min(h, top + size); y++) {
-        for (let x = x0; x <= x1; x++) {
-          if (data[(y * w + x) * 4 + 3] > 12) {
-            sumX += x;
-            count++;
-          }
-        }
-      }
-      const centerX = count > 0 ? sumX / count : (x0 + x1) / 2;
-      cropX = Math.round(centerX - size / 2);
-      cropX = Math.max(x0, Math.min(cropX, x1 - size + 1));
-      cropY = Math.max(0, top - Math.round(size * 0.04));
-    }
-  }
-
-  const outC = document.createElement('canvas');
-  outC.width = 96;
-  outC.height = 96;
-  const outCtx = outC.getContext('2d');
-  outCtx.imageSmoothingEnabled = true;
-  outCtx.drawImage(img, cropX, cropY, size, size, 0, 0, 96, 96);
-
-  try {
-    const px = outCtx.getImageData(0, 0, 96, 96).data;
-    let visible = 0;
-    for (let i = 3; i < px.length; i += 4) {
-      if (px[i] > 12) visible++;
-    }
-    if (visible < 96 * 96 * 0.05) return;
-  } catch (e) {}
-
-  scene.textures.addCanvas('l4_nyxara_portrait', outC);
-}
-
-// =========================================================
 // CHARGEMENT DES IMAGES & DES MUSIQUES MP3 DU NIVEAU 4
 // =========================================================
 function loadLevel4Assets(scene) {
@@ -667,107 +545,43 @@ function loadLevel4Assets(scene) {
   }
 }
 
-function addSmartFramesToTexture(scene, rawKey, targetKey, expectedFrames = 4) {
+// =========================================================
+// DÉCOUPE ALIGNÉE SUR LE MOTEUR (cleanHorizontalStripCanvas)
+// =========================================================
+function addAlignedSheetFromRaw(scene, rawKey, targetKey, expectedFrames = 4) {
   if (scene.textures.exists(targetKey) || !scene.textures.exists(rawKey)) return;
   const srcTex = scene.textures.get(rawKey);
   if (!srcTex || srcTex.key === '__MISSING') return;
   const img = srcTex.getSourceImage();
   if (!img || !img.width || !img.height) return;
 
-  const w = img.width;
-  const h = img.height;
-
-  const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  const ctx = c.getContext('2d');
-  ctx.clearRect(0, 0, w, h);
-  ctx.drawImage(img, 0, 0);
-
-  let data = null;
-  try {
-    data = ctx.getImageData(0, 0, w, h).data;
-  } catch (e) {
-    data = null;
-  }
-
-  const tex = scene.textures.addCanvas(targetKey, c);
-
-  if (!data) {
-    const slotW = w / expectedFrames;
-    for (let i = 0; i < expectedFrames; i++) {
-      tex.add(i, 0, Math.round(i * slotW + 2), 0, Math.max(1, Math.round(slotW - 4)), h);
-    }
-    return;
-  }
-
-  const getVerticalBounds = (sx, ex) => {
-    let top = h;
-    let bottom = -1;
-    for (let y = 0; y < h; y++) {
-      for (let x = sx; x <= ex; x++) {
-        if (data[(y * w + x) * 4 + 3] > 12) {
-          if (y < top) top = y;
-          if (y > bottom) bottom = y;
-          break;
-        }
-      }
-    }
-    if (bottom < top) return { y: 0, height: h };
-    return { y: top, height: Math.max(1, bottom - top + 1) };
-  };
-
-  const colHasPixel = new Array(w).fill(false);
-  for (let x = 0; x < w; x++) {
-    for (let y = 0; y < h; y++) {
-      if (data[(y * w + x) * 4 + 3] > 12) {
-        colHasPixel[x] = true;
-        break;
-      }
+  if (typeof cleanHorizontalStripCanvas === 'function') {
+    const cleaned = cleanHorizontalStripCanvas(img, expectedFrames, true);
+    if (cleaned) {
+      scene.textures.addSpriteSheet(targetKey, cleaned.canvas, {
+        frameWidth: cleaned.frameWidth,
+        frameHeight: cleaned.frameHeight
+      });
+      return;
     }
   }
 
-  const islands = [];
-  let inIsland = false;
-  let startX = 0;
-  for (let x = 0; x < w; x++) {
-    if (colHasPixel[x] && !inIsland) {
-      inIsland = true;
-      startX = x;
-    } else if (!colHasPixel[x] && inIsland) {
-      inIsland = false;
-      if (x - startX >= 4) islands.push([startX, x - 1]);
-    }
-  }
-  if (inIsland && w - startX >= 4) {
-    islands.push([startX, w - 1]);
-  }
-
-  if (islands.length >= expectedFrames) {
-    for (let i = 0; i < expectedFrames; i++) {
-      const [sx, ex] = islands[i];
-      const vb = getVerticalBounds(sx, ex);
-      tex.add(i, 0, sx, vb.y, Math.max(1, ex - sx + 1), vb.height);
-    }
-  } else {
-    const slotW = w / expectedFrames;
-    for (let i = 0; i < expectedFrames; i++) {
-      const fx = Math.max(0, Math.ceil(i * slotW + 3));
-      const fw = Math.max(1, Math.floor(slotW - 6));
-      const vb = getVerticalBounds(fx, Math.min(w - 1, fx + fw - 1));
-      tex.add(i, 0, fx, vb.y, fw, vb.height);
-    }
-  }
+  const frameW = Math.max(1, Math.floor(img.width / expectedFrames));
+  const frameH = Math.max(1, img.height);
+  scene.textures.addSpriteSheet(targetKey, img, {
+    frameWidth: frameW,
+    frameHeight: frameH
+  });
 }
 
 function sliceLevel4SpriteSheets(scene) {
-  addSmartFramesToTexture(scene, 'l4_raw_condortimio', 'duo_timio_sheet', 4);
-  addSmartFramesToTexture(scene, 'l4_raw_artaxceles', 'duo_celes_sheet', 4);
-  addSmartFramesToTexture(scene, 'l4_raw_azzuriagalathea', 'duo_galathea_sheet', 4);
-  addSmartFramesToTexture(scene, 'l4_raw_nyxaraface', 'nyxara_face_sheet', 4);
-  addSmartFramesToTexture(scene, 'l4_raw_nyxarados', 'nyxara_dos_sheet', 4);
-  addSmartFramesToTexture(scene, 'l4_raw_attaquegriffon', 'attaque_griffon_sheet', 4);
-  addSmartFramesToTexture(scene, 'l4_raw_attaquenyxara', 'attaque_nyxara_sheet', 4);
+  addAlignedSheetFromRaw(scene, 'l4_raw_condortimio', 'duo_timio_sheet', 4);
+  addAlignedSheetFromRaw(scene, 'l4_raw_artaxceles', 'duo_celes_sheet', 4);
+  addAlignedSheetFromRaw(scene, 'l4_raw_azzuriagalathea', 'duo_galathea_sheet', 4);
+  addAlignedSheetFromRaw(scene, 'l4_raw_nyxaraface', 'nyxara_face_sheet', 4);
+  addAlignedSheetFromRaw(scene, 'l4_raw_nyxarados', 'nyxara_dos_sheet', 4);
+  addAlignedSheetFromRaw(scene, 'l4_raw_attaquegriffon', 'attaque_griffon_sheet', 4);
+  addAlignedSheetFromRaw(scene, 'l4_raw_attaquenyxara', 'attaque_nyxara_sheet', 4);
 }
 
 // =========================================================
@@ -1155,28 +969,13 @@ function openFlightDuoSelectionModal(scene) {
       return;
     }
 
-    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-    let pad = null;
-    for (let i = 0; i < pads.length; i++) {
-      if (pads[i] && pads[i].connected) {
-        pad = pads[i];
-        break;
-      }
-    }
-
-    const axisX = pad && pad.axes && pad.axes.length > 0 ? pad.axes[0] : 0;
-    const dpadLeft = !!(pad && pad.buttons[14] && pad.buttons[14].pressed);
-    const dpadRight = !!(pad && pad.buttons[15] && pad.buttons[15].pressed);
-
+    const pad = typeof readGamepadSnapshot === 'function' ? readGamepadSnapshot() : null;
     const hasTouchControls = typeof controls !== 'undefined';
-    const leftNow = (hasTouchControls && controls.left) || dpadLeft || axisX < -0.55;
-    const rightNow = (hasTouchControls && controls.right) || dpadRight || axisX > 0.55;
+    const leftNow = (hasTouchControls && controls.left) || !!(pad && pad.left);
+    const rightNow = (hasTouchControls && controls.right) || !!(pad && pad.right);
     const confirmNow = !!(
       (hasTouchControls && (controls.jumpJustPressed || controls.actionJustPressed)) ||
-      (pad &&
-        ((pad.buttons[0] && pad.buttons[0].pressed) ||
-          (pad.buttons[2] && pad.buttons[2].pressed) ||
-          (pad.buttons[9] && pad.buttons[9].pressed)))
+      (pad && pad.confirm)
     );
 
     if (leftNow && !prevLeft) {
@@ -1272,14 +1071,13 @@ function spawnNyxaraBossEntity(scene) {
     level4CheckpointState.selectedRiderKey = st.selectedRider.key;
   }
 
-  // Nyxara est au depth 10.5 (derrière les projectiles lointains à 11 et la monture à 12)
   const hasFace = scene.textures.exists('nyxara_face_sheet');
   st.harpie = scene.add
     .sprite(scene.worldWidth / 2, 220, hasFace ? 'nyxara_face_sheet' : 'harpie_wave', hasFace ? 0 : undefined)
     .setDepth(10.5);
 
   if (scene.objectiveText) {
-    scene.objectiveText.setText("Nyxara te barre la route vers la Tour Nuage !");
+    scene.objectiveText.setText("Nyxara te barre la route ! Tire quand elle tourne le dos !");
   }
 }
 
@@ -1310,7 +1108,7 @@ function resumeAtNyxaraCheckpoint(scene) {
 }
 
 // =========================================================
-// PILOTAGE EN VUE ARRIÈRE & ATTAQUES AÉRIENNES
+// PILOTAGE EN VUE ARRIÈRE & ATTAQUES AÉRIENNES (TIRS DROITS)
 // =========================================================
 function updateRiderControls(scene, now, dt, isBoosted) {
   const st = scene.levelState;
@@ -1436,7 +1234,6 @@ function fireAerialAttack(scene) {
     baseScale,
     x: startX,
     startY,
-    y: startY,
     z: 0.96
   });
 }
@@ -1861,36 +1658,21 @@ function openNyxaraCheckpointGameOverModal(scene) {
   };
   window.addEventListener('keydown', onKey);
 
-  // Scrutation manette + boutons tactiles
-  let prevConfirm = true; // Évite un déclenchement immédiat si le joueur maintenait déjà la touche
+  let prevConfirm = true;
   const pollCheckpointInputs = () => {
     if (triggered || !scene.sys || !scene.sys.isActive()) {
       cleanupModal();
       return;
     }
 
-    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-    let padConfirm = false;
-    for (let i = 0; i < pads.length; i++) {
-      const pad = pads[i];
-      if (pad && pad.connected) {
-        padConfirm = !!(
-          (pad.buttons[0] && pad.buttons[0].pressed) ||
-          (pad.buttons[2] && pad.buttons[2].pressed) ||
-          (pad.buttons[7] && pad.buttons[7].pressed) ||
-          (pad.buttons[9] && pad.buttons[9].pressed)
-        );
-        break;
-      }
-    }
-
+    const pad = typeof readGamepadSnapshot === 'function' ? readGamepadSnapshot() : null;
     const hasTouchControls = typeof controls !== 'undefined';
     const touchConfirm = !!(
       hasTouchControls &&
       (controls.jumpJustPressed || controls.actionJustPressed)
     );
 
-    const confirmNow = padConfirm || touchConfirm;
+    const confirmNow = !!(pad && pad.confirm) || touchConfirm;
     if (confirmNow && !prevConfirm && performance.now() - openedAt >= 400) {
       triggerRetry();
     }
@@ -1913,7 +1695,7 @@ function openNyxaraCheckpointGameOverModal(scene) {
 }
 
 // =========================================================
-// PHASE 2 : RENCONTRE AVEC NYXARA (18 PV - BULLE IMMÉDIATE & CHECKPOINT)
+// PHASE 2 : RENCONTRE AVEC NYXARA (25 PV - BULLE IMMÉDIATE & CHECKPOINT)
 // =========================================================
 function triggerHarpieAmbush(scene) {
   const st = scene.levelState;
@@ -1933,11 +1715,15 @@ function triggerHarpieAmbush(scene) {
 
   startLevel4SkyMusic('harpie', scene);
 
+  const hasPortrait =
+    scene.textures.exists('l4_nyxara_portrait') &&
+    scene.textures.get('l4_nyxara_portrait').key !== '__MISSING';
+
   scene.startDialogue(
     [
       {
         speaker: 'NYXARA',
-        portraitKey: scene.textures.exists('l4_nyxara_portrait') ? 'l4_nyxara_portrait' : undefined,
+        portraitKey: hasPortrait ? 'l4_nyxara_portrait' : undefined,
         portraitFrame: 2,
         color: '#ff9ebb',
         text: "Halte là ! Personne ne passe aux abords de la Tour Nuage sans m'affronter !"
@@ -1946,7 +1732,7 @@ function triggerHarpieAmbush(scene) {
         speaker: 'TIMIO',
         portraitFrame: 0,
         color: '#72efdd',
-        text: "Elle nous barre le chemin ! Reste vigilant dans les airs !"
+        text: "Elle nous barre le chemin ! Attaque dès qu'elle tourne le dos !"
       }
     ],
     () => {
@@ -2012,7 +1798,6 @@ function spawnHarpieAttack(scene) {
   const riderNormY = Phaser.Math.Clamp((st.riderY - 178) / 235 - 0.45, -0.25, 0.45);
 
   const addShot = (frameIdx, targetNormX, targetNormY, driftX = 0, driftY = 0) => {
-    // Démarre à depth 11 : devant Nyxara (10.5) mais derrière le joueur (12) tant qu'il est loin
     const spr = hasNyxaraAtk
       ? scene.add.sprite(0, 0, 'attaque_nyxara_sheet', frameIdx).setDepth(11)
       : scene.add.sprite(0, 0, 'harpie_wave').setDepth(11);
@@ -2078,10 +1863,6 @@ function updateHarpieProjectiles(scene, time, dt) {
     const p = projectToScreen(scene, shot.normX, shot.normY, shot.z);
     shot.sprite.setPosition(p.x, p.y);
 
-    // Gestion fidèle de la profondeur par rapport au joueur (depth 12) :
-    // - z < 0.89 : encore loin -> passe DERRIÈRE le joueur (depth 11)
-    // - 0.89 <= z <= 1.05 : dans le plan d'impact -> passe DEVANT (depth 13)
-    // - z > 1.05 : a dépassé le joueur vers la caméra -> inoffensif et s'estompe
     if (shot.z < 0.89) {
       shot.sprite.setDepth(11);
       shot.sprite.setAlpha(1);
@@ -2129,6 +1910,7 @@ function updateHarpieProjectiles(scene, time, dt) {
 
 function updatePlayerBolts(scene, time, dt) {
   const st = scene.levelState;
+  const horizonY = 186;
   const boltTint = st.selectedRider ? st.selectedRider.boltTint : null;
 
   for (let i = st.bolts.length - 1; i >= 0; i--) {
@@ -2143,11 +1925,11 @@ function updatePlayerBolts(scene, time, dt) {
 
     const travelFactor = Phaser.Math.Clamp((0.96 - b.z) / 0.82, 0, 1);
     const targetX = b.x;
-    const targetY = Phaser.Math.Linear(b.startY, b.startY - 125, travelFactor);
+    const targetY = Phaser.Math.Linear(b.startY, horizonY, travelFactor);
 
     b.sprite.setPosition(targetX, targetY);
     const startSc = b.baseScale || 0.21;
-    const curScale = Phaser.Math.Linear(startSc, startSc * 0.52, travelFactor);
+    const curScale = Phaser.Math.Linear(startSc, startSc * 0.42, travelFactor);
     b.sprite.setScale(curScale);
 
     let consumed = false;
@@ -2157,7 +1939,7 @@ function updatePlayerBolts(scene, time, dt) {
       if (!ob || ob.destroyed || !ob.sprite || !ob.sprite.active) continue;
       if (Math.abs(ob.z - b.z) < 0.14) {
         const dist = Math.hypot(ob.sprite.x - targetX, ob.sprite.y - targetY);
-        if (dist <= 44) {
+        if (dist <= 46) {
           ob.destroyed = true;
           sfx.blip();
           spawnBoltImpactSpark(scene, ob.sprite.x, ob.sprite.y, curScale, boltTint);
@@ -2172,7 +1954,7 @@ function updatePlayerBolts(scene, time, dt) {
     if (!consumed && st.phase === 'harpie_fight' && st.harpie && st.harpie.active) {
       if (Math.abs(st.harpieZ - b.z) < 0.16) {
         const dist = Math.hypot(st.harpie.x - targetX, st.harpie.y - targetY);
-        if (dist <= 52) {
+        if (dist <= 58) {
           consumed = true;
           spawnBoltImpactSpark(scene, targetX, targetY, curScale, boltTint);
           if (st.harpieBackExposed) {
@@ -2305,7 +2087,7 @@ function startLevel4SkyMusic(mode = 'cruise', sceneRef = null) {
   const activeScene =
     sceneRef ||
     (typeof game !== 'undefined' && game && game.scene
-      ? game.scene.getScene('LevelScene') || game.scene.getScenes(true)[0]
+      ? game.scene.getScene('LevelPlayScene') || game.scene.getScenes(true)[0]
       : null);
 
   if (!activeScene || !activeScene.sound) return;

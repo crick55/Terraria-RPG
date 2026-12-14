@@ -2,7 +2,7 @@
 // NIVEAU 4 : ENVOL VERS LA TOUR NUAGE (VUE ARRIÈRE AÉRIENNE)
 // =========================================================
 const L4_FLIGHT_DURATION_SEC = 108;
-const L4_NYXARA_MAX_HP = 20;
+const L4_NYXARA_MAX_HP = 25;
 
 // Sauvegarde persistante du checkpoint (survit au redémarrage de la scène)
 let level4CheckpointState = {
@@ -1966,7 +1966,7 @@ function updateHarpieEncounter(scene, time, dt) {
 
   const cycle = st.harpieStateTimer % 4.4;
   const wasExposed = st.harpieBackExposed;
-  st.harpieBackExposed = cycle >= 2.85;
+  st.harpieBackExposed = cycle >= 3.15;
 
   if (st.harpieBackExposed !== wasExposed) {
     const sheetKey = st.harpieBackExposed ? 'nyxara_dos_sheet' : 'nyxara_face_sheet';

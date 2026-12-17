@@ -16,19 +16,19 @@ const LEVEL5_ARMOR_KEY = 'l5_armor';
 // - x: position horizontale dans le couloir (augmente pour décaler à droite)
 // - offsetY: réglage fin vertical en pixels (+ = descend, - = monte)
 const LEVEL5_PROPS = [
-  { type: 'portrait', x: 335, offsetY: 0 },
-  { type: 'portrait', x: 680, offsetY: 0 },
-  { type: 'armor',    x: 920, offsetY: 0 },
-  { type: 'portrait', x: 1320, offsetY: 0 },
-  { type: 'portrait', x: 1680, offsetY: 0 },
-  { type: 'armor',    x: 1940, offsetY: 0 },
-  { type: 'portrait', x: 2340, offsetY: 0 },
-  { type: 'portrait', x: 2660, offsetY: 0 }
+  { type: 'portrait', x: 340, offsetY: 0 },
+  { type: 'portrait', x: 690, offsetY: 0 },
+  { type: 'armor',    x: 940, offsetY: 50 },
+  { type: 'portrait', x: 1420, offsetY: 0 },
+  { type: 'portrait', x: 1720, offsetY: 0 },
+  { type: 'armor',    x: 1960, offsetY: 50 },
+  { type: 'portrait', x: 2400, offsetY: 0 },
+  { type: 'portrait', x: 2700, offsetY: 0 }
 ];
 
 // RÉGLAGE FIN VERTICAL DES COMPAGNONS (en pixels, si besoin d'aligner leurs pieds sur le tapis)
 const LEVEL5_COMPANION_FOOT_OFFSET = {
-  timio: 10,
+  timio: 20,
   celes: 0,
   galathea: 0
 };

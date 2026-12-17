@@ -1,6 +1,16 @@
 // =========================================================
 // PRÉCHARGEMENT DES ASSETS DU NIVEAU 5 (APPELÉ PAR BOOTSCENE)
 // =========================================================
+const LEVEL5_PORTRAIT_KEYS = [
+  'l5_tab1',
+  'l5_tab2',
+  'l5_tab3',
+  'l5_tab4',
+  'l5_tab5',
+  'l5_tab6'
+];
+const LEVEL5_ARMOR_KEY = 'l5_armor';
+
 function loadLevel5Assets(scene) {
   if (!scene || !scene.load) return;
   if (!scene.textures.exists('cine_terrasse_vent')) {
@@ -12,6 +22,47 @@ function loadLevel5Assets(scene) {
   if (!scene.textures.exists('couloir_bg')) {
     scene.load.image('couloir_bg', './images/jeu/level5/couloir_bg.jpeg');
   }
+
+  const sheetFiles = [
+    { key: 'l5_tab1', path: './images/jeu/level5/tableau1.png' },
+    { key: 'l5_tab2', path: './images/jeu/level5/tableau2.png' },
+    { key: 'l5_tab3', path: './images/jeu/level5/tableau3.png' },
+    { key: 'l5_tab4', path: './images/jeu/level5/tableau4.png' },
+    { key: 'l5_tab5', path: './images/jeu/level5/tableau5.png' },
+    { key: 'l5_tab6', path: './images/jeu/level5/tableau6.png' },
+    { key: LEVEL5_ARMOR_KEY, path: './images/jeu/level5/armure.png' }
+  ];
+
+  sheetFiles.forEach((item) => {
+    if (!scene.textures.exists(item.key)) {
+      scene.load.image(item.key, item.path);
+    }
+  });
+}
+
+function ensureLevel5SpriteSheets(scene) {
+  if (!scene || !scene.textures) return;
+  const allKeys = [...LEVEL5_PORTRAIT_KEYS, LEVEL5_ARMOR_KEY];
+
+  allKeys.forEach((key) => {
+    if (!scene.textures.exists(key)) return;
+    const tex = scene.textures.get(key);
+    if (!tex || tex.key === '__MISSING') return;
+    const srcImg = tex.getSourceImage();
+    if (!srcImg || !srcImg.width || !srcImg.height) return;
+
+    // Évite de redécouper si les frames 0..3 existent déjà
+    if (tex.has(0) && tex.has(1) && tex.has(2) && tex.has(3)) return;
+
+    const cols = 4;
+    const rows = 1;
+    const frameW = Math.max(1, Math.floor(srcImg.width / cols));
+    const frameH = Math.max(1, Math.floor(srcImg.height / rows));
+
+    for (let i = 0; i < cols; i++) {
+      tex.add(i, 0, i * frameW, 0, frameW, frameH);
+    }
+  });
 }
 
 // =========================================================
@@ -26,9 +77,9 @@ registerLevel({
   hudTitle: 'TIMIO',
   initialHero: 'timio',
   initialPortrait: 0,
-  initialObjective: "Choisis ton héros puis traverse le couloir quand les portraits ferment les yeux !",
+  initialObjective: "Choisis ton héros puis traverse le couloir quand les regards se ferment !",
   maxLives: 3,
-  worldWidth: 2600,
+  worldWidth: 2800,
   worldHeight: 480,
   floorY: 402,
   noDefaultBg: true,
@@ -39,7 +90,7 @@ registerLevel({
 
   intro: {
     header: 'NIVEAU 5 : LA TOUR NUAGE',
-    text: "Déposés sur la Terrasse des Quatre Vents, Timio, Célès et Galathéa ont été piégés par une fausse gardienne.\nEn fuyant, ils s'engouffrent dans un couloir sans fin tapissé de portraits aux regards perçants.\nAvance uniquement lorsque les tableaux ferment les yeux, ou cache-toi derrière les colonnes d'ombre !",
+    text: "Déposés sur la Terrasse des Quatre Vents, Timio, Célès et Galathéa ont été piégés par une fausse gardienne.\nEn fuyant, ils s'engouffrent dans un couloir sans fin tapissé de portraits et d'armures aux regards perçants.\nAvance uniquement lorsque les regards se ferment, ou cache-toi derrière les colonnes d'ombre !",
     enterLabel: '▶ ENTRER DANS LA TOUR'
   },
 
@@ -92,7 +143,7 @@ registerLevel({
       ]
     },
     {
-      title: 'LA SALLE DES POTIONS & LA FUITE',
+      title: 'LA SALLE DES POTIONS',
       imageKey: 'cine_salle_potions',
       imagePath: './images/jeu/level5/salle_potions.jpeg',
       lines: [
@@ -139,13 +190,26 @@ registerLevel({
     const lvlCfg = scene.levelConfig || {};
     const spawnCfg = lvlCfg.spawn || scene.spawn || { x: 110, y: 402 };
     const floorY = scene.floorY || lvlCfg.floorY || 402;
-    const worldW = scene.worldWidth || lvlCfg.worldWidth || 2600;
+    const worldW = scene.worldWidth || lvlCfg.worldWidth || 2800;
     const worldH = scene.worldHeight || lvlCfg.worldHeight || 480;
 
+    buildLevel5Textures(scene);
+    ensureLevel5SpriteSheets(scene);
+
+    // Fond couloir répété côte à côte sans zoom excessif
     if (scene.textures.exists('couloir_bg') && scene.textures.get('couloir_bg').key !== '__MISSING') {
-      const bg = scene.add.image(worldW / 2, worldH / 2, 'couloir_bg').setDepth(-10);
-      if (bg.width > 0 && bg.height > 0) {
-        bg.setScale(Math.max(worldW / bg.width, worldH / bg.height));
+      const bgTex = scene.textures.get('couloir_bg');
+      const src = bgTex.getSourceImage();
+      if (src && src.width > 0 && src.height > 0) {
+        const scale = worldH / src.height;
+        const tileW = src.width * scale;
+        const tileCount = Math.ceil(worldW / tileW) + 1;
+
+        for (let i = 0; i < tileCount; i++) {
+          const tileX = i * tileW + tileW / 2;
+          const bgTile = scene.add.image(tileX, worldH / 2, 'couloir_bg').setDepth(-10);
+          bgTile.setScale(scale);
+        }
       }
     } else {
       const bgGfx = scene.add.graphics().setDepth(-10);
@@ -153,14 +217,13 @@ registerLevel({
       bgGfx.fillRect(0, 0, worldW, worldH);
     }
 
-    buildLevel5Textures(scene);
     const st = HeroCombat.init(scene, {
       defaultTargetHeight: lvlCfg.heroTargetHeight || 114,
       timioTargetHeight: 120,
       keepOriginBottom: true
     });
 
-    st.corridorLength = 2360;
+    st.corridorLength = 2520;
     st.eyesState = 'closed';
     st.cycleTimer = 0;
     st.spottedCooldown = 0;
@@ -176,11 +239,8 @@ registerLevel({
       }
     }
 
-    for (let ax = 140; ax < st.corridorLength; ax += 280) {
-      scene.add.image(ax, floorY - 140, 'l5_arch').setDepth(-6).setAlpha(0.55);
-    }
-
-    st.coverPillars = [380, 740, 1120, 1480, 1840, 2140];
+    // Colonnes refuges espacées
+    st.coverPillars = [460, 960, 1460, 1960, 2320];
     st.coverPillars.forEach((px) => {
       scene.add.image(px, floorY - 125, 'l5_pillar').setDepth(15);
       const zoneGfx = scene.add.graphics().setDepth(2);
@@ -188,32 +248,67 @@ registerLevel({
       zoneGfx.fillRoundedRect(px - 26, floorY - 6, 52, 6, 3);
     });
 
+    // Tableaux en alternance + armures ponctuelles, tous à la même hauteur et bien espacés
     st.portraits = [];
-    const portraitPositions = [260, 520, 640, 880, 1020, 1260, 1380, 1620, 1740, 1980, 2240];
-    portraitPositions.forEach((px, idx) => {
-      const py = floorY - 155 - (idx % 2) * 18;
-      const frame = scene.add.image(px, py, 'l5_portrait_closed').setDepth(-2);
-      const coneGfx = scene.add.graphics().setDepth(3);
-      const whisperTxt = makeSharpText(scene, px, py - 46, '« Shchauchuooo... »', {
-        fontSize: '10px',
-        fontStyle: 'italic',
-        color: '#e0aaff',
-        stroke: '#0b0719',
-        strokeThickness: 3
-      }).setOrigin(0.5).setDepth(4).setAlpha(0);
+    const propPositions = [280, 620, 800, 1140, 1320, 1660, 1840, 2180, 2440];
+    const commonPropY = floorY - 150;
+    let portraitCycleIdx = 0;
 
-      const hitZone = st.portraitTargets.create(px, py, 'sparkle').setAlpha(0.01);
+    propPositions.forEach((px, idx) => {
+      // Tous les 3 emplacements (idx 2, 5, 8), on place une armure statue à la place d'un tableau
+      const isArmor = (idx + 1) % 3 === 0 && scene.textures.exists(LEVEL5_ARMOR_KEY);
+      const chosenPortraitKey = LEVEL5_PORTRAIT_KEYS[portraitCycleIdx % LEVEL5_PORTRAIT_KEYS.length];
+      if (!isArmor) {
+        portraitCycleIdx += 1;
+      }
+
+      const texKey = isArmor
+        ? LEVEL5_ARMOR_KEY
+        : (scene.textures.exists(chosenPortraitKey) ? chosenPortraitKey : 'l5_portrait_closed');
+
+      const hasSheetFrames = scene.textures.exists(texKey) && scene.textures.get(texKey).has(2);
+      const initialTex = hasSheetFrames ? texKey : 'l5_portrait_closed';
+      const initialFrame = hasSheetFrames ? 2 : undefined;
+
+      const propSprite = hasSheetFrames
+        ? scene.add.sprite(px, commonPropY, initialTex, initialFrame).setDepth(-2)
+        : scene.add.image(px, commonPropY, initialTex).setDepth(-2);
+
+      // Hauteur homogène pour tous les tableaux et armures
+      const targetPropH = isArmor ? 116 : 96;
+      if (typeof fitSpriteHeight === 'function') {
+        fitSpriteHeight(propSprite, targetPropH);
+      }
+
+      const coneGfx = scene.add.graphics().setDepth(3);
+      const whisperTxt = makeSharpText(
+        scene,
+        px,
+        commonPropY - targetPropH * 0.55,
+        isArmor ? '« ... »' : '« Shchauchuooo... »',
+        {
+          fontSize: '10px',
+          fontStyle: 'italic',
+          color: isArmor ? '#ffd166' : '#e0aaff',
+          stroke: '#0b0719',
+          strokeThickness: 3
+        }
+      ).setOrigin(0.5).setDepth(4).setAlpha(0);
+
+      const hitZone = st.portraitTargets.create(px, commonPropY, 'sparkle').setAlpha(0.01);
       hitZone.body.setAllowGravity(false);
-      hitZone.body.setSize(68, 84);
-      hitZone.body.setOffset(-30, -38);
+      hitZone.body.setSize(72, 92);
+      hitZone.body.setOffset(-32, -42);
 
       const pObj = {
         x: px,
-        y: py,
-        sprite: frame,
+        y: commonPropY,
+        isArmor,
+        hasSheetFrames,
+        sheetKey: texKey,
+        sprite: propSprite,
         cone: coneGfx,
         whisper: whisperTxt,
-        variant: idx % 3,
         stunnedUntil: 0
       };
       hitZone.setData('portraitRef', pObj);
@@ -235,21 +330,11 @@ registerLevel({
     const chosenHero = scene.selectedHeroId || lvlCfg.initialHero || 'timio';
     rebuildLevel5Companions(scene, chosenHero, spawnCfg.x || 110, floorY);
 
-    const gw = typeof GAME_WIDTH !== 'undefined' ? GAME_WIDTH : scene.scale.width;
-    st.progressBg = scene.add.rectangle(gw / 2, 74, 240, 10, 0x160e2e, 0.9)
-      .setStrokeStyle(1.5, 0xffd166, 0.8)
-      .setScrollFactor(0)
-      .setDepth(95);
-    st.progressFill = scene.add.rectangle(gw / 2 - 118, 74, 4, 6, 0x72efdd, 1)
-      .setOrigin(0, 0.5)
-      .setScrollFactor(0)
-      .setDepth(96);
-
     scene.events.once('shutdown', () => stopLevel5Music());
     scene.events.once('destroy', () => stopLevel5Music());
   },
 
- onAfterPlayerCreate(scene) {
+  onAfterPlayerCreate(scene) {
     if (!scene || !scene.player) return;
     const lvlCfg = scene.levelConfig || {};
     const spawnCfg = lvlCfg.spawn || scene.spawn || { x: 110, y: 402 };
@@ -273,7 +358,7 @@ registerLevel({
         }
         if (scene.objectiveText) {
           scene.objectiveText.setText(
-            `${choice.name} (${choice.weapon}) — avance quand les portraits ferment les yeux !`
+            `${choice.name} (${choice.weapon}) — avance quand les regards se ferment !`
           );
         }
         startLevel5Music();
@@ -318,11 +403,6 @@ registerLevel({
 
     if (st.labReached || !scene.player || !scene.player.body) return;
 
-    const ratio = Phaser.Math.Clamp((scene.player.x - 100) / (st.doorX - 100), 0, 1);
-    if (st.progressFill) {
-      st.progressFill.width = Math.max(4, 236 * ratio);
-    }
-
     const movingNow = Math.abs(scene.player.body.velocity.x) > 12;
     (st.companions || []).forEach((comp, idx) => {
       if (!comp.sprite || !comp.sprite.active) return;
@@ -350,13 +430,14 @@ registerLevel({
 
     if (isDialogue || st.isKnockingBack) return;
 
+    // Cycle ralenti (9.6s total) pour laisser du temps au joueur
     const dtSec = (delta || 16) / 1000;
-    st.cycleTimer = (st.cycleTimer + dtSec) % 6.4;
+    st.cycleTimer = (st.cycleTimer + dtSec) % 9.6;
 
     let nextState = 'closed';
-    if (st.cycleTimer >= 4.1) {
+    if (st.cycleTimer >= 7.2) {
       nextState = 'open';
-    } else if (st.cycleTimer >= 3.0) {
+    } else if (st.cycleTimer >= 5.4) {
       nextState = 'warning';
     }
 
@@ -372,11 +453,11 @@ registerLevel({
       Math.abs(scene.player.body.velocity.y) > 25;
 
     const isHiddenBehindPillar = (st.coverPillars || []).some(
-      (px) => Math.abs(scene.player.x - px) <= 26
+      (px) => Math.abs(scene.player.x - px) <= 28
     );
 
     if (st.eyesState === 'open' && isMoving && !isHiddenBehindPillar && time > st.spottedCooldown) {
-      st.spottedCooldown = time + 1400;
+      st.spottedCooldown = time + 1800;
       handleSpottedByPortraits(scene);
     }
 
@@ -392,11 +473,30 @@ registerLevel({
   }
 });
 
+function applyPropStateFrame(pObj, mode) {
+  if (!pObj || !pObj.sprite) return;
+  if (pObj.hasSheetFrames) {
+    pObj.sprite.setTexture(pObj.sheetKey);
+    if (mode === 'closed') {
+      pObj.sprite.setFrame(2);
+    } else if (mode === 'warning') {
+      pObj.sprite.setFrame(1);
+    } else {
+      pObj.sprite.setFrame(0);
+    }
+  } else {
+    const fallbackKey = mode === 'closed'
+      ? 'l5_portrait_closed'
+      : (mode === 'warning' ? 'l5_portrait_warn' : 'l5_portrait_open');
+    pObj.sprite.setTexture(fallbackKey);
+  }
+}
+
 function stunPortraitTarget(scene, target) {
   const portrait = target && target.getData ? target.getData('portraitRef') : null;
   if (!portrait) return;
-  portrait.stunnedUntil = (scene.time ? scene.time.now : 0) + 1500;
-  portrait.sprite.setTexture('l5_portrait_closed');
+  portrait.stunnedUntil = (scene.time ? scene.time.now : 0) + 2000;
+  applyPropStateFrame(portrait, 'closed');
   portrait.cone.clear();
   portrait.whisper.setAlpha(0);
 
@@ -419,7 +519,6 @@ function rebuildLevel5Companions(scene, chosenHero, baseX, floorY) {
   });
   st.companions = [];
 
-  const targetH = (scene.levelConfig && scene.levelConfig.heroTargetHeight) || 114;
   const allHeroes = [
     { id: 'timio', baseKey: 'timio', offsetX: -38 },
     { id: 'celes', baseKey: 'celes', offsetX: -74 },
@@ -447,7 +546,7 @@ function updatePortraitsVisualState(scene, state, time = 0) {
   if (state === 'closed') {
     if (typeof sfx !== 'undefined' && sfx.blip) sfx.blip();
     st.portraits.forEach((p) => {
-      p.sprite.setTexture('l5_portrait_closed');
+      applyPropStateFrame(p, 'closed');
       p.whisper.setAlpha(0);
     });
   } else if (state === 'warning') {
@@ -456,7 +555,7 @@ function updatePortraitsVisualState(scene, state, time = 0) {
     }
     st.portraits.forEach((p) => {
       if (p.stunnedUntil && time < p.stunnedUntil) return;
-      p.sprite.setTexture('l5_portrait_warn');
+      applyPropStateFrame(p, 'warning');
       p.whisper.setAlpha(0.95);
     });
   } else if (state === 'open') {
@@ -465,7 +564,7 @@ function updatePortraitsVisualState(scene, state, time = 0) {
     }
     st.portraits.forEach((p) => {
       if (p.stunnedUntil && time < p.stunnedUntil) return;
-      p.sprite.setTexture('l5_portrait_open');
+      applyPropStateFrame(p, 'open');
       p.whisper.setAlpha(0.6);
     });
   }
@@ -484,12 +583,12 @@ function renderPortraitVisionCones(scene, time) {
     if (p.stunnedUntil && time < p.stunnedUntil) return;
     if (p.x < camX - 180 || p.x > camX + gw + 180) return;
 
-    const pulse = 0.16 + Math.sin(time * 0.015 + p.x) * 0.05;
+    const pulse = 0.14 + Math.sin(time * 0.01 + p.x) * 0.04;
     p.cone.fillStyle(0xff2a55, pulse);
     p.cone.beginPath();
     p.cone.moveTo(p.x, p.y - 4);
-    p.cone.lineTo(p.x - 115, floorY);
-    p.cone.lineTo(p.x + 115, floorY);
+    p.cone.lineTo(p.x - 105, floorY);
+    p.cone.lineTo(p.x + 105, floorY);
     p.cone.closePath();
     p.cone.fillPath();
   });
@@ -523,7 +622,7 @@ function handleSpottedByPortraits(scene) {
     }
   }
 
-  const knockbackX = Math.max(110, scene.player.x - 240);
+  const knockbackX = Math.max(110, scene.player.x - 220);
   scene.player.setVelocity(0, 0);
 
   scene.tweens.add({
@@ -700,7 +799,7 @@ function startLevel5Music() {
   }
 
   if (!level5Audio) {
-    level5Audio = new Audio('images/jeu/level5/tour_nuage.mp3');
+    level5Audio = new Audio('./images/jeu/level5/corridor.mp3');
     level5Audio.loop = true;
     level5Audio.preload = 'auto';
   }
@@ -777,22 +876,6 @@ function buildLevel5Textures(scene) {
     ctx.fillRect(2, 2, 12, 12);
     ctx.fillRect(18, 16, 12, 12);
     scene.textures.addCanvas('l5_floor_deep', c);
-  }
-
-  if (!scene.textures.exists('l5_arch')) {
-    const c = document.createElement('canvas');
-    c.width = 96;
-    c.height = 280;
-    const ctx = c.getContext('2d');
-    ctx.fillStyle = '#1e1438';
-    ctx.fillRect(0, 40, 14, 240);
-    ctx.fillRect(82, 40, 14, 240);
-    ctx.beginPath();
-    ctx.arc(48, 48, 48, Math.PI, 0);
-    ctx.lineWidth = 14;
-    ctx.strokeStyle = '#2b1d4f';
-    ctx.stroke();
-    scene.textures.addCanvas('l5_arch', c);
   }
 
   if (!scene.textures.exists('l5_pillar')) {

@@ -11,6 +11,21 @@ const LEVEL5_PORTRAIT_KEYS = [
 ];
 const LEVEL5_ARMOR_KEY = 'l5_armor';
 
+// RÉGLAGE MANUEL DES ÉLÉMENTS DU COULOIR :
+// - type: 'portrait' (alterne tableau1..6) ou 'armor' (statue armure)
+// - x: position horizontale dans le couloir (augmente pour décaler à droite)
+// - offsetY: réglage fin vertical en pixels (+ = descend, - = monte)
+const LEVEL5_PROPS = [
+  { type: 'portrait', x: 345, offsetY: 0 },
+  { type: 'portrait', x: 680, offsetY: 0 },
+  { type: 'armor',    x: 920, offsetY: 0 },
+  { type: 'portrait', x: 1320, offsetY: 0 },
+  { type: 'portrait', x: 1680, offsetY: 0 },
+  { type: 'armor',    x: 1940, offsetY: 0 },
+  { type: 'portrait', x: 2340, offsetY: 0 },
+  { type: 'portrait', x: 2660, offsetY: 0 }
+];
+
 function loadLevel5Assets(scene) {
   if (!scene || !scene.load) return;
   if (!scene.textures.exists('cine_terrasse_vent')) {
@@ -78,7 +93,7 @@ registerLevel({
   initialPortrait: 0,
   initialObjective: "Avance quand les regards se ferment !",
   maxLives: 3,
-  worldWidth: 2800,
+  worldWidth: 2950,
   worldHeight: 480,
   floorY: 402,
   noDefaultBg: true,
@@ -189,13 +204,12 @@ registerLevel({
     const lvlCfg = scene.levelConfig || {};
     const spawnCfg = lvlCfg.spawn || scene.spawn || { x: 110, y: 402 };
     const floorY = scene.floorY || lvlCfg.floorY || 402;
-    const worldW = scene.worldWidth || lvlCfg.worldWidth || 2800;
+    const worldW = scene.worldWidth || lvlCfg.worldWidth || 2950;
     const worldH = scene.worldHeight || lvlCfg.worldHeight || 480;
 
     buildLevel5Textures(scene);
     ensureLevel5SpriteSheets(scene);
 
-    // Fond couloir répété côte à côte sans zoom excessif, aligné sur le bas de l'écran
     if (scene.textures.exists('couloir_bg') && scene.textures.get('couloir_bg').key !== '__MISSING') {
       const bgTex = scene.textures.get('couloir_bg');
       const src = bgTex.getSourceImage();
@@ -222,14 +236,13 @@ registerLevel({
       keepOriginBottom: true
     });
 
-    st.corridorLength = 2520;
+    st.corridorLength = 2760;
     st.cycleDuration = 9.6;
     st.spottedCooldown = 0;
     st.isKnockingBack = false;
     st.labReached = false;
     st.portraitTargets = scene.physics.add.group();
 
-    // Sol physique invisible pour laisser apparaître le tapis rouge et le sol du décor
     if (scene.platforms) {
       for (let x = 0; x < worldW + 32; x += 32) {
         const topTile = scene.platforms.create(x + 16, floorY + 16, 'l5_floor_top');
@@ -241,62 +254,66 @@ registerLevel({
       }
     }
 
-    // Tableaux dans les alcôves (plus bas) + statues d'armure décalées dans leur rythme
     st.portraits = [];
-    const propPositions = [320, 680, 920, 1280, 1520, 1880, 2120, 2420];
-    const portraitY = floorY - 82;
-    const armorFloorY = floorY + 6;
+    const portraitBaseY = floorY - 82;
+    const armorBaseY = floorY + 34;
     let portraitCycleIdx = 0;
 
-    propPositions.forEach((px, idx) => {
-      const isArmor = (idx + 1) % 3 === 0 && scene.textures.exists(LEVEL5_ARMOR_KEY);
+    LEVEL5_PROPS.forEach((cfg, idx) => {
+      const px = cfg.x;
+      const customOffsetY = cfg.offsetY || 0;
+      const wantArmor = cfg.type === 'armor' && scene.textures.exists(LEVEL5_ARMOR_KEY);
       const chosenPortraitKey = LEVEL5_PORTRAIT_KEYS[portraitCycleIdx % LEVEL5_PORTRAIT_KEYS.length];
-      if (!isArmor) {
+      if (!wantArmor) {
         portraitCycleIdx += 1;
       }
 
-      const texKey = isArmor
+      const texKey = wantArmor
         ? LEVEL5_ARMOR_KEY
         : (scene.textures.exists(chosenPortraitKey) ? chosenPortraitKey : 'l5_portrait_closed');
 
-      const hasSheetFrames = scene.textures.exists(texKey) && scene.textures.get(texKey).has(2);
+      const hasSheetFrames = scene.textures.exists(texKey) && scene.textures.get(texKey).has(3);
       const initialTex = hasSheetFrames ? texKey : 'l5_portrait_closed';
-      const initialFrame = hasSheetFrames ? 2 : undefined;
+      const initialFrame = hasSheetFrames ? (wantArmor ? 0 : 2) : undefined;
 
-      // Décalage de phase : les statues sont décalées de la moitié du cycle par rapport aux tableaux
-      const phaseOffset = isArmor ? (st.cycleDuration * 0.5) : ((idx % 2) * 0.6);
+      // Décalage temporel : statues en opposition de phase par rapport aux tableaux
+      const phaseOffset = wantArmor ? (st.cycleDuration * 0.5) : ((idx % 2) * 0.4);
 
-      const propY = isArmor ? armorFloorY : portraitY;
+      const propY = (wantArmor ? armorBaseY : portraitBaseY) + customOffsetY;
       const propSprite = hasSheetFrames
         ? scene.add.sprite(px, propY, initialTex, initialFrame).setDepth(-2)
         : scene.add.image(px, propY, initialTex).setDepth(-2);
 
-      if (isArmor) {
+      if (wantArmor) {
         propSprite.setOrigin(0.5, 1);
       }
 
-      const targetPropH = isArmor ? 235 : 250;
+      const targetPropH = wantArmor ? 235 : 250;
       if (typeof fitSpriteHeight === 'function') {
         fitSpriteHeight(propSprite, targetPropH);
       }
 
       const coneGfx = scene.add.graphics().setDepth(3);
-      const whisperY = isArmor ? floorY - 148 : portraitY - 56;
-      const whisperTxt = makeSharpText(
-        scene,
-        px,
-        whisperY,
-        isArmor ? '« ... »' : '« Shchauchuooo... »',
-        {
-          fontSize: '11px',
-          fontStyle: 'italic',
-          color: isArmor ? '#ffd166' : '#e0aaff',
-          stroke: '#0b0719',
-          strokeThickness: 3
-        }
-      ).setOrigin(0.5).setDepth(4).setAlpha(0);
 
-      const hitY = isArmor ? floorY - 68 : portraitY;
+      // Chuchotement uniquement sur les tableaux (jamais sur les statues)
+      let whisperTxt = null;
+      if (!wantArmor) {
+        whisperTxt = makeSharpText(
+          scene,
+          px,
+          propY - 56,
+          '« Shchauchuooo... »',
+          {
+            fontSize: '11px',
+            fontStyle: 'italic',
+            color: '#e0aaff',
+            stroke: '#0b0719',
+            strokeThickness: 3
+          }
+        ).setOrigin(0.5).setDepth(4).setAlpha(0);
+      }
+
+      const hitY = wantArmor ? (floorY - 68 + customOffsetY) : propY;
       const hitZone = st.portraitTargets.create(px, hitY, 'sparkle').setAlpha(0.01);
       hitZone.body.setAllowGravity(false);
       hitZone.body.setSize(80, 110);
@@ -305,7 +322,7 @@ registerLevel({
       const pObj = {
         x: px,
         y: hitY,
-        isArmor,
+        isArmor: wantArmor,
         phaseOffset,
         state: 'closed',
         hasSheetFrames,
@@ -432,9 +449,8 @@ registerLevel({
 
     if (isDialogue || st.isKnockingBack) return;
 
-    const dtSec = (delta || 16) / 1000;
     const duration = st.cycleDuration || 9.6;
-    const baseSec = (time / 1000) + dtSec * 0;
+    const baseSec = time / 1000;
 
     updatePortraitsAndArmors(scene, baseSec, duration, time);
     renderPortraitVisionCones(scene, time);
@@ -469,13 +485,11 @@ registerLevel({
 function computePropCycleState(localSec, duration, isArmor) {
   const t = ((localSec % duration) + duration) % duration;
   if (!isArmor) {
-    // Tableaux : 5.4s yeux fermés, 1.8s alerte, 2.4s yeux ouverts
     if (t >= 7.2) return 'open';
     if (t >= 5.4) return 'warning';
     return 'closed';
   }
-  // Statues : regarde de face uniquement pendant 2.4s (de 0 à 2.4s du cycle local),
-  // puis détourne le regard sur le côté le reste du temps
+  // Statues : regarde de face uniquement pendant 2.4s (0..2.4s), sinon regarde sur le côté
   if (t < 2.4) return 'open';
   if (t < 3.4) return 'warning';
   return 'closed';
@@ -486,9 +500,9 @@ function applyPropStateFrame(pObj, mode) {
   if (pObj.hasSheetFrames) {
     pObj.sprite.setTexture(pObj.sheetKey);
     if (pObj.isArmor) {
-      // Frame 2 = regarde de face (actif), frames 0 / 1 = regarde sur le côté (sans danger)
+      // Frame 3 = regard de face actif (cône rouge), Frame 1 = transition, Frame 0 = de côté (sans danger)
       if (mode === 'open') {
-        pObj.sprite.setFrame(2);
+        pObj.sprite.setFrame(3);
       } else if (mode === 'warning') {
         pObj.sprite.setFrame(1);
       } else {
@@ -518,7 +532,7 @@ function stunPortraitTarget(scene, target) {
   portrait.state = 'closed';
   applyPropStateFrame(portrait, 'closed');
   portrait.cone.clear();
-  portrait.whisper.setAlpha(0);
+  if (portrait.whisper) portrait.whisper.setAlpha(0);
 
   const flash = scene.add.circle(portrait.x, portrait.y, 18, 0x72efdd, 0.55).setDepth(6);
   scene.tweens.add({
@@ -567,7 +581,7 @@ function updatePortraitsAndArmors(scene, nowSec, duration, time) {
     if (p.stunnedUntil && time < p.stunnedUntil) {
       p.state = 'closed';
       applyPropStateFrame(p, 'closed');
-      p.whisper.setAlpha(0);
+      if (p.whisper) p.whisper.setAlpha(0);
       return;
     }
 
@@ -577,14 +591,14 @@ function updatePortraitsAndArmors(scene, nowSec, duration, time) {
       applyPropStateFrame(p, nextState);
 
       if (nextState === 'closed') {
-        p.whisper.setAlpha(0);
+        if (p.whisper) p.whisper.setAlpha(0);
       } else if (nextState === 'warning') {
-        p.whisper.setAlpha(0.95);
+        if (p.whisper) p.whisper.setAlpha(0.95);
         if (!p.isArmor && typeof sfx !== 'undefined' && sfx.playTone) {
           sfx.playTone(320, 90, 0.1, 'triangle', 0.03);
         }
       } else if (nextState === 'open') {
-        p.whisper.setAlpha(0.6);
+        if (p.whisper) p.whisper.setAlpha(0.6);
         if (!p.isArmor && typeof sfx !== 'undefined' && sfx.playTone) {
           sfx.playTone(150, 140, 0.16, 'sawtooth', 0.04);
         }
@@ -677,7 +691,7 @@ function triggerLabScene(scene) {
 
   (st.portraits || []).forEach((p) => {
     p.cone.clear();
-    p.whisper.setAlpha(0);
+    if (p.whisper) p.whisper.setAlpha(0);
   });
 
   if (typeof sfx !== 'undefined' && typeof sfx.switchOn === 'function') {

@@ -667,6 +667,9 @@ function syncLevel2LadybugMusicState() {
   const shouldMute = !!sfx.bgmMuted;
   const vol = typeof sfx.bgmVolume === 'number' ? sfx.bgmVolume : 1;
   const targetVol = shouldMute ? 0 : 0.45 * vol;
+  if (level2Mp3Sound.mute !== shouldMute) {
+    level2Mp3Sound.setMute(shouldMute);
+  }
   if (level2Mp3Sound.volume !== targetVol) {
     level2Mp3Sound.setVolume(targetVol);
   }

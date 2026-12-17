@@ -26,11 +26,11 @@ const LEVEL5_PROPS = [
   { type: 'portrait', x: 2730, offsetY: 0 },
   { type: 'armor',    x: 2990, offsetY: 15 },
   { type: 'portrait', x: 3412, offsetY: 0 },
-  { type: 'portrait', x: 3750, offsetY: 0 },
-  { type: 'armor',    x: 4020, offsetY: 15 },
-  { type: 'portrait', x: 4440, offsetY: 0 },
+  { type: 'portrait', x: 3755, offsetY: 0 },
+  { type: 'armor',    x: 4015, offsetY: 15 },
+  { type: 'portrait', x: 4437, offsetY: 0 },
   { type: 'portrait', x: 4780, offsetY: 0 },
-  { type: 'armor',    x: 5060, offsetY: 15 },
+  { type: 'armor',    x: 5045, offsetY: 15 },
   { type: 'portrait', x: 5460, offsetY: 0 }
 ];
 
@@ -353,10 +353,10 @@ registerLevel({
 
     // Porte en bois et fer forgé, réduite et remontée d'environ 20 px dans l'alcôve
     st.doorX = st.corridorLength;
-    st.labDoor = scene.add.image(st.doorX, floorY - 37, 'l5_lab_door')
+    st.labDoor = scene.add.image(st.doorX, floorY - 42, 'l5_lab_door')
       .setOrigin(0.5, 1)
       .setDepth(-1);
-    st.doorAura = scene.add.circle(st.doorX, floorY - 93, 42, 0xd4af37, 0.14).setDepth(-2);
+    st.doorAura = scene.add.circle(st.doorX, floorY - 98, 42, 0xd4af37, 0.14).setDepth(-2);
     scene.tweens.add({
       targets: st.doorAura,
       scale: 1.18,

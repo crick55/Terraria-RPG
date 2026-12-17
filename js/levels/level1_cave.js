@@ -1008,7 +1008,8 @@ function stopLevel1CaveMusic() {
 function syncLevel1CaveMusicState() {
   if (!level1Mp3Sound || typeof sfx === 'undefined') return;
   const shouldMute = !!sfx.bgmMuted;
-  const targetVol = shouldMute ? 0 : 0.45;
+  const vol = typeof sfx.bgmVolume === 'number' ? sfx.bgmVolume : 1;
+  const targetVol = shouldMute ? 0 : 0.45 * vol;
   if (level1Mp3Sound.volume !== targetVol) {
     level1Mp3Sound.setVolume(targetVol);
   }
@@ -1046,7 +1047,8 @@ function startLevel1CaveMusic(sceneRef = null) {
   }
 
   const isMuted = typeof sfx !== 'undefined' && sfx.bgmMuted;
-  const targetVol = isMuted ? 0 : 0.45;
+  const vol = typeof sfx !== 'undefined' && typeof sfx.bgmVolume === 'number' ? sfx.bgmVolume : 1;
+  const targetVol = isMuted ? 0 : 0.45 * vol;
 
   level1Mp3Sound = activeScene.sound.add('bgm_lagrotte', {
     loop: true,

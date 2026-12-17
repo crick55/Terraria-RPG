@@ -28,9 +28,9 @@ const LEVEL5_PROPS = [
 
 // RÉGLAGE FIN VERTICAL DES COMPAGNONS (en pixels, si besoin d'aligner leurs pieds sur le tapis)
 const LEVEL5_COMPANION_FOOT_OFFSET = {
-  timio: 40,
-  celes: 0,
-  galathea: 0
+  timio: 0,
+  celes: -2,
+  galathea: -6
 };
 
 function loadLevel5Assets(scene) {

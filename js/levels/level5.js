@@ -353,10 +353,10 @@ registerLevel({
 
     // Porte en bois et fer forgé, réduite et remontée d'environ 20 px dans l'alcôve
     st.doorX = st.corridorLength;
-    st.labDoor = scene.add.image(st.doorX, floorY - 22, 'l5_lab_door')
+    st.labDoor = scene.add.image(st.doorX, floorY - 37, 'l5_lab_door')
       .setOrigin(0.5, 1)
       .setDepth(-1);
-    st.doorAura = scene.add.circle(st.doorX, floorY - 78, 42, 0xd4af37, 0.14).setDepth(-2);
+    st.doorAura = scene.add.circle(st.doorX, floorY - 93, 42, 0xd4af37, 0.14).setDepth(-2);
     scene.tweens.add({
       targets: st.doorAura,
       scale: 1.18,

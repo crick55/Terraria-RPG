@@ -51,7 +51,6 @@ function ensureLevel5SpriteSheets(scene) {
     const srcImg = tex.getSourceImage();
     if (!srcImg || !srcImg.width || !srcImg.height) return;
 
-    // Évite de redécouper si les frames 0..3 existent déjà
     if (tex.has(0) && tex.has(1) && tex.has(2) && tex.has(3)) return;
 
     const cols = 4;
@@ -77,7 +76,7 @@ registerLevel({
   hudTitle: 'TIMIO',
   initialHero: 'timio',
   initialPortrait: 0,
-  initialObjective: "Choisis ton héros puis traverse le couloir quand les regards se ferment !",
+  initialObjective: "Avance quand les regards se ferment !",
   maxLives: 3,
   worldWidth: 2800,
   worldHeight: 480,
@@ -90,7 +89,7 @@ registerLevel({
 
   intro: {
     header: 'NIVEAU 5 : LA TOUR NUAGE',
-    text: "Déposés sur la Terrasse des Quatre Vents, Timio, Célès et Galathéa ont été piégés par une fausse gardienne.\nEn fuyant, ils s'engouffrent dans un couloir sans fin tapissé de portraits et d'armures aux regards perçants.\nAvance uniquement lorsque les regards se ferment, ou cache-toi derrière les colonnes d'ombre !",
+    text: "Déposés sur la Terrasse des Quatre Vents, Timio, Célès et Galathéa ont été piégés par une fausse gardienne.\nEn fuyant, ils s'engouffrent dans un couloir sans fin tapissé de portraits et d'armures aux regards perçants.\nAvance uniquement lorsque les regards se ferment ou que les statues regardent ailleurs !",
     enterLabel: '▶ ENTRER DANS LA TOUR'
   },
 
@@ -180,7 +179,7 @@ registerLevel({
           speaker: 'TIMIO',
           portraitFrame: 0,
           color: '#72efdd',
-          text: "Les filles, j'ai compris ! Tant qu'ils nous regardent, le couloir nous repousse. Il faut avancer uniquement quand ils ferment les yeux — ou rester cachés derrière les colonnes !"
+          text: "Les filles, j'ai compris ! Tant qu'ils nous regardent, le couloir nous repousse. Il faut avancer uniquement quand ils ferment les yeux !"
         }
       ]
     }
@@ -196,7 +195,7 @@ registerLevel({
     buildLevel5Textures(scene);
     ensureLevel5SpriteSheets(scene);
 
-    // Fond couloir répété côte à côte sans zoom excessif
+    // Fond couloir répété côte à côte sans zoom excessif, aligné sur le bas de l'écran
     if (scene.textures.exists('couloir_bg') && scene.textures.get('couloir_bg').key !== '__MISSING') {
       const bgTex = scene.textures.get('couloir_bg');
       const src = bgTex.getSourceImage();
@@ -224,28 +223,29 @@ registerLevel({
     });
 
     st.corridorLength = 2520;
-    st.eyesState = 'closed';
-    st.cycleTimer = 0;
+    st.cycleDuration = 9.6;
     st.spottedCooldown = 0;
     st.isKnockingBack = false;
     st.labReached = false;
     st.portraitTargets = scene.physics.add.group();
 
+    // Sol physique invisible pour laisser apparaître le tapis rouge et le sol du décor
     if (scene.platforms) {
       for (let x = 0; x < worldW + 32; x += 32) {
-        scene.platforms.create(x + 16, floorY + 16, 'l5_floor_top');
-        scene.platforms.create(x + 16, floorY + 48, 'l5_floor_deep');
-        scene.platforms.create(x + 16, floorY + 80, 'l5_floor_deep');
+        const topTile = scene.platforms.create(x + 16, floorY + 16, 'l5_floor_top');
+        const deepTile = scene.platforms.create(x + 16, floorY + 48, 'l5_floor_deep');
+        topTile.setVisible(false);
+        deepTile.setVisible(false);
+        if (topTile.body) topTile.body.updateFromGameObject();
+        if (deepTile.body) deepTile.body.updateFromGameObject();
       }
     }
 
-    // Pas de piliers noirs devant le décor : on s'appuie sur le rythme des regards
-    st.coverPillars = [];
-
-    // Tableaux en alternance + armures posées au sol, à une vraie échelle
+    // Tableaux dans les alcôves (plus bas) + statues d'armure décalées dans leur rythme
     st.portraits = [];
-    const propPositions = [280, 620, 800, 1140, 1320, 1660, 1840, 2180, 2440];
-    const portraitY = floorY - 135;
+    const propPositions = [320, 680, 920, 1280, 1520, 1880, 2120, 2420];
+    const portraitY = floorY - 82;
+    const armorFloorY = floorY + 6;
     let portraitCycleIdx = 0;
 
     propPositions.forEach((px, idx) => {
@@ -263,8 +263,10 @@ registerLevel({
       const initialTex = hasSheetFrames ? texKey : 'l5_portrait_closed';
       const initialFrame = hasSheetFrames ? 2 : undefined;
 
-      // L'armure est ancrée au sol (origin 0.5, 1), les tableaux sont centrés sur le mur
-      const propY = isArmor ? floorY : portraitY;
+      // Décalage de phase : les statues sont décalées de la moitié du cycle par rapport aux tableaux
+      const phaseOffset = isArmor ? (st.cycleDuration * 0.5) : ((idx % 2) * 0.6);
+
+      const propY = isArmor ? armorFloorY : portraitY;
       const propSprite = hasSheetFrames
         ? scene.add.sprite(px, propY, initialTex, initialFrame).setDepth(-2)
         : scene.add.image(px, propY, initialTex).setDepth(-2);
@@ -273,14 +275,13 @@ registerLevel({
         propSprite.setOrigin(0.5, 1);
       }
 
-      // Hauteurs fortement augmentées pour compenser les marges transparentes des PNG
-      const targetPropH = isArmor ? 235 : 260;
+      const targetPropH = isArmor ? 235 : 250;
       if (typeof fitSpriteHeight === 'function') {
         fitSpriteHeight(propSprite, targetPropH);
       }
 
       const coneGfx = scene.add.graphics().setDepth(3);
-      const whisperY = isArmor ? floorY - 155 : portraitY - 62;
+      const whisperY = isArmor ? floorY - 148 : portraitY - 56;
       const whisperTxt = makeSharpText(
         scene,
         px,
@@ -295,7 +296,7 @@ registerLevel({
         }
       ).setOrigin(0.5).setDepth(4).setAlpha(0);
 
-      const hitY = isArmor ? floorY - 75 : portraitY;
+      const hitY = isArmor ? floorY - 68 : portraitY;
       const hitZone = st.portraitTargets.create(px, hitY, 'sparkle').setAlpha(0.01);
       hitZone.body.setAllowGravity(false);
       hitZone.body.setSize(80, 110);
@@ -305,6 +306,8 @@ registerLevel({
         x: px,
         y: hitY,
         isArmor,
+        phaseOffset,
+        state: 'closed',
         hasSheetFrames,
         sheetKey: texKey,
         sprite: propSprite,
@@ -358,9 +361,7 @@ registerLevel({
           scene.player.setVelocity(0, 0);
         }
         if (scene.objectiveText) {
-          scene.objectiveText.setText(
-            `${choice.name} (${choice.weapon}) — avance quand les regards se ferment !`
-          );
+          scene.objectiveText.setText("Avance quand les regards se ferment !");
         }
         startLevel5Music();
       },
@@ -431,33 +432,24 @@ registerLevel({
 
     if (isDialogue || st.isKnockingBack) return;
 
-    // Cycle ralenti (9.6s total) pour laisser du temps au joueur
     const dtSec = (delta || 16) / 1000;
-    st.cycleTimer = (st.cycleTimer + dtSec) % 9.6;
+    const duration = st.cycleDuration || 9.6;
+    const baseSec = (time / 1000) + dtSec * 0;
 
-    let nextState = 'closed';
-    if (st.cycleTimer >= 7.2) {
-      nextState = 'open';
-    } else if (st.cycleTimer >= 5.4) {
-      nextState = 'warning';
-    }
-
-    if (nextState !== st.eyesState) {
-      st.eyesState = nextState;
-      updatePortraitsVisualState(scene, nextState, time);
-    }
-
+    updatePortraitsAndArmors(scene, baseSec, duration, time);
     renderPortraitVisionCones(scene, time);
 
     const isMoving =
       Math.abs(scene.player.body.velocity.x) > 18 ||
       Math.abs(scene.player.body.velocity.y) > 25;
 
-    const isHiddenBehindPillar = (st.coverPillars || []).some(
-      (px) => Math.abs(scene.player.x - px) <= 28
-    );
+    const isSpottedNow = (st.portraits || []).some((p) => {
+      if (p.state !== 'open') return false;
+      if (p.stunnedUntil && time < p.stunnedUntil) return false;
+      return Math.abs(scene.player.x - p.x) <= 105;
+    });
 
-    if (st.eyesState === 'open' && isMoving && !isHiddenBehindPillar && time > st.spottedCooldown) {
+    if (isMoving && isSpottedNow && time > st.spottedCooldown) {
       st.spottedCooldown = time + 1800;
       handleSpottedByPortraits(scene);
     }
@@ -474,16 +466,42 @@ registerLevel({
   }
 });
 
+function computePropCycleState(localSec, duration, isArmor) {
+  const t = ((localSec % duration) + duration) % duration;
+  if (!isArmor) {
+    // Tableaux : 5.4s yeux fermés, 1.8s alerte, 2.4s yeux ouverts
+    if (t >= 7.2) return 'open';
+    if (t >= 5.4) return 'warning';
+    return 'closed';
+  }
+  // Statues : regarde de face uniquement pendant 2.4s (de 0 à 2.4s du cycle local),
+  // puis détourne le regard sur le côté le reste du temps
+  if (t < 2.4) return 'open';
+  if (t < 3.4) return 'warning';
+  return 'closed';
+}
+
 function applyPropStateFrame(pObj, mode) {
   if (!pObj || !pObj.sprite) return;
   if (pObj.hasSheetFrames) {
     pObj.sprite.setTexture(pObj.sheetKey);
-    if (mode === 'closed') {
-      pObj.sprite.setFrame(2);
-    } else if (mode === 'warning') {
-      pObj.sprite.setFrame(1);
+    if (pObj.isArmor) {
+      // Frame 2 = regarde de face (actif), frames 0 / 1 = regarde sur le côté (sans danger)
+      if (mode === 'open') {
+        pObj.sprite.setFrame(2);
+      } else if (mode === 'warning') {
+        pObj.sprite.setFrame(1);
+      } else {
+        pObj.sprite.setFrame(0);
+      }
     } else {
-      pObj.sprite.setFrame(0);
+      if (mode === 'closed') {
+        pObj.sprite.setFrame(2);
+      } else if (mode === 'warning') {
+        pObj.sprite.setFrame(1);
+      } else {
+        pObj.sprite.setFrame(0);
+      }
     }
   } else {
     const fallbackKey = mode === 'closed'
@@ -497,6 +515,7 @@ function stunPortraitTarget(scene, target) {
   const portrait = target && target.getData ? target.getData('portraitRef') : null;
   if (!portrait) return;
   portrait.stunnedUntil = (scene.time ? scene.time.now : 0) + 2000;
+  portrait.state = 'closed';
   applyPropStateFrame(portrait, 'closed');
   portrait.cone.clear();
   portrait.whisper.setAlpha(0);
@@ -540,35 +559,38 @@ function rebuildLevel5Companions(scene, chosenHero, baseX, floorY) {
   });
 }
 
-function updatePortraitsVisualState(scene, state, time = 0) {
+function updatePortraitsAndArmors(scene, nowSec, duration, time) {
   const st = scene && scene.levelState;
   if (!st || !Array.isArray(st.portraits)) return;
 
-  if (state === 'closed') {
-    if (typeof sfx !== 'undefined' && sfx.blip) sfx.blip();
-    st.portraits.forEach((p) => {
+  st.portraits.forEach((p) => {
+    if (p.stunnedUntil && time < p.stunnedUntil) {
+      p.state = 'closed';
       applyPropStateFrame(p, 'closed');
       p.whisper.setAlpha(0);
-    });
-  } else if (state === 'warning') {
-    if (typeof sfx !== 'undefined' && sfx.playTone) {
-      sfx.playTone(320, 90, 0.1, 'triangle', 0.04);
+      return;
     }
-    st.portraits.forEach((p) => {
-      if (p.stunnedUntil && time < p.stunnedUntil) return;
-      applyPropStateFrame(p, 'warning');
-      p.whisper.setAlpha(0.95);
-    });
-  } else if (state === 'open') {
-    if (typeof sfx !== 'undefined' && sfx.playTone) {
-      sfx.playTone(150, 140, 0.16, 'sawtooth', 0.05);
+
+    const nextState = computePropCycleState(nowSec + (p.phaseOffset || 0), duration, p.isArmor);
+    if (nextState !== p.state) {
+      p.state = nextState;
+      applyPropStateFrame(p, nextState);
+
+      if (nextState === 'closed') {
+        p.whisper.setAlpha(0);
+      } else if (nextState === 'warning') {
+        p.whisper.setAlpha(0.95);
+        if (!p.isArmor && typeof sfx !== 'undefined' && sfx.playTone) {
+          sfx.playTone(320, 90, 0.1, 'triangle', 0.03);
+        }
+      } else if (nextState === 'open') {
+        p.whisper.setAlpha(0.6);
+        if (!p.isArmor && typeof sfx !== 'undefined' && sfx.playTone) {
+          sfx.playTone(150, 140, 0.16, 'sawtooth', 0.04);
+        }
+      }
     }
-    st.portraits.forEach((p) => {
-      if (p.stunnedUntil && time < p.stunnedUntil) return;
-      applyPropStateFrame(p, 'open');
-      p.whisper.setAlpha(0.6);
-    });
-  }
+  });
 }
 
 function renderPortraitVisionCones(scene, time) {
@@ -580,7 +602,7 @@ function renderPortraitVisionCones(scene, time) {
 
   st.portraits.forEach((p) => {
     p.cone.clear();
-    if (st.eyesState !== 'open') return;
+    if (p.state !== 'open') return;
     if (p.stunnedUntil && time < p.stunnedUntil) return;
     if (p.x < camX - 180 || p.x > camX + gw + 180) return;
 
@@ -877,21 +899,6 @@ function buildLevel5Textures(scene) {
     ctx.fillRect(2, 2, 12, 12);
     ctx.fillRect(18, 16, 12, 12);
     scene.textures.addCanvas('l5_floor_deep', c);
-  }
-
-  if (!scene.textures.exists('l5_pillar')) {
-    const c = document.createElement('canvas');
-    c.width = 44;
-    c.height = 250;
-    const ctx = c.getContext('2d');
-    ctx.fillStyle = '#140d26';
-    ctx.fillRect(4, 0, 36, 250);
-    ctx.fillStyle = '#2b1e4d';
-    ctx.fillRect(8, 0, 10, 250);
-    ctx.fillStyle = '#d4af6a';
-    ctx.fillRect(0, 0, 44, 10);
-    ctx.fillRect(0, 240, 44, 10);
-    scene.textures.addCanvas('l5_pillar', c);
   }
 
   ['closed', 'warn', 'open'].forEach((mode) => {

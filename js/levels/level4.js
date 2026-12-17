@@ -2066,7 +2066,8 @@ function stopLevel4SkyMusic() {
 function syncLevel4MusicState() {
   if (!level4Mp3Sound || typeof sfx === 'undefined') return;
   const shouldMute = !!sfx.bgmMuted;
-  const targetVol = shouldMute ? 0 : 0.45;
+  const vol = typeof sfx.bgmVolume === 'number' ? sfx.bgmVolume : 1;
+  const targetVol = shouldMute ? 0 : 0.45 * vol;
   if (level4Mp3Sound.volume !== targetVol) {
     level4Mp3Sound.setVolume(targetVol);
   }
@@ -2138,7 +2139,8 @@ function startLevel4SkyMusic(mode = 'cruise', sceneRef = null) {
   }
 
   const isMuted = typeof sfx !== 'undefined' && sfx.bgmMuted;
-  const targetVol = isMuted ? 0 : 0.45;
+  const vol = typeof sfx !== 'undefined' && typeof sfx.bgmVolume === 'number' ? sfx.bgmVolume : 1;
+  const targetVol = isMuted ? 0 : 0.45 * vol;
 
   level4Mp3Key = targetKey;
   level4Mp3Sound = activeScene.sound.add(targetKey, {

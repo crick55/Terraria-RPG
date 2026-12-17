@@ -1010,6 +1010,9 @@ function syncLevel1CaveMusicState() {
   const shouldMute = !!sfx.bgmMuted;
   const vol = typeof sfx.bgmVolume === 'number' ? sfx.bgmVolume : 1;
   const targetVol = shouldMute ? 0 : 0.45 * vol;
+  if (level1Mp3Sound.mute !== shouldMute) {
+    level1Mp3Sound.setMute(shouldMute);
+  }
   if (level1Mp3Sound.volume !== targetVol) {
     level1Mp3Sound.setVolume(targetVol);
   }

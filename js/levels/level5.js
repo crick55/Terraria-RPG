@@ -30,7 +30,7 @@ const LEVEL5_PROPS = [
   { type: 'armor',    x: 4015, offsetY: 15 },
   { type: 'portrait', x: 4437, offsetY: 0 },
   { type: 'portrait', x: 4780, offsetY: 0 },
-  { type: 'armor',    x: 5045, offsetY: 15 },
+  { type: 'armor',    x: 5040, offsetY: 15 },
   { type: 'portrait', x: 5460, offsetY: 0 }
 ];
 

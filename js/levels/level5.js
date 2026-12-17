@@ -239,23 +239,16 @@ registerLevel({
       }
     }
 
-    // Colonnes refuges espacées
-    st.coverPillars = [460, 960, 1460, 1960, 2320];
-    st.coverPillars.forEach((px) => {
-      scene.add.image(px, floorY - 125, 'l5_pillar').setDepth(15);
-      const zoneGfx = scene.add.graphics().setDepth(2);
-      zoneGfx.fillStyle(0x72efdd, 0.14);
-      zoneGfx.fillRoundedRect(px - 26, floorY - 6, 52, 6, 3);
-    });
+    // Pas de piliers noirs devant le décor : on s'appuie sur le rythme des regards
+    st.coverPillars = [];
 
-    // Tableaux en alternance + armures ponctuelles, tous à la même hauteur et bien espacés
+    // Tableaux en alternance + armures posées au sol, à une vraie échelle
     st.portraits = [];
     const propPositions = [280, 620, 800, 1140, 1320, 1660, 1840, 2180, 2440];
-    const commonPropY = floorY - 150;
+    const portraitY = floorY - 135;
     let portraitCycleIdx = 0;
 
     propPositions.forEach((px, idx) => {
-      // Tous les 3 emplacements (idx 2, 5, 8), on place une armure statue à la place d'un tableau
       const isArmor = (idx + 1) % 3 === 0 && scene.textures.exists(LEVEL5_ARMOR_KEY);
       const chosenPortraitKey = LEVEL5_PORTRAIT_KEYS[portraitCycleIdx % LEVEL5_PORTRAIT_KEYS.length];
       if (!isArmor) {
@@ -270,24 +263,31 @@ registerLevel({
       const initialTex = hasSheetFrames ? texKey : 'l5_portrait_closed';
       const initialFrame = hasSheetFrames ? 2 : undefined;
 
+      // L'armure est ancrée au sol (origin 0.5, 1), les tableaux sont centrés sur le mur
+      const propY = isArmor ? floorY : portraitY;
       const propSprite = hasSheetFrames
-        ? scene.add.sprite(px, commonPropY, initialTex, initialFrame).setDepth(-2)
-        : scene.add.image(px, commonPropY, initialTex).setDepth(-2);
+        ? scene.add.sprite(px, propY, initialTex, initialFrame).setDepth(-2)
+        : scene.add.image(px, propY, initialTex).setDepth(-2);
 
-      // Hauteur homogène pour tous les tableaux et armures
-      const targetPropH = isArmor ? 116 : 96;
+      if (isArmor) {
+        propSprite.setOrigin(0.5, 1);
+      }
+
+      // Hauteurs fortement augmentées pour compenser les marges transparentes des PNG
+      const targetPropH = isArmor ? 235 : 260;
       if (typeof fitSpriteHeight === 'function') {
         fitSpriteHeight(propSprite, targetPropH);
       }
 
       const coneGfx = scene.add.graphics().setDepth(3);
+      const whisperY = isArmor ? floorY - 155 : portraitY - 62;
       const whisperTxt = makeSharpText(
         scene,
         px,
-        commonPropY - targetPropH * 0.55,
+        whisperY,
         isArmor ? '« ... »' : '« Shchauchuooo... »',
         {
-          fontSize: '10px',
+          fontSize: '11px',
           fontStyle: 'italic',
           color: isArmor ? '#ffd166' : '#e0aaff',
           stroke: '#0b0719',
@@ -295,14 +295,15 @@ registerLevel({
         }
       ).setOrigin(0.5).setDepth(4).setAlpha(0);
 
-      const hitZone = st.portraitTargets.create(px, commonPropY, 'sparkle').setAlpha(0.01);
+      const hitY = isArmor ? floorY - 75 : portraitY;
+      const hitZone = st.portraitTargets.create(px, hitY, 'sparkle').setAlpha(0.01);
       hitZone.body.setAllowGravity(false);
-      hitZone.body.setSize(72, 92);
-      hitZone.body.setOffset(-32, -42);
+      hitZone.body.setSize(80, 110);
+      hitZone.body.setOffset(-36, -50);
 
       const pObj = {
         x: px,
-        y: commonPropY,
+        y: hitY,
         isArmor,
         hasSheetFrames,
         sheetKey: texKey,

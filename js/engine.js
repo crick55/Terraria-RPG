@@ -1036,26 +1036,29 @@ class RetroSFX {
 
   toggleBGMMute() {
     this.bgmMuted = !this.bgmMuted;
-    if (this.bgmAudio) {
-      this.bgmAudio.muted = this.bgmMuted;
-      this.bgmAudio.volume = this.bgmMuted ? 0 : this.bgmVolume;
+    if (this.musicBus && this.ctx) {
+        this.musicBus.gain.setValueAtTime(
+            this.bgmMuted ? 0 : this.bgmVolume,
+            this.ctx.currentTime
+        );
     }
+    try { localStorage.setItem('bgmMuted', this.bgmMuted); } catch (e) {}
     return this.bgmMuted;
-  }
+}
 
-  cycleBGMVolume() {
+cycleBGMVolume() {
     const levels = [0.25, 0.5, 0.75, 1.0];
-    const curIdx = levels.findIndex((v) => Math.abs(v - this.bgmVolume) < 0.08);
-    this.bgmVolume = levels[(curIdx + 1) % levels.length];
-    try {
-      localStorage.setItem('terraria_bgm_vol', String(this.bgmVolume));
-    } catch (e) {}
-
-    if (this.bgmAudio && !this.bgmMuted) {
-      this.bgmAudio.volume = this.bgmVolume;
+    const currentIndex = levels.findIndex(v => Math.abs(v - this.bgmVolume) < 0.05);
+    this.bgmVolume = levels[(currentIndex + 1) % levels.length];
+    if (this.musicBus && this.ctx && !this.bgmMuted) {
+        this.musicBus.gain.setValueAtTime(
+            this.bgmVolume,
+            this.ctx.currentTime
+        );
     }
+    try { localStorage.setItem('bgmVolume', this.bgmVolume); } catch (e) {}
     return this.bgmVolume;
-  }
+}
 
   stopBGM() {
     if (this.bgmTimer) {

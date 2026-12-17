@@ -665,7 +665,8 @@ function stopLevel2LadybugMusic() {
 function syncLevel2LadybugMusicState() {
   if (!level2Mp3Sound || typeof sfx === 'undefined') return;
   const shouldMute = !!sfx.bgmMuted;
-  const targetVol = shouldMute ? 0 : 0.45;
+  const vol = typeof sfx.bgmVolume === 'number' ? sfx.bgmVolume : 1;
+  const targetVol = shouldMute ? 0 : 0.45 * vol;
   if (level2Mp3Sound.volume !== targetVol) {
     level2Mp3Sound.setVolume(targetVol);
   }
@@ -703,7 +704,8 @@ function startLevel2LadybugMusic(sceneRef = null) {
   }
 
   const isMuted = typeof sfx !== 'undefined' && sfx.bgmMuted;
-  const targetVol = isMuted ? 0 : 0.45;
+  const vol = typeof sfx !== 'undefined' && typeof sfx.bgmVolume === 'number' ? sfx.bgmVolume : 1;
+  const targetVol = isMuted ? 0 : 0.45 * vol;
 
   level2Mp3Sound = activeScene.sound.add('bgm_volcoccinelle', {
     loop: true,

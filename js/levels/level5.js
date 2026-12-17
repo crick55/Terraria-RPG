@@ -41,6 +41,38 @@ const LEVEL5_COMPANION_FOOT_OFFSET = {
   galathea: 0
 };
 
+function getLevel5ActiveId(scene) {
+  const fromScene =
+    (scene && scene.levelConfig && scene.levelConfig.id) ||
+    (scene && scene.currentLevelId) ||
+    (scene && scene.levelState && scene.levelState.levelId) ||
+    null;
+
+  if (fromScene) return fromScene;
+
+  if (typeof game !== 'undefined' && game && game.scene && Array.isArray(game.scene.scenes)) {
+    const activeSc = game.scene.scenes.find((s) => s && s.sys && s.sys.isActive());
+    if (activeSc) {
+      return (
+        (activeSc.levelConfig && activeSc.levelConfig.id) ||
+        activeSc.currentLevelId ||
+        (activeSc.levelState && activeSc.levelState.levelId) ||
+        null
+      );
+    }
+  }
+  return null;
+}
+
+function isLevel5Active(scene) {
+  if (scene && scene.sys && scene.sys.isActive && !scene.sys.isActive()) {
+    return false;
+  }
+  const activeId = getLevel5ActiveId(scene);
+  if (activeId) return activeId === 'level5';
+  return !!(scene && scene.levelState && scene.levelState.isLevel5);
+}
+
 function loadLevel5Assets(scene) {
   if (!scene || !scene.load) return;
   if (!scene.textures.exists('cine_terrasse_vent')) {
@@ -92,6 +124,29 @@ function ensureLevel5SpriteSheets(scene) {
       tex.add(i, 0, i * frameW, 0, frameW, frameH);
     }
   });
+}
+
+function cleanupLevel5Scene(scene) {
+  stopLevel5Music();
+  const st = scene && scene.levelState;
+  if (st && st.isLevel5) {
+    if (Array.isArray(st.portraits)) {
+      st.portraits.forEach((p) => {
+        if (p && p.cone && p.cone.clear) p.cone.clear();
+        if (p && p.whisper && p.whisper.setAlpha) p.whisper.setAlpha(0);
+      });
+    }
+    if (Array.isArray(st.companions)) {
+      st.companions.forEach((c) => {
+        if (c && c.sprite && c.sprite.destroy) {
+          try { c.sprite.destroy(); } catch (e) {}
+        }
+      });
+      st.companions = [];
+    }
+    st.heroChosen = false;
+    st.isLevel5 = false;
+  }
 }
 
 // =========================================================
@@ -251,6 +306,8 @@ registerLevel({
       keepOriginBottom: true
     });
 
+    st.isLevel5 = true;
+    st.levelId = 'level5';
     st.corridorLength = worldW - 95;
     st.cycleDuration = 9.6;
     st.spottedCooldown = 0;
@@ -351,7 +408,7 @@ registerLevel({
       st.portraits.push(pObj);
     });
 
-    // Porte en bois et fer forgé, réduite et remontée d'environ 20 px dans l'alcôve
+    // Porte en bois et fer forgé, réduite et remontée dans l'alcôve
     st.doorX = st.corridorLength;
     st.labDoor = scene.add.image(st.doorX, floorY - 42, 'l5_lab_door')
       .setOrigin(0.5, 1)
@@ -369,12 +426,14 @@ registerLevel({
     const chosenHero = scene.selectedHeroId || lvlCfg.initialHero || 'timio';
     rebuildLevel5Companions(scene, chosenHero, spawnCfg.x || 110, floorY);
 
-    scene.events.once('shutdown', () => stopLevel5Music());
-    scene.events.once('destroy', () => stopLevel5Music());
+    scene.events.off('shutdown');
+    scene.events.off('destroy');
+    scene.events.once('shutdown', () => cleanupLevel5Scene(scene));
+    scene.events.once('destroy', () => cleanupLevel5Scene(scene));
   },
 
   onAfterPlayerCreate(scene) {
-    if (!scene || !scene.player) return;
+    if (!isLevel5Active(scene) || !scene || !scene.player) return;
     const lvlCfg = scene.levelConfig || {};
     const spawnCfg = lvlCfg.spawn || scene.spawn || { x: 110, y: 424 };
     const floorY = scene.floorY || lvlCfg.floorY || 424;
@@ -383,6 +442,7 @@ registerLevel({
   },
 
   onStart(scene) {
+    if (!isLevel5Active(scene)) return;
     const lvlCfg = scene.levelConfig || {};
     const spawnCfg = lvlCfg.spawn || scene.spawn || { x: 110, y: 424 };
     const floorY = scene.floorY || lvlCfg.floorY || 424;
@@ -390,6 +450,7 @@ registerLevel({
     HeroCombat.openSelectionModal(
       scene,
       (choice) => {
+        if (!isLevel5Active(scene)) return;
         rebuildLevel5Companions(scene, choice.key, spawnCfg.x || 110, floorY);
         if (scene.player) {
           scene.player.setPosition(spawnCfg.x || 110, floorY);
@@ -405,9 +466,9 @@ registerLevel({
   },
 
   onAction(scene) {
-    if (!scene || scene.dialogueActive || !scene.player) return;
+    if (!isLevel5Active(scene) || !scene || scene.dialogueActive || !scene.player) return;
     const st = scene.levelState;
-    if (!st || !st.heroChosen || st.labReached) return;
+    if (!st || !st.isLevel5 || !st.heroChosen || st.labReached) return;
 
     if (Math.abs(scene.player.x - st.doorX) < 75) {
       triggerLabScene(scene);
@@ -418,15 +479,20 @@ registerLevel({
   },
 
   onUltimate(scene) {
-    if (!scene || scene.dialogueActive || !scene.player) return;
+    if (!isLevel5Active(scene) || !scene || scene.dialogueActive || !scene.player) return;
     const st = scene.levelState;
-    if (!st || !st.heroChosen || st.labReached) return;
+    if (!st || !st.isLevel5 || !st.heroChosen || st.labReached) return;
     HeroCombat.performAttack(scene, st.portraitTargets, stunPortraitTarget);
   },
 
   onUpdate(scene, time, delta, isDialogue) {
+    if (!isLevel5Active(scene)) {
+      cleanupLevel5Scene(scene);
+      return;
+    }
+
     const st = scene && scene.levelState;
-    if (!st) return;
+    if (!st || !st.isLevel5) return;
 
     if (!st.heroChosen) {
       if (scene.player && scene.player.body) {
@@ -570,7 +636,7 @@ function stunPortraitTarget(scene, target) {
 
 function rebuildLevel5Companions(scene, chosenHero, baseX, floorY) {
   const st = scene && scene.levelState;
-  if (!st) return;
+  if (!st || !st.isLevel5) return;
 
   (st.companions || []).forEach((c) => {
     if (c && c.sprite && c.sprite.destroy) c.sprite.destroy();
@@ -603,7 +669,7 @@ function rebuildLevel5Companions(scene, chosenHero, baseX, floorY) {
 
 function updatePortraitsAndArmors(scene, nowSec, duration, time) {
   const st = scene && scene.levelState;
-  if (!st || !Array.isArray(st.portraits)) return;
+  if (!st || !st.isLevel5 || !Array.isArray(st.portraits)) return;
 
   st.portraits.forEach((p) => {
     if (p.stunnedUntil && time < p.stunnedUntil) {
@@ -637,7 +703,7 @@ function updatePortraitsAndArmors(scene, nowSec, duration, time) {
 
 function renderPortraitVisionCones(scene, time) {
   const st = scene && scene.levelState;
-  if (!st || !Array.isArray(st.portraits)) return;
+  if (!st || !st.isLevel5 || !Array.isArray(st.portraits)) return;
   const gw = typeof GAME_WIDTH !== 'undefined' ? GAME_WIDTH : scene.scale.width;
   const floorY = scene.floorY || (scene.levelConfig && scene.levelConfig.floorY) || 424;
   const camX = scene.cameras && scene.cameras.main ? scene.cameras.main.scrollX : 0;
@@ -661,7 +727,7 @@ function renderPortraitVisionCones(scene, time) {
 
 function handleSpottedByPortraits(scene) {
   const st = scene && scene.levelState;
-  if (!scene || !st || scene.isGameOver || scene.isLeavingScene || st.isKnockingBack) return;
+  if (!isLevel5Active(scene) || !scene || !st || !st.isLevel5 || scene.isGameOver || scene.isLeavingScene || st.isKnockingBack) return;
 
   HeroCombat.clearChainVisual(scene);
   st.isKnockingBack = true;
@@ -710,7 +776,7 @@ function handleSpottedByPortraits(scene) {
 
 function triggerLabScene(scene) {
   const st = scene && scene.levelState;
-  if (!st || st.labReached) return;
+  if (!isLevel5Active(scene) || !st || !st.isLevel5 || st.labReached) return;
   st.labReached = true;
 
   HeroCombat.clearChainVisual(scene);
@@ -840,6 +906,13 @@ function stopLevel5Music() {
 
 function syncLevel5MusicState() {
   if (!level5Audio || !level5AudioActive) return;
+
+  const activeId = getLevel5ActiveId(null);
+  if (activeId && activeId !== 'level5') {
+    stopLevel5Music();
+    return;
+  }
+
   const isMuted = typeof sfx !== 'undefined' && !!sfx.bgmMuted;
   const isPaused = typeof sfx !== 'undefined' && !!sfx.bgmPaused;
 
@@ -854,6 +927,12 @@ function syncLevel5MusicState() {
 }
 
 function startLevel5Music() {
+  const activeId = getLevel5ActiveId(null);
+  if (activeId && activeId !== 'level5') {
+    stopLevel5Music();
+    return;
+  }
+
   if (typeof sfx !== 'undefined') {
     if (sfx.bgmTimer) {
       clearInterval(sfx.bgmTimer);
@@ -875,7 +954,7 @@ function startLevel5Music() {
   if (level5Audio.paused && !(typeof sfx !== 'undefined' && sfx.bgmPaused)) {
     level5Audio.play().catch(() => {
       const resumeOnGesture = () => {
-        if (level5AudioActive && level5Audio.paused) {
+        if (level5AudioActive && level5Audio.paused && getLevel5ActiveId(null) === 'level5') {
           level5Audio.play().catch(() => {});
         }
         window.removeEventListener('pointerdown', resumeOnGesture);

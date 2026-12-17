@@ -127,7 +127,9 @@ function ensureLevel5SpriteSheets(scene) {
 }
 
 function cleanupLevel5Scene(scene) {
-  stopLevel5Music();
+  if (typeof sfx !== 'undefined' && typeof sfx.stopBGM === 'function') {
+    sfx.stopBGM();
+  }
   const st = scene && scene.levelState;
   if (st && st.isLevel5) {
     if (Array.isArray(st.portraits)) {
@@ -459,7 +461,9 @@ registerLevel({
         if (scene.objectiveText) {
           scene.objectiveText.setText("Avance quand les regards se ferment !");
         }
-        startLevel5Music();
+        if (typeof sfx !== 'undefined' && typeof sfx.startBGM === 'function') {
+          sfx.startBGM('level5');
+        }
       },
       { title: 'CHOISIS TON HÉROS POUR LA TOUR NUAGE' }
     );
@@ -501,7 +505,6 @@ registerLevel({
       return;
     }
 
-    syncLevel5MusicState();
     HeroCombat.update(scene, time);
 
     if (st.labReached || !scene.player || !scene.player.body) return;
@@ -868,7 +871,9 @@ function triggerLabScene(scene) {
       duration: 500,
       yoyo: true,
       onComplete: () => {
-        stopLevel5Music();
+        if (typeof sfx !== 'undefined' && typeof sfx.stopBGM === 'function') {
+          sfx.stopBGM();
+        }
         if (typeof scene.playHeroAnim === 'function') {
           scene.playHeroAnim('victory', true);
         }
@@ -889,102 +894,6 @@ function triggerLabScene(scene) {
   } else {
     finishLevel5();
   }
-}
-
-let level5Audio = null;
-let level5AudioActive = false;
-
-function stopLevel5Music() {
-  level5AudioActive = false;
-  if (level5Audio) {
-    try {
-      level5Audio.pause();
-      level5Audio.currentTime = 0;
-    } catch (e) {}
-  }
-}
-
-function syncLevel5MusicState() {
-  if (!level5Audio || !level5AudioActive) return;
-
-  const activeId = getLevel5ActiveId(null);
-  if (activeId && activeId !== 'level5') {
-    stopLevel5Music();
-    return;
-  }
-
-  const isMuted = typeof sfx !== 'undefined' && !!sfx.bgmMuted;
-  const isPaused = typeof sfx !== 'undefined' && !!sfx.bgmPaused;
-
-  level5Audio.muted = isMuted;
-  level5Audio.volume = isMuted ? 0 : 0.45;
-
-  if (isPaused && !level5Audio.paused) {
-    level5Audio.pause();
-  } else if (!isPaused && level5Audio.paused) {
-    level5Audio.play().catch(() => {});
-  }
-}
-
-function startLevel5Music() {
-  const activeId = getLevel5ActiveId(null);
-  if (activeId && activeId !== 'level5') {
-    stopLevel5Music();
-    return;
-  }
-
-  if (typeof sfx !== 'undefined') {
-    if (sfx.bgmTimer) {
-      clearInterval(sfx.bgmTimer);
-      sfx.bgmTimer = null;
-    }
-    sfx.currentTrack = 'level5';
-    sfx.bgmPaused = false;
-  }
-
-  if (!level5Audio) {
-    level5Audio = new Audio('./images/jeu/level5/corridor.mp3');
-    level5Audio.loop = true;
-    level5Audio.preload = 'auto';
-  }
-
-  level5AudioActive = true;
-  syncLevel5MusicState();
-
-  if (level5Audio.paused && !(typeof sfx !== 'undefined' && sfx.bgmPaused)) {
-    level5Audio.play().catch(() => {
-      const resumeOnGesture = () => {
-        if (level5AudioActive && level5Audio.paused && getLevel5ActiveId(null) === 'level5') {
-          level5Audio.play().catch(() => {});
-        }
-        window.removeEventListener('pointerdown', resumeOnGesture);
-        window.removeEventListener('keydown', resumeOnGesture);
-      };
-      window.addEventListener('pointerdown', resumeOnGesture, { once: true });
-      window.addEventListener('keydown', resumeOnGesture, { once: true });
-    });
-  }
-}
-
-if (typeof sfx !== 'undefined' && !sfx.__level5Patched) {
-  sfx.__level5Patched = true;
-  const _origStartBGM5 = sfx.startBGM.bind(sfx);
-  const _origStopBGM5 = sfx.stopBGM.bind(sfx);
-
-  sfx.startBGM = function (trackId) {
-    if (trackId === 'level5') {
-      _origStopBGM5();
-      startLevel5Music();
-      return;
-    }
-    stopLevel5Music();
-    _origStartBGM5(trackId);
-  };
-
-  sfx.stopBGM = function () {
-    stopLevel5Music();
-    _origStopBGM5();
-  };
 }
 
 function buildLevel5Textures(scene) {

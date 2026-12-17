@@ -481,9 +481,10 @@ function syncLevel3TrainingMusicState() {
 
   const isMuted = typeof sfx !== 'undefined' && !!sfx.bgmMuted;
   const isPaused = typeof sfx !== 'undefined' && !!sfx.bgmPaused;
+  const vol = typeof sfx !== 'undefined' && typeof sfx.bgmVolume === 'number' ? sfx.bgmVolume : 1;
 
   level3Audio.muted = isMuted;
-  level3Audio.volume = isMuted ? 0 : 0.45;
+  level3Audio.volume = isMuted ? 0 : 0.45 * vol;
 
   if (isPaused && !level3Audio.paused) {
     level3Audio.pause();
@@ -547,6 +548,7 @@ if (typeof sfx !== 'undefined' && !sfx.__level3Patched) {
     _origStopBGM();
   };
 }
+
 
 // --- Dalles piégées au sol (vague 9+, placement aléatoire) ---
 function pickRandomTrapX(scene, currentTrap, allTraps) {

@@ -490,10 +490,7 @@ registerLevel({
   },
 
   onUpdate(scene, time, delta, isDialogue) {
-  if (!isLevel5Active(scene)) return;
-      cleanupLevel5Scene(scene);
-      return;
-    }
+    if (!isLevel5Active(scene)) return;
 
     const st = scene && scene.levelState;
     if (!st || !st.isLevel5) return;

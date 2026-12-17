@@ -1119,14 +1119,24 @@ class RetroSFX {
     this.bgmTimer = setInterval(tick, track.stepMs);
   }
 
-  setBGMPaused(paused) {
+    setBGMPaused(paused) {
     this.bgmPaused = !!paused;
+    if (typeof syncLevel5MusicState === 'function') {
+      try { syncLevel5MusicState(); } catch (e) {}
+    }
   }
 
   toggleBGMMute() {
     this.bgmMuted = !this.bgmMuted;
     if (this.musicBus && this.ctx) {
-      this.musicBus.gain.setTargetAtTime(this.bgmMuted ? 0 : 1, this.ctx.currentTime, 0.05);
+      const target = this.bgmMuted ? 0.0001 : 1;
+      try {
+        this.musicBus.gain.cancelScheduledValues(this.ctx.currentTime);
+        this.musicBus.gain.setValueAtTime(target, this.ctx.currentTime);
+      } catch (e) {}
+    }
+    if (typeof syncLevel5MusicState === 'function') {
+      try { syncLevel5MusicState(); } catch (e) {}
     }
     return this.bgmMuted;
   }
@@ -1138,7 +1148,11 @@ class RetroSFX {
     }
     this.currentTrack = null;
     this.bgmPaused = false;
+    if (typeof stopLevel5Music === 'function') {
+      try { stopLevel5Music(); } catch (e) {}
+    }
   }
+
 
   jump() { this.playTone(190, 440, 0.14, 'sine', 0.06); }
   swim() { this.playTone(140, 260, 0.12, 'sine', 0.08); }

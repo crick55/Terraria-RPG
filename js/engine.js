@@ -969,168 +969,74 @@ class RetroSFX {
     } catch (e) {}
   }
 
-  startBGM(trackId) {
-    if (this.currentTrack === trackId && this.bgmTimer) {
-      this.bgmPaused = false;
+    startBGM(trackId) {
+    const LEVEL_MUSIC_FILES = {
+      level1: './images/jeu/lagrotte.mp3',
+      level2: './images/jeu/level2/volcoccinelle.mp3',
+      level3: './images/jeu/level3/entrainementlvl3.mp3',
+      level4: './images/jeu/level4/volgriffon.mp3',
+      level4_boss: './images/jeu/level4/nyxaracombat.mp3',
+      nyxaracombat: './images/jeu/level4/nyxaracombat.mp3',
+      level5: './images/jeu/level5/corridor.mp3'
+    };
+
+    const src = LEVEL_MUSIC_FILES[trackId];
+    if (!src) {
+      this.stopBGM();
       return;
     }
-    this.stopBGM();
-    this.init();
 
-    const N = {
-      A1: 55.00, C2: 65.41, D2: 73.42, E2: 82.41, F2: 87.31, G2: 98.00, A2: 110.00, Bb2: 116.54, B2: 123.47,
-      C3: 130.81, D3: 146.83, E3: 164.81, F3: 174.61, G3: 196.00, A3: 220.00, Bb3: 233.08, B3: 246.94,
-      C4: 261.63, D4: 293.66, E4: 329.63, F4: 349.23, G4: 392.00, A4: 440.00, Bb4: 466.16, B4: 493.88,
-      C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46, G5: 783.99, A5: 880.00
-    };
-
-    const tracks = {
-      level1: {
-        stepMs: 240, timbre: 'flute', leadVol: 0.044, harpVol: 0.036, padVol: 0.026, bassVol: 0.052,
-        chords: {
-          0:  [N.D3, N.F3, N.A3, N.E4], 8:  [N.C3, N.E3, N.G3, N.D4], 16: [N.Bb2, N.D3, N.F3, N.C4], 24: [N.A2, N.E3, N.A3, N.C4],
-          32: [N.D3, N.F3, N.A3, N.E4], 40: [N.G2, N.D3, N.G3, N.Bb3], 48: [N.Bb2, N.F3, N.A3, N.D4], 56: [N.A2, N.E3, N.G3, N.C4]
-        },
-        harp: [
-          N.D4, N.A4, N.F4, N.E4, N.A4, N.D5, N.A4, N.F4, N.C4, N.G4, N.E4, N.D4, N.G4, N.C5, N.G4, N.E4,
-          N.Bb3, N.F4, N.D4, N.C4, N.F4, N.Bb4, N.F4, N.D4, N.A3, N.E4, N.C4, N.E4, N.A4, N.C5, N.A4, N.E4,
-          N.D4, N.A4, N.F4, N.E4, N.A4, N.D5, N.F5, N.D5, N.G3, N.D4, N.Bb4, N.G4, N.D4, N.G4, N.Bb4, N.D5,
-          N.Bb3, N.F4, N.A4, N.D5, N.A4, N.F4, N.D4, N.F4, N.A3, N.E4, N.G4, N.C5, N.G4, N.E4, N.C4, 0
-        ],
-        lead: [
-          0, 0, N.A4, 0, N.F4, 0, N.E4, N.D4, N.E4, 0, 0, 0, N.G4, 0, N.E4, 0,
-          N.F4, 0, N.A4, 0, N.G4, 0, N.F4, N.E4, N.E4, 0, 0, 0, 0, 0, N.A4, 0,
-          N.D5, 0, N.E5, N.F5, N.E5, 0, N.D5, N.C5, N.D5, 0, 0, 0, N.Bb4, 0, N.G4, 0,
-          N.A4, 0, N.D5, 0, N.C5, 0, N.A4, 0, N.A4, 0, 0, 0, 0, 0, 0, 0
-        ],
-        bass: [
-          N.D2, 0, 0, 0, N.A2, 0, 0, 0, N.C2, 0, 0, 0, N.G2, 0, 0, 0,
-          N.Bb2, 0, 0, 0, N.F2, 0, 0, 0, N.A1, 0, 0, 0, N.E2, 0, 0, 0,
-          N.D2, 0, 0, 0, N.A2, 0, 0, 0, N.G2, 0, 0, 0, N.D2, 0, 0, 0,
-          N.Bb2, 0, 0, 0, N.F2, 0, 0, 0, N.A1, 0, 0, 0, N.A1, 0, 0, 0
-        ],
-        timpani: {}
-      },
-      level2: {
-        stepMs: 185, timbre: 'flute', leadVol: 0.048, harpVol: 0.038, padVol: 0.028, bassVol: 0.056,
-        chords: {
-          0:  [N.C3, N.G3, N.B3, N.E4], 8:  [N.A2, N.E3, N.A3, N.C4], 16: [N.F2, N.C3, N.F3, N.A3], 24: [N.G2, N.D3, N.G3, N.B3],
-          32: [N.C3, N.G3, N.B3, N.E4], 40: [N.F2, N.C3, N.F3, N.A3], 48: [N.D3, N.A3, N.C4, N.F4], 56: [N.G2, N.D3, N.G3, N.B3]
-        },
-        harp: [
-          N.C4, N.G4, N.B4, N.E5, N.B4, N.G4, N.E4, N.G4, N.A3, N.E4, N.A4, N.C5, N.E5, N.C5, N.A4, N.E4,
-          N.F3, N.C4, N.F4, N.A4, N.C5, N.A4, N.F4, N.C4, N.G3, N.D4, N.G4, N.B4, N.D5, N.B4, N.G4, N.D4,
-          N.C4, N.G4, N.C5, N.E5, N.G5, N.E5, N.C5, N.G4, N.F3, N.C4, N.F4, N.A4, N.C5, N.A4, N.F4, N.C4,
-          N.D4, N.A4, N.C5, N.F5, N.C5, N.A4, N.F4, N.A4, N.G3, N.D4, N.G4, N.B4, N.D5, N.B4, N.G4, 0
-        ],
-        lead: [
-          N.E5, 0, N.G5, 0, N.A5, 0, N.G5, N.E5, N.C5, 0, 0, 0, N.D5, 0, N.E5, 0,
-          N.F5, 0, N.A5, 0, N.G5, 0, N.F5, N.E5, N.D5, 0, 0, 0, 0, 0, N.B4, 0,
-          N.C5, 0, N.E5, 0, N.G5, 0, N.A5, N.G5, N.F5, 0, N.A5, 0, N.G5, 0, N.E5, 0,
-          N.D5, 0, N.F5, 0, N.E5, 0, N.C5, 0, N.D5, 0, 0, 0, 0, 0, 0, 0
-        ],
-        bass: [
-          N.C2, 0, 0, 0, N.G2, 0, 0, 0, N.A1, 0, 0, 0, N.E2, 0, 0, 0,
-          N.F2, 0, 0, 0, N.C3, 0, 0, 0, N.G2, 0, 0, 0, N.D3, 0, 0, 0,
-          N.C2, 0, 0, 0, N.G2, 0, 0, 0, N.F2, 0, 0, 0, N.C3, 0, 0, 0,
-          N.D2, 0, 0, 0, N.A2, 0, 0, 0, N.G2, 0, 0, 0, N.G2, 0, 0, 0
-        ],
-        timpani: { 0: 65, 16: 87, 32: 65, 48: 73, 56: 98 }
-      },
-      level3: {
-        stepMs: 175, timbre: 'brass', leadVol: 0.044, harpVol: 0.034, padVol: 0.028, bassVol: 0.058,
-        chords: {
-          0:  [N.A2, N.E3, N.A3, N.C4], 8:  [N.F2, N.C3, N.F3, N.A3], 16: [N.C3, N.G3, N.C4, N.E4], 24: [N.G2, N.D3, N.G3, N.B3],
-          32: [N.A2, N.E3, N.A3, N.C4], 40: [N.D3, N.A3, N.D4, N.F4], 48: [N.F2, N.C3, N.A3, N.C4], 56: [N.E2, N.B2, N.E3, N.G3]
-        },
-        harp: [
-          N.A3, N.E4, N.A4, N.C5, N.E5, N.C5, N.A4, N.E4, N.F3, N.C4, N.F4, N.A4, N.C5, N.A4, N.F4, N.C4,
-          N.C4, N.G4, N.C5, N.E5, N.G5, N.E5, N.C5, N.G4, N.G3, N.D4, N.G4, N.B4, N.D5, N.B4, N.G4, N.D4,
-          N.A3, N.E4, N.A4, N.C5, N.E5, N.C5, N.A4, N.E4, N.D4, N.A4, N.D5, N.F5, N.A5, N.F5, N.D5, N.A4,
-          N.F3, N.C4, N.F4, N.A4, N.C5, N.A4, N.F4, N.C4, N.E3, N.B3, N.E4, N.G4, N.B4, N.G4, N.E4, 0
-        ],
-        lead: [
-          N.A4, 0, 0, N.B4, N.C5, 0, N.E5, 0, N.F5, 0, N.E5, N.D5, N.C5, 0, N.A4, 0,
-          N.G4, 0, 0, N.A4, N.B4, 0, N.C5, N.D5, N.E5, 0, 0, 0, N.D5, 0, N.B4, 0,
-          N.A4, 0, 0, N.C5, N.E5, 0, N.A5, 0, N.F5, 0, N.E5, N.D5, N.F5, 0, N.A5, 0,
-          N.G5, 0, N.F5, N.E5, N.D5, 0, N.C5, 0, N.B4, 0, 0, 0, N.E5, 0, 0, 0
-        ],
-        bass: [
-          N.A1, 0, N.E2, 0, N.A1, 0, N.E2, 0, N.F2, 0, N.C3, 0, N.F2, 0, N.C3, 0,
-          N.C2, 0, N.G2, 0, N.C2, 0, N.G2, 0, N.G2, 0, N.D3, 0, N.G2, 0, N.D3, 0,
-          N.A1, 0, N.E2, 0, N.A1, 0, N.E2, 0, N.D2, 0, N.A2, 0, N.D2, 0, N.A2, 0,
-          N.F2, 0, N.C3, 0, N.F2, 0, N.C3, 0, N.E2, 0, N.B2, 0, N.E2, 0, 0, 0
-        ],
-        timpani: { 0: 82, 8: 87, 16: 65, 24: 98, 32: 82, 40: 73, 48: 87, 56: 82, 60: 82 }
+    // Si la même piste est déjà active, on s'assure juste qu'elle reprend proprement
+    if (this.currentTrack === trackId && this.bgmAudio) {
+      this.bgmPaused = false;
+      this.bgmAudio.muted = this.bgmMuted;
+      if (this.bgmAudio.paused) {
+        this.bgmAudio.play().catch(() => {});
       }
-    };
+      return;
+    }
 
-    const track = tracks[trackId] || tracks.level1;
+    // Coupe proprement toute musique précédente
+    this.stopBGM();
+
     this.currentTrack = trackId;
-    this.bgmStep = 0;
     this.bgmPaused = false;
 
-    const tick = () => {
-      if (!this.currentTrack) return;
-      if (this.ctx && this.ctx.state === 'suspended' && !this.bgmPaused) {
-        this.ctx.resume().catch(() => {});
-      }
-      if (!this.bgmPaused && !this.bgmMuted) {
-        const len = track.lead.length;
-        const idx = this.bgmStep % len;
-        const stepSec = track.stepMs / 1000;
+    const audio = new Audio(src);
+    audio.loop = true;
+    audio.preload = 'auto';
+    audio.volume = 0.45;
+    audio.muted = this.bgmMuted;
+    this.bgmAudio = audio;
 
-        if (track.chords && track.chords[idx]) {
-          this.playStringPad(track.chords[idx], stepSec * 8.2, track.padVol);
+    audio.play().catch(() => {
+      const resumeOnGesture = () => {
+        if (this.bgmAudio === audio && !this.bgmPaused && audio.paused) {
+          audio.play().catch(() => {});
         }
-
-        const harpNote = track.harp && track.harp[idx];
-        if (harpNote) {
-          this.playHarpPluck(harpNote, stepSec * 3.4, track.harpVol);
-        }
-
-        const leadNote = track.lead[idx];
-        if (leadNote) {
-          let holdSteps = 1;
-          while (
-            idx + holdSteps < len &&
-            track.lead[idx + holdSteps] === 0 &&
-            holdSteps < 4
-          ) {
-            holdSteps++;
-          }
-          this.playSoloLead(leadNote, stepSec * holdSteps * 1.05, track.leadVol, track.timbre);
-        }
-
-        const bassNote = track.bass[idx];
-        if (bassNote) {
-          this.playOrchestralBass(bassNote, stepSec * 3.6, track.bassVol);
-        }
-
-        if (track.timpani && track.timpani[idx]) {
-          this.playTimpani(track.timpani[idx], 0.042);
-        }
-
-        this.bgmStep++;
-      }
-    };
-
-    tick();
-    this.bgmTimer = setInterval(tick, track.stepMs);
+        window.removeEventListener('pointerdown', resumeOnGesture);
+        window.removeEventListener('keydown', resumeOnGesture);
+      };
+      window.addEventListener('pointerdown', resumeOnGesture, { once: true });
+      window.addEventListener('keydown', resumeOnGesture, { once: true });
+    });
   }
 
-      setBGMPaused(paused) {
+  setBGMPaused(paused) {
     this.bgmPaused = !!paused;
+    if (!this.bgmAudio) return;
+    if (this.bgmPaused) {
+      this.bgmAudio.pause();
+    } else if (!this.bgmMuted) {
+      this.bgmAudio.play().catch(() => {});
+    }
   }
 
   toggleBGMMute() {
     this.bgmMuted = !this.bgmMuted;
-    if (this.musicBus && this.ctx) {
-      const target = this.bgmMuted ? 0.0001 : 1;
-      try {
-        this.musicBus.gain.cancelScheduledValues(this.ctx.currentTime);
-        this.musicBus.gain.setValueAtTime(target, this.ctx.currentTime);
-      } catch (e) {}
+    if (this.bgmAudio) {
+      this.bgmAudio.muted = this.bgmMuted;
+      this.bgmAudio.volume = this.bgmMuted ? 0 : 0.45;
     }
     return this.bgmMuted;
   }
@@ -1140,11 +1046,16 @@ class RetroSFX {
       clearInterval(this.bgmTimer);
       this.bgmTimer = null;
     }
+    if (this.bgmAudio) {
+      try {
+        this.bgmAudio.pause();
+        this.bgmAudio.currentTime = 0;
+      } catch (e) {}
+      this.bgmAudio = null;
+    }
     this.currentTrack = null;
     this.bgmPaused = false;
   }
-
-
 
   jump() { this.playTone(190, 440, 0.14, 'sine', 0.06); }
   swim() { this.playTone(140, 260, 0.12, 'sine', 0.08); }

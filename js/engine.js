@@ -1795,6 +1795,34 @@ class MenuScene extends Phaser.Scene {
       );
     });
 
+        // Défilement tactile / glisser-déposer pour mobile
+    let isDraggingList = false;
+    let lastDragY = 0;
+
+    this.input.on('pointerdown', (pointer) => {
+      if (this.maxScrollOffset <= 0 || this.isLaunching) return;
+      isDraggingList = true;
+      lastDragY = pointer.y;
+    });
+
+    this.input.on('pointermove', (pointer) => {
+      if (!isDraggingList || !pointer.isDown || this.maxScrollOffset <= 0 || this.isLaunching) return;
+      const dy = lastDragY - pointer.y;
+      lastDragY = pointer.y;
+      if (Math.abs(dy) > 1) {
+        this.targetScrollOffset = Phaser.Math.Clamp(
+          this.targetScrollOffset + dy,
+          0,
+          this.maxScrollOffset
+        );
+      }
+    });
+
+    this.input.on('pointerup', () => {
+      isDraggingList = false;
+    });
+
+
     const { bg: backBtn, txt: backTxt } = makeHDButton(this, cx, 424, 220, 38, '◀ ACCUEIL', {
       topColor: '#231942',
       bottomColor: '#120c24',

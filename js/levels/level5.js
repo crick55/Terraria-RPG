@@ -11,19 +11,27 @@ const LEVEL5_PORTRAIT_KEYS = [
 ];
 const LEVEL5_ARMOR_KEY = 'l5_armor';
 
-// RÉGLAGE MANUEL DES ÉLÉMENTS DU COULOIR :
+// RÉGLAGE MANUEL DES ÉLÉMENTS DU COULOIR (COULOIR DOUBLÉ ~5900PX) :
 // - type: 'portrait' (alterne tableau1..6) ou 'armor' (statue armure)
 // - x: position horizontale dans le couloir (augmente pour décaler à droite)
 // - offsetY: réglage fin vertical en pixels (+ = descend, - = monte)
 const LEVEL5_PROPS = [
-  { type: 'portrait', x: 340, offsetY: 0 },
-  { type: 'portrait', x: 685, offsetY: 0 },
-  { type: 'armor',    x: 940, offsetY: 15 },
+  { type: 'portrait', x: 340,  offsetY: 0 },
+  { type: 'portrait', x: 685,  offsetY: 0 },
+  { type: 'armor',    x: 940,  offsetY: 15 },
   { type: 'portrait', x: 1365, offsetY: 0 },
   { type: 'portrait', x: 1705, offsetY: 0 },
   { type: 'armor',    x: 1962, offsetY: 15 },
   { type: 'portrait', x: 2390, offsetY: 0 },
-  { type: 'portrait', x: 2730, offsetY: 0 }
+  { type: 'portrait', x: 2730, offsetY: 0 },
+  { type: 'armor',    x: 3020, offsetY: 15 },
+  { type: 'portrait', x: 3420, offsetY: 0 },
+  { type: 'portrait', x: 3780, offsetY: 0 },
+  { type: 'armor',    x: 4060, offsetY: 15 },
+  { type: 'portrait', x: 4460, offsetY: 0 },
+  { type: 'portrait', x: 4820, offsetY: 0 },
+  { type: 'armor',    x: 5100, offsetY: 15 },
+  { type: 'portrait', x: 5440, offsetY: 0 }
 ];
 
 // RÉGLAGE FIN VERTICAL DES COMPAGNONS (en pixels, par rapport à scene.player.y)
@@ -100,7 +108,7 @@ registerLevel({
   initialPortrait: 0,
   initialObjective: "Avance quand les regards se ferment !",
   maxLives: 3,
-  worldWidth: 2950,
+  worldWidth: 5900,
   worldHeight: 480,
   floorY: 424,
   noDefaultBg: true,
@@ -111,7 +119,7 @@ registerLevel({
 
   intro: {
     header: 'NIVEAU 5 : LA TOUR NUAGE',
-    text: "Déposés sur la Terrasse des Quatre Vents, Timio, Célès et Galathéa ont été piégés par une fausse gardienne.\nEn fuyant, ils s'engouffrent dans un couloir sans fin tapissé de portraits et d'armures aux regards perçants.\nAvance uniquement lorsque les regards se ferment ou que les statues regardent ailleurs — reste immobile si tu es dans un champ de vision !",
+    text: "Déposés sur la Terrasse des Quatre Vents, Timio, Célès et Galathéa ont été piégés par une fausse gardienne.\nEn fuyant, ils s'engouffrent dans un couloir interminable tapissé de portraits et d'armures aux regards perçants.\nAvance quand les regards se ferment — reste immobile si tu es dans un champ de vision actif !",
     enterLabel: '▶ ENTRER DANS LA TOUR'
   },
 
@@ -211,7 +219,7 @@ registerLevel({
     const lvlCfg = scene.levelConfig || {};
     const spawnCfg = lvlCfg.spawn || scene.spawn || { x: 110, y: 424 };
     const floorY = scene.floorY || lvlCfg.floorY || 424;
-    const worldW = scene.worldWidth || lvlCfg.worldWidth || 2950;
+    const worldW = scene.worldWidth || lvlCfg.worldWidth || 5900;
     const worldH = scene.worldHeight || lvlCfg.worldHeight || 480;
 
     buildLevel5Textures(scene);
@@ -243,7 +251,7 @@ registerLevel({
       keepOriginBottom: true
     });
 
-    st.corridorLength = 2760;
+    st.corridorLength = worldW - 95;
     st.cycleDuration = 9.6;
     st.spottedCooldown = 0;
     st.isKnockingBack = false;
@@ -295,7 +303,6 @@ registerLevel({
         propSprite.setOrigin(0.5, 1);
       }
 
-      // Statue plus modérée (195px) pour rester imposante sans dépasser dans les arches
       const targetPropH = wantArmor ? 195 : 250;
       if (typeof fitSpriteHeight === 'function') {
         fitSpriteHeight(propSprite, targetPropH);
@@ -344,14 +351,17 @@ registerLevel({
       st.portraits.push(pObj);
     });
 
+    // Porte en bois et métal placée tout au bout à droite contre le mur du fond, ancrée au sol
     st.doorX = st.corridorLength;
-    st.labDoor = scene.add.image(st.doorX, floorY - 64, 'l5_lab_door').setDepth(4);
-    st.doorAura = scene.add.circle(st.doorX, floorY - 64, 48, 0x72efdd, 0.16).setDepth(3);
+    st.labDoor = scene.add.image(st.doorX, floorY + 2, 'l5_lab_door')
+      .setOrigin(0.5, 1)
+      .setDepth(-1);
+    st.doorAura = scene.add.circle(st.doorX, floorY - 76, 52, 0xd4af37, 0.14).setDepth(-2);
     scene.tweens.add({
       targets: st.doorAura,
-      scale: 1.25,
-      alpha: 0.32,
-      duration: 1100,
+      scale: 1.2,
+      alpha: 0.28,
+      duration: 1200,
       yoyo: true,
       repeat: -1
     });
@@ -433,8 +443,6 @@ registerLevel({
     const movingNow = Math.abs(scene.player.body.velocity.x) > 12;
     const dirSign = scene.player.flipX ? 1 : -1;
 
-    // On laisse scene.player.y géré par la physique pour éviter tout sautillement,
-    // et on cale les compagnons relativement à scene.player.y.
     (st.companions || []).forEach((comp, idx) => {
       if (!comp.sprite || !comp.sprite.active) return;
       const spacing = idx === 0 ? 24 : 46;
@@ -978,19 +986,69 @@ function buildLevel5Textures(scene) {
 
   if (!scene.textures.exists('l5_lab_door')) {
     const c = document.createElement('canvas');
-    c.width = 68;
-    c.height = 128;
+    c.width = 92;
+    c.height = 148;
     const ctx = c.getContext('2d');
-    ctx.fillStyle = '#241842';
-    ctx.fillRect(0, 0, 68, 128);
-    ctx.fillStyle = '#ffd166';
-    ctx.fillRect(3, 3, 62, 122);
-    ctx.fillStyle = '#120b24';
-    ctx.fillRect(8, 8, 52, 112);
-    ctx.fillStyle = '#72efdd';
-    ctx.beginPath();
-    ctx.arc(48, 66, 5, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.imageSmoothingEnabled = false;
+
+    // Linteau et encadrement de pierre sombre
+    ctx.fillStyle = '#1c152b';
+    ctx.fillRect(0, 0, 92, 148);
+    ctx.fillStyle = '#382c52';
+    ctx.fillRect(4, 6, 84, 142);
+
+    // Chambranle en métal / bronze vieilli
+    ctx.fillStyle = '#5c4b3b';
+    ctx.fillRect(8, 12, 76, 136);
+    ctx.fillStyle = '#8a7356';
+    ctx.fillRect(10, 14, 72, 134);
+
+    // Battants en bois massif sombre avec rainures verticales
+    ctx.fillStyle = '#3b2316';
+    ctx.fillRect(14, 18, 64, 130);
+    for (let x = 18; x <= 72; x += 6) {
+      ctx.fillStyle = '#29170e';
+      ctx.fillRect(x, 18, 2, 130);
+      ctx.fillStyle = '#4e3020';
+      ctx.fillRect(x + 2, 18, 2, 130);
+    }
+
+    // Traverses horizontales en fer forgé + rivets métalliques
+    const ironBandsY = [28, 76, 124];
+    ironBandsY.forEach((by) => {
+      ctx.fillStyle = '#242933';
+      ctx.fillRect(12, by, 68, 8);
+      ctx.fillStyle = '#525b6e';
+      ctx.fillRect(12, by, 68, 2);
+      ctx.fillStyle = '#14171d';
+      ctx.fillRect(12, by + 6, 68, 2);
+
+      // Rivets
+      for (let rx = 16; rx <= 74; rx += 11) {
+        ctx.fillStyle = '#9aa5b8';
+        ctx.fillRect(rx, by + 2, 3, 3);
+      }
+    });
+
+    // Charnières latérales en fer
+    [36, 112].forEach((hy) => {
+      ctx.fillStyle = '#323946';
+      ctx.fillRect(10, hy, 12, 10);
+      ctx.fillStyle = '#9aa5b8';
+      ctx.fillRect(12, hy + 2, 2, 2);
+      ctx.fillRect(12, hy + 6, 2, 2);
+    });
+
+    // Anneau et serrure en fer / laiton patiné au centre
+    ctx.fillStyle = '#6c7585';
+    ctx.fillRect(58, 92, 10, 14);
+    ctx.fillStyle = '#1c2026';
+    ctx.fillRect(61, 95, 4, 8);
+    ctx.fillStyle = '#b89758';
+    ctx.fillRect(54, 104, 8, 8);
+    ctx.fillStyle = '#47391e';
+    ctx.fillRect(56, 106, 4, 4);
+
     scene.textures.addCanvas('l5_lab_door', c);
   }
 

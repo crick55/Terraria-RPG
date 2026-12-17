@@ -2704,6 +2704,10 @@ class LevelPlayScene extends Phaser.Scene {
         if (muteTxtRef.obj) {
           muteTxtRef.obj.setText(muted ? '🔇 MUSIQUE : OFF' : '🔊 MUSIQUE : ON');
         }
+        // Coupe/rétablit immédiatement le MP3 du niveau 4 même si le jeu est en pause
+if (typeof syncLevel4MusicState === 'function') {
+  syncLevel4MusicState();
+}
       }
     );
     muteTxtRef.obj = this.pauseModalElements[this.pauseModalElements.length - 1];

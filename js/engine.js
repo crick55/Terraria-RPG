@@ -4284,10 +4284,10 @@ const phaserConfig = {
   scene: [BootScene, TitleScene, MenuScene, IntroScene, CutsceneScene, LevelPlayScene, VictoryScene]
 };
 
-if (document.fonts && document.fonts.ready) {
-  document.fonts.ready.then(() => {
-    new Phaser.Game(phaserConfig);
-  });
-} else {
-  new Phaser.Game(phaserConfig);
-}
+// if (document.fonts && document.fonts.ready) {
+//  document.fonts.ready.then(() => {
+//    new Phaser.Game(phaserConfig);
+//  });
+// } else {
+//  new Phaser.Game(phaserConfig);
+//}

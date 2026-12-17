@@ -1007,7 +1007,7 @@ class RetroSFX {
     const audio = new Audio(src);
     audio.loop = true;
     audio.preload = 'auto';
-    audio.volume = this.bgmMuted ? 0 : this.bgmVolume;;
+    audio.volume = this.bgmMuted ? 0 : this.bgmVolume;
     audio.muted = this.bgmMuted;
     this.bgmAudio = audio;
 

@@ -1565,7 +1565,7 @@ class TitleScene extends Phaser.Scene {
     makeSharpText(this, cx, 404, 'LES CHRONIQUES DE TERRARIA', {
       isTitle: true,
       fontSize: '20px',
-      color: '#ffffff',
+      color: '#ffd166',
       stroke: '#14072b',
       strokeThickness: 4
     }).setOrigin(0.5);
@@ -1637,7 +1637,7 @@ class MenuScene extends Phaser.Scene {
     makeSharpText(this, cx, 42, 'LES CHRONIQUES DE TERRARIA', {
       isTitle: true,
       fontSize: '25px',
-      color: '#ffffff',
+      color: '#ffd166',
       stroke: '#120826',
       strokeThickness: 4
     }).setOrigin(0.5);

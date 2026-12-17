@@ -159,7 +159,7 @@ registerLevel({
   order: 5,
   useDefinitiveHeroes: true,
   heroTargetHeight: 114,
-  menuLabel: 'Niveau 5 : La Tour Nuage (Couloir sans fin)',
+  menuLabel: 'Niveau 5 : La Tour Nuage',
   hudTitle: 'TIMIO',
   initialHero: 'timio',
   initialPortrait: 0,

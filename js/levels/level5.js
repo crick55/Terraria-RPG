@@ -351,16 +351,16 @@ registerLevel({
       st.portraits.push(pObj);
     });
 
-    // Porte en bois et métal placée tout au bout à droite contre le mur du fond, ancrée au sol
+    // Porte en bois et fer forgé, réduite et remontée d'environ 20 px dans l'alcôve
     st.doorX = st.corridorLength;
-    st.labDoor = scene.add.image(st.doorX, floorY + 2, 'l5_lab_door')
+    st.labDoor = scene.add.image(st.doorX, floorY - 22, 'l5_lab_door')
       .setOrigin(0.5, 1)
       .setDepth(-1);
-    st.doorAura = scene.add.circle(st.doorX, floorY - 76, 52, 0xd4af37, 0.14).setDepth(-2);
+    st.doorAura = scene.add.circle(st.doorX, floorY - 78, 42, 0xd4af37, 0.14).setDepth(-2);
     scene.tweens.add({
       targets: st.doorAura,
-      scale: 1.2,
-      alpha: 0.28,
+      scale: 1.18,
+      alpha: 0.26,
       duration: 1200,
       yoyo: true,
       repeat: -1
@@ -986,68 +986,90 @@ function buildLevel5Textures(scene) {
 
   if (!scene.textures.exists('l5_lab_door')) {
     const c = document.createElement('canvas');
-    c.width = 92;
-    c.height = 148;
+    c.width = 74;
+    c.height = 118;
     const ctx = c.getContext('2d');
     ctx.imageSmoothingEnabled = false;
 
-    // Linteau et encadrement de pierre sombre
-    ctx.fillStyle = '#1c152b';
-    ctx.fillRect(0, 0, 92, 148);
-    ctx.fillStyle = '#382c52';
-    ctx.fillRect(4, 6, 84, 142);
+    // 1. Arc et encadrement en pierre gothique assorti aux colonnes du couloir
+    ctx.fillStyle = '#261e36';
+    ctx.fillRect(4, 14, 66, 104);
+    ctx.beginPath();
+    ctx.arc(37, 22, 33, Math.PI, 0, false);
+    ctx.fill();
 
-    // Chambranle en métal / bronze vieilli
-    ctx.fillStyle = '#5c4b3b';
-    ctx.fillRect(8, 12, 76, 136);
-    ctx.fillStyle = '#8a7356';
-    ctx.fillRect(10, 14, 72, 134);
+    // Ombre portée intérieure de l'alcôve
+    ctx.fillStyle = '#141021';
+    ctx.fillRect(10, 22, 54, 96);
+    ctx.beginPath();
+    ctx.arc(37, 22, 27, Math.PI, 0, false);
+    ctx.fill();
 
-    // Battants en bois massif sombre avec rainures verticales
-    ctx.fillStyle = '#3b2316';
-    ctx.fillRect(14, 18, 64, 130);
-    for (let x = 18; x <= 72; x += 6) {
-      ctx.fillStyle = '#29170e';
-      ctx.fillRect(x, 18, 2, 130);
-      ctx.fillStyle = '#4e3020';
-      ctx.fillRect(x + 2, 18, 2, 130);
-    }
+    // Moulure dorée / bronze fin autour de l'ouverture
+    ctx.strokeStyle = '#9c7c44';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(12, 24, 50, 94);
 
-    // Traverses horizontales en fer forgé + rivets métalliques
-    const ironBandsY = [28, 76, 124];
-    ironBandsY.forEach((by) => {
-      ctx.fillStyle = '#242933';
-      ctx.fillRect(12, by, 68, 8);
-      ctx.fillStyle = '#525b6e';
-      ctx.fillRect(12, by, 68, 2);
-      ctx.fillStyle = '#14171d';
-      ctx.fillRect(12, by + 6, 68, 2);
+    // 2. Battant en chêne sombre avec double panneau et biseaux
+    ctx.fillStyle = '#4a2c18';
+    ctx.fillRect(14, 26, 46, 92);
 
-      // Rivets
-      for (let rx = 16; rx <= 74; rx += 11) {
-        ctx.fillStyle = '#9aa5b8';
-        ctx.fillRect(rx, by + 2, 3, 3);
+    const panels = [
+      { x: 19, y: 31, w: 36, h: 34 },
+      { x: 19, y: 72, w: 36, h: 38 }
+    ];
+    panels.forEach((p) => {
+      ctx.fillStyle = '#2c180c';
+      ctx.fillRect(p.x - 1, p.y - 1, p.w + 2, p.h + 2);
+      ctx.fillStyle = '#5c371e';
+      ctx.fillRect(p.x, p.y, p.w, p.h);
+      ctx.fillStyle = '#754829';
+      ctx.fillRect(p.x + 1, p.y + 1, p.w - 2, 2);
+      ctx.fillRect(p.x + 1, p.y + 1, 2, p.h - 2);
+      ctx.fillStyle = '#361e0f';
+      ctx.fillRect(p.x + 1, p.y + p.h - 2, p.w - 2, 2);
+      ctx.fillRect(p.x + p.w - 2, p.y + 1, 2, p.h - 2);
+
+      ctx.fillStyle = '#3d2312';
+      for (let ly = p.y + 6; ly < p.y + p.h - 4; ly += 6) {
+        ctx.fillRect(p.x + 4, ly, p.w - 8, 1);
       }
     });
 
-    // Charnières latérales en fer
-    [36, 112].forEach((hy) => {
-      ctx.fillStyle = '#323946';
-      ctx.fillRect(10, hy, 12, 10);
-      ctx.fillStyle = '#9aa5b8';
-      ctx.fillRect(12, hy + 2, 2, 2);
-      ctx.fillRect(12, hy + 6, 2, 2);
+    // Rainure centrale verticale
+    ctx.fillStyle = '#1f1008';
+    ctx.fillRect(36, 26, 2, 92);
+
+    // 3. Pentures / bandes en fer forgé travaillées
+    const strapsY = [37, 88];
+    strapsY.forEach((sy) => {
+      ctx.fillStyle = '#1c2029';
+      ctx.fillRect(12, sy, 50, 6);
+      ctx.fillStyle = '#566075';
+      ctx.fillRect(13, sy + 1, 48, 1);
+      ctx.fillStyle = '#101318';
+      ctx.fillRect(13, sy + 4, 48, 1);
+
+      ctx.fillStyle = '#2d3442';
+      ctx.fillRect(59, sy - 1, 4, 8);
+      ctx.fillRect(62, sy + 1, 3, 4);
+
+      [17, 27, 46, 56].forEach((rx) => {
+        ctx.fillStyle = '#aeb8cc';
+        ctx.fillRect(rx, sy + 2, 2, 2);
+      });
     });
 
-    // Anneau et serrure en fer / laiton patiné au centre
-    ctx.fillStyle = '#6c7585';
-    ctx.fillRect(58, 92, 10, 14);
-    ctx.fillStyle = '#1c2026';
-    ctx.fillRect(61, 95, 4, 8);
-    ctx.fillStyle = '#b89758';
-    ctx.fillRect(54, 104, 8, 8);
-    ctx.fillStyle = '#47391e';
-    ctx.fillRect(56, 106, 4, 4);
+    // 4. Serrure et anneau forgé au centre droit
+    ctx.fillStyle = '#262b36';
+    ctx.fillRect(43, 62, 8, 11);
+    ctx.fillStyle = '#8b95a8';
+    ctx.fillRect(44, 63, 6, 1);
+    ctx.fillStyle = '#d4af37';
+    ctx.fillRect(46, 66, 2, 4);
+    ctx.strokeStyle = '#9aa4b8';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(44, 71, 6, 5);
 
     scene.textures.addCanvas('l5_lab_door', c);
   }

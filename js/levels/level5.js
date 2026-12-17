@@ -111,7 +111,7 @@ registerLevel({
 
   intro: {
     header: 'NIVEAU 5 : LA TOUR NUAGE',
-    text: "Déposés sur la Terrasse des Quatre Vents, Timio, Célès et Galathéa ont été piégés par une fausse gardienne.\nEn fuyant, ils s'engouffrent dans un couloir sans fin tapissé de portraits et d'armures aux regards perçants.\nAvance uniquement lorsque les regards se ferment ou que les statues regardent ailleurs !",
+    text: "Déposés sur la Terrasse des Quatre Vents, Timio, Célès et Galathéa ont été piégés par une fausse gardienne.\nEn fuyant, ils s'engouffrent dans un couloir sans fin tapissé de portraits et d'armures aux regards perçants.\nAvance uniquement lorsque les regards se ferment ou que les statues regardent ailleurs — reste immobile si tu es dans un champ de vision !",
     enterLabel: '▶ ENTRER DANS LA TOUR'
   },
 
@@ -201,7 +201,7 @@ registerLevel({
           speaker: 'TIMIO',
           portraitFrame: 0,
           color: '#72efdd',
-          text: "Les filles, j'ai compris ! Tant qu'ils nous regardent, le couloir nous repousse. Il faut avancer uniquement quand ils ferment les yeux !"
+          text: "Les filles, j'ai compris ! Tant qu'ils nous regardent, il ne faut pas bouger si on est dans leur champ de vision — on avance quand les regards se ferment !"
         }
       ]
     }
@@ -295,8 +295,8 @@ registerLevel({
         propSprite.setOrigin(0.5, 1);
       }
 
-      // Statue plus imposante que les héros (~114-120px)
-      const targetPropH = wantArmor ? 275 : 250;
+      // Statue plus modérée (195px) pour rester imposante sans dépasser dans les arches
+      const targetPropH = wantArmor ? 195 : 250;
       if (typeof fitSpriteHeight === 'function') {
         fitSpriteHeight(propSprite, targetPropH);
       }
@@ -321,7 +321,7 @@ registerLevel({
         ).setOrigin(0.5).setDepth(4).setAlpha(0);
       }
 
-      const hitY = wantArmor ? (floorY - 75 + customOffsetY) : propY;
+      const hitY = wantArmor ? (floorY - 60 + customOffsetY) : propY;
       const hitZone = st.portraitTargets.create(px, hitY, 'sparkle').setAlpha(0.01);
       hitZone.body.setAllowGravity(false);
       hitZone.body.setSize(80, 110);
@@ -431,11 +431,14 @@ registerLevel({
     if (st.labReached || !scene.player || !scene.player.body) return;
 
     const movingNow = Math.abs(scene.player.body.velocity.x) > 12;
+    const dirSign = scene.player.flipX ? 1 : -1;
+
     (st.companions || []).forEach((comp, idx) => {
       if (!comp.sprite || !comp.sprite.active) return;
-      const targetX = scene.player.x + comp.offsetX;
+      const spacing = idx === 0 ? 24 : 46;
+      const targetX = scene.player.x + dirSign * spacing;
       const footOffset = LEVEL5_COMPANION_FOOT_OFFSET[comp.id] || 0;
-      comp.sprite.x = Phaser.Math.Linear(comp.sprite.x, targetX, 0.14);
+      comp.sprite.x = Phaser.Math.Linear(comp.sprite.x, targetX, 0.18);
       comp.sprite.y = scene.player.y + footOffset;
       comp.sprite.setFlipX(scene.player.flipX);
 
@@ -464,17 +467,19 @@ registerLevel({
     updatePortraitsAndArmors(scene, baseSec, duration, time);
     renderPortraitVisionCones(scene, time);
 
+    // Le joueur n'est repéré que s'il BOUGE pendant qu'un regard est actif dans son champ de vision.
+    // S'il reste immobile (même dans le cône), il ne perd pas de vie.
     const isMoving =
       Math.abs(scene.player.body.velocity.x) > 18 ||
       Math.abs(scene.player.body.velocity.y) > 25;
 
-    const isSpottedNow = (st.portraits || []).some((p) => {
+    const isInsideActiveVisionCone = (st.portraits || []).some((p) => {
       if (p.state !== 'open') return false;
       if (p.stunnedUntil && time < p.stunnedUntil) return false;
       return Math.abs(scene.player.x - p.x) <= 105;
     });
 
-    if (isMoving && isSpottedNow && time > st.spottedCooldown) {
+    if (isMoving && isInsideActiveVisionCone && time > st.spottedCooldown) {
       st.spottedCooldown = time + 1800;
       handleSpottedByPortraits(scene);
     }
@@ -563,9 +568,9 @@ function rebuildLevel5Companions(scene, chosenHero, baseX, floorY) {
   st.companions = [];
 
   const allHeroes = [
-    { id: 'timio', baseKey: 'timio', offsetX: -38 },
-    { id: 'celes', baseKey: 'celes', offsetX: -74 },
-    { id: 'galathea', baseKey: 'galathea', offsetX: -110 }
+    { id: 'timio', baseKey: 'timio' },
+    { id: 'celes', baseKey: 'celes' },
+    { id: 'galathea', baseKey: 'galathea' }
   ];
 
   allHeroes.filter((h) => h.id !== chosenHero).forEach((compCfg, i) => {
@@ -574,14 +579,13 @@ function rebuildLevel5Companions(scene, chosenHero, baseX, floorY) {
       : compCfg.baseKey;
     if (scene.textures.exists(sprKey)) {
       const footOffset = LEVEL5_COMPANION_FOOT_OFFSET[compCfg.id] || 0;
-      const compSpr = scene.add.sprite(Math.max(40, baseX - 36 * (i + 1)), floorY + footOffset, sprKey, 0)
+      const compSpr = scene.add.sprite(Math.max(40, baseX - 24 * (i + 1)), floorY + footOffset, sprKey, 0)
         .setOrigin(0.5, 1)
         .setDepth(9 - i);
       fitSpriteHeight(compSpr, 112);
       st.companions.push({
         id: compCfg.id,
-        sprite: compSpr,
-        offsetX: compCfg.offsetX * (i === 0 ? 1 : 0.85)
+        sprite: compSpr
       });
     }
   });

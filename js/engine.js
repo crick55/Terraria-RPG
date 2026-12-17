@@ -691,7 +691,7 @@ const controls = {
 // MOTEUR AUDIO ORCHESTRAL & AMBIANT (SYNTHÈSE POLYPHONIQUE + REVERB)
 // =========================================================
 class RetroSFX {
-  constructor() {
+    constructor() {
     this.ctx = null;
     this.masterGain = null;
     this.musicBus = null;
@@ -702,6 +702,8 @@ class RetroSFX {
     this.currentTrack = null;
     this.bgmPaused = false;
     this.bgmMuted = false;
+    this.bgmVolume = parseFloat(localStorage.getItem('terraria_bgm_vol'));
+    if (isNaN(this.bgmVolume)) this.bgmVolume = 0.45;
   }
 
   init() {
@@ -1005,7 +1007,7 @@ class RetroSFX {
     const audio = new Audio(src);
     audio.loop = true;
     audio.preload = 'auto';
-    audio.volume = 0.45;
+    audio.volume = this.bgmMuted ? 0 : this.bgmVolume;;
     audio.muted = this.bgmMuted;
     this.bgmAudio = audio;
 
@@ -1036,9 +1038,23 @@ class RetroSFX {
     this.bgmMuted = !this.bgmMuted;
     if (this.bgmAudio) {
       this.bgmAudio.muted = this.bgmMuted;
-      this.bgmAudio.volume = this.bgmMuted ? 0 : 0.45;
+      this.bgmAudio.volume = this.bgmMuted ? 0 : this.bgmVolume;
     }
     return this.bgmMuted;
+  }
+
+  cycleBGMVolume() {
+    const levels = [0.25, 0.5, 0.75, 1.0];
+    const curIdx = levels.findIndex((v) => Math.abs(v - this.bgmVolume) < 0.08);
+    this.bgmVolume = levels[(curIdx + 1) % levels.length];
+    try {
+      localStorage.setItem('terraria_bgm_vol', String(this.bgmVolume));
+    } catch (e) {}
+
+    if (this.bgmAudio && !this.bgmMuted) {
+      this.bgmAudio.volume = this.bgmVolume;
+    }
+    return this.bgmVolume;
   }
 
   stopBGM() {
@@ -2612,7 +2628,7 @@ class LevelPlayScene extends Phaser.Scene {
       .setDepth(120)
       .setVisible(false);
 
-    this.pauseBox = makeHDPanel(this, cx, cy, 386, 356, {
+        this.pauseBox = makeHDPanel(this, cx, cy, 386, 410, {
       topColor: '#181036',
       bottomColor: '#0c071c',
       borderColor: '#9d4edd',
@@ -2624,7 +2640,7 @@ class LevelPlayScene extends Phaser.Scene {
       .setDepth(121)
       .setVisible(false);
 
-    this.pauseTitle = makeSharpText(this, cx, cy - 138, 'JEU EN PAUSE', {
+    this.pauseTitle = makeSharpText(this, cx, cy - 166, 'JEU EN PAUSE', {
       isTitle: true,
       fontSize: '21px',
       color: '#72efdd'
@@ -2672,16 +2688,16 @@ class LevelPlayScene extends Phaser.Scene {
       return btn;
     };
 
-    makeModalButton(cy - 80, '▶ REPRENDRE', '#3b2485', '#21134f', '#e9d5ff', () => {
+     makeModalButton(cy - 106, '▶ REPRENDRE', '#3b2485', '#21134f', '#e9d5ff', () => {
       this.setPaused(false);
     });
 
-    makeModalButton(cy - 28, '⚑ CHECKPOINT', '#194575', '#0f2947', '#72efdd', () => {
+    makeModalButton(cy - 54, '⚑ CHECKPOINT', '#194575', '#0f2947', '#72efdd', () => {
       this.setPaused(false);
       this.goToCheckpoint('Retour au checkpoint !');
     });
 
-    makeModalButton(cy + 24, '↺ REDÉMARRER LE NIVEAU', '#7b2cbf', '#48127a', '#e0aaff', () => {
+    makeModalButton(cy - 2, '↺ REDÉMARRER LE NIVEAU', '#7b2cbf', '#48127a', '#e0aaff', () => {
       if (this.isLeavingScene) return;
       this.isLeavingScene = true;
       this.isPaused = false;
@@ -2696,7 +2712,7 @@ class LevelPlayScene extends Phaser.Scene {
 
     const muteTxtRef = { obj: null };
     makeModalButton(
-      cy + 76,
+      cy + 50,
       sfx.bgmMuted ? '🔇 MUSIQUE : OFF' : '🔊 MUSIQUE : ON',
       '#1e3a5f', '#102036', '#72efdd',
       () => {
@@ -2704,15 +2720,31 @@ class LevelPlayScene extends Phaser.Scene {
         if (muteTxtRef.obj) {
           muteTxtRef.obj.setText(muted ? '🔇 MUSIQUE : OFF' : '🔊 MUSIQUE : ON');
         }
-        // Coupe/rétablit immédiatement le MP3 du niveau 4 même si le jeu est en pause
-if (typeof syncLevel4MusicState === 'function') {
-  syncLevel4MusicState();
-}
+        if (typeof syncLevel4MusicState === 'function') {
+          syncLevel4MusicState();
+        }
       }
     );
     muteTxtRef.obj = this.pauseModalElements[this.pauseModalElements.length - 1];
 
-    makeModalButton(cy + 128, '✕ QUITTER', '#691b32', '#3d0e1c', '#ff758f', () => {
+    const volTxtRef = { obj: null };
+    makeModalButton(
+      cy + 102,
+      `🔉 VOLUME MUSIQUE : ${Math.round(sfx.bgmVolume * 100)}%`,
+      '#1e3a5f', '#102036', '#a8dadc',
+      () => {
+        const vol = sfx.cycleBGMVolume();
+        if (volTxtRef.obj) {
+          volTxtRef.obj.setText(`🔉 VOLUME MUSIQUE : ${Math.round(vol * 100)}%`);
+        }
+        if (typeof syncLevel4MusicState === 'function') {
+          syncLevel4MusicState();
+        }
+      }
+    );
+    volTxtRef.obj = this.pauseModalElements[this.pauseModalElements.length - 1];
+
+    makeModalButton(cy + 154, '✕ QUITTER', '#691b32', '#3d0e1c', '#ff758f', () => {
       if (this.isLeavingScene) return;
       this.isLeavingScene = true;
       this.isPaused = false;
@@ -2724,6 +2756,7 @@ if (typeof syncLevel4MusicState === 'function') {
         }
       });
     });
+
 
     this.pauseNav = new GamepadMenuNavigator(this, pauseNavItems, {
       axis: 'vertical',

@@ -24,14 +24,14 @@ const LEVEL5_PROPS = [
   { type: 'armor',    x: 1962, offsetY: 15 },
   { type: 'portrait', x: 2390, offsetY: 0 },
   { type: 'portrait', x: 2730, offsetY: 0 },
-  { type: 'armor',    x: 3000, offsetY: 15 },
+  { type: 'armor',    x: 2990, offsetY: 15 },
   { type: 'portrait', x: 3412, offsetY: 0 },
-  { type: 'portrait', x: 3770, offsetY: 0 },
-  { type: 'armor',    x: 4040, offsetY: 15 },
-  { type: 'portrait', x: 4450, offsetY: 0 },
-  { type: 'portrait', x: 4810, offsetY: 0 },
-  { type: 'armor',    x: 5080, offsetY: 15 },
-  { type: 'portrait', x: 5450, offsetY: 0 }
+  { type: 'portrait', x: 3750, offsetY: 0 },
+  { type: 'armor',    x: 4020, offsetY: 15 },
+  { type: 'portrait', x: 4440, offsetY: 0 },
+  { type: 'portrait', x: 4780, offsetY: 0 },
+  { type: 'armor',    x: 5060, offsetY: 15 },
+  { type: 'portrait', x: 5460, offsetY: 0 }
 ];
 
 // RÉGLAGE FIN VERTICAL DES COMPAGNONS (en pixels, par rapport à scene.player.y)

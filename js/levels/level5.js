@@ -17,21 +17,20 @@ const LEVEL5_ARMOR_KEY = 'l5_armor';
 // - offsetY: réglage fin vertical en pixels (+ = descend, - = monte)
 const LEVEL5_PROPS = [
   { type: 'portrait', x: 340, offsetY: 0 },
-  { type: 'portrait', x: 680, offsetY: 0 },
-  { type: 'armor',    x: 940, offsetY: 30 },
-  { type: 'portrait', x: 1370, offsetY: 0 },
-  { type: 'portrait', x: 1700, offsetY: 0 },
-  { type: 'armor',    x: 1960, offsetY: 30 },
+  { type: 'portrait', x: 685, offsetY: 0 },
+  { type: 'armor',    x: 940, offsetY: 15 },
+  { type: 'portrait', x: 1365, offsetY: 0 },
+  { type: 'portrait', x: 1705, offsetY: 0 },
+  { type: 'armor',    x: 1962, offsetY: 15 },
   { type: 'portrait', x: 2390, offsetY: 0 },
-  { type: 'portrait', x: 2720, offsetY: 0 }
+  { type: 'portrait', x: 2730, offsetY: 0 }
 ];
 
-// RÉGLAGE FIN VERTICAL DES HÉROS (en pixels : + = descend, - = monte)
-// S'applique que le héros soit le personnage actif OU un compagnon !
-const LEVEL5_HERO_FOOT_OFFSET = {
+// RÉGLAGE FIN VERTICAL DES COMPAGNONS (en pixels, par rapport à scene.player.y)
+const LEVEL5_COMPANION_FOOT_OFFSET = {
   timio: 0,
-  celes: -2,
-  galathea: -6
+  celes: 0,
+  galathea: 0
 };
 
 function loadLevel5Assets(scene) {
@@ -369,10 +368,8 @@ registerLevel({
     const lvlCfg = scene.levelConfig || {};
     const spawnCfg = lvlCfg.spawn || scene.spawn || { x: 110, y: 424 };
     const floorY = scene.floorY || lvlCfg.floorY || 424;
-    const heroId = scene.selectedHeroId || lvlCfg.initialHero || 'timio';
-    const footOffset = LEVEL5_HERO_FOOT_OFFSET[heroId] || 0;
     scene.player.setOrigin(0.5, 1);
-    scene.player.setPosition(spawnCfg.x || 110, floorY + footOffset);
+    scene.player.setPosition(spawnCfg.x || 110, floorY);
   },
 
   onStart(scene) {
@@ -383,10 +380,9 @@ registerLevel({
     HeroCombat.openSelectionModal(
       scene,
       (choice) => {
-        const footOffset = LEVEL5_HERO_FOOT_OFFSET[choice.key] || 0;
         rebuildLevel5Companions(scene, choice.key, spawnCfg.x || 110, floorY);
         if (scene.player) {
-          scene.player.setPosition(spawnCfg.x || 110, floorY + footOffset);
+          scene.player.setPosition(spawnCfg.x || 110, floorY);
           scene.player.setVelocity(0, 0);
         }
         if (scene.objectiveText) {
@@ -434,26 +430,18 @@ registerLevel({
 
     if (st.labReached || !scene.player || !scene.player.body) return;
 
-    const lvlCfg = scene.levelConfig || {};
-    const floorY = scene.floorY || lvlCfg.floorY || 424;
-    const activeHeroId = scene.selectedHeroId || lvlCfg.initialHero || 'timio';
-    const activeFootOffset = LEVEL5_HERO_FOOT_OFFSET[activeHeroId] || 0;
-
-    // Ajuste la hauteur des pieds du héros actif au sol lorsqu'il n'est pas en plein saut
-    if (scene.player.body.touching.down || scene.player.body.blocked.down) {
-      scene.player.y = floorY + activeFootOffset;
-    }
-
     const movingNow = Math.abs(scene.player.body.velocity.x) > 12;
     const dirSign = scene.player.flipX ? 1 : -1;
 
+    // On laisse scene.player.y géré par la physique pour éviter tout sautillement,
+    // et on cale les compagnons relativement à scene.player.y.
     (st.companions || []).forEach((comp, idx) => {
       if (!comp.sprite || !comp.sprite.active) return;
       const spacing = idx === 0 ? 24 : 46;
       const targetX = scene.player.x + dirSign * spacing;
-      const footOffset = LEVEL5_HERO_FOOT_OFFSET[comp.id] || 0;
+      const footOffset = LEVEL5_COMPANION_FOOT_OFFSET[comp.id] || 0;
       comp.sprite.x = Phaser.Math.Linear(comp.sprite.x, targetX, 0.18);
-      comp.sprite.y = floorY + footOffset;
+      comp.sprite.y = scene.player.y + footOffset;
       comp.sprite.setFlipX(scene.player.flipX);
 
       const compKey = comp.sprite.texture.key;
@@ -592,7 +580,7 @@ function rebuildLevel5Companions(scene, chosenHero, baseX, floorY) {
       ? scene.resolveSpriteKey(compCfg.baseKey)
       : compCfg.baseKey;
     if (scene.textures.exists(sprKey)) {
-      const footOffset = LEVEL5_HERO_FOOT_OFFSET[compCfg.id] || 0;
+      const footOffset = LEVEL5_COMPANION_FOOT_OFFSET[compCfg.id] || 0;
       const compSpr = scene.add.sprite(Math.max(40, baseX - 24 * (i + 1)), floorY + footOffset, sprKey, 0)
         .setOrigin(0.5, 1)
         .setDepth(9 - i);

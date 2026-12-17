@@ -490,7 +490,7 @@ registerLevel({
   },
 
   onUpdate(scene, time, delta, isDialogue) {
-    if (!isLevel5Active(scene)) {
+  if (!isLevel5Active(scene)) return;
       cleanupLevel5Scene(scene);
       return;
     }

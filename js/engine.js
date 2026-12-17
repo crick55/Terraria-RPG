@@ -2799,7 +2799,7 @@ class LevelPlayScene extends Phaser.Scene {
       this.pauseNav.setVisible(paused);
     }
 
-    sfx.setBGMPaused(paused);
+   // sfx.setBGMPaused(paused);
 
     if (paused) {
       this.physics.world.pause();

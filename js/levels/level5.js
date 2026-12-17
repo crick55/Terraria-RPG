@@ -26,6 +26,13 @@ const LEVEL5_PROPS = [
   { type: 'portrait', x: 2660, offsetY: 0 }
 ];
 
+// RÉGLAGE FIN VERTICAL DES COMPAGNONS (en pixels, si besoin d'aligner leurs pieds sur le tapis)
+const LEVEL5_COMPANION_FOOT_OFFSET = {
+  timio: 0,
+  celes: 0,
+  galathea: 0
+};
+
 function loadLevel5Assets(scene) {
   if (!scene || !scene.load) return;
   if (!scene.textures.exists('cine_terrasse_vent')) {
@@ -95,12 +102,12 @@ registerLevel({
   maxLives: 3,
   worldWidth: 2950,
   worldHeight: 480,
-  floorY: 402,
+  floorY: 424,
   noDefaultBg: true,
   victoryBgKey: 'couloir_bg',
   noCameraFollow: false,
   cameraZoom: 1,
-  spawn: { x: 110, y: 402 },
+  spawn: { x: 110, y: 424 },
 
   intro: {
     header: 'NIVEAU 5 : LA TOUR NUAGE',
@@ -202,8 +209,8 @@ registerLevel({
 
   buildLevel(scene) {
     const lvlCfg = scene.levelConfig || {};
-    const spawnCfg = lvlCfg.spawn || scene.spawn || { x: 110, y: 402 };
-    const floorY = scene.floorY || lvlCfg.floorY || 402;
+    const spawnCfg = lvlCfg.spawn || scene.spawn || { x: 110, y: 424 };
+    const floorY = scene.floorY || lvlCfg.floorY || 424;
     const worldW = scene.worldWidth || lvlCfg.worldWidth || 2950;
     const worldH = scene.worldHeight || lvlCfg.worldHeight || 480;
 
@@ -255,8 +262,8 @@ registerLevel({
     }
 
     st.portraits = [];
-    const portraitBaseY = floorY - 82;
-    const armorBaseY = floorY + 34;
+    const portraitBaseY = floorY - 104;
+    const armorBaseY = floorY;
     let portraitCycleIdx = 0;
 
     LEVEL5_PROPS.forEach((cfg, idx) => {
@@ -288,7 +295,8 @@ registerLevel({
         propSprite.setOrigin(0.5, 1);
       }
 
-      const targetPropH = wantArmor ? 235 : 250;
+      // Statue plus imposante que les héros (~114-120px)
+      const targetPropH = wantArmor ? 275 : 250;
       if (typeof fitSpriteHeight === 'function') {
         fitSpriteHeight(propSprite, targetPropH);
       }
@@ -313,7 +321,7 @@ registerLevel({
         ).setOrigin(0.5).setDepth(4).setAlpha(0);
       }
 
-      const hitY = wantArmor ? (floorY - 68 + customOffsetY) : propY;
+      const hitY = wantArmor ? (floorY - 75 + customOffsetY) : propY;
       const hitZone = st.portraitTargets.create(px, hitY, 'sparkle').setAlpha(0.01);
       hitZone.body.setAllowGravity(false);
       hitZone.body.setSize(80, 110);
@@ -358,16 +366,16 @@ registerLevel({
   onAfterPlayerCreate(scene) {
     if (!scene || !scene.player) return;
     const lvlCfg = scene.levelConfig || {};
-    const spawnCfg = lvlCfg.spawn || scene.spawn || { x: 110, y: 402 };
-    const floorY = scene.floorY || lvlCfg.floorY || 402;
+    const spawnCfg = lvlCfg.spawn || scene.spawn || { x: 110, y: 424 };
+    const floorY = scene.floorY || lvlCfg.floorY || 424;
     scene.player.setOrigin(0.5, 1);
     scene.player.setPosition(spawnCfg.x || 110, floorY);
   },
 
   onStart(scene) {
     const lvlCfg = scene.levelConfig || {};
-    const spawnCfg = lvlCfg.spawn || scene.spawn || { x: 110, y: 402 };
-    const floorY = scene.floorY || lvlCfg.floorY || 402;
+    const spawnCfg = lvlCfg.spawn || scene.spawn || { x: 110, y: 424 };
+    const floorY = scene.floorY || lvlCfg.floorY || 424;
 
     HeroCombat.openSelectionModal(
       scene,
@@ -426,8 +434,9 @@ registerLevel({
     (st.companions || []).forEach((comp, idx) => {
       if (!comp.sprite || !comp.sprite.active) return;
       const targetX = scene.player.x + comp.offsetX;
+      const footOffset = LEVEL5_COMPANION_FOOT_OFFSET[comp.id] || 0;
       comp.sprite.x = Phaser.Math.Linear(comp.sprite.x, targetX, 0.14);
-      comp.sprite.y = scene.player.y;
+      comp.sprite.y = scene.player.y + footOffset;
       comp.sprite.setFlipX(scene.player.flipX);
 
       const compKey = comp.sprite.texture.key;
@@ -564,11 +573,16 @@ function rebuildLevel5Companions(scene, chosenHero, baseX, floorY) {
       ? scene.resolveSpriteKey(compCfg.baseKey)
       : compCfg.baseKey;
     if (scene.textures.exists(sprKey)) {
-      const compSpr = scene.add.sprite(Math.max(40, baseX - 36 * (i + 1)), floorY, sprKey, 0)
+      const footOffset = LEVEL5_COMPANION_FOOT_OFFSET[compCfg.id] || 0;
+      const compSpr = scene.add.sprite(Math.max(40, baseX - 36 * (i + 1)), floorY + footOffset, sprKey, 0)
         .setOrigin(0.5, 1)
         .setDepth(9 - i);
       fitSpriteHeight(compSpr, 112);
-      st.companions.push({ sprite: compSpr, offsetX: compCfg.offsetX * (i === 0 ? 1 : 0.85) });
+      st.companions.push({
+        id: compCfg.id,
+        sprite: compSpr,
+        offsetX: compCfg.offsetX * (i === 0 ? 1 : 0.85)
+      });
     }
   });
 }
@@ -611,7 +625,7 @@ function renderPortraitVisionCones(scene, time) {
   const st = scene && scene.levelState;
   if (!st || !Array.isArray(st.portraits)) return;
   const gw = typeof GAME_WIDTH !== 'undefined' ? GAME_WIDTH : scene.scale.width;
-  const floorY = scene.floorY || (scene.levelConfig && scene.levelConfig.floorY) || 402;
+  const floorY = scene.floorY || (scene.levelConfig && scene.levelConfig.floorY) || 424;
   const camX = scene.cameras && scene.cameras.main ? scene.cameras.main.scrollX : 0;
 
   st.portraits.forEach((p) => {
@@ -686,7 +700,7 @@ function triggerLabScene(scene) {
   st.labReached = true;
 
   HeroCombat.clearChainVisual(scene);
-  const floorY = scene.floorY || (scene.levelConfig && scene.levelConfig.floorY) || 402;
+  const floorY = scene.floorY || (scene.levelConfig && scene.levelConfig.floorY) || 424;
   if (scene.player) scene.player.setVelocity(0, 0);
 
   (st.portraits || []).forEach((p) => {

@@ -119,8 +119,10 @@
       ]
     };
 
+    let gameInstance = null;
     const startGame = () => {
-      new Phaser.Game(config);
+      if (gameInstance) return;
+      gameInstance = new Phaser.Game(config);
     };
 
     if (document.fonts && document.fonts.ready) {

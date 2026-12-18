@@ -160,10 +160,10 @@ function cleanupLevel5Scene(scene) {
     st.heroChosen = false;
     st._heroModalOpened = false;
     st.isLevel5 = false;
-    }
-    if (scene.physics && scene.physics.world) {
-      scene.physics.world.gravity.y = 980;
-      }
+  }
+  if (scene.physics && scene.physics.world) {
+    scene.physics.world.gravity.y = 980;
+  }
 }
 
 // =========================================================
@@ -223,7 +223,7 @@ registerLevel({
           speaker: '',
           color: '#d8cbff',
           text: "Pendant ce temps, Timio et Galathea furent surpris par une sorcière sur son balai, qui venait à la tour nuage."
-        },   
+        },
         {
           speaker: 'TIMIO',
           portraitFrame: 0,
@@ -255,37 +255,37 @@ registerLevel({
       imageKey: 'cine_salle_potions',
       imagePath: './images/jeu/level5/salle_potions.jpeg',
       lines: [
-         {
+        {
           speaker: '',
           color: '#d8cbff',
           text: "Pendant ce temps qu'elle fouillait les étages, Celes fut surpris par une voix inattendue."
-        },   
+        },
         {
           speaker: 'VOIX MYSTÉRIEUSE',
           color: '#ffd166',
           text: "« Célès, tes amis courent un danger, regarde attentivement le tableau et rejoins-les... »"
         },
-         {
+        {
           speaker: '',
           color: '#d8cbff',
           text: "Celes venait d'entendre une voix qu'elle reconnaitrait parmis tant d'autres. Mais quelque chose clochait."
-        },   
+        },
         {
           speaker: 'CÉLÈS',
           portraitFrame: 1,
           color: '#e0aaff',
           text: "Grand mère ? c'est toi ? C'est... impossible, tu es... morte il y a deux ans."
         },
-         {
+        {
           speaker: '',
           color: '#d8cbff',
           text: "Celes observa le tableau et y découvrit une sorcière qui s'appelait Morla, gardienne de la tour Nuage. Elle rompit le sort pour reprendre place dans son corps."
-        },   
+        },
         {
           speaker: '',
           color: '#d8cbff',
           text: "Celes revint à elle et reconnu la sorcière qui avait accueilli le trio... Elle eu un mauvais pressentiment."
-        },        
+        },
         {
           speaker: 'CÉLÈS',
           portraitFrame: 1,
@@ -370,7 +370,7 @@ registerLevel({
     st.levelId = 'level5';
     st.phase = 'stealth'; // 'stealth' (Phase 1) -> 'escape' (Phase 2)
     st.corridorLength = 5805; // Emplacement de la porte du laboratoire (fin Phase 1)
-    st.exitDoorX = worldW - 180; // Sortie vers la tour (fin Phase 2)
+    st.exitDoorX = worldW - 46; // Sortie collée tout au bord droit (fin Phase 2)
     st.cycleDuration = 9.6;
     st.spottedCooldown = 0;
     st.isKnockingBack = false;
@@ -489,10 +489,10 @@ registerLevel({
     });
 
     // Grande sortie vers la tour (fin Phase 2)
-    st.exitDoor = scene.add.image(st.exitDoorX, floorY - 12, 'l5_tower_exit')
+    st.exitDoor = scene.add.image(st.exitDoorX, floorY, 'l5_tower_exit')
       .setOrigin(0.5, 1)
       .setDepth(-1);
-    st.exitAura = scene.add.circle(st.exitDoorX, floorY - 92, 62, 0x72efdd, 0.18).setDepth(-2);
+    st.exitAura = scene.add.circle(st.exitDoorX, floorY - 76, 62, 0x72efdd, 0.18).setDepth(-2);
     scene.tweens.add({
       targets: st.exitAura,
       scale: 1.22,
@@ -502,10 +502,10 @@ registerLevel({
       repeat: -1
     });
 
-   // const chosenHero = scene.selectedHeroId || lvlCfg.initialHero || 'timio';
+    // const chosenHero = scene.selectedHeroId || lvlCfg.initialHero || 'timio';
     // rebuildLevel5Companions(scene, chosenHero, spawnCfg.x || 110, floorY);
 
-      scene.events.once('shutdown', () => cleanupLevel5Scene(scene));
+    scene.events.once('shutdown', () => cleanupLevel5Scene(scene));
     scene.events.once('destroy', () => cleanupLevel5Scene(scene));
   },
 
@@ -518,7 +518,7 @@ registerLevel({
     scene.player.setPosition(spawnCfg.x || 110, floorY - 40);
   },
 
-    onStart(scene) {
+  onStart(scene) {
     if (!isLevel5Active(scene)) return;
     const st = scene.levelState;
     if (st && st._heroModalOpened) return;
@@ -552,7 +552,6 @@ registerLevel({
       { title: 'CHOISIS TON HÉROS POUR LA TOUR NUAGE' }
     );
   },
-
 
   onAction(scene) {
     if (!isLevel5Active(scene) || !scene || scene.dialogueActive || !scene.player) return;
@@ -974,7 +973,6 @@ function rebuildLevel5Companions(scene, chosenHero, baseX, floorY) {
   });
 }
 
-
 function updatePortraitsAndArmors(scene, nowSec, duration, time) {
   const st = scene && scene.levelState;
   if (!st || !st.isLevel5 || !Array.isArray(st.portraits)) return;
@@ -1164,13 +1162,6 @@ function triggerLabScene(scene) {
   ];
 
   const beginEscape = () => {
-    scene.tweens.add({
-      targets: portraitMorla,
-      x: portraitMorla.x - 45,
-      alpha: 0.4,
-      duration: 450
-    });
-
     const codexSprite = scene.add.image(st.doorX - 120, floorY - 125, 'l5_codex_page').setDepth(7);
     scene.tweens.add({
       targets: codexSprite,
@@ -1181,7 +1172,21 @@ function triggerLabScene(scene) {
       onComplete: () => {
         codexSprite.destroy();
         codexGlow.destroy();
-        startEscapePhase(scene);
+
+        const celesLine = [
+          {
+            speaker: 'CÉLÈS',
+            portraitFrame: 1,
+            color: '#e0aaff',
+            text: "Maintenant qu'on possède le Codex, il est temps de rentrer."
+          }
+        ];
+
+        if (typeof scene.startDialogue === 'function') {
+          scene.startDialogue(celesLine, () => startEscapePhase(scene));
+        } else {
+          startEscapePhase(scene);
+        }
       }
     });
   };
@@ -1272,35 +1277,71 @@ function buildLevel5Textures(scene) {
 
   if (!scene.textures.exists('l5_tower_exit')) {
     const c = document.createElement('canvas');
-    c.width = 92;
-    c.height = 148;
+    c.width = 96;
+    c.height = 162;
     const ctx = c.getContext('2d');
     ctx.imageSmoothingEnabled = false;
 
+    // 1. Grande arche en pierre gothique assortie aux colonnes du couloir
     ctx.fillStyle = '#261e36';
-    ctx.fillRect(4, 20, 84, 128);
+    ctx.fillRect(2, 34, 92, 128);
     ctx.beginPath();
-    ctx.arc(46, 28, 42, Math.PI, 0, false);
+    ctx.arc(48, 38, 46, Math.PI, 0, false);
     ctx.fill();
 
-    ctx.fillStyle = '#152940';
-    ctx.fillRect(14, 28, 64, 120);
-    ctx.beginPath();
-    ctx.arc(46, 30, 32, Math.PI, 0, false);
-    ctx.fill();
-
-    ctx.fillStyle = '#72efdd';
-    ctx.fillRect(24, 38, 44, 110);
-    ctx.beginPath();
-    ctx.arc(46, 40, 22, Math.PI, 0, false);
-    ctx.fill();
-
-    ctx.fillStyle = '#e8fffb';
-    ctx.fillRect(34, 52, 24, 96);
-
-    ctx.strokeStyle = '#ffd166';
+    // Pierre de taille / relief
+    ctx.strokeStyle = '#3d3054';
     ctx.lineWidth = 3;
-    ctx.strokeRect(14, 28, 64, 120);
+    ctx.strokeRect(4, 38, 88, 122);
+
+    // 2. Intérieur de l'arche (profondeur)
+    ctx.fillStyle = '#120e21';
+    ctx.fillRect(12, 42, 72, 120);
+    ctx.beginPath();
+    ctx.arc(48, 42, 36, Math.PI, 0, false);
+    ctx.fill();
+
+    // 3. Double battant en chêne sombre entrouvert / portail lumineux
+    const grad = ctx.createLinearGradient(0, 20, 0, 162);
+    grad.addColorStop(0, '#c8fff8');
+    grad.addColorStop(0.5, '#72efdd');
+    grad.addColorStop(1, '#1b6ca8');
+    ctx.fillStyle = grad;
+    ctx.fillRect(18, 46, 60, 116);
+    ctx.beginPath();
+    ctx.arc(48, 46, 30, Math.PI, 0, false);
+    ctx.fill();
+
+    // Faisceau clair au centre
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+    ctx.fillRect(36, 46, 24, 116);
+
+    // 4. Moulure dorée fine autour de l'arche
+    ctx.strokeStyle = '#d4af37';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(48, 42, 36, Math.PI, 0, false);
+    ctx.moveTo(12, 42);
+    ctx.lineTo(12, 162);
+    ctx.moveTo(84, 42);
+    ctx.lineTo(84, 162);
+    ctx.stroke();
+
+    // 5. Deux battants de porte entrouverts sur les côtés (bois + fer forgé)
+    ctx.fillStyle = '#3d2312';
+    ctx.fillRect(12, 44, 14, 118);
+    ctx.fillRect(70, 44, 14, 118);
+    ctx.fillStyle = '#1c2029';
+    [60, 128].forEach((sy) => {
+      ctx.fillRect(11, sy, 16, 6);
+      ctx.fillRect(69, sy, 16, 6);
+    });
+
+    // 6. Clé de voûte dorée en haut de l'arche
+    ctx.fillStyle = '#d4af37';
+    ctx.fillRect(42, 2, 12, 16);
+    ctx.fillStyle = '#ffe66d';
+    ctx.fillRect(45, 5, 6, 10);
 
     scene.textures.addCanvas('l5_tower_exit', c);
   }

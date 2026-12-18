@@ -680,7 +680,7 @@ const HeroCombat = (() => {
 
       const reach = 126;
       const closeThreshold = 62;
-      const chainHandY = Math.round(scene.player.y - spriteH * 0.56);
+      const chainHandY = Math.round(scene.player.y - spriteH * 0.46);
       const handX = scene.player.x + dir * (bodyW * 0.65);
 
       st.activeChainAnimUntil = now + 175;
@@ -747,7 +747,7 @@ const HeroCombat = (() => {
         const { bodyW, bodyH } = getBodyMetrics(scene.player);
         const spriteH = scene.player.displayHeight || bodyH || 114;
         const handX = scene.player.x + dir * (bodyW * 0.65);
-        const handY = st.chainHandY || Math.round(scene.player.y - spriteH * 0.56);
+        const handY = st.chainHandY || Math.round(scene.player.y - spriteH * 0.46);
 
         const totalDuration = 175;
         const remaining = Math.max(0, st.activeChainAnimUntil - time);

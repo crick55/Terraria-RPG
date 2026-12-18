@@ -1154,7 +1154,9 @@ class BootScene extends Phaser.Scene {
     this.load.image('griffin_portrait', './images/jeu/persodef/Griffin.jpeg');
     this.load.image('iseult_portrait', './images/jeu/persodef/Iseult.jpeg');
     this.load.image('catalina_portrait', './images/jeu/persodef/Catalina.jpeg');
-    this.load.image('timio_celes_galathea_def_raw', './images/jeu/persodef/Timio_celes_galatheav2.png');
+    this.load.image('timio_def_raw', './images/jeu/persodef/timiov2.png');
+    this.load.image('celes_def_raw', './images/jeu/persodef/celesv2.png');
+    this.load.image('galathea_def_raw', './images/jeu/persodef/galatheav2.png');
     this.load.image('soldats_raw', './images/jeu/persodef/soldats.png');
 
     this.load.image('terraria_bg', './images/jeu/level2/fond_niveau2.jpg');
@@ -1187,9 +1189,10 @@ class BootScene extends Phaser.Scene {
     this.sliceSheetInFour('brutus_raw', 'brutus');
     this.sliceSheetInFour('portraits_raw', 'portraits');
 
-    this.sliceGridRow('timio_celes_galathea_def_raw', 'timio_def', 0, 3, 6, 0);
-    this.sliceGridRow('timio_celes_galathea_def_raw', 'celes_def', 1, 3, 6, 0);
-    this.sliceGridRow('timio_celes_galathea_def_raw', 'galathea_def', 2, 3, 6, 0);
+    this.sliceGridRow('timio_def_raw', 'timio_def', 0, 1, 6, 0);
+    this.sliceGridRow('celes_def_raw', 'celes_def', 0, 1, 6, 0);
+    this.sliceGridRow('galathea_def_raw', 'galathea_def', 0, 1, 6, 0);
+
 
     this.sliceGridRow('soldats_raw', 'recrue', 0, 4, 6, 0);
     this.sliceGridRow('soldats_raw', 'spearman', 1, 4, 6, 0);

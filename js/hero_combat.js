@@ -741,17 +741,7 @@ const HeroCombat = (() => {
     const st = scene && scene.levelState;
     if (!st || !scene.player) return;
 
-     // Effet de foulée / rebond uniquement pour Timio (compense ses 2 frames de course très proches)
-    const heroId = st.selectedHero || scene.selectedHeroId;
-    if (heroId === 'timio' && scene.player && scene.player.body) {
-      const isMoving = Math.abs(scene.player.body.velocity.x) > 12;
-      if (isMoving) {
-        const stride = Math.sin(time * 0.018);
-        scene.player.setAngle(stride * 3.5);
-      } else {
-        scene.player.setAngle(0);
-      }
-    } else if (scene.player && scene.player.angle !== 0) {
+      if (scene.player && scene.player.angle !== 0) {
       scene.player.setAngle(0);
     }
 

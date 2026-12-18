@@ -317,16 +317,17 @@ registerLevel({
     st.labReached = false;
     st.portraitTargets = scene.physics.add.group();
 
-    if (scene.platforms) {
+           if (scene.platforms) {
       for (let x = 0; x < worldW + 32; x += 32) {
-        const topTile = scene.platforms.create(x + 16, floorY + 16, 'l5_floor_top');
-        const deepTile = scene.platforms.create(x + 16, floorY + 48, 'l5_floor_deep');
+        const topTile = scene.platforms.create(x + 16, floorY - 24, 'l5_floor_top');
+        const deepTile = scene.platforms.create(x + 16, floorY + 8, 'l5_floor_deep');
         topTile.setVisible(false);
         deepTile.setVisible(false);
         if (topTile.body) topTile.body.updateFromGameObject();
         if (deepTile.body) deepTile.body.updateFromGameObject();
       }
     }
+
 
     st.portraits = [];
     const portraitBaseY = floorY - 104;

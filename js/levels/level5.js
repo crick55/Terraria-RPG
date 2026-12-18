@@ -84,6 +84,9 @@ function loadLevel5Assets(scene) {
   if (!scene.textures.exists('couloir_bg')) {
     scene.load.image('couloir_bg', './images/jeu/level5/couloir_bg.jpeg');
   }
+  if (!scene.textures.exists('morla_portrait')) {
+    scene.load.image('morla_portrait', './images/jeu/level5/morla_portrait.jpeg');
+  }
 
   const sheetFiles = [
     { key: 'l5_tab1', path: './images/jeu/level5/tableau1.png' },
@@ -492,7 +495,7 @@ registerLevel({
     HeroCombat.performAttack(scene, null, null);
   },
 
-   onUpdate(scene, time, delta, isDialogue) {
+  onUpdate(scene, time, delta, isDialogue) {
     if (!isLevel5Active(scene)) return;
     if (scene.player && scene.player.originY !== 1) {
       scene.player.setOrigin(0.5, 1);
@@ -836,7 +839,11 @@ function triggerLabScene(scene) {
   labBg.fillStyle(0x160d2e, 0.96);
   labBg.fillRect(st.doorX - 500, 0, 900, floorY);
 
-  const portraitMorla = scene.add.image(st.doorX - 120, floorY - 125, 'l5_morla_frame').setDepth(5);
+  const morlaTex = scene.textures.exists('morla_portrait') ? 'morla_portrait' : 'l5_morla_frame';
+  const portraitMorla = scene.add.image(st.doorX - 120, floorY - 125, morlaTex).setDepth(5);
+  if (morlaTex === 'morla_portrait' && typeof fitSpriteHeight === 'function') {
+    fitSpriteHeight(portraitMorla, 90);
+  }
   const codexGlow = scene.add.circle(st.doorX - 120, floorY - 125, 34, 0xffbe0b, 0.35).setDepth(4);
 
   scene.tweens.add({
@@ -861,6 +868,7 @@ function triggerLabScene(scene) {
     },
     {
       speaker: 'VRAIE MORLA (TABLEAU)',
+      portraitKey: 'morla_portrait',
       color: '#ffd166',
       text: "Bas les pattes ! Qui êtes-vous et que venez-vous faire dans mon laboratoire ?! Une impostrice se fait déjà passer pour moi dans cette tour..."
     },
@@ -872,6 +880,7 @@ function triggerLabScene(scene) {
     },
     {
       speaker: 'VRAIE MORLA (TABLEAU)',
+      portraitKey: 'morla_portrait',
       color: '#ffd166',
       text: "La Terre... Une carte dans un grenier... J'ai déjà reçu la visite d'une femme magnifique et courageuse qui m'a sauvé la vie autrefois. C'était ta grand-mère, Célès !"
     },
@@ -883,6 +892,7 @@ function triggerLabScene(scene) {
     },
     {
       speaker: 'VRAIE MORLA (TABLEAU)',
+      portraitKey: 'morla_portrait',
       color: '#ffd166',
       text: "Je lui dois tout. Prenez ce premier fragment du Codex caché derrière mon portrait, et fuyez vite par les escaliers avant que l'impostrice ne revienne !"
     }

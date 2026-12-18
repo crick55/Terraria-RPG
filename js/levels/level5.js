@@ -500,12 +500,10 @@ registerLevel({
     const st = scene && scene.levelState;
     if (!st || !st.isLevel5) return;
 
-    if (!st.heroChosen) {
-      if (scene.player && scene.player.body) {
-        scene.player.setVelocity(0, 0);
-      }
-      return;
+        if (!st.heroChosen) {
+      st.heroChosen = true;
     }
+
 
     HeroCombat.update(scene, time);
 

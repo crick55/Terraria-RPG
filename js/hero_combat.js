@@ -18,7 +18,7 @@ const HeroCombat = (() => {
       name: 'CÉLÈS',
       weapon: 'Dague',
       range: 'Portée : moyenne',
-      power: 'Attaque forte de près mais perd en puissance avec la distance',
+      power: 'Attaque forte de près mais \nperd en puissance avec la distance',
       color: '#e0aaff'
     },
     {
@@ -466,7 +466,8 @@ const HeroCombat = (() => {
           fontStyle: 'bold',
           color: '#ffffff',
           align: 'center',
-          lineSpacing: 4
+          lineSpacing: 4,
+          wordWrap: { width: 185, useAdvancedWrap: true }
         }
       ).setOrigin(0.5);
 
@@ -680,8 +681,8 @@ const HeroCombat = (() => {
 
       const reach = 126;
       const closeThreshold = 62;
-      const chainHandY = Math.round(scene.player.y - spriteH * 0.46);
-      const handX = scene.player.x + dir * (bodyW * 0.65);
+      const chainHandY = Math.round(scene.player.y - spriteH * 0.40);
+      const handX = scene.player.x + dir * (bodyW * 0.75);
 
       st.activeChainAnimUntil = now + 175;
       st.chainDir = dir;
@@ -746,8 +747,8 @@ const HeroCombat = (() => {
         const reach = st.chainReach || 126;
         const { bodyW, bodyH } = getBodyMetrics(scene.player);
         const spriteH = scene.player.displayHeight || bodyH || 114;
-        const handX = scene.player.x + dir * (bodyW * 0.65);
-        const handY = st.chainHandY || Math.round(scene.player.y - spriteH * 0.46);
+        const handX = scene.player.x + dir * (bodyW * 0.75);
+        const handY = st.chainHandY || Math.round(scene.player.y - spriteH * 0.40);
 
         const totalDuration = 175;
         const remaining = Math.max(0, st.activeChainAnimUntil - time);

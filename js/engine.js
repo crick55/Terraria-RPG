@@ -499,10 +499,10 @@ function readGamepadSnapshot() {
       else if (Math.abs(pov - (-0.714)) < 0.15) { povUp = true; povRight = true; }
       else if (Math.abs(pov - (-0.428)) < 0.15) povRight = true;
       else if (Math.abs(pov - (-0.143)) < 0.15) { povDown = true; povRight = true; }
-      else if (Math.abs(pov - 0.143) < 0.15) { povDown = true; povRight = true; }
-      else if (Math.abs(pov - 0.428) < 0.15) { povDown = true; povLeft = true; }
-      else if (Math.abs(pov - 0.714) < 0.15) povLeft = true;
-      else if (Math.abs(pov - 1.0) < 0.15) povUp = true;
+      else if (Math.abs(pov - 0.143)) < 0.15) { povDown = true; povRight = true; }
+      else if (Math.abs(pov - 0.428)) < 0.15) { povDown = true; povLeft = true; }
+      else if (Math.abs(pov - 0.714)) < 0.15) povLeft = true;
+      else if (Math.abs(pov - 1.0)) < 0.15) povUp = true;
     }
   }
 
@@ -691,7 +691,7 @@ const controls = {
 // MOTEUR AUDIO ORCHESTRAL & AMBIANT (SYNTHÈSE POLYPHONIQUE + REVERB)
 // =========================================================
 class RetroSFX {
-    constructor() {
+  constructor() {
     this.ctx = null;
     this.masterGain = null;
     this.musicBus = null;
@@ -701,7 +701,7 @@ class RetroSFX {
     this.bgmStep = 0;
     this.currentTrack = null;
     this.bgmPaused = false;
-    this.bgmMuted = false;
+    this.bgmMuted = localStorage.getItem('terraria_bgm_muted') === 'true';
     this.bgmVolume = parseFloat(localStorage.getItem('terraria_bgm_vol'));
     if (isNaN(this.bgmVolume)) this.bgmVolume = 0.45;
   }
@@ -726,7 +726,7 @@ class RetroSFX {
         this.masterGain.connect(compressor);
 
         this.musicBus = this.ctx.createGain();
-        this.musicBus.gain.setValueAtTime(this.bgmMuted ? 0 : 1, this.ctx.currentTime);
+        this.musicBus.gain.setValueAtTime(this.bgmMuted ? 0 : this.bgmVolume, this.ctx.currentTime);
         this.musicBus.connect(this.masterGain);
 
         this.reverbNode = this.createImpulseReverb(2.3, 2.8);
@@ -971,7 +971,7 @@ class RetroSFX {
     } catch (e) {}
   }
 
-    startBGM(trackId) {
+  startBGM(trackId) {
     const LEVEL_MUSIC_FILES = {
       level1: './images/jeu/lagrotte.mp3',
       level2: './images/jeu/level2/volcoccinelle.mp3',
@@ -992,6 +992,7 @@ class RetroSFX {
     if (this.currentTrack === trackId && this.bgmAudio) {
       this.bgmPaused = false;
       this.bgmAudio.muted = this.bgmMuted;
+      this.bgmAudio.volume = this.bgmMuted ? 0 : this.bgmVolume;
       if (this.bgmAudio.paused) {
         this.bgmAudio.play().catch(() => {});
       }
@@ -1036,29 +1037,42 @@ class RetroSFX {
 
   toggleBGMMute() {
     this.bgmMuted = !this.bgmMuted;
-    if (this.musicBus && this.ctx) {
-        this.musicBus.gain.setValueAtTime(
-            this.bgmMuted ? 0 : this.bgmVolume,
-            this.ctx.currentTime
-        );
-    }
-    try { localStorage.setItem('bgmMuted', this.bgmMuted); } catch (e) {}
-    return this.bgmMuted;
-}
 
-cycleBGMVolume() {
+    if (this.bgmAudio) {
+      this.bgmAudio.muted = this.bgmMuted;
+      this.bgmAudio.volume = this.bgmMuted ? 0 : this.bgmVolume;
+    }
+
+    if (this.musicBus && this.ctx) {
+      this.musicBus.gain.setValueAtTime(
+        this.bgmMuted ? 0 : this.bgmVolume,
+        this.ctx.currentTime
+      );
+    }
+
+    try { localStorage.setItem('terraria_bgm_muted', this.bgmMuted); } catch (e) {}
+    return this.bgmMuted;
+  }
+
+  cycleBGMVolume() {
     const levels = [0.25, 0.5, 0.75, 1.0];
     const currentIndex = levels.findIndex(v => Math.abs(v - this.bgmVolume) < 0.05);
     this.bgmVolume = levels[(currentIndex + 1) % levels.length];
-    if (this.musicBus && this.ctx && !this.bgmMuted) {
-        this.musicBus.gain.setValueAtTime(
-            this.bgmVolume,
-            this.ctx.currentTime
-        );
+
+    if (this.bgmAudio && !this.bgmMuted) {
+      this.bgmAudio.volume = this.bgmVolume;
     }
-    try { localStorage.setItem('bgmVolume', this.bgmVolume); } catch (e) {}
+
+    if (this.musicBus && this.ctx && !this.bgmMuted) {
+      this.musicBus.gain.setValueAtTime(
+        this.bgmVolume,
+        this.ctx.currentTime
+      );
+    }
+
+    try { localStorage.setItem('terraria_bgm_vol', this.bgmVolume); } catch (e) {}
     return this.bgmVolume;
-}
+  }
 
   stopBGM() {
     if (this.bgmTimer) {
@@ -1795,7 +1809,7 @@ class MenuScene extends Phaser.Scene {
       );
     });
 
-        // Défilement tactile / glisser-déposer pour mobile
+    // Défilement tactile / glisser-déposer pour mobile
     let isDraggingList = false;
     let lastDragY = 0;
 
@@ -1821,7 +1835,6 @@ class MenuScene extends Phaser.Scene {
     this.input.on('pointerup', () => {
       isDraggingList = false;
     });
-
 
     const { bg: backBtn, txt: backTxt } = makeHDButton(this, cx, 424, 220, 38, '◀ ACCUEIL', {
       topColor: '#231942',
@@ -2069,7 +2082,7 @@ class CutsceneScene extends Phaser.Scene {
     }
   }
 
-create() {
+  create() {
     this.input.addPointer(2);
     this.isTransitioning = false;
     this.isFinishing = false;
@@ -2209,7 +2222,7 @@ create() {
     this.loadSlide(0, true);
   }
 
-   resolveNamedPortraitKey(speaker, portraitKey) {
+  resolveNamedPortraitKey(speaker, portraitKey) {
     if (portraitKey && this.textures.exists(portraitKey) && this.textures.get(portraitKey).key !== '__MISSING') {
       return portraitKey;
     }
@@ -2398,7 +2411,7 @@ create() {
 
     this.prevConfirm = confirmHeld;
   }
-  }
+}
 
 // =========================================================
 // SCÈNE DE JEU GÉNÉRIQUE (MOTEUR COMMUN À TOUS LES NIVEAUX)
@@ -2659,7 +2672,7 @@ class LevelPlayScene extends Phaser.Scene {
       .setDepth(120)
       .setVisible(false);
 
-        this.pauseBox = makeHDPanel(this, cx, cy, 386, 410, {
+    this.pauseBox = makeHDPanel(this, cx, cy, 386, 410, {
       topColor: '#181036',
       bottomColor: '#0c071c',
       borderColor: '#9d4edd',
@@ -2719,7 +2732,7 @@ class LevelPlayScene extends Phaser.Scene {
       return btn;
     };
 
-     makeModalButton(cy - 106, '▶ REPRENDRE', '#3b2485', '#21134f', '#e9d5ff', () => {
+    makeModalButton(cy - 106, '▶ REPRENDRE', '#3b2485', '#21134f', '#e9d5ff', () => {
       this.setPaused(false);
     });
 
@@ -2730,15 +2743,11 @@ class LevelPlayScene extends Phaser.Scene {
 
     makeModalButton(cy - 2, '↺ REDÉMARRER LE NIVEAU', '#7b2cbf', '#48127a', '#e0aaff', () => {
       if (this.isLeavingScene) return;
+      this.setPaused(false);
       this.isLeavingScene = true;
-      this.isPaused = false;
       this.anims.resumeAll();
       this.physics.world.resume();
-      this.time.delayedCall(20, () => {
-        if (this.sys && this.sys.isActive()) {
-          this.scene.restart({ levelId: this.levelId, selectedHeroId: this.selectedHeroId });
-        }
-      });
+      this.scene.restart({ levelId: this.levelId, selectedHeroId: this.selectedHeroId });
     });
 
     const muteTxtRef = { obj: null };
@@ -2777,8 +2786,8 @@ class LevelPlayScene extends Phaser.Scene {
 
     makeModalButton(cy + 154, '✕ QUITTER', '#691b32', '#3d0e1c', '#ff758f', () => {
       if (this.isLeavingScene) return;
+      this.setPaused(false);
       this.isLeavingScene = true;
-      this.isPaused = false;
       this.anims.resumeAll();
       this.physics.world.resume();
       this.time.delayedCall(20, () => {
@@ -2787,7 +2796,6 @@ class LevelPlayScene extends Phaser.Scene {
         }
       });
     });
-
 
     this.pauseNav = new GamepadMenuNavigator(this, pauseNavItems, {
       axis: 'vertical',
@@ -2829,8 +2837,6 @@ class LevelPlayScene extends Phaser.Scene {
       }
       this.pauseNav.setVisible(paused);
     }
-
-   // sfx.setBGMPaused(paused);
 
     if (paused) {
       this.physics.world.pause();
@@ -3719,10 +3725,10 @@ class LevelPlayScene extends Phaser.Scene {
         else if (Math.abs(pov - (-0.714)) < 0.15) { povUp = true; povRight = true; }
         else if (Math.abs(pov - (-0.428)) < 0.15) povRight = true;
         else if (Math.abs(pov - (-0.143)) < 0.15) { povDown = true; povRight = true; }
-        else if (Math.abs(pov - 0.143) < 0.15) { povDown = true; povRight = true; }
-        else if (Math.abs(pov - 0.428) < 0.15) { povDown = true; povLeft = true; }
-        else if (Math.abs(pov - 0.714) < 0.15) povLeft = true;
-        else if (Math.abs(pov - 1.0) < 0.15) povUp = true;
+        else if (Math.abs(pov - 0.143)) < 0.15) { povDown = true; povRight = true; }
+        else if (Math.abs(pov - 0.428)) < 0.15) { povDown = true; povLeft = true; }
+        else if (Math.abs(pov - 0.714)) < 0.15) povLeft = true;
+        else if (Math.abs(pov - 1.0)) < 0.15) povUp = true;
       }
     }
 
@@ -4358,4 +4364,4 @@ const phaserConfig = {
 //  });
 // } else {
 //  new Phaser.Game(phaserConfig);
-//}
+// }

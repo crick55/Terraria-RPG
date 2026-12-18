@@ -160,7 +160,10 @@ function cleanupLevel5Scene(scene) {
     st.heroChosen = false;
     st._heroModalOpened = false;
     st.isLevel5 = false;
-  }
+    }
+    if (scene.physics && scene.physics.world) {
+      scene.physics.world.gravity.y = 980;
+      }
 }
 
 // =========================================================
@@ -502,9 +505,7 @@ registerLevel({
    // const chosenHero = scene.selectedHeroId || lvlCfg.initialHero || 'timio';
     // rebuildLevel5Companions(scene, chosenHero, spawnCfg.x || 110, floorY);
 
-    scene.events.off('shutdown');
-    scene.events.off('destroy');
-    scene.events.once('shutdown', () => cleanupLevel5Scene(scene));
+      scene.events.once('shutdown', () => cleanupLevel5Scene(scene));
     scene.events.once('destroy', () => cleanupLevel5Scene(scene));
   },
 

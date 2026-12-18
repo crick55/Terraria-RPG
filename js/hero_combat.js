@@ -312,6 +312,13 @@ const HeroCombat = (() => {
 
   function openSelectionModal(scene, onSelected, modalCfg = {}) {
     if (!scene) return;
+
+    // Nettoie une éventuelle ancienne modale encore ouverte
+    if (scene._heroModalCleanup) {
+      try { scene._heroModalCleanup(); } catch (e) {}
+      scene._heroModalCleanup = null;
+    }
+
     const gw = typeof GAME_WIDTH !== 'undefined' ? GAME_WIDTH : scene.scale.width;
     const gh = typeof GAME_HEIGHT !== 'undefined' ? GAME_HEIGHT : scene.scale.height;
     const cx = gw / 2;
@@ -375,10 +382,27 @@ const HeroCombat = (() => {
       }
     };
 
+    const forceCloseModal = () => {
+      if (closed) return;
+      closed = true;
+      cleanupModalListeners();
+      try {
+        if (group && group.scene) {
+          group.destroy();
+        }
+      } catch (e) {}
+      scene._heroModalCleanup = null;
+    };
+
+    scene._heroModalCleanup = forceCloseModal;
+    scene.events.once('shutdown', forceCloseModal);
+
     const confirmChoice = (idx) => {
       if (closed) return;
       closed = true;
       cleanupModalListeners();
+      scene.events.off('shutdown', forceCloseModal);
+      scene._heroModalCleanup = null;
       safeSfx('init');
       safeSfx('switchOn');
 
@@ -599,8 +623,10 @@ const HeroCombat = (() => {
     const st = scene && scene.levelState;
     if (!st || !scene.player) return;
 
+    const heroId = st.selectedHero || scene.selectedHeroId || 'timio';
+
     const now = scene.time.now;
-    const cooldown = st.selectedHero === 'galathea' ? 320 : 280;
+    const cooldown = heroId === 'galathea' ? 320 : 280;
     if (now - (st.lastAttackTime || 0) < cooldown) return;
     st.lastAttackTime = now;
 
@@ -623,12 +649,12 @@ const HeroCombat = (() => {
       }
     };
 
-    const { bodyW, bodyH, bodyBottom, weaponY } = getBodyMetrics(scene.player);
+    const { bodyW, bodyH } = getBodyMetrics(scene.player);
     const spriteH = scene.player.displayHeight || bodyH || 114;
     const shotY = Math.round(scene.player.y - spriteH * 0.36);
 
     // 1. Arbalète de Galathéa
-    if (st.selectedHero === 'galathea') {
+    if (heroId === 'galathea') {
       safeSfx('throwShoe');
       const boltTex = scene.textures.exists('crossbow_bolt') ? 'crossbow_bolt' : 'shoe';
       const bolt = st.projectiles.create(scene.player.x + dir * 24, shotY, boltTex);
@@ -648,7 +674,7 @@ const HeroCombat = (() => {
     }
 
     // 2. Pointes à chaîne de Timio
-    if (st.selectedHero === 'timio') {
+    if (heroId === 'timio') {
       safeSfx('throwShoe');
       clearChainVisual(scene);
 

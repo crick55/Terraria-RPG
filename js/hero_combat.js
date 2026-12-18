@@ -8,8 +8,8 @@ const HeroCombat = (() => {
       frame: 0,
       name: 'TIMIO',
       weapon: 'Pointes à chaîne',
-      range: 'Portée : moyenne',
-      power: 'Puissant à courte portée',
+      range: 'Portée : courte',
+      power: 'Puissant à proximité',
       color: '#72efdd'
     },
     {

@@ -317,9 +317,9 @@ registerLevel({
     st.labReached = false;
     st.portraitTargets = scene.physics.add.group();
 
-           if (scene.platforms) {
+    if (scene.platforms) {
       for (let x = 0; x < worldW + 32; x += 32) {
-        const topTile = scene.platforms.create(x + 16, floorY +16, 'l5_floor_top');
+        const topTile = scene.platforms.create(x + 16, floorY + 16, 'l5_floor_top');
         const deepTile = scene.platforms.create(x + 16, floorY + 48, 'l5_floor_deep');
         topTile.setVisible(false);
         deepTile.setVisible(false);
@@ -327,7 +327,6 @@ registerLevel({
         if (deepTile.body) deepTile.body.updateFromGameObject();
       }
     }
-
 
     st.portraits = [];
     const portraitBaseY = floorY - 104;
@@ -363,7 +362,7 @@ registerLevel({
         propSprite.setOrigin(0.5, 1);
       }
 
-      const targetPropH = wantArmor ? 195 : 250;
+      const targetPropH = wantArmor ? 240 : 250;
       if (typeof fitSpriteHeight === 'function') {
         fitSpriteHeight(propSprite, targetPropH);
       }
@@ -435,7 +434,7 @@ registerLevel({
     scene.events.once('destroy', () => cleanupLevel5Scene(scene));
   },
 
-   onAfterPlayerCreate(scene) {
+  onAfterPlayerCreate(scene) {
     if (!isLevel5Active(scene) || !scene || !scene.player) return;
     const lvlCfg = scene.levelConfig || {};
     const spawnCfg = lvlCfg.spawn || scene.spawn || { x: 110, y: 424 };
@@ -454,7 +453,7 @@ registerLevel({
       scene,
       (choice) => {
         if (!isLevel5Active(scene)) return;
-        if (scene.levelState) scene.levelState.heroChosen = true; // <-- AJOUTE CETTE LIGNE
+        if (scene.levelState) scene.levelState.heroChosen = true;
         rebuildLevel5Companions(scene, choice.key, spawnCfg.x || 110, floorY);
         if (scene.player) {
           scene.player.setOrigin(0.5, 1);
@@ -472,7 +471,6 @@ registerLevel({
     );
   },
 
-
   onAction(scene) {
     if (!isLevel5Active(scene) || !scene || scene.dialogueActive || !scene.player) return;
     const st = scene.levelState;
@@ -483,22 +481,21 @@ registerLevel({
       return;
     }
 
-    HeroCombat.performAttack(scene, st.portraitTargets, stunPortraitTarget);
+    HeroCombat.performAttack(scene, null, null);
   },
 
   onUltimate(scene) {
     if (!isLevel5Active(scene) || !scene || scene.dialogueActive || !scene.player) return;
     const st = scene.levelState;
     if (!st || !st.isLevel5 || !st.heroChosen || st.labReached) return;
-    HeroCombat.performAttack(scene, st.portraitTargets, stunPortraitTarget);
+    HeroCombat.performAttack(scene, null, null);
   },
 
   onUpdate(scene, time, delta, isDialogue) {
     if (!isLevel5Active(scene)) return;
-        if (scene.player && scene.player.originY !== 1) {
+    if (scene.player && scene.player.originY !== 1) {
       scene.player.setOrigin(0.5, 1);
     }
-
 
     const st = scene && scene.levelState;
     if (!st || !st.isLevel5) return;

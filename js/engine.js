@@ -1222,7 +1222,6 @@ class BootScene extends Phaser.Scene {
   applyPixelArtFilter() {
     const pixelKeys = [
       'timio', 'galathea', 'celes', 'brutus',
-      'timio_def', 'celes_def', 'galathea_def',
       'recrue', 'spearman', 'heavy_guard', 'royal_guard',
       'timio_coccinelle_raw', 'wild_ladybugs_sheet',
       'grotte_tiles', 'rock_top', 'rock_deep', 'rune_wall',
@@ -1234,6 +1233,13 @@ class BootScene extends Phaser.Scene {
     pixelKeys.forEach(key => {
       if (this.textures.exists(key)) {
         this.textures.get(key).setFilter(Phaser.Textures.FilterMode.NEAREST);
+      }
+    });
+
+    // Lissage propre pour les sprites haute définition redimensionnés
+    ['timio_def', 'celes_def', 'galathea_def'].forEach(key => {
+      if (this.textures.exists(key)) {
+        this.textures.get(key).setFilter(Phaser.Textures.FilterMode.LINEAR);
       }
     });
   }

@@ -454,6 +454,7 @@ registerLevel({
       scene,
       (choice) => {
         if (!isLevel5Active(scene)) return;
+        if (scene.levelState) scene.levelState.heroChosen = true; // <-- AJOUTE CETTE LIGNE
         rebuildLevel5Companions(scene, choice.key, spawnCfg.x || 110, floorY);
         if (scene.player) {
           scene.player.setOrigin(0.5, 1);

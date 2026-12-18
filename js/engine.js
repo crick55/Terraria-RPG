@@ -2560,9 +2560,15 @@ class LevelPlayScene extends Phaser.Scene {
           this.pauseNav.destroy();
           this.pauseNav = null;
         }
-        if (this.gameOverNav) {
+                if (this.gameOverNav) {
           this.gameOverNav.destroy();
           this.gameOverNav = null;
+        }
+        if (Array.isArray(this.gameOverElements)) {
+          this.gameOverElements.forEach((el) => {
+            if (el && el.destroy) el.destroy();
+          });
+          this.gameOverElements = [];
         }
       });
 
@@ -3249,7 +3255,7 @@ class LevelPlayScene extends Phaser.Scene {
     });
   }
 
-  triggerLevelGameOver() {
+    triggerLevelGameOver() {
     if (this.isGameOver) return;
     this.isGameOver = true;
     this.isClimbing = false;
@@ -3270,10 +3276,10 @@ class LevelPlayScene extends Phaser.Scene {
     const cx = GAME_WIDTH / 2;
     const cy = GAME_HEIGHT / 2;
 
-    this.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x05040c, 0.86)
+    const backdrop = this.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x05040c, 0.86)
       .setScrollFactor(0).setDepth(130);
 
-    makeHDPanel(this, cx, cy, 504, 250, {
+    const panel = makeHDPanel(this, cx, cy, 504, 250, {
       topColor: '#260e38',
       bottomColor: '#12061c',
       borderColor: '#ff3b5c',
@@ -3282,13 +3288,13 @@ class LevelPlayScene extends Phaser.Scene {
       alpha: 0.98
     }).setScrollFactor(0).setDepth(131);
 
-    makeSharpText(this, cx, cy - 78, 'PLUS DE VIES !', {
+    const titleTxt = makeSharpText(this, cx, cy - 78, 'PLUS DE VIES !', {
       isTitle: true,
       fontSize: '27px',
       color: '#ff595e'
     }).setOrigin(0.5).setScrollFactor(0).setDepth(132);
 
-    makeSharpText(this, cx, cy - 22, 'Tu as perdu tes 3 cœurs...\nAppuie sur × ou clique pour recommencer.', {
+    const bodyTxt = makeSharpText(this, cx, cy - 22, 'Tu as perdu tes 3 cœurs...\nAppuie sur × ou clique pour recommencer.', {
       fontSize: '15px', fontStyle: 'bold', color: '#ffffff',
       align: 'center', lineSpacing: 6
     }).setOrigin(0.5).setScrollFactor(0).setDepth(132);
@@ -3313,19 +3319,30 @@ class LevelPlayScene extends Phaser.Scene {
       fontSize: '16px', fontStyle: 'bold', color: '#ffffff'
     }).setOrigin(0.5).setScrollFactor(0).setDepth(134);
 
+    this.gameOverElements = [backdrop, panel, titleTxt, bodyTxt, restartBtn, restartTxt];
+
     const confirmRestart = () => {
       if (this.isLeavingScene) return;
       this.isLeavingScene = true;
+      this.isGameOver = false;
       restartBtn.disableInteractive();
+
+      if (this.gameOverNav) {
+        this.gameOverNav.destroy();
+        this.gameOverNav = null;
+      }
+      if (Array.isArray(this.gameOverElements)) {
+        this.gameOverElements.forEach((el) => {
+          if (el && el.destroy) el.destroy();
+        });
+        this.gameOverElements = [];
+      }
+
       sfx.init();
       sfx.blip();
       this.anims.resumeAll();
       this.physics.world.resume();
-      this.time.delayedCall(20, () => {
-        if (this.sys && this.sys.isActive()) {
-          this.scene.restart({ levelId: this.levelId, selectedHeroId: this.selectedHeroId });
-        }
-      });
+      this.scene.restart({ levelId: this.levelId, selectedHeroId: this.selectedHeroId });
     };
 
     restartBtn.on('pointerup', confirmRestart);

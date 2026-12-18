@@ -147,6 +147,7 @@ function cleanupLevel5Scene(scene) {
       st.companions = [];
     }
     st.heroChosen = false;
+    st._heroModalOpened = false;
     st.isLevel5 = false;
   }
 }
@@ -491,7 +492,7 @@ registerLevel({
     HeroCombat.performAttack(scene, null, null);
   },
 
-  onUpdate(scene, time, delta, isDialogue) {
+   onUpdate(scene, time, delta, isDialogue) {
     if (!isLevel5Active(scene)) return;
     if (scene.player && scene.player.originY !== 1) {
       scene.player.setOrigin(0.5, 1);
@@ -500,14 +501,42 @@ registerLevel({
     const st = scene && scene.levelState;
     if (!st || !st.isLevel5) return;
 
-          if (!st.heroChosen) {
+    if (!st.heroChosen) {
       if (scene.player && scene.player.body) {
         scene.player.setVelocity(0, 0);
       }
+      if (!st._heroModalOpened) {
+        st._heroModalOpened = true;
+        const lvlCfg = scene.levelConfig || {};
+        const spawnCfg = lvlCfg.spawn || scene.spawn || { x: 110, y: 424 };
+        const floorY = scene.floorY || lvlCfg.floorY || 424;
+
+        HeroCombat.openSelectionModal(
+          scene,
+          (choice) => {
+            if (!isLevel5Active(scene)) return;
+            if (scene.levelState) {
+              scene.levelState.selectedHero = choice.key;
+              scene.levelState.heroChosen = true;
+            }
+            rebuildLevel5Companions(scene, choice.key, spawnCfg.x || 110, floorY);
+            if (scene.player) {
+              scene.player.setOrigin(0.5, 1);
+              scene.player.setPosition(spawnCfg.x || 110, floorY - 40);
+              scene.player.setVelocity(0, 0);
+            }
+            if (scene.objectiveText) {
+              scene.objectiveText.setText("Avance quand les regards se ferment !");
+            }
+            if (typeof sfx !== 'undefined' && typeof sfx.startBGM === 'function') {
+              sfx.startBGM('level5');
+            }
+          },
+          { title: 'CHOISIS TON HÉROS POUR LA TOUR NUAGE' }
+        );
+      }
       return;
     }
-
-
 
     HeroCombat.update(scene, time);
 

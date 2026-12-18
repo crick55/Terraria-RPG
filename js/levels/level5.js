@@ -180,7 +180,7 @@ registerLevel({
 
   intro: {
     header: 'NIVEAU 5 : LA TOUR NUAGE',
-    text: "Déposés sur la Terrasse des Quatre Vents, Timio, Célès et Galathéa ont été piégés par une fausse gardienne.\nEn fuyant, ils s'engouffrent dans un couloir interminable tapissé de portraits et d'armures aux regards perçants.\nAvance quand les regards se ferment — reste immobile si tu es dans un champ de vision actif !",
+    text: "Le voyage vers la tour nuage débute. Nos amis décident de pénétrer dans la tour nuage par les terrasses plutôt que de frapper à la porte d'entrée.\nIls pensent que ce sera plus difficile poour les gardes de la tour de les repérer car ils ne s'attendront pas à trouver un groupe de 3 jeunes gens débarquer par les cieux.",
     enterLabel: '▶ ENTRER DANS LA TOUR'
   },
 
@@ -194,25 +194,25 @@ registerLevel({
           speaker: 'GALATHÉA',
           portraitFrame: 2,
           color: '#ff9ebb',
-          text: "Nous y voilà, le sommet de la Tour Nuage ! N'oubliez pas que nos rubis luiront à l'approche d'ennemis."
+          text: "Nous y voilà, le sommet de la Tour Nuage ! Restons sur nos gardes."
         },
         {
           speaker: 'TIMIO',
           portraitFrame: 0,
           color: '#72efdd',
-          text: "Célès, projette ton esprit pour faire du repérage à travers les murs pendant qu'on monte la garde autour de toi !"
+          text: "Célès, tu peux projeter ton esprit pour faire du repérage à travers les murs pendant qu'on monte la garde autour de ton corps !\nJ'ouvre un canal par télépathier en permanence pour que l'on puisse se parler. "
         },
         {
           speaker: 'CÉLÈS',
           portraitFrame: 1,
           color: '#e0aaff',
-          text: "Entendu. Je descends les étages... Tiens, au 3ᵉ étage il y a un laboratoire avec un portrait de la gardienne Morla, et une plume qui bouge toute seule devant le cadre..."
+          text: "Entendu. Je vais fouiller les étages... Punaise ! Il y a beaucoup de portes...Tiens, au 3ᵉ étage il y a un laboratoire, et une plume qui bouge toute seule devant le portrait d'une sorciere sinistre. je vais aller voir."
         },
         {
-          speaker: 'VOIX MYSTÉRIEUSE',
-          color: '#ffd166',
-          text: "« Célès, tes amis courent un danger, regarde attentivement le tableau et rejoins-les... »"
-        },
+          speaker: '',
+          color: '#d8cbff',
+          text: "Pendant ce temps, Timio et Galathea furent supris par une sorciere sur son balais, qui revenit à la tour nuage."
+        },   
         {
           speaker: 'TIMIO',
           portraitFrame: 0,
@@ -220,10 +220,10 @@ registerLevel({
           text: "Galathéa, on a de la visite... Une sorcière sur un balai fonce droit sur nous ! Impossible d'entrer dans son esprit, quelque chose me bloque !"
         },
         {
-          speaker: 'FAUSSE MORLA',
-          portraitKey: 'morla_portrait',
+          speaker: 'SORCIERE SUR SON BALAI',
+          portraitKey: 'sorcierebalai',
           color: '#ff758f',
-          text: "Que venez-vous faire ici, étrangers ?! Je suis Morla, la gardienne de la Tour des Nuages !"
+          text: "Que venez-vous faire ici, étrangers ?! Voous n'avez pas à être ici, les vents sont puissants sur cette tereasse !"
         },
         {
           speaker: 'GALATHÉA',
@@ -231,6 +231,12 @@ registerLevel({
           color: '#ff9ebb',
           text: "Notre amie a fait un malaise à cause de l'altitude ! Elle a déjà le vertige en haut d'un escabeau, aidez-nous s'il vous plaît !"
         }
+        {
+          speaker: 'SORCIERE SUR SON BALAI',
+          portraitKey: 'sorcierebalai',
+          color: '#ff758f',
+          text: "Très bien, venez avec moi !"
+        },
       ]
     },
     {
@@ -238,11 +244,42 @@ registerLevel({
       imageKey: 'cine_salle_potions',
       imagePath: './images/jeu/level5/salle_potions.jpeg',
       lines: [
+         {
+          speaker: '',
+          color: '#d8cbff',
+          text: "Pendant ce temps qu'elle fouillait les étages, Celes fut surpris par une voix inattendue."
+        },   
+        {
+          speaker: 'VOIX MYSTÉRIEUSE',
+          color: '#ffd166',
+          text: "« Célès, tes amis courent un danger, regarde attentivement le tableau et rejoins-les... »"
+        },
+         {
+          speaker: '',
+          color: '#d8cbff',
+          text: "Celes venait d'entendre une voix qu'elle reconnaissait d'entre milles. Mais quelque chose clochait."
+        },   
         {
           speaker: 'CÉLÈS',
           portraitFrame: 1,
           color: '#e0aaff',
-          text: "(Par télépathie) Timio, méfiez-vous ! La vraie Morla sur le portrait est une vieille sorcière aux cheveux blancs. Celle-ci est une impostrice !"
+          text: "Grand mère ? c'est toi ? C'est... impossible, tu es...morte il y a deux ans."
+        },
+         {
+          speaker: '',
+          color: '#d8cbff',
+          text: "Celes observa le tableau et découvrit une sorcière sur celui-ci qui s'appelait Morla, gardienne de la tour Nuage. Elle rompit le sort pour reprendre place dans son corps."
+        },   
+        {
+          speaker: '',
+          color: '#d8cbff',
+          text: "Celes revint à elle et reconnu la sorcière qui avait accueillis le trio... Elle eu un mauvais préssentiment."
+        },        
+        {
+          speaker: 'CÉLÈS',
+          portraitFrame: 1,
+          color: '#e0aaff',
+          text: "(Par télépathie) Timio, méfiez-vous ! La vraie Morla sur le portrait est une vieille sorcière aux cheveux blancs, elle ne lui ressemble pas ! Celle-ci est une impostrice ! Mais je sais où est le codex, mais avec cette sorcière sur le dos, on ne va pas pouvoir l'atteindre."
         },
         {
           speaker: 'TIMIO',
@@ -253,7 +290,7 @@ registerLevel({
         {
           speaker: '',
           color: '#d8cbff',
-          text: "Un fracas de vitres brisées retentit au sommet. Furieuse, la sorcière s'élance hors de la salle, mais un corbeau noir croasse bruyamment et s'envole la prévenir."
+          text: "Un fracas de vitres brisées retentit au sommet. Furieuse, la sorcière s'élance hors de la salle. Quelques instants après, au moment ou le trio allait s'enfuir, un corbeau noir qui les observait croassa bruyamment et s'envola pour prevenir la sorcière de leur fuite."
         },
         {
           speaker: 'CÉLÈS',
@@ -262,16 +299,21 @@ registerLevel({
           text: "Sale piaf des enfers, il va la prévenir ! Vite, fuyons par le couloir de droite !"
         },
         {
-          speaker: 'TIMIO',
-          portraitFrame: 0,
-          color: '#72efdd',
-          text: "Mais qu'est-ce que c'est que ce bazar ?! Plus on avance vers la porte noire, plus le couloir s'allonge... Et tous ces portraits nous fixent en chuchotant !"
+          speaker: '',
+          color: '#d8cbff',
+          text: "Le trio s'engagea dans les tréfonds de la tour nuage et choisit de passer par une porte qui menait à un couloir remplit de portraits."
         },
         {
           speaker: 'TIMIO',
           portraitFrame: 0,
           color: '#72efdd',
-          text: "Les filles, j'ai compris ! Tant qu'ils nous regardent, il ne faut pas bouger si on est dans leur champ de vision — on avance quand les regards se ferment !"
+          text: "Mais qu'est-ce que c'est que ce bazar ?! Plus on avance vers la porte noire au fond de ce couloir, plus le couloir s'allonge... Et tous ces portraits nous fixent en chuchotant ! Et... la porte qu'on vient de passer a disapru ! On ne peut plus faire demi-tour."
+        },
+        {
+          speaker: 'TIMIO',
+          portraitFrame: 0,
+          color: '#72efdd',
+          text: "Les filles, j'ai compris !  Il ne faut pas bouger si on est dans leur champ de vision ! On doit avancer quand ils ferment leurs yeux !"
         }
       ]
     }
@@ -618,7 +660,7 @@ registerLevel({
 
   victory: {
     title: '1ER FRAGMENT DU CODEX RÉCUPÉRÉ !',
-    text: "Tu as déjoué l'illusion du Couloir Sans Fin et convaincu la véritable Morla !\nCélès tient entre ses mains le premier fragment du Cristal d'Obsidienne.\nIl est temps de fuir la Tour Nuage avant le retour de l'impostrice !",
+    text: "Célès tient entre ses mains le premier fragment du codex que lui avait remis la véritable gardienne de la tour\nIl est temps de fuir la Tour Nuage avant le retour de l'impostrice !",
     replayLabel: '↺ REJOUER LA TOUR NUAGE'
   }
 });
@@ -872,7 +914,7 @@ function triggerLabScene(scene) {
       speaker: 'CÉLÈS',
       portraitFrame: 1,
       color: '#e0aaff',
-      text: "Vite, barricadons la porte ! Regardez ce tableau de la vraie gardienne... Elle a bougé ! Et cette plume bouge comme s'il y avait un passage derrière !"
+      text: "Vite, barricadons la porte ! Regardez ce tableau de la vraie gardienne... Elle a bougé !"
     },
     {
       speaker: 'VRAIE MORLA (TABLEAU)',
@@ -884,25 +926,25 @@ function triggerLabScene(scene) {
       speaker: 'TIMIO',
       portraitFrame: 0,
       color: '#72efdd',
-      text: "On vient de la Terre ! On est arrivés grâce à une vieille carte trouvée dans un grenier, et on a besoin du Codex pour sauver Terraria et rentrer chez nous."
+      text: "On vient de la Terre ! On... on cherche un Codex pour sauver Terraria et rentrer chez nous, sur Terre."
     },
     {
       speaker: 'VRAIE MORLA (TABLEAU)',
       portraitKey: 'morla_portrait',
       color: '#ffd166',
-      text: "La Terre... Une carte dans un grenier... J'ai déjà reçu la visite d'une femme magnifique et courageuse qui m'a sauvé la vie autrefois. C'était ta grand-mère, Célès !"
+      text: "La Terre... J'ai déjà reçu la visite d'une femme magnifique et courageuse qui m'a sauvé la vie autrefois. Elle te ressemblais jeune fille aux cheveux blancs argentés. Je suis sûr que c'était ta grand mère... Célès !"
     },
     {
       speaker: 'CÉLÈS',
       portraitFrame: 1,
       color: '#e0aaff',
-      text: "Ma grand-mère... Vanessa Wheeler est venue ici ?! C'était donc bien sa voix que j'entendais..."
+      text: "Ma grand-mère... Vanessa est venue ici ?! C'était donc bien sa voix que j'entendais..."
     },
     {
       speaker: 'VRAIE MORLA (TABLEAU)',
       portraitKey: 'morla_portrait',
       color: '#ffd166',
-      text: "Je lui dois tout. Prenez ce premier fragment du Codex caché derrière mon portrait, et fuyez vite par les escaliers avant que l'impostrice ne revienne !"
+      text: "Je lui dois tout, c'était une personne extraordinaire. Prenez ce premier fragment du Codex caché derrière mon portrait, et fuyez vite par les escaliers avant que l'impostrice ne revienne !"
     }
   ];
 

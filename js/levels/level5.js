@@ -221,6 +221,7 @@ registerLevel({
         },
         {
           speaker: 'FAUSSE MORLA',
+          portraitKey: 'morla_portrait',
           color: '#ff758f',
           text: "Que venez-vous faire ici, étrangers ?! Je suis Morla, la gardienne de la Tour des Nuages !"
         },
@@ -543,7 +544,18 @@ registerLevel({
 
     HeroCombat.update(scene, time);
 
-    if (st.labReached || !scene.player || !scene.player.body) return;
+    if (!scene.player || !scene.player.body) return;
+    if (isDialogue || st.labReached) {
+      scene.player.setVelocity(0, 0);
+      (st.companions || []).forEach((comp) => {
+        if (!comp.sprite || !comp.sprite.active) return;
+        if (comp.sprite.anims && comp.sprite.anims.isPlaying) {
+          comp.sprite.anims.stop();
+        }
+        comp.sprite.setFrame(0);
+      });
+      return;
+    }
 
     const movingNow = Math.abs(scene.player.body.velocity.x) > 12;
     const dirSign = scene.player.flipX ? 1 : -1;
@@ -574,7 +586,7 @@ registerLevel({
       }
     });
 
-    if (isDialogue || st.isKnockingBack) return;
+    if (st.isKnockingBack) return;
 
     const duration = st.cycleDuration || 9.6;
     const baseSec = time / 1000;
@@ -835,10 +847,6 @@ function triggerLabScene(scene) {
     scene.cameras.main.flash(450, 255, 255, 255);
   }
 
-  const labBg = scene.add.graphics().setDepth(-1);
-  labBg.fillStyle(0x160d2e, 0.96);
-  labBg.fillRect(st.doorX - 500, 0, 900, floorY);
-
   const morlaTex = scene.textures.exists('morla_portrait') ? 'morla_portrait' : 'l5_morla_frame';
   const portraitMorla = scene.add.image(st.doorX - 120, floorY - 125, morlaTex).setDepth(5);
   if (morlaTex === 'morla_portrait' && typeof fitSpriteHeight === 'function') {
@@ -901,8 +909,8 @@ function triggerLabScene(scene) {
   const finishLevel5 = () => {
     scene.tweens.add({
       targets: portraitMorla,
-      scaleX: 0.15,
-      x: portraitMorla.x - 28,
+      x: portraitMorla.x - 45,
+      alpha: 0.4,
       duration: 450
     });
 

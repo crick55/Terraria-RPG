@@ -499,8 +499,8 @@ registerLevel({
       repeat: -1
     });
 
-    const chosenHero = scene.selectedHeroId || lvlCfg.initialHero || 'timio';
-    rebuildLevel5Companions(scene, chosenHero, spawnCfg.x || 110, floorY);
+   // const chosenHero = scene.selectedHeroId || lvlCfg.initialHero || 'timio';
+    // rebuildLevel5Companions(scene, chosenHero, spawnCfg.x || 110, floorY);
 
     scene.events.off('shutdown');
     scene.events.off('destroy');
@@ -517,8 +517,12 @@ registerLevel({
     scene.player.setPosition(spawnCfg.x || 110, floorY - 40);
   },
 
-  onStart(scene) {
+    onStart(scene) {
     if (!isLevel5Active(scene)) return;
+    const st = scene.levelState;
+    if (st && st._heroModalOpened) return;
+    if (st) st._heroModalOpened = true;
+
     const lvlCfg = scene.levelConfig || {};
     const spawnCfg = lvlCfg.spawn || scene.spawn || { x: 110, y: 424 };
     const floorY = scene.floorY || lvlCfg.floorY || 424;
@@ -527,7 +531,10 @@ registerLevel({
       scene,
       (choice) => {
         if (!isLevel5Active(scene)) return;
-        if (scene.levelState) scene.levelState.heroChosen = true;
+        if (scene.levelState) {
+          scene.levelState.selectedHero = choice.key;
+          scene.levelState.heroChosen = true;
+        }
         rebuildLevel5Companions(scene, choice.key, spawnCfg.x || 110, floorY);
         if (scene.player) {
           scene.player.setOrigin(0.5, 1);
@@ -544,6 +551,7 @@ registerLevel({
       { title: 'CHOISIS TON HÉROS POUR LA TOUR NUAGE' }
     );
   },
+
 
   onAction(scene) {
     if (!isLevel5Active(scene) || !scene || scene.dialogueActive || !scene.player) return;
@@ -928,10 +936,18 @@ function rebuildLevel5Companions(scene, chosenHero, baseX, floorY) {
   const st = scene && scene.levelState;
   if (!st || !st.isLevel5) return;
 
-  (st.companions || []).forEach((c) => {
-    if (c && c.sprite && c.sprite.destroy) c.sprite.destroy();
-  });
+  // Nettoyage radical des anciens compagnons
+  if (Array.isArray(st.companions)) {
+    st.companions.forEach((c) => {
+      if (c && c.sprite && c.sprite.destroy) {
+        c.sprite.destroy();
+      }
+    });
+  }
   st.companions = [];
+
+  const activeId = chosenHero || scene.activeHeroKey || scene.selectedHeroId || 'timio';
+  scene.selectedHeroId = activeId;
 
   const allHeroes = [
     { id: 'timio', baseKey: 'timio' },
@@ -939,7 +955,7 @@ function rebuildLevel5Companions(scene, chosenHero, baseX, floorY) {
     { id: 'galathea', baseKey: 'galathea' }
   ];
 
-  allHeroes.filter((h) => h.id !== chosenHero).forEach((compCfg, i) => {
+  allHeroes.filter((h) => h.id !== activeId).forEach((compCfg, i) => {
     const sprKey = typeof scene.resolveSpriteKey === 'function'
       ? scene.resolveSpriteKey(compCfg.baseKey)
       : compCfg.baseKey;
@@ -956,6 +972,7 @@ function rebuildLevel5Companions(scene, chosenHero, baseX, floorY) {
     }
   });
 }
+
 
 function updatePortraitsAndArmors(scene, nowSec, duration, time) {
   const st = scene && scene.levelState;

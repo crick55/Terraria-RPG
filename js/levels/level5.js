@@ -18,19 +18,19 @@ const LEVEL5_ARMOR_KEY = 'l5_armor';
 const LEVEL5_PROPS = [
   { type: 'portrait', x: 340,  offsetY: 0 },
   { type: 'portrait', x: 685,  offsetY: 0 },
-  { type: 'armor',    x: 940,  offsetY: 15 },
+  { type: 'armor',    x: 940,  offsetY: 30 },
   { type: 'portrait', x: 1365, offsetY: 0 },
   { type: 'portrait', x: 1705, offsetY: 0 },
-  { type: 'armor',    x: 1962, offsetY: 15 },
+  { type: 'armor',    x: 1962, offsetY: 30 },
   { type: 'portrait', x: 2390, offsetY: 0 },
   { type: 'portrait', x: 2730, offsetY: 0 },
-  { type: 'armor',    x: 2990, offsetY: 15 },
+  { type: 'armor',    x: 2990, offsetY: 30 },
   { type: 'portrait', x: 3412, offsetY: 0 },
   { type: 'portrait', x: 3755, offsetY: 0 },
-  { type: 'armor',    x: 4015, offsetY: 15 },
+  { type: 'armor',    x: 4015, offsetY: 30 },
   { type: 'portrait', x: 4437, offsetY: 0 },
   { type: 'portrait', x: 4780, offsetY: 0 },
-  { type: 'armor',    x: 5040, offsetY: 15 },
+  { type: 'armor',    x: 5040, offsetY: 30 },
   { type: 'portrait', x: 5460, offsetY: 0 }
 ];
 
@@ -188,7 +188,7 @@ registerLevel({
 
   intro: {
     header: 'NIVEAU 5 : LA TOUR NUAGE',
-    text: "Le voyage vers la tour nuage débute. Nos amis décident de pénétrer dans la tour nuage par les terrasses plutôt que de frapper à la porte d'entrée.\nIls pensent que ce sera plus difficile poour les gardes de la tour de les repérer car ils ne s'attendront pas à trouver un groupe de 3 jeunes gens débarquer par les cieux.",
+    text: "Le voyage vers la tour nuage débute. Nos amis décident de pénétrer dans la tour nuage par les terrasses plutôt que de frapper à la porte d'entrée.\nIls pensent que ce sera plus difficile de se faire repérer car personne ne s'attendra à trouver un groupe de 3 jeunes gens débarquer par les cieux.",
     enterLabel: '▶ ENTRER DANS LA TOUR'
   },
 
@@ -208,18 +208,18 @@ registerLevel({
           speaker: 'TIMIO',
           portraitFrame: 0,
           color: '#72efdd',
-          text: "Célès, tu peux projeter ton esprit pour faire du repérage à travers les murs pendant qu'on monte la garde autour de ton corps !\nJ'ouvre un canal par télépathier en permanence pour que l'on puisse se parler. "
+          text: "Célès, tu peux projeter ton esprit pour faire du repérage à travers les murs pendant qu'on monte la garde autour de ton corps ?\nJ'ouvre un canal par télépathie en permanence pour que l'on puisse se parler. "
         },
         {
           speaker: 'CÉLÈS',
           portraitFrame: 1,
           color: '#e0aaff',
-          text: "Entendu. Je vais fouiller les étages... Punaise ! Il y a beaucoup de portes...Tiens, au 3ᵉ étage il y a un laboratoire, et une plume qui bouge toute seule devant le portrait d'une sorciere sinistre. je vais aller voir."
+          text: "Entendu. Je vais fouiller les étages... (Seule en fouillant) : Punaise ! Il y a beaucoup de portes...Tiens, au 3ᵉ étage il y a un laboratoire, et une plume qui bouge toute seule devant le portrait d'une sorciere sinistre. je vais aller voir."
         },
         {
           speaker: '',
           color: '#d8cbff',
-          text: "Pendant ce temps, Timio et Galathea furent supris par une sorciere sur son balais, qui revenit à la tour nuage."
+          text: "Pendant ce temps, Timio et Galathea furent surpris par une sorcière sur son balai, qui venait à la tour nuage."
         },   
         {
           speaker: 'TIMIO',
@@ -231,7 +231,7 @@ registerLevel({
           speaker: 'SORCIERE SUR SON BALAI',
           portraitKey: 'sorcierebalai',
           color: '#ff758f',
-          text: "Que venez-vous faire ici, étrangers ?! Voous n'avez pas à être ici, les vents sont puissants sur cette tereasse !"
+          text: "Que venez-vous faire ici, étrangers ?! Vous n'avez pas à être ici, les vents sont puissants sur cette tereasse, vous pourriez en tomber !"
         },
         {
           speaker: 'GALATHÉA',
@@ -265,35 +265,35 @@ registerLevel({
          {
           speaker: '',
           color: '#d8cbff',
-          text: "Celes venait d'entendre une voix qu'elle reconnaissait d'entre milles. Mais quelque chose clochait."
+          text: "Celes venait d'entendre une voix qu'elle reconnaitrait parmis tant d'autres. Mais quelque chose clochait."
         },   
         {
           speaker: 'CÉLÈS',
           portraitFrame: 1,
           color: '#e0aaff',
-          text: "Grand mère ? c'est toi ? C'est... impossible, tu es...morte il y a deux ans."
+          text: "Grand mère ? c'est toi ? C'est... impossible, tu es... morte il y a deux ans."
         },
          {
           speaker: '',
           color: '#d8cbff',
-          text: "Celes observa le tableau et découvrit une sorcière sur celui-ci qui s'appelait Morla, gardienne de la tour Nuage. Elle rompit le sort pour reprendre place dans son corps."
+          text: "Celes observa le tableau et y découvrit une sorcière qui s'appelait Morla, gardienne de la tour Nuage. Elle rompit le sort pour reprendre place dans son corps."
         },   
         {
           speaker: '',
           color: '#d8cbff',
-          text: "Celes revint à elle et reconnu la sorcière qui avait accueillis le trio... Elle eu un mauvais préssentiment."
+          text: "Celes revint à elle et reconnu la sorcière qui avait accueilli le trio... Elle eu un mauvais pressentiment."
         },        
         {
           speaker: 'CÉLÈS',
           portraitFrame: 1,
           color: '#e0aaff',
-          text: "(Par télépathie) Timio, méfiez-vous ! La vraie Morla sur le portrait est une vieille sorcière aux cheveux blancs, elle ne lui ressemble pas ! Celle-ci est une impostrice ! Mais je sais où est le codex, mais avec cette sorcière sur le dos, on ne va pas pouvoir l'atteindre."
+          text: "(Par télépathie) Timio, Galathea, méfiez-vous ! La vraie Morla sur le portrait est une vieille sorcière aux cheveux blancs, elle ne lui ressemble pas ! Celle-ci est une impostrice ! Mais je sais où est le codex, mais avec cette sorcière sur le dos, on ne va pas pouvoir l'atteindre."
         },
         {
           speaker: 'TIMIO',
           portraitFrame: 0,
           color: '#72efdd',
-          text: "(Par télépathie) Je demande à nos oiseaux de saccager les vitraux tout en haut pour faire diversion. Dès qu'elle monte voir, on file !"
+          text: "(Par télépathie) Je demande à nos griffons de saccager les vitraux tout en haut pour faire diversion. Dès qu'elle monte voir, on file !"
         },
         {
           speaker: '',
@@ -315,7 +315,7 @@ registerLevel({
           speaker: 'TIMIO',
           portraitFrame: 0,
           color: '#72efdd',
-          text: "Mais qu'est-ce que c'est que ce bazar ?! Plus on avance vers la porte noire au fond de ce couloir, plus le couloir s'allonge... Et tous ces portraits nous fixent en chuchotant ! Et... la porte qu'on vient de passer a disapru ! On ne peut plus faire demi-tour."
+          text: "Mais qu'est-ce que c'est que ce bazar ?! Plus on avance vers la porte au fond de ce couloir, plus le couloir s'allonge... Et tous ces portraits nous fixent en chuchotant ! Et... la porte qu'on vient de passer a disapru ! On ne peut plus faire demi-tour."
         },
         {
           speaker: 'TIMIO',
@@ -711,7 +711,7 @@ registerLevel({
 
   victory: {
     title: '1ER FRAGMENT DU CODEX RÉCUPÉRÉ !',
-    text: "Célès tient entre ses mains le premier fragment du codex que lui avait remis la véritable gardienne de la tour,\net le trio a réussi à s'enfuir hors du couloir envahi d'araignées vers la sortie de la Tour Nuage !",
+    text: "Célès tient entre ses mains le premier fragment du codex que lui avait remis la véritable gardienne de la tour,\n Il était temps de rentrer à la cité.",
     replayLabel: '↺ REJOUER LA TOUR NUAGE'
   }
 });
@@ -1128,7 +1128,7 @@ function triggerLabScene(scene) {
       speaker: 'CÉLÈS',
       portraitFrame: 1,
       color: '#e0aaff',
-      text: "Vite, barricadons la porte ! Regardez ce tableau de la vraie gardienne... Elle a bougé !"
+      text: "Vite, fouillons cet endroit ! Regardez ce tableau, c'est celui de la vraie gardienne de la tour nuage et... Elle a bougé !"
     },
     {
       speaker: 'VRAIE MORLA (TABLEAU)',

@@ -11,7 +11,7 @@ const LEVEL5_PORTRAIT_KEYS = [
 ];
 const LEVEL5_ARMOR_KEY = 'l5_armor';
 
-// RÉGLAGE MANUEL DES ÉLÉMENTS DU COULOIR (COULOIR DOUBLÉ ~5900PX) :
+// RÉGLAGE MANUEL DES ÉLÉMENTS DU COULOIR (PHASE 1 ~5900PX) :
 // - type: 'portrait' (alterne tableau1..6) ou 'armor' (statue armure)
 // - x: position horizontale dans le couloir (augmente pour décaler à droite)
 // - offsetY: réglage fin vertical en pixels (+ = descend, - = monte)
@@ -149,6 +149,14 @@ function cleanupLevel5Scene(scene) {
       });
       st.companions = [];
     }
+    if (Array.isArray(st.spiders)) {
+      st.spiders.forEach((sp) => {
+        if (sp && sp.sprite && sp.sprite.destroy) {
+          try { sp.sprite.destroy(); } catch (e) {}
+        }
+      });
+      st.spiders = [];
+    }
     st.heroChosen = false;
     st._heroModalOpened = false;
     st.isLevel5 = false;
@@ -156,7 +164,7 @@ function cleanupLevel5Scene(scene) {
 }
 
 // =========================================================
-// NIVEAU 5 : LA TOUR NUAGE — LE COULOIR SANS FIN
+// NIVEAU 5 : LA TOUR NUAGE — LE COULOIR SANS FIN & LA FUITE
 // =========================================================
 registerLevel({
   id: 'level5',
@@ -169,7 +177,7 @@ registerLevel({
   initialPortrait: 0,
   initialObjective: "Avance quand les regards se ferment !",
   maxLives: 3,
-  worldWidth: 5900,
+  worldWidth: 9200,
   worldHeight: 480,
   floorY: 424,
   noDefaultBg: true,
@@ -230,13 +238,13 @@ registerLevel({
           portraitFrame: 2,
           color: '#ff9ebb',
           text: "Notre amie a fait un malaise à cause de l'altitude ! Elle a déjà le vertige en haut d'un escabeau, aidez-nous s'il vous plaît !"
-        }
+        },
         {
           speaker: 'SORCIERE SUR SON BALAI',
           portraitKey: 'sorcierebalai',
           color: '#ff758f',
           text: "Très bien, venez avec moi !"
-        },
+        }
       ]
     },
     {
@@ -323,7 +331,7 @@ registerLevel({
     const lvlCfg = scene.levelConfig || {};
     const spawnCfg = lvlCfg.spawn || scene.spawn || { x: 110, y: 424 };
     const floorY = scene.floorY || lvlCfg.floorY || 424;
-    const worldW = scene.worldWidth || lvlCfg.worldWidth || 5900;
+    const worldW = scene.worldWidth || lvlCfg.worldWidth || 9200;
     const worldH = scene.worldHeight || lvlCfg.worldHeight || 480;
 
     buildLevel5Textures(scene);
@@ -357,11 +365,18 @@ registerLevel({
 
     st.isLevel5 = true;
     st.levelId = 'level5';
-    st.corridorLength = worldW - 95;
+    st.phase = 'stealth'; // 'stealth' (Phase 1) -> 'escape' (Phase 2)
+    st.corridorLength = 5805; // Emplacement de la porte du laboratoire (fin Phase 1)
+    st.exitDoorX = worldW - 180; // Sortie vers la tour (fin Phase 2)
     st.cycleDuration = 9.6;
     st.spottedCooldown = 0;
     st.isKnockingBack = false;
     st.labReached = false;
+    st.escapeCompleted = false;
+    st.spiders = [];
+    st.spiderSpawnTimer = 0;
+    st.spidersDefeated = 0;
+    st.spiderHitCooldown = 0;
     st.portraitTargets = scene.physics.add.group();
 
     if (scene.platforms) {
@@ -397,7 +412,6 @@ registerLevel({
       const initialTex = hasSheetFrames ? texKey : 'l5_portrait_closed';
       const initialFrame = hasSheetFrames ? (wantArmor ? 0 : 2) : undefined;
 
-      // Décalage temporel : statues en opposition de phase par rapport aux tableaux
       const phaseOffset = wantArmor ? (st.cycleDuration * 0.5) : ((idx % 2) * 0.4);
 
       const propY = (wantArmor ? armorBaseY : portraitBaseY) + customOffsetY;
@@ -416,7 +430,6 @@ registerLevel({
 
       const coneGfx = scene.add.graphics().setDepth(3);
 
-      // Chuchotement uniquement sur les tableaux (jamais sur les statues)
       let whisperTxt = null;
       if (!wantArmor) {
         whisperTxt = makeSharpText(
@@ -457,7 +470,7 @@ registerLevel({
       st.portraits.push(pObj);
     });
 
-    // Porte en bois et fer forgé, réduite et remontée dans l'alcôve
+    // Porte du laboratoire (fin Phase 1)
     st.doorX = st.corridorLength;
     st.labDoor = scene.add.image(st.doorX, floorY - 42, 'l5_lab_door')
       .setOrigin(0.5, 1)
@@ -468,6 +481,20 @@ registerLevel({
       scale: 1.18,
       alpha: 0.26,
       duration: 1200,
+      yoyo: true,
+      repeat: -1
+    });
+
+    // Grande sortie vers la tour (fin Phase 2)
+    st.exitDoor = scene.add.image(st.exitDoorX, floorY - 12, 'l5_tower_exit')
+      .setOrigin(0.5, 1)
+      .setDepth(-1);
+    st.exitAura = scene.add.circle(st.exitDoorX, floorY - 92, 62, 0x72efdd, 0.18).setDepth(-2);
+    scene.tweens.add({
+      targets: st.exitAura,
+      scale: 1.22,
+      alpha: 0.34,
+      duration: 950,
       yoyo: true,
       repeat: -1
     });
@@ -521,21 +548,34 @@ registerLevel({
   onAction(scene) {
     if (!isLevel5Active(scene) || !scene || scene.dialogueActive || !scene.player) return;
     const st = scene.levelState;
-    if (!st || !st.isLevel5 || !st.heroChosen || st.labReached) return;
+    if (!st || !st.isLevel5 || !st.heroChosen || st.escapeCompleted) return;
 
-    if (Math.abs(scene.player.x - st.doorX) < 75) {
-      triggerLabScene(scene);
+    if (st.phase === 'stealth') {
+      if (st.labReached) return;
+      if (Math.abs(scene.player.x - st.doorX) < 75) {
+        triggerLabScene(scene);
+        return;
+      }
+      HeroCombat.performAttack(scene, null, null);
       return;
     }
 
-    HeroCombat.performAttack(scene, null, null);
+    if (st.phase === 'escape') {
+      HeroCombat.performAttack(scene, null, null);
+      attackSpidersInRange(scene, 145, 1);
+    }
   },
 
   onUltimate(scene) {
     if (!isLevel5Active(scene) || !scene || scene.dialogueActive || !scene.player) return;
     const st = scene.levelState;
-    if (!st || !st.isLevel5 || !st.heroChosen || st.labReached) return;
+    if (!st || !st.isLevel5 || !st.heroChosen || st.escapeCompleted) return;
+    if (st.phase === 'stealth' && st.labReached) return;
+
     HeroCombat.performAttack(scene, null, null);
+    if (st.phase === 'escape') {
+      attackSpidersInRange(scene, 240, 2);
+    }
   },
 
   onUpdate(scene, time, delta, isDialogue) {
@@ -587,7 +627,7 @@ registerLevel({
     HeroCombat.update(scene, time);
 
     if (!scene.player || !scene.player.body) return;
-    if (isDialogue || st.labReached) {
+    if (isDialogue || st.escapeCompleted || (st.phase === 'stealth' && st.labReached)) {
       scene.player.setVelocity(0, 0);
       (st.companions || []).forEach((comp) => {
         if (!comp.sprite || !comp.sprite.active) return;
@@ -628,6 +668,11 @@ registerLevel({
       }
     });
 
+    if (st.phase === 'escape') {
+      updateEscapePhase(scene, time, delta);
+      return;
+    }
+
     if (st.isKnockingBack) return;
 
     const duration = st.cycleDuration || 9.6;
@@ -636,8 +681,6 @@ registerLevel({
     updatePortraitsAndArmors(scene, baseSec, duration, time);
     renderPortraitVisionCones(scene, time);
 
-    // Le joueur n'est repéré que s'il BOUGE pendant qu'un regard est actif dans son champ de vision.
-    // S'il reste immobile (même dans le cône), il ne perd pas de vie.
     const isMoving =
       Math.abs(scene.player.body.velocity.x) > 18 ||
       Math.abs(scene.player.body.velocity.y) > 25;
@@ -660,10 +703,166 @@ registerLevel({
 
   victory: {
     title: '1ER FRAGMENT DU CODEX RÉCUPÉRÉ !',
-    text: "Célès tient entre ses mains le premier fragment du codex que lui avait remis la véritable gardienne de la tour\nIl est temps de fuir la Tour Nuage avant le retour de l'impostrice !",
+    text: "Célès tient entre ses mains le premier fragment du codex que lui avait remis la véritable gardienne de la tour,\net le trio a réussi à s'enfuir hors du couloir envahi d'araignées vers la sortie de la Tour Nuage !",
     replayLabel: '↺ REJOUER LA TOUR NUAGE'
   }
 });
+
+// =========================================================
+// PHASE 2 : FUITE DANS LE COULOIR & VAGUES D'ARAIGNÉES
+// =========================================================
+function startEscapePhase(scene) {
+  const st = scene && scene.levelState;
+  if (!st || !st.isLevel5) return;
+
+  st.phase = 'escape';
+  st.spiderSpawnTimer = 900;
+  st.spiderHitCooldown = 0;
+
+  if (scene.checkpoint) {
+    scene.checkpoint.x = st.doorX + 90;
+    scene.checkpoint.y = (scene.floorY || 424) - 20;
+  }
+
+  if (scene.labDoor) {
+    scene.tweens.add({ targets: scene.labDoor, alpha: 0.25, duration: 400 });
+  }
+  if (scene.doorAura) {
+    scene.tweens.add({ targets: scene.doorAura, alpha: 0, duration: 400 });
+  }
+
+  if (scene.cameras && scene.cameras.main) {
+    scene.cameras.main.shake(300, 0.008);
+  }
+  if (typeof sfx !== 'undefined' && typeof sfx.roar === 'function') {
+    sfx.roar();
+  }
+
+  if (scene.objectiveText) {
+    scene.objectiveText.setText("Fuyez vers la sortie de la tour ! Éliminez les araignées (ACTION / E) !");
+  }
+
+  spawnSpiderWave(scene, 2);
+}
+
+function spawnSpiderWave(scene, count = 1) {
+  const st = scene && scene.levelState;
+  if (!st || !st.isLevel5 || !scene.player) return;
+
+  const floorY = scene.floorY || (scene.levelConfig && scene.levelConfig.floorY) || 424;
+  for (let i = 0; i < count; i++) {
+    const spawnX = Math.min(st.exitDoorX - 60, scene.player.x + 380 + i * 95);
+    if (spawnX <= scene.player.x + 80) continue;
+
+    const spSprite = scene.add.image(spawnX, floorY - 2, 'l5_spider')
+      .setOrigin(0.5, 1)
+      .setDepth(8);
+    spSprite.setScale(1.25);
+
+    st.spiders.push({
+      sprite: spSprite,
+      hp: 2,
+      speed: Phaser.Math.Between(92, 138),
+      bobOffset: Math.random() * Math.PI * 2,
+      alive: true
+    });
+  }
+}
+
+function attackSpidersInRange(scene, range = 145, dmg = 1) {
+  const st = scene && scene.levelState;
+  if (!st || !st.isLevel5 || !scene.player) return;
+
+  let hitAny = false;
+  st.spiders.forEach((sp) => {
+    if (!sp.alive || !sp.sprite || !sp.sprite.active) return;
+    const dist = Math.abs(sp.sprite.x - scene.player.x);
+    if (dist <= range) {
+      hitAny = true;
+      sp.hp -= dmg;
+      sp.sprite.setTint(0xff595e);
+      sp.sprite.x += scene.player.flipX ? -40 : 40;
+      scene.time.delayedCall(120, () => {
+        if (sp.sprite && sp.sprite.active) sp.sprite.clearTint();
+      });
+
+      if (sp.hp <= 0) {
+        sp.alive = false;
+        st.spidersDefeated += 1;
+        const burst = scene.add.circle(sp.sprite.x, sp.sprite.y - 22, 18, 0xc4b0ff, 0.7).setDepth(12);
+        scene.tweens.add({
+          targets: burst,
+          scale: 2.2,
+          alpha: 0,
+          duration: 240,
+          onComplete: () => burst.destroy()
+        });
+        sp.sprite.destroy();
+      }
+    }
+  });
+
+  st.spiders = st.spiders.filter((sp) => sp.alive);
+  if (hitAny && typeof sfx !== 'undefined' && typeof sfx.switchOn === 'function') {
+    sfx.switchOn();
+  }
+}
+
+function updateEscapePhase(scene, time, delta) {
+  const st = scene && scene.levelState;
+  if (!st || !st.isLevel5 || st.escapeCompleted) return;
+
+  st.spiderSpawnTimer -= delta;
+  if (st.spiderSpawnTimer <= 0 && st.spiders.length < 7 && scene.player.x < st.exitDoorX - 280) {
+    spawnSpiderWave(scene, scene.player.x > 7200 ? 2 : 1);
+    st.spiderSpawnTimer = 2600;
+  }
+
+  for (let i = st.spiders.length - 1; i >= 0; i--) {
+    const sp = st.spiders[i];
+    if (!sp.alive || !sp.sprite || !sp.sprite.active) {
+      st.spiders.splice(i, 1);
+      continue;
+    }
+
+    const dx = scene.player.x - sp.sprite.x;
+    const step = (sp.speed * delta) / 1000;
+    if (Math.abs(dx) > 10) {
+      sp.sprite.x += Math.sign(dx) * step;
+      sp.sprite.setFlipX(dx > 0);
+    }
+    sp.sprite.y = (scene.floorY || 424) - 2 - Math.abs(Math.sin(time * 0.012 + sp.bobOffset)) * 5;
+
+    if (Math.abs(dx) < 34 && Math.abs(scene.player.y - sp.sprite.y) < 55 && time > st.spiderHitCooldown) {
+      st.spiderHitCooldown = time + 1200;
+      scene.respawnAtCheckpoint("Une araignée vous a attaqués !");
+      sp.sprite.x += dx >= 0 ? -70 : 70;
+    }
+  }
+
+  if (scene.player.x >= st.exitDoorX - 48) {
+    st.escapeCompleted = true;
+    scene.player.setVelocity(0, 0);
+    st.spiders.forEach((sp) => {
+      if (sp.sprite && sp.sprite.active) sp.sprite.destroy();
+    });
+    st.spiders = [];
+
+    if (typeof sfx !== 'undefined' && typeof sfx.stopBGM === 'function') sfx.stopBGM();
+    if (typeof scene.playHeroAnim === 'function') scene.playHeroAnim('victory', true);
+    if (typeof sfx !== 'undefined' && typeof sfx.victory === 'function') sfx.victory();
+
+    if (scene.objectiveText) {
+      scene.objectiveText.setText("Sortie de la Tour Nuage atteinte ! Victoire !");
+    }
+
+    scene.time.delayedCall(750, () => {
+      if (scene.sys && scene.sys.isActive()) {
+        scene.scene.start('VictoryScene', { levelId: 'level5' });
+      }
+    });
+  }
+}
 
 function computePropCycleState(localSec, duration, isArmor) {
   const t = ((localSec % duration) + duration) % duration;
@@ -672,7 +871,6 @@ function computePropCycleState(localSec, duration, isArmor) {
     if (t >= 5.4) return 'warning';
     return 'closed';
   }
-  // Statues : regarde de face uniquement pendant 2.4s (0..2.4s), sinon regarde sur le côté
   if (t < 2.4) return 'open';
   if (t < 3.4) return 'warning';
   return 'closed';
@@ -683,7 +881,6 @@ function applyPropStateFrame(pObj, mode) {
   if (pObj.hasSheetFrames) {
     pObj.sprite.setTexture(pObj.sheetKey);
     if (pObj.isArmor) {
-      // Frame 3 = regard de face actif (cône rouge), Frame 1 = transition, Frame 0 = de côté (sans danger)
       if (mode === 'open') {
         pObj.sprite.setFrame(3);
       } else if (mode === 'warning') {
@@ -948,7 +1145,7 @@ function triggerLabScene(scene) {
     }
   ];
 
-  const finishLevel5 = () => {
+  const beginEscape = () => {
     scene.tweens.add({
       targets: portraitMorla,
       x: portraitMorla.x - 45,
@@ -964,28 +1161,17 @@ function triggerLabScene(scene) {
       duration: 500,
       yoyo: true,
       onComplete: () => {
-        if (typeof sfx !== 'undefined' && typeof sfx.stopBGM === 'function') {
-          sfx.stopBGM();
-        }
-        if (typeof scene.playHeroAnim === 'function') {
-          scene.playHeroAnim('victory', true);
-        }
-        if (typeof sfx !== 'undefined' && typeof sfx.victory === 'function') {
-          sfx.victory();
-        }
-        scene.time.delayedCall(750, () => {
-          if (scene.sys && scene.sys.isActive()) {
-            scene.scene.start('VictoryScene', { levelId: 'level5' });
-          }
-        });
+        codexSprite.destroy();
+        codexGlow.destroy();
+        startEscapePhase(scene);
       }
     });
   };
 
   if (typeof scene.startDialogue === 'function') {
-    scene.startDialogue(morlaDialogue, finishLevel5);
+    scene.startDialogue(morlaDialogue, beginEscape);
   } else {
-    finishLevel5();
+    beginEscape();
   }
 }
 
@@ -1022,6 +1208,83 @@ function buildLevel5Textures(scene) {
     ctx.fillRect(2, 2, 12, 12);
     ctx.fillRect(18, 16, 12, 12);
     scene.textures.addCanvas('l5_floor_deep', c);
+  }
+
+  if (!scene.textures.exists('l5_spider')) {
+    const c = document.createElement('canvas');
+    c.width = 48;
+    c.height = 34;
+    const ctx = c.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+
+    ctx.strokeStyle = '#1e1633';
+    ctx.lineWidth = 3;
+    const legPairs = [
+      [18, 18, 6, 10, 2, 22],
+      [18, 20, 8, 16, 4, 30],
+      [30, 18, 42, 10, 46, 22],
+      [30, 20, 40, 16, 44, 30]
+    ];
+    legPairs.forEach(([x0, y0, x1, y1, x2, y2]) => {
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+    });
+
+    ctx.fillStyle = '#2b1b42';
+    ctx.beginPath();
+    ctx.ellipse(24, 20, 11, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#4c2f75';
+    ctx.beginPath();
+    ctx.ellipse(24, 18, 6, 4, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = '#ff2a55';
+    ctx.fillRect(19, 18, 3, 3);
+    ctx.fillRect(26, 18, 3, 3);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(20, 18, 1, 1);
+    ctx.fillRect(27, 18, 1, 1);
+
+    scene.textures.addCanvas('l5_spider', c);
+  }
+
+  if (!scene.textures.exists('l5_tower_exit')) {
+    const c = document.createElement('canvas');
+    c.width = 92;
+    c.height = 148;
+    const ctx = c.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+
+    ctx.fillStyle = '#261e36';
+    ctx.fillRect(4, 20, 84, 128);
+    ctx.beginPath();
+    ctx.arc(46, 28, 42, Math.PI, 0, false);
+    ctx.fill();
+
+    ctx.fillStyle = '#152940';
+    ctx.fillRect(14, 28, 64, 120);
+    ctx.beginPath();
+    ctx.arc(46, 30, 32, Math.PI, 0, false);
+    ctx.fill();
+
+    ctx.fillStyle = '#72efdd';
+    ctx.fillRect(24, 38, 44, 110);
+    ctx.beginPath();
+    ctx.arc(46, 40, 22, Math.PI, 0, false);
+    ctx.fill();
+
+    ctx.fillStyle = '#e8fffb';
+    ctx.fillRect(34, 52, 24, 96);
+
+    ctx.strokeStyle = '#ffd166';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(14, 28, 64, 120);
+
+    scene.textures.addCanvas('l5_tower_exit', c);
   }
 
   ['closed', 'warn', 'open'].forEach((mode) => {
@@ -1072,26 +1335,22 @@ function buildLevel5Textures(scene) {
     const ctx = c.getContext('2d');
     ctx.imageSmoothingEnabled = false;
 
-    // 1. Arc et encadrement en pierre gothique assorti aux colonnes du couloir
     ctx.fillStyle = '#261e36';
     ctx.fillRect(4, 14, 66, 104);
     ctx.beginPath();
     ctx.arc(37, 22, 33, Math.PI, 0, false);
     ctx.fill();
 
-    // Ombre portée intérieure de l'alcôve
     ctx.fillStyle = '#141021';
     ctx.fillRect(10, 22, 54, 96);
     ctx.beginPath();
     ctx.arc(37, 22, 27, Math.PI, 0, false);
     ctx.fill();
 
-    // Moulure dorée / bronze fin autour de l'ouverture
     ctx.strokeStyle = '#9c7c44';
     ctx.lineWidth = 2;
     ctx.strokeRect(12, 24, 50, 94);
 
-    // 2. Battant en chêne sombre avec double panneau et biseaux
     ctx.fillStyle = '#4a2c18';
     ctx.fillRect(14, 26, 46, 92);
 
@@ -1117,11 +1376,9 @@ function buildLevel5Textures(scene) {
       }
     });
 
-    // Rainure centrale verticale
     ctx.fillStyle = '#1f1008';
     ctx.fillRect(36, 26, 2, 92);
 
-    // 3. Pentures / bandes en fer forgé travaillées
     const strapsY = [37, 88];
     strapsY.forEach((sy) => {
       ctx.fillStyle = '#1c2029';
@@ -1141,7 +1398,6 @@ function buildLevel5Textures(scene) {
       });
     });
 
-    // 4. Serrure et anneau forgé au centre droit
     ctx.fillStyle = '#262b36';
     ctx.fillRect(43, 62, 8, 11);
     ctx.fillStyle = '#8b95a8';

@@ -494,6 +494,10 @@ registerLevel({
 
   onUpdate(scene, time, delta, isDialogue) {
     if (!isLevel5Active(scene)) return;
+        if (scene.player && scene.player.originY !== 1) {
+      scene.player.setOrigin(0.5, 1);
+    }
+
 
     const st = scene && scene.levelState;
     if (!st || !st.isLevel5) return;

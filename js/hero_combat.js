@@ -9,7 +9,7 @@ const HeroCombat = (() => {
       name: 'TIMIO',
       weapon: 'Pointes à chaîne',
       range: 'Portée : moyenne',
-      power: 'Puissance : forte',
+      power: 'Puissant à courte portée',
       color: '#72efdd'
     },
     {
@@ -18,7 +18,7 @@ const HeroCombat = (() => {
       name: 'CÉLÈS',
       weapon: 'Dague',
       range: 'Portée : moyenne',
-      power: 'Forte près / moyenne',
+      power: 'Attaque forte de près mais perd en puissance avec la distance',
       color: '#e0aaff'
     },
     {

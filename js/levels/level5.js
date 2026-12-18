@@ -435,13 +435,13 @@ registerLevel({
     scene.events.once('destroy', () => cleanupLevel5Scene(scene));
   },
 
-  onAfterPlayerCreate(scene) {
+   onAfterPlayerCreate(scene) {
     if (!isLevel5Active(scene) || !scene || !scene.player) return;
     const lvlCfg = scene.levelConfig || {};
     const spawnCfg = lvlCfg.spawn || scene.spawn || { x: 110, y: 424 };
     const floorY = scene.floorY || lvlCfg.floorY || 424;
     scene.player.setOrigin(0.5, 1);
-    scene.player.setPosition(spawnCfg.x || 110, floorY);
+    scene.player.setPosition(spawnCfg.x || 110, floorY - 40);
   },
 
   onStart(scene) {
@@ -456,7 +456,8 @@ registerLevel({
         if (!isLevel5Active(scene)) return;
         rebuildLevel5Companions(scene, choice.key, spawnCfg.x || 110, floorY);
         if (scene.player) {
-          scene.player.setPosition(spawnCfg.x || 110, floorY);
+          scene.player.setOrigin(0.5, 1);
+          scene.player.setPosition(spawnCfg.x || 110, floorY - 40);
           scene.player.setVelocity(0, 0);
         }
         if (scene.objectiveText) {
@@ -469,6 +470,7 @@ registerLevel({
       { title: 'CHOISIS TON HÉROS POUR LA TOUR NUAGE' }
     );
   },
+
 
   onAction(scene) {
     if (!isLevel5Active(scene) || !scene || scene.dialogueActive || !scene.player) return;

@@ -547,17 +547,17 @@ function readGamepadSnapshot() {
   let povRight = false;
   let povUp = false;
   let povDown = false;
-  if (axes.length > 9) {
+    if (axes.length > 9) {
     const pov = axes[9];
     if (pov >= -1.05 && pov <= 1.05) {
       if (Math.abs(pov - (-1.0)) < 0.15) povUp = true;
       else if (Math.abs(pov - (-0.714)) < 0.15) { povUp = true; povRight = true; }
       else if (Math.abs(pov - (-0.428)) < 0.15) povRight = true;
       else if (Math.abs(pov - (-0.143)) < 0.15) { povDown = true; povRight = true; }
-      else if (Math.abs(pov - 0.143) < 0.15) { povDown = true; povRight = true; }
+      else if (Math.abs(pov - 0.143) < 0.15) povDown = true;
       else if (Math.abs(pov - 0.428) < 0.15) { povDown = true; povLeft = true; }
       else if (Math.abs(pov - 0.714) < 0.15) povLeft = true;
-      else if (Math.abs(pov - 1.0) < 0.15) povUp = true;
+      else if (Math.abs(pov - 1.0) < 0.15) { povUp = true; povLeft = true; }
     }
   }
 
@@ -2283,14 +2283,14 @@ class CutsceneScene extends Phaser.Scene {
       this.finishCutscene();
     };
 
-    dBg.on('pointerup', advance);
-    skipBtn.on('pointerup', skipAll);
+       skipBtn.on('pointerup', skipAll);
 
     this.input.on('pointerup', (pointer) => {
       if (pointer.y > 50) {
         advance();
       }
     });
+
 
     this.cursors = this.input.keyboard.createCursorKeys();
     this.input.keyboard.on('keydown-SPACE', advance);
@@ -3833,12 +3833,13 @@ class LevelPlayScene extends Phaser.Scene {
         else if (Math.abs(pov - (-0.714)) < 0.15) { povUp = true; povRight = true; }
         else if (Math.abs(pov - (-0.428)) < 0.15) povRight = true;
         else if (Math.abs(pov - (-0.143)) < 0.15) { povDown = true; povRight = true; }
-        else if (Math.abs(pov - 0.143) < 0.15) { povDown = true; povRight = true; }
+        else if (Math.abs(pov - 0.143) < 0.15) povDown = true;
         else if (Math.abs(pov - 0.428) < 0.15) { povDown = true; povLeft = true; }
         else if (Math.abs(pov - 0.714) < 0.15) povLeft = true;
-        else if (Math.abs(pov - 1.0) < 0.15) povUp = true;
+        else if (Math.abs(pov - 1.0) < 0.15) { povUp = true; povLeft = true; }
       }
     }
+
 
     if (axisX < -deadzone || isBtnDown(14) || povLeft) controls.left = true;
     if (axisX > deadzone || isBtnDown(15) || povRight) controls.right = true;
@@ -4465,11 +4466,3 @@ const phaserConfig = {
   },
   scene: [BootScene, TitleScene, MenuScene, IntroScene, CutsceneScene, LevelPlayScene, VictoryScene]
 };
-
-// if (document.fonts && document.fonts.ready) {
-//  document.fonts.ready.then(() => {
-//    new Phaser.Game(phaserConfig);
-//  });
-// } else {
-//  new Phaser.Game(phaserConfig);
-// }

@@ -149,7 +149,7 @@ function cleanupLevel5Scene(scene) {
       });
       st.companions = [];
     }
-    if (Array.isArray(st.spiders)) {
+        if (Array.isArray(st.spiders)) {
       st.spiders.forEach((sp) => {
         if (sp && sp.sprite && sp.sprite.destroy) {
           try { sp.sprite.destroy(); } catch (e) {}
@@ -157,9 +157,14 @@ function cleanupLevel5Scene(scene) {
       });
       st.spiders = [];
     }
+    if (st.spidersGroup && typeof st.spidersGroup.clear === 'function') {
+      try { st.spidersGroup.clear(true, true); } catch (e) {}
+      st.spidersGroup = null;
+    }
     st.heroChosen = false;
     st._heroModalOpened = false;
     st.isLevel5 = false;
+
   }
   if (scene.physics && scene.physics.world) {
     scene.physics.world.gravity.y = 980;
@@ -217,12 +222,12 @@ registerLevel({
           speaker: 'CÉLÈS',
           portraitFrame: 1,
           color: '#e0aaff',
-          text: "Entendu. Je vais fouiller les étages... (Seule en fouillant) : Punaise ! Il y a beaucoup de portes...Tiens, au 3ᵉ étage il y a un laboratoire, et une plume qui bouge toute seule devant le portrait d'une sorciere sinistre. je vais aller voir."
+          text: "Entendu. Je vais fouiller les étages... (Seule en fouillant) : Punaise ! Il y a beaucoup de portes... Tiens, au 3ᵉ étage il y a un laboratoire, et une plume qui bouge toute seule devant le portrait d'une sorcière sinistre. Je vais aller voir."
         },
         {
           speaker: '',
           color: '#d8cbff',
-          text: "Pendant ce temps, Timio et Galathea furent surpris par une sorcière sur son balai, qui venait à la tour nuage."
+          text: "Pendant ce temps, Timio et Galathéa furent surpris par une sorcière sur son balai, qui venait à la Tour Nuage."
         },
         {
           speaker: 'TIMIO',
@@ -231,10 +236,10 @@ registerLevel({
           text: "Galathéa, on a de la visite... Une sorcière sur un balai fonce droit sur nous ! Impossible d'entrer dans son esprit, quelque chose me bloque !"
         },
         {
-          speaker: 'SORCIERE SUR SON BALAI',
+          speaker: 'SORCIÈRE SUR SON BALAI',
           portraitKey: 'sorcierebalai',
           color: '#ff758f',
-          text: "Que venez-vous faire ici, étrangers ?! Vous n'avez pas à être ici, les vents sont puissants sur cette tereasse, vous pourriez en tomber !"
+          text: "Que venez-vous faire ici, étrangers ?! Vous n'avez pas à être ici, les vents sont puissants sur cette terrasse, vous pourriez en tomber !"
         },
         {
           speaker: 'GALATHÉA',
@@ -243,7 +248,7 @@ registerLevel({
           text: "Notre amie a fait un malaise à cause de l'altitude ! Elle a déjà le vertige en haut d'un escabeau, aidez-nous s'il vous plaît !"
         },
         {
-          speaker: 'SORCIERE SUR SON BALAI',
+          speaker: 'SORCIÈRE SUR SON BALAI',
           portraitKey: 'sorcierebalai',
           color: '#ff758f',
           text: "Très bien, venez avec moi !"
@@ -258,7 +263,7 @@ registerLevel({
         {
           speaker: '',
           color: '#d8cbff',
-          text: "Pendant ce temps qu'elle fouillait les étages, Celes fut surpris par une voix inattendue."
+          text: "Pendant qu'elle fouillait les étages, Célès fut surprise par une voix inattendue."
         },
         {
           speaker: 'VOIX MYSTÉRIEUSE',
@@ -268,29 +273,29 @@ registerLevel({
         {
           speaker: '',
           color: '#d8cbff',
-          text: "Celes venait d'entendre une voix qu'elle reconnaitrait parmis tant d'autres. Mais quelque chose clochait."
+          text: "Célès venait d'entendre une voix qu'elle reconnaîtrait parmi tant d'autres. Mais quelque chose clochait."
         },
         {
           speaker: 'CÉLÈS',
           portraitFrame: 1,
           color: '#e0aaff',
-          text: "Grand mère ? c'est toi ? C'est... impossible, tu es... morte il y a deux ans."
+          text: "Grand-mère ? C'est toi ? C'est... impossible, tu es... morte il y a deux ans."
         },
         {
           speaker: '',
           color: '#d8cbff',
-          text: "Celes observa le tableau et y découvrit une sorcière qui s'appelait Morla, gardienne de la tour Nuage. Elle rompit le sort pour reprendre place dans son corps."
+          text: "Célès observa le tableau et y découvrit une sorcière qui s'appelait Morla, gardienne de la Tour Nuage. Elle rompit le sort pour reprendre place dans son corps."
         },
         {
           speaker: '',
           color: '#d8cbff',
-          text: "Celes revint à elle et reconnu la sorcière qui avait accueilli le trio... Elle eu un mauvais pressentiment."
+          text: "Célès revint à elle et reconnut la sorcière qui avait accueilli le trio... Elle eut un mauvais pressentiment."
         },
         {
           speaker: 'CÉLÈS',
           portraitFrame: 1,
           color: '#e0aaff',
-          text: "(Par télépathie) Timio, Galathea, méfiez-vous ! La vraie Morla sur le portrait est une vieille sorcière aux cheveux blancs, elle ne lui ressemble pas ! Celle-ci est une impostrice ! Mais je sais où est le codex, mais avec cette sorcière sur le dos, on ne va pas pouvoir l'atteindre."
+          text: "(Par télépathie) Timio, Galathéa, méfiez-vous ! La vraie Morla sur le portrait est une vieille sorcière aux cheveux blancs, elle ne lui ressemble pas ! Celle-ci est une impostrice ! Je sais où est le codex, mais avec cette sorcière sur le dos, on ne va pas pouvoir l'atteindre."
         },
         {
           speaker: 'TIMIO',
@@ -301,7 +306,7 @@ registerLevel({
         {
           speaker: '',
           color: '#d8cbff',
-          text: "Un fracas de vitres brisées retentit au sommet. Furieuse, la sorcière s'élance hors de la salle. Quelques instants après, au moment ou le trio allait s'enfuir, un corbeau noir qui les observait croassa bruyamment et s'envola pour prevenir la sorcière de leur fuite."
+          text: "Un fracas de vitres brisées retentit au sommet. Furieuse, la sorcière s'élance hors de la salle. Quelques instants après, au moment où le trio allait s'enfuir, un corbeau noir qui les observait croassa bruyamment et s'envola pour prévenir la sorcière de leur fuite."
         },
         {
           speaker: 'CÉLÈS',
@@ -312,13 +317,13 @@ registerLevel({
         {
           speaker: '',
           color: '#d8cbff',
-          text: "Le trio s'engagea dans les tréfonds de la tour nuage et choisit de passer par une porte qui menait à un couloir remplit de portraits."
+          text: "Le trio s'engagea dans les tréfonds de la Tour Nuage et choisit de passer par une porte qui menait à un couloir rempli de portraits."
         },
         {
           speaker: 'TIMIO',
           portraitFrame: 0,
           color: '#72efdd',
-          text: "Mais qu'est-ce que c'est que ce bazar ?! Plus on avance vers la porte au fond de ce couloir, plus le couloir s'allonge... Et tous ces portraits nous fixent en chuchotant ! Et... la porte qu'on vient de passer a disapru ! On ne peut plus faire demi-tour."
+          text: "Mais qu'est-ce que c'est que ce bazar ?! Plus on avance vers la porte au fond de ce couloir, plus le couloir s'allonge... Et tous ces portraits nous fixent en chuchotant ! Et... la porte qu'on vient de passer a disparu ! On ne peut plus faire demi-tour."
         },
         {
           speaker: 'TIMIO',
@@ -377,10 +382,12 @@ registerLevel({
     st.labReached = false;
     st.escapeCompleted = false;
     st.spiders = [];
+    st.spidersGroup = scene.physics.add.group();
     st.spiderSpawnTimer = 0;
     st.spidersDefeated = 0;
     st.spiderHitCooldown = 0;
     st.portraitTargets = scene.physics.add.group();
+
 
     if (scene.platforms) {
       for (let x = 0; x < worldW + 32; x += 32) {
@@ -505,8 +512,14 @@ registerLevel({
     // const chosenHero = scene.selectedHeroId || lvlCfg.initialHero || 'timio';
     // rebuildLevel5Companions(scene, chosenHero, spawnCfg.x || 110, floorY);
 
-    scene.events.once('shutdown', () => cleanupLevel5Scene(scene));
-    scene.events.once('destroy', () => cleanupLevel5Scene(scene));
+    const onLevel5Cleanup = () => {
+      scene.events.off('shutdown', onLevel5Cleanup);
+      scene.events.off('destroy', onLevel5Cleanup);
+      cleanupLevel5Scene(scene);
+    };
+    scene.events.once('shutdown', onLevel5Cleanup);
+    scene.events.once('destroy', onLevel5Cleanup);
+
   },
 
   onAfterPlayerCreate(scene) {
@@ -569,8 +582,7 @@ registerLevel({
     }
 
     if (st.phase === 'escape') {
-      HeroCombat.performAttack(scene, null, null);
-      attackSpidersInRange(scene, 145, 1);
+      HeroCombat.performAttack(scene, st.spidersGroup, damageLevel5Spider);
     }
   },
 
@@ -580,11 +592,13 @@ registerLevel({
     if (!st || !st.isLevel5 || !st.heroChosen || st.escapeCompleted) return;
     if (st.phase === 'stealth' && st.labReached) return;
 
-    HeroCombat.performAttack(scene, null, null);
     if (st.phase === 'escape') {
-      attackSpidersInRange(scene, 240, 2);
+      HeroCombat.performAttack(scene, st.spidersGroup, damageLevel5Spider);
+    } else {
+      HeroCombat.performAttack(scene, null, null);
     }
   },
+
 
   onUpdate(scene, time, delta, isDialogue) {
     if (!isLevel5Active(scene)) return;
@@ -711,7 +725,7 @@ registerLevel({
 
   victory: {
     title: '1ER FRAGMENT DU CODEX RÉCUPÉRÉ !',
-    text: "Célès tient entre ses mains le premier fragment du codex que lui avait remis la véritable gardienne de la tour,\n Il était temps de rentrer à la cité.",
+    text: "Célès tient entre ses mains le premier fragment du codex que lui avait remis la véritable gardienne de la tour.\nIl était temps de rentrer à la cité.",
     replayLabel: '↺ REJOUER LA TOUR NUAGE'
   }
 });
@@ -732,11 +746,11 @@ function startEscapePhase(scene) {
     scene.checkpoint.y = (scene.floorY || 424) - 20;
   }
 
-  if (scene.labDoor) {
-    scene.tweens.add({ targets: scene.labDoor, alpha: 0.25, duration: 400 });
+  if (st.labDoor) {
+    scene.tweens.add({ targets: st.labDoor, alpha: 0.25, duration: 400 });
   }
-  if (scene.doorAura) {
-    scene.tweens.add({ targets: scene.doorAura, alpha: 0, duration: 400 });
+  if (st.doorAura) {
+    scene.tweens.add({ targets: st.doorAura, alpha: 0, duration: 400 });
   }
 
   if (scene.cameras && scene.cameras.main) {
@@ -756,63 +770,73 @@ function startEscapePhase(scene) {
 function spawnSpiderWave(scene, count = 1) {
   const st = scene && scene.levelState;
   if (!st || !st.isLevel5 || !scene.player) return;
+  if (!st.spidersGroup) {
+    st.spidersGroup = scene.physics.add.group();
+  }
 
   const floorY = scene.floorY || (scene.levelConfig && scene.levelConfig.floorY) || 424;
   for (let i = 0; i < count; i++) {
     const spawnX = Math.min(st.exitDoorX - 60, scene.player.x + 380 + i * 95);
     if (spawnX <= scene.player.x + 80) continue;
 
-    const spSprite = scene.add.image(spawnX, floorY - 2, 'l5_spider')
+    const spSprite = st.spidersGroup.create(spawnX, floorY - 2, 'l5_spider')
       .setOrigin(0.5, 1)
       .setDepth(8);
     spSprite.setScale(1.25);
 
-    st.spiders.push({
+    if (spSprite.body) {
+      spSprite.body.setAllowGravity(false);
+      // Texture 48x34 scalée x1.25 -> hitbox réelle ~50x37.5 alignée sur shotY (~397) et chainHandY (~394)
+      spSprite.body.setSize(40, 30);
+      spSprite.body.setOffset(4, 4);
+    }
+
+    const spObj = {
       sprite: spSprite,
       hp: 2,
       speed: Phaser.Math.Between(92, 138),
       bobOffset: Math.random() * Math.PI * 2,
       alive: true
-    });
+    };
+    spSprite.setData('spiderRef', spObj);
+    st.spiders.push(spObj);
   }
 }
 
-function attackSpidersInRange(scene, range = 145, dmg = 1) {
+function damageLevel5Spider(scene, target, dmg = 1) {
   const st = scene && scene.levelState;
   if (!st || !st.isLevel5 || !scene.player) return;
 
-  let hitAny = false;
-  st.spiders.forEach((sp) => {
-    if (!sp.alive || !sp.sprite || !sp.sprite.active) return;
-    const dist = Math.abs(sp.sprite.x - scene.player.x);
-    if (dist <= range) {
-      hitAny = true;
-      sp.hp -= dmg;
-      sp.sprite.setTint(0xff595e);
-      sp.sprite.x += scene.player.flipX ? -40 : 40;
-      scene.time.delayedCall(120, () => {
-        if (sp.sprite && sp.sprite.active) sp.sprite.clearTint();
-      });
+  const sp = target && target.getData ? target.getData('spiderRef') : null;
+  if (!sp || !sp.alive || !target.active) return;
 
-      if (sp.hp <= 0) {
-        sp.alive = false;
-        st.spidersDefeated += 1;
-        const burst = scene.add.circle(sp.sprite.x, sp.sprite.y - 22, 18, 0xc4b0ff, 0.7).setDepth(12);
-        scene.tweens.add({
-          targets: burst,
-          scale: 2.2,
-          alpha: 0,
-          duration: 240,
-          onComplete: () => burst.destroy()
-        });
-        sp.sprite.destroy();
-      }
-    }
+  sp.hp -= dmg;
+  target.setTint(0xff595e);
+
+  const knockDir = target.x >= scene.player.x ? 1 : -1;
+  target.x = Phaser.Math.Clamp(target.x + knockDir * 40, st.doorX + 20, st.exitDoorX - 20);
+
+  scene.time.delayedCall(120, () => {
+    if (target && target.active) target.clearTint();
   });
 
-  st.spiders = st.spiders.filter((sp) => sp.alive);
-  if (hitAny && typeof sfx !== 'undefined' && typeof sfx.switchOn === 'function') {
+  if (typeof sfx !== 'undefined' && typeof sfx.switchOn === 'function') {
     sfx.switchOn();
+  }
+
+  if (sp.hp <= 0) {
+    sp.alive = false;
+    st.spidersDefeated += 1;
+    const burst = scene.add.circle(target.x, target.y - 22, 18, 0xc4b0ff, 0.7).setDepth(12);
+    scene.tweens.add({
+      targets: burst,
+      scale: 2.2,
+      alpha: 0,
+      duration: 240,
+      onComplete: () => burst.destroy()
+    });
+    target.destroy();
+    st.spiders = st.spiders.filter((item) => item.alive);
   }
 }
 
@@ -834,9 +858,12 @@ function updateEscapePhase(scene, time, delta) {
     }
 
     const dx = scene.player.x - sp.sprite.x;
-    const step = (sp.speed * delta) / 1000;
+    if (sp.sprite.body) {
+      sp.sprite.setVelocityX(Math.abs(dx) > 10 ? Math.sign(dx) * sp.speed : 0);
+    } else if (Math.abs(dx) > 10) {
+      sp.sprite.x += Math.sign(dx) * (sp.speed * delta) / 1000;
+    }
     if (Math.abs(dx) > 10) {
-      sp.sprite.x += Math.sign(dx) * step;
       sp.sprite.setFlipX(dx > 0);
     }
     sp.sprite.y = (scene.floorY || 424) - 2 - Math.abs(Math.sin(time * 0.012 + sp.bobOffset)) * 5;
@@ -844,7 +871,11 @@ function updateEscapePhase(scene, time, delta) {
     if (Math.abs(dx) < 34 && Math.abs(scene.player.y - sp.sprite.y) < 55 && time > st.spiderHitCooldown) {
       st.spiderHitCooldown = time + 1200;
       scene.respawnAtCheckpoint("Une araignée vous a attaqués !");
-      sp.sprite.x += dx >= 0 ? -70 : 70;
+      sp.sprite.x = Phaser.Math.Clamp(
+        sp.sprite.x + (dx >= 0 ? -70 : 70),
+        st.doorX + 20,
+        st.exitDoorX - 20
+      );
     }
   }
 
@@ -855,6 +886,9 @@ function updateEscapePhase(scene, time, delta) {
       if (sp.sprite && sp.sprite.active) sp.sprite.destroy();
     });
     st.spiders = [];
+    if (st.spidersGroup && typeof st.spidersGroup.clear === 'function') {
+      st.spidersGroup.clear(true, true);
+    }
 
     if (typeof sfx !== 'undefined' && typeof sfx.stopBGM === 'function') sfx.stopBGM();
     if (typeof scene.playHeroAnim === 'function') scene.playHeroAnim('victory', true);
@@ -865,12 +899,13 @@ function updateEscapePhase(scene, time, delta) {
     }
 
     scene.time.delayedCall(750, () => {
-      if (scene.sys && scene.sys.isActive()) {
+      if (scene.sys && scene.sys.isActive() && isLevel5Active(scene) && !scene.isLeavingScene) {
         scene.scene.start('VictoryScene', { levelId: 'level5' });
       }
     });
   }
 }
+
 
 function computePropCycleState(localSec, duration, isArmor) {
   const t = ((localSec % duration) + duration) % duration;
@@ -1127,7 +1162,7 @@ function triggerLabScene(scene) {
       speaker: 'CÉLÈS',
       portraitFrame: 1,
       color: '#e0aaff',
-      text: "Vite, fouillons cet endroit ! Regardez ce tableau, c'est celui de la vraie gardienne de la tour nuage et... Elle a bougé !"
+      text: "Vite, fouillons cet endroit ! Regardez ce tableau, c'est celui de la vraie gardienne de la Tour Nuage et... Elle a bougé !"
     },
     {
       speaker: 'VRAIE MORLA (TABLEAU)',
@@ -1145,7 +1180,7 @@ function triggerLabScene(scene) {
       speaker: 'VRAIE MORLA (TABLEAU)',
       portraitKey: 'morla_portrait',
       color: '#ffd166',
-      text: "La Terre... J'ai déjà reçu la visite d'une femme magnifique et courageuse qui m'a sauvé la vie autrefois. Elle te ressemblais jeune fille aux cheveux blancs argentés. Je suis sûr que c'était ta grand mère... Célès !"
+      text: "La Terre... J'ai déjà reçu la visite d'une femme magnifique et courageuse qui m'a sauvé la vie autrefois. Elle te ressemblait, jeune fille aux cheveux blancs argentés. Je suis sûre que c'était ta grand-mère... Célès !"
     },
     {
       speaker: 'CÉLÈS',

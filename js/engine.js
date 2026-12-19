@@ -2707,7 +2707,7 @@ class LevelPlayScene extends Phaser.Scene {
     return false;
   }
 
-  applyHeroScaleAndHitbox(heroKey) {
+   applyHeroScaleAndHitbox(heroKey) {
     this.activeHeroKey = heroKey;
     const texKey = this.resolveSpriteKey(heroKey);
     if (this.textures.exists(texKey)) {
@@ -2718,7 +2718,7 @@ class LevelPlayScene extends Phaser.Scene {
 
     const w = Math.max(24, this.player.width);
     const h = Math.max(32, this.player.height);
-        const m = SPRITE_BODY_METRICS[texKey];
+    const m = SPRITE_BODY_METRICS[texKey];
     if (m) {
       const hitW = Math.max(24, m.bodyW * 0.56);
       this.player.body.setSize(hitW, Math.max(20, m.bodyH));
@@ -2730,6 +2730,7 @@ class LevelPlayScene extends Phaser.Scene {
       this.player.body.setSize(w * 0.36, boxH);
       this.player.body.setOffset(w * 0.32, offsetY);
     }
+  }
 
 
   createPauseButtonAndModal() {

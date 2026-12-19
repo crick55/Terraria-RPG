@@ -1589,10 +1589,11 @@ class BootScene extends Phaser.Scene {
   }
 
   createAnimations() {
-    ['timio', 'galathea', 'celes'].forEach((hero) => {
+        ['timio', 'galathea', 'celes'].forEach((hero) => {
       if (!this.textures.exists(hero)) return;
       this.anims.create({ key: `${hero}_idle`, frames: [{ key: hero, frame: 0 }], frameRate: 1 });
       this.anims.create({ key: `${hero}_run`, frames: this.anims.generateFrameNumbers(hero, { start: 1, end: 2 }), frameRate: 8, repeat: -1 });
+      this.anims.create({ key: `${hero}_jump`, frames: [{ key: hero, frame: 2 }], frameRate: 1 });
       this.anims.create({ key: `${hero}_action`, frames: [{ key: hero, frame: 3 }], frameRate: 1 });
     });
 
@@ -1600,10 +1601,12 @@ class BootScene extends Phaser.Scene {
       if (!this.textures.exists(defKey)) return;
       this.anims.create({ key: `${defKey}_idle`, frames: [{ key: defKey, frame: 0 }], frameRate: 1 });
       this.anims.create({ key: `${defKey}_run`, frames: this.anims.generateFrameNumbers(defKey, { start: 1, end: 2 }), frameRate: 8, repeat: -1 });
+      this.anims.create({ key: `${defKey}_jump`, frames: [{ key: defKey, frame: 2 }], frameRate: 1 });
       this.anims.create({ key: `${defKey}_action`, frames: [{ key: defKey, frame: 3 }], frameRate: 1 });
       this.anims.create({ key: `${defKey}_hit`, frames: [{ key: defKey, frame: 4 }], frameRate: 1 });
       this.anims.create({ key: `${defKey}_victory`, frames: [{ key: defKey, frame: 5 }], frameRate: 1 });
     });
+
 
     ['recrue', 'spearman', 'heavy_guard', 'royal_guard'].forEach((soldierKey) => {
       if (!this.textures.exists(soldierKey)) return;
@@ -4101,8 +4104,8 @@ class LevelPlayScene extends Phaser.Scene {
     if (!this.actionAnimLock) {
       if (this.isClimbing) {
         this.playHeroAnim(isMoving ? 'run' : 'idle', true);
-      } else if (!this.player.body.blocked.down && !isUnderwater) {
-        this.playHeroAnim('action', true);
+     } else if (!this.player.body.blocked.down && !isUnderwater) {
+        this.playHeroAnim('jump', true);
       } else if (isMoving) {
         this.playHeroAnim('run', true);
       } else {

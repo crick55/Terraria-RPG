@@ -709,7 +709,7 @@ const HeroCombat = (() => {
 
       const hitCenterX = handX + dir * (reach * 0.56);
       if (targetsGroup && typeof targetsGroup.getChildren === 'function') {
-        targetsGroup.getChildren().forEach((target) => {
+        targetsGroup.getChildren().slice().forEach((target) => {
           if (!target.active) return;
           const distToTarget = Math.abs(target.x - scene.player.x);
           if (Math.abs(target.x - hitCenterX) <= reach * 0.68 && Math.abs(target.y - chainHandY) <= 68) {
@@ -718,6 +718,7 @@ const HeroCombat = (() => {
           }
         });
       }
+
       return;
     }
 
@@ -750,10 +751,6 @@ const HeroCombat = (() => {
     const st = scene && scene.levelState;
     if (!st || !scene.player) return;
 
-      if (scene.player && scene.player.angle !== 0) {
-      scene.player.setAngle(0);
-    }
-
     if (st.chainGraphics || st.chainTipSprite) {
       if (st.activeChainAnimUntil && time < st.activeChainAnimUntil) {
         const dir = st.chainDir || (scene.player.flipX ? -1 : 1);
@@ -785,8 +782,7 @@ const HeroCombat = (() => {
     }
 
     if (st.projectiles) {
-      st.projectiles.getChildren().forEach((proj) => {
-        if (!proj.active) return;
+      st.projectiles.getChildren().slice().forEach((proj) => {       
 
         if (proj.getData('isDagger')) {
           if (!proj.getData('falling')) {

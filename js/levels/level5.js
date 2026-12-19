@@ -149,13 +149,30 @@ function cleanupLevel5Scene(scene) {
       });
       st.companions = [];
     }
-        if (Array.isArray(st.spiders)) {
-      st.spiders.forEach((sp) => {
-        if (sp && sp.sprite && sp.sprite.destroy) {
-          try { sp.sprite.destroy(); } catch (e) {}
+          if (Array.isArray(st.spiders)) {
+    st.spiders.forEach((sp) => {
+      if (sp && sp.web && sp.web.destroy) {
+        try { sp.web.destroy(); } catch (e) {}
+      }
+      if (sp && sp.sprite && sp.sprite.destroy) {
+        try { sp.sprite.destroy(); } catch (e) {}
+      }
+    });
+    st.spiders = [];
+  }
+  if (Array.isArray(st.hearts)) {
+    st.hearts.forEach((h) => {
+      if (h && h.sprite) {
+        try { scene.tweens.killTweensOf(h.sprite); } catch (e) {}
+        if (h.sprite.destroy) {
+          try { h.sprite.destroy(); } catch (e) {}
         }
-      });
-      st.spiders = [];
+      }
+    });
+    st.hearts = [];
+  }
+  st._spiderSpawnIdx = 0;
+
     }
     if (st.spidersGroup && typeof st.spidersGroup.clear === 'function') {
       try { st.spidersGroup.clear(true, true); } catch (e) {}
@@ -185,7 +202,7 @@ registerLevel({
   initialPortrait: 0,
   initialObjective: "Avance quand les regards se ferment !",
   maxLives: 3,
-  worldWidth: 9200,
+  worldWidth: 12600,
   worldHeight: 480,
   floorY: 424,
   noDefaultBg: true,
@@ -339,7 +356,7 @@ registerLevel({
     const lvlCfg = scene.levelConfig || {};
     const spawnCfg = lvlCfg.spawn || scene.spawn || { x: 110, y: 424 };
     const floorY = scene.floorY || lvlCfg.floorY || 424;
-    const worldW = scene.worldWidth || lvlCfg.worldWidth || 9200;
+    const worldW = scene.worldWidth || lvlCfg.worldWidth || 12600;
     const worldH = scene.worldHeight || lvlCfg.worldHeight || 480;
 
     buildLevel5Textures(scene);
@@ -382,6 +399,8 @@ registerLevel({
     st.labReached = false;
     st.escapeCompleted = false;
     st.spiders = [];
+    st.hearts = [];
+    st._spiderSpawnIdx = 0;
     st.spidersGroup = scene.physics.add.group();
     st.spiderSpawnTimer = 0;
     st.spidersDefeated = 0;
@@ -495,19 +514,21 @@ registerLevel({
       repeat: -1
     });
 
-    // Grande sortie vers la tour (fin Phase 2)
-    st.exitDoor = scene.add.image(st.exitDoorX, floorY, 'l5_tower_exit')
-      .setOrigin(0.5, 1)
-      .setDepth(-1);
-    st.exitAura = scene.add.circle(st.exitDoorX, floorY - 76, 62, 0x72efdd, 0.18).setDepth(-2);
-    scene.tweens.add({
-      targets: st.exitAura,
-      scale: 1.22,
-      alpha: 0.34,
-      duration: 950,
-      yoyo: true,
-      repeat: -1
-    });
+    // Grande sortie vers la tour (fin Phase 2), alignée sur la porte de Morla
+  st.exitDoor = scene.add.image(st.exitDoorX, floorY - 42, 'l5_lab_door')
+    .setOrigin(0.5, 1)
+    .setScale(1.12)
+    .setDepth(-1);
+  st.exitAura = scene.add.circle(st.exitDoorX, floorY - 108, 48, 0x72efdd, 0.18).setDepth(-2);
+  scene.tweens.add({
+    targets: st.exitAura,
+    scale: 1.22,
+    alpha: 0.34,
+    duration: 950,
+    yoyo: true,
+    repeat: -1
+  });
+
 
     // const chosenHero = scene.selectedHeroId || lvlCfg.initialHero || 'timio';
     // rebuildLevel5Companions(scene, chosenHero, spawnCfg.x || 110, floorY);
@@ -661,34 +682,46 @@ registerLevel({
       return;
     }
 
-    const movingNow = Math.abs(scene.player.body.velocity.x) > 12;
-    const dirSign = scene.player.flipX ? 1 : -1;
+      const movingNow = Math.abs(scene.player.body.velocity.x) > 12;
+  const isJumping = !scene.player.body.blocked.down;
+  const dirSign = scene.player.flipX ? 1 : -1;
 
-    (st.companions || []).forEach((comp, idx) => {
-      if (!comp.sprite || !comp.sprite.active) return;
-      const spacing = idx === 0 ? 24 : 46;
-      const targetX = scene.player.x + dirSign * spacing;
-      const footOffset = LEVEL5_COMPANION_FOOT_OFFSET[comp.id] || 0;
-      comp.sprite.x = Phaser.Math.Linear(comp.sprite.x, targetX, 0.18);
-      comp.sprite.y = scene.player.y + footOffset;
-      comp.sprite.setFlipX(scene.player.flipX);
+  (st.companions || []).forEach((comp, idx) => {
+    if (!comp.sprite || !comp.sprite.active) return;
+    const spacing = idx === 0 ? 24 : 46;
+    const targetX = scene.player.x + dirSign * spacing;
+    const footOffset = LEVEL5_COMPANION_FOOT_OFFSET[comp.id] || 0;
+    comp.sprite.x = Phaser.Math.Linear(comp.sprite.x, targetX, 0.18);
+    comp.sprite.y = scene.player.y + footOffset;
+    comp.sprite.setFlipX(scene.player.flipX);
 
-      const compKey = comp.sprite.texture.key;
-      if (movingNow) {
-        if (scene.anims.exists(`${compKey}_run`)) {
-          if (!comp.sprite.anims.isPlaying || comp.sprite.anims.currentAnim.key !== `${compKey}_run`) {
-            comp.sprite.anims.play(`${compKey}_run`, true);
-          }
-        } else {
-          comp.sprite.setFrame((Math.floor(time / 130) + idx) % 2 === 0 ? 1 : 2);
+    const compKey = comp.sprite.texture.key;
+    if (isJumping) {
+      if (scene.anims.exists(`${compKey}_jump`)) {
+        if (!comp.sprite.anims.isPlaying || comp.sprite.anims.currentAnim.key !== `${compKey}_jump`) {
+          comp.sprite.anims.play(`${compKey}_jump`, true);
         }
       } else {
         if (comp.sprite.anims && comp.sprite.anims.isPlaying) {
           comp.sprite.anims.stop();
         }
-        comp.sprite.setFrame(0);
+        comp.sprite.setFrame(2);
       }
-    });
+    } else if (movingNow) {
+      if (scene.anims.exists(`${compKey}_run`)) {
+        if (!comp.sprite.anims.isPlaying || comp.sprite.anims.currentAnim.key !== `${compKey}_run`) {
+          comp.sprite.anims.play(`${compKey}_run`, true);
+        }
+      } else {
+        comp.sprite.setFrame((Math.floor(time / 130) + idx) % 2 === 0 ? 1 : 2);
+      }
+    } else {
+      if (comp.sprite.anims && comp.sprite.anims.isPlaying) {
+        comp.sprite.anims.stop();
+      }
+      comp.sprite.setFrame(0);
+    }
+  });
 
     if (st.phase === 'escape') {
       updateEscapePhase(scene, time, delta);
@@ -733,6 +766,42 @@ registerLevel({
 // =========================================================
 // PHASE 2 : FUITE DANS LE COULOIR & VAGUES D'ARAIGNÉES
 // =========================================================
+function spawnEscapeHearts(scene) {
+  const st = scene && scene.levelState;
+  if (!st || !st.isLevel5) return;
+
+  if (Array.isArray(st.hearts)) {
+    st.hearts.forEach((h) => {
+      if (h && h.sprite) {
+        try { scene.tweens.killTweensOf(h.sprite); } catch (e) {}
+        if (h.sprite.destroy) {
+          try { h.sprite.destroy(); } catch (e) {}
+        }
+      }
+    });
+  }
+  st.hearts = [];
+
+  const floorY = scene.floorY || (scene.levelConfig && scene.levelConfig.floorY) || 424;
+  const texKey = scene.textures.exists('heart_full') ? 'heart_full' : 'sparkle';
+  const heartPositions = [8050, 10300];
+
+  heartPositions.forEach((hx) => {
+    const spr = scene.add.image(hx, floorY - 34, texKey)
+      .setScale(texKey === 'heart_full' ? 0.46 : 2.2)
+      .setDepth(9);
+    scene.tweens.add({
+      targets: spr,
+      y: floorY - 44,
+      duration: 750,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut'
+    });
+    st.hearts.push({ sprite: spr, collected: false });
+  });
+}
+
 function startEscapePhase(scene) {
   const st = scene && scene.levelState;
   if (!st || !st.isLevel5) return;
@@ -740,6 +809,7 @@ function startEscapePhase(scene) {
   st.phase = 'escape';
   st.spiderSpawnTimer = 900;
   st.spiderHitCooldown = 0;
+  st._spiderSpawnIdx = 0;
 
   if (scene.checkpoint) {
     scene.checkpoint.x = st.doorX + 90;
@@ -764,6 +834,7 @@ function startEscapePhase(scene) {
     scene.objectiveText.setText("Fuyez vers la sortie de la tour ! Éliminez les araignées (ACTION / E) !");
   }
 
+  spawnEscapeHearts(scene);
   spawnSpiderWave(scene, 2);
 }
 
@@ -776,23 +847,40 @@ function spawnSpiderWave(scene, count = 1) {
 
   const floorY = scene.floorY || (scene.levelConfig && scene.levelConfig.floorY) || 424;
   for (let i = 0; i < count; i++) {
-    const spawnX = Math.min(st.exitDoorX - 60, scene.player.x + 380 + i * 95);
-    if (spawnX <= scene.player.x + 80) continue;
+    const fromCeiling = (st._spiderSpawnIdx || 0) % 2 === 1;
+    st._spiderSpawnIdx = (st._spiderSpawnIdx || 0) + 1;
 
-    const spSprite = st.spidersGroup.create(spawnX, floorY - 2, 'l5_spider')
+    const spawnX = fromCeiling
+      ? Phaser.Math.Clamp(scene.player.x + Phaser.Math.Between(170, 390) + i * 65, st.doorX + 100, st.exitDoorX - 90)
+      : Math.min(st.exitDoorX - 60, scene.player.x + 380 + i * 95);
+
+    if (!fromCeiling && spawnX <= scene.player.x + 80) continue;
+
+    const startY = fromCeiling ? 0 : floorY - 2;
+    const dropSpeed = fromCeiling ? Phaser.Math.Between(115, 150) : 0;
+
+    const spSprite = st.spidersGroup.create(spawnX, startY, 'l5_spider')
       .setOrigin(0.5, 1)
       .setDepth(8);
     spSprite.setScale(1.25);
 
     if (spSprite.body) {
       spSprite.body.setAllowGravity(false);
-      // Texture 48x34 scalée x1.25 -> hitbox réelle ~50x37.5 alignée sur shotY (~397) et chainHandY (~394)
-      spSprite.body.setSize(40, 30);
-      spSprite.body.setOffset(4, 4);
+      // Hitbox sur toute la hauteur de l'araignée (48x34 x1.25) pour bien matcher shotY = 0.56
+      spSprite.body.setSize(42, 34);
+      spSprite.body.setOffset(3, 0);
+      if (fromCeiling) {
+        spSprite.setVelocityY(dropSpeed);
+      }
     }
+
+    const web = fromCeiling ? scene.add.graphics().setDepth(7) : null;
 
     const spObj = {
       sprite: spSprite,
+      web,
+      state: fromCeiling ? 'descending' : 'chase',
+      dropSpeed,
       hp: 2,
       speed: Phaser.Math.Between(92, 138),
       bobOffset: Math.random() * Math.PI * 2,
@@ -827,6 +915,10 @@ function damageLevel5Spider(scene, target, dmg = 1) {
   if (sp.hp <= 0) {
     sp.alive = false;
     st.spidersDefeated += 1;
+    if (sp.web && sp.web.destroy) {
+      sp.web.destroy();
+      sp.web = null;
+    }
     const burst = scene.add.circle(target.x, target.y - 22, 18, 0xc4b0ff, 0.7).setDepth(12);
     scene.tweens.add({
       targets: burst,
@@ -844,29 +936,93 @@ function updateEscapePhase(scene, time, delta) {
   const st = scene && scene.levelState;
   if (!st || !st.isLevel5 || st.escapeCompleted) return;
 
+  const floorY = scene.floorY || (scene.levelConfig && scene.levelConfig.floorY) || 424;
+
+  // Ramassage des cœurs de soin (uniquement s'il manque au moins 1 vie)
+  if (Array.isArray(st.hearts) && scene.lives < scene.maxLives) {
+    st.hearts.forEach((h) => {
+      if (!h || h.collected || !h.sprite || !h.sprite.active) return;
+      const dxH = Math.abs(scene.player.x - h.sprite.x);
+      const dyH = Math.abs((scene.player.y - 34) - h.sprite.y);
+      if (dxH < 36 && dyH < 48) {
+        h.collected = true;
+        scene.lives = Math.min(scene.maxLives, scene.lives + 1);
+        if (typeof scene.updateHeartsUI === 'function') {
+          scene.updateHeartsUI(scene.lives - 1);
+        }
+        if (typeof sfx !== 'undefined' && typeof sfx.switchOn === 'function') {
+          sfx.switchOn();
+        }
+        const healFx = scene.add.circle(h.sprite.x, h.sprite.y, 16, 0xff758f, 0.75).setDepth(12);
+        scene.tweens.add({
+          targets: healFx,
+          scale: 2.2,
+          alpha: 0,
+          duration: 260,
+          onComplete: () => healFx.destroy()
+        });
+        scene.tweens.killTweensOf(h.sprite);
+        h.sprite.destroy();
+      }
+    });
+  }
+
   st.spiderSpawnTimer -= delta;
-  if (st.spiderSpawnTimer <= 0 && st.spiders.length < 7 && scene.player.x < st.exitDoorX - 280) {
-    spawnSpiderWave(scene, scene.player.x > 7200 ? 2 : 1);
-    st.spiderSpawnTimer = 2600;
+  if (st.spiderSpawnTimer <= 0 && st.spiders.length < 8 && scene.player.x < st.exitDoorX - 280) {
+    spawnSpiderWave(scene, scene.player.x > 9000 ? 2 : 1);
+    st.spiderSpawnTimer = 2400;
   }
 
   for (let i = st.spiders.length - 1; i >= 0; i--) {
     const sp = st.spiders[i];
     if (!sp.alive || !sp.sprite || !sp.sprite.active) {
+      if (sp.web && sp.web.destroy) {
+        sp.web.destroy();
+        sp.web = null;
+      }
       st.spiders.splice(i, 1);
       continue;
     }
 
     const dx = scene.player.x - sp.sprite.x;
-    if (sp.sprite.body) {
-      sp.sprite.setVelocityX(Math.abs(dx) > 10 ? Math.sign(dx) * sp.speed : 0);
-    } else if (Math.abs(dx) > 10) {
-      sp.sprite.x += Math.sign(dx) * (sp.speed * delta) / 1000;
+
+    if (sp.state === 'descending') {
+      if (sp.sprite.body) {
+        sp.sprite.setVelocityX(0);
+        sp.sprite.setVelocityY(sp.dropSpeed);
+      } else {
+        sp.sprite.y += (sp.dropSpeed * delta) / 1000;
+      }
+
+      if (sp.web) {
+        sp.web.clear();
+        sp.web.lineStyle(2, 0xe2e8f0, 0.78);
+        sp.web.beginPath();
+        sp.web.moveTo(sp.sprite.x, 0);
+        sp.web.lineTo(sp.sprite.x, Math.max(0, sp.sprite.y - 24));
+        sp.web.strokePath();
+      }
+
+      if (sp.sprite.y >= floorY - 2) {
+        sp.sprite.y = floorY - 2;
+        if (sp.sprite.body) sp.sprite.setVelocityY(0);
+        sp.state = 'chase';
+        if (sp.web && sp.web.destroy) {
+          sp.web.destroy();
+          sp.web = null;
+        }
+      }
+    } else {
+      if (sp.sprite.body) {
+        sp.sprite.setVelocityX(Math.abs(dx) > 10 ? Math.sign(dx) * sp.speed : 0);
+      } else if (Math.abs(dx) > 10) {
+        sp.sprite.x += Math.sign(dx) * (sp.speed * delta) / 1000;
+      }
+      if (Math.abs(dx) > 10) {
+        sp.sprite.setFlipX(dx > 0);
+      }
+      sp.sprite.y = floorY - 2 - Math.abs(Math.sin(time * 0.012 + sp.bobOffset)) * 5;
     }
-    if (Math.abs(dx) > 10) {
-      sp.sprite.setFlipX(dx > 0);
-    }
-    sp.sprite.y = (scene.floorY || 424) - 2 - Math.abs(Math.sin(time * 0.012 + sp.bobOffset)) * 5;
 
     if (Math.abs(dx) < 34 && Math.abs(scene.player.y - sp.sprite.y) < 55 && time > st.spiderHitCooldown) {
       st.spiderHitCooldown = time + 1200;
@@ -883,11 +1039,24 @@ function updateEscapePhase(scene, time, delta) {
     st.escapeCompleted = true;
     scene.player.setVelocity(0, 0);
     st.spiders.forEach((sp) => {
+      if (sp.web && sp.web.destroy) {
+        sp.web.destroy();
+        sp.web = null;
+      }
       if (sp.sprite && sp.sprite.active) sp.sprite.destroy();
     });
     st.spiders = [];
     if (st.spidersGroup && typeof st.spidersGroup.clear === 'function') {
       st.spidersGroup.clear(true, true);
+    }
+    if (Array.isArray(st.hearts)) {
+      st.hearts.forEach((h) => {
+        if (h && h.sprite) {
+          scene.tweens.killTweensOf(h.sprite);
+          if (h.sprite.active) h.sprite.destroy();
+        }
+      });
+      st.hearts = [];
     }
 
     if (typeof sfx !== 'undefined' && typeof sfx.stopBGM === 'function') sfx.stopBGM();
@@ -905,6 +1074,7 @@ function updateEscapePhase(scene, time, delta) {
     });
   }
 }
+
 
 
 function computePropCycleState(localSec, duration, isArmor) {

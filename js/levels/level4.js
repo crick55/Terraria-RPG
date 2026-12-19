@@ -137,62 +137,7 @@ registerLevel({
     const w = scene.worldWidth;
     const h = scene.worldHeight;
 
-    function ensureLevel4CelesDaggerTexture(scene) {
-  const key = 'l4_celes_dagger_v2';
-  if (scene.textures.exists(key)) return key;
-
-  const c = document.createElement('canvas');
-  c.width = 28;
-  c.height = 56;
-  const ctx = c.getContext('2d');
-  ctx.imageSmoothingEnabled = false;
-
-  // Halo mauve discret
-  ctx.fillStyle = 'rgba(224, 170, 255, 0.28)';
-  ctx.beginPath();
-  ctx.ellipse(14, 28, 10, 24, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Lame de dague (sans empennage de carreau)
-  ctx.fillStyle = '#f1f5f9';
-  ctx.beginPath();
-  ctx.moveTo(14, 3);
-  ctx.lineTo(19, 30);
-  ctx.lineTo(14, 33);
-  ctx.lineTo(9, 30);
-  ctx.closePath();
-  ctx.fill();
-
-  // Arête intérieure violette
-  ctx.fillStyle = '#c77dff';
-  ctx.beginPath();
-  ctx.moveTo(14, 6);
-  ctx.lineTo(16.2, 29);
-  ctx.lineTo(11.8, 29);
-  ctx.closePath();
-  ctx.fill();
-
-  // Garde dorée recourbée
-  ctx.fillStyle = '#ffbe0b';
-  ctx.fillRect(6, 32, 16, 4);
-  ctx.fillRect(5, 31, 3, 3);
-  ctx.fillRect(20, 31, 3, 3);
-
-  // Poignée sombre + pommeau
-  ctx.fillStyle = '#3c096c';
-  ctx.fillRect(11.5, 36, 5, 12);
-  ctx.fillStyle = '#e0aaff';
-  ctx.fillRect(13, 38, 2, 8);
-  ctx.fillStyle = '#ffbe0b';
-  ctx.beginPath();
-  ctx.arc(14, 50, 3.5, 0, Math.PI * 2);
-  ctx.fill();
-
-  scene.textures.addCanvas(key, c);
-  scene.textures.get(key).setFilter(Phaser.Textures.FilterMode.NEAREST);
-  return key;
-}
-    
+      
     if (typeof scene.lives !== 'number' || scene.lives <= 0) {
       scene.lives = scene.maxLives || 3;
     }
@@ -1356,6 +1301,62 @@ function updateRiderControls(scene, now, dt, isBoosted) {
   st.shadowEllipse.setAlpha(0.18 + heightRatio * 0.28);
 }
 
+function ensureLevel4CelesDaggerTexture(scene) {
+  const key = 'l4_celes_dagger_v2';
+  if (scene.textures.exists(key)) return key;
+  const c = document.createElement('canvas');
+  c.width = 28;
+  c.height = 56;
+  const ctx = c.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+
+  // Halo mauve discret
+  ctx.fillStyle = 'rgba(224, 170, 255, 0.28)';
+  ctx.beginPath();
+  ctx.ellipse(14, 28, 10, 24, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Lame de dague (sans empennage de carreau)
+  ctx.fillStyle = '#f1f5f9';
+  ctx.beginPath();
+  ctx.moveTo(14, 3);
+  ctx.lineTo(19, 30);
+  ctx.lineTo(14, 33);
+  ctx.lineTo(9, 30);
+  ctx.closePath();
+  ctx.fill();
+
+  // Arête intérieure violette
+  ctx.fillStyle = '#c77dff';
+  ctx.beginPath();
+  ctx.moveTo(14, 6);
+  ctx.lineTo(16.2, 29);
+  ctx.lineTo(11.8, 29);
+  ctx.closePath();
+  ctx.fill();
+
+  // Garde dorée recourbée
+  ctx.fillStyle = '#ffbe0b';
+  ctx.fillRect(6, 32, 16, 4);
+  ctx.fillRect(5, 31, 3, 3);
+  ctx.fillRect(20, 31, 3, 3);
+
+  // Poignée sombre + pommeau
+  ctx.fillStyle = '#3c096c';
+  ctx.fillRect(11.5, 36, 5, 12);
+  ctx.fillStyle = '#e0aaff';
+  ctx.fillRect(13, 38, 2, 8);
+  ctx.fillStyle = '#ffbe0b';
+  ctx.beginPath();
+  ctx.arc(14, 50, 3.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  scene.textures.addCanvas(key, c);
+  scene.textures.get(key).setFilter(Phaser.Textures.FilterMode.NEAREST);
+  return key;
+}
+
+
 function fireAerialAttack(scene) {
   const st = scene.levelState;
   const now = scene.time.now;
@@ -1374,26 +1375,6 @@ function fireAerialAttack(scene) {
   let bolt;
   let baseScale = 0.78;
   let spinSpeed = 0;
-
-  if (riderKey === 'celes' && scene.textures.exists('l4_celes_dagger')) {
-    bolt = scene.add.sprite(startX, startY, 'l4_celes_dagger').setDepth(11.5);
-    baseScale = 1.05;
-    spinSpeed = 0; // Garde la pointe droite vers l'avant (mets 720 si tu veux qu'elle tourne)
-  } else if (riderKey === 'galathea' && scene.textures.exists('l4_galathea_bolt')) {
-    bolt = scene.add.sprite(startX, startY, 'l4_galathea_bolt').setDepth(11.5);
-    baseScale = 1.08;
-    spinSpeed = 0;
-  } else {
-    // Timio : frame 2 (la 3e frame = orbe d'énergie de attaquegriffon.png)
-    const hasSheet = scene.textures.exists('attaque_griffon_sheet');
-    bolt = hasSheet
-      ? scene.add.sprite(startX, startY, 'attaque_griffon_sheet', 2).setDepth(11.5)
-      : scene.add.sprite(startX, startY, 'sky_player_bolt').setDepth(11.5);
-    baseScale = hasSheet ? 0.21 : 0.78;
-    if (st.selectedRider && st.selectedRider.boltTint) {
-      bolt.setTint(st.selectedRider.boltTint);
-    }
-  }
 
   if (riderKey === 'celes') {
     const dagKey = ensureLevel4CelesDaggerTexture(scene);

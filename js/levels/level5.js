@@ -167,7 +167,7 @@ function cleanupLevel5Scene(scene) {
 
   }
   if (scene.physics && scene.physics.world) {
-    scene.physics.world.gravity.y = 980;
+    scene.physics.world.gravity.y = 900;
   }
 }
 

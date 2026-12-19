@@ -2616,7 +2616,8 @@ class LevelPlayScene extends Phaser.Scene {
       const camZoom = cfg.cameraZoom || 1;
       this.cameras.main.setZoom(camZoom);
       if (!cfg.noCameraFollow) {
-        this.cameras.main.startFollow(this.player, true, 0.1, 0.1);
+      this.cameras.main.setRoundPixels(true);
+      this.cameras.main.startFollow(this.player, true, 1, 1);
       } else {
         this.cameras.main.centerOn(GAME_WIDTH / 2, this.worldHeight / 2);
       }

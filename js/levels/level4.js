@@ -683,6 +683,88 @@ function buildLevel4FallbackTextures(scene) {
     ctx.fillStyle = '#72efdd';
     ctx.fillRect(6, 2, 6, 10);
   });
+
+    // Dague verticale de Célès (orientée vers l'avant / le haut)
+  makeCanvasTex('l4_celes_dagger', 24, 48, (ctx) => {
+    // Halo mauve
+    ctx.fillStyle = 'rgba(224, 170, 255, 0.32)';
+    ctx.beginPath();
+    ctx.ellipse(12, 24, 9, 21, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Lame
+    ctx.fillStyle = '#e2e8f0';
+    ctx.beginPath();
+    ctx.moveTo(12, 3);
+    ctx.lineTo(16, 26);
+    ctx.lineTo(12, 28);
+    ctx.lineTo(8, 26);
+    ctx.closePath();
+    ctx.fill();
+
+    // Reflet central violet
+    ctx.fillStyle = '#c77dff';
+    ctx.beginPath();
+    ctx.moveTo(12, 5);
+    ctx.lineTo(13.5, 25);
+    ctx.lineTo(10.5, 25);
+    ctx.closePath();
+    ctx.fill();
+
+    // Garde dorée
+    ctx.fillStyle = '#ffbe0b';
+    ctx.fillRect(5, 27, 14, 4);
+
+    // Manche
+    ctx.fillStyle = '#3c096c';
+    ctx.fillRect(10, 31, 4, 11);
+
+    // Pommeau
+    ctx.fillStyle = '#ffbe0b';
+    ctx.beginPath();
+    ctx.arc(12, 43, 3, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // Carreau d'arbalète de Galathéa (orienté vers l'avant / le haut)
+  makeCanvasTex('l4_galathea_bolt', 20, 48, (ctx) => {
+    // Halo rose
+    ctx.fillStyle = 'rgba(255, 158, 187, 0.30)';
+    ctx.beginPath();
+    ctx.ellipse(10, 24, 7, 20, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Fût
+    ctx.fillStyle = '#8d5524';
+    ctx.fillRect(8.5, 14, 3, 24);
+
+    // Pointe métallique
+    ctx.fillStyle = '#f1f5f9';
+    ctx.beginPath();
+    ctx.moveTo(10, 3);
+    ctx.lineTo(15, 15);
+    ctx.lineTo(10, 13);
+    ctx.lineTo(5, 15);
+    ctx.closePath();
+    ctx.fill();
+
+    // Empennage (aillettes roses)
+    ctx.fillStyle = '#ff4d8d';
+    ctx.beginPath();
+    ctx.moveTo(8.5, 32);
+    ctx.lineTo(3, 41);
+    ctx.lineTo(8.5, 39);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.moveTo(11.5, 32);
+    ctx.lineTo(17, 41);
+    ctx.lineTo(11.5, 39);
+    ctx.closePath();
+    ctx.fill();
+  });
+
 }
 
 // =========================================================
@@ -1214,29 +1296,45 @@ function fireAerialAttack(scene) {
   const startX = st.riderX + Math.sin(angleRad) * 8;
   const startY = currentMountY - 14;
 
-  const projectileFrame = 3;
-  const hasSheet = scene.textures.exists('attaque_griffon_sheet');
-  const bolt = hasSheet
-    ? scene.add.sprite(startX, startY, 'attaque_griffon_sheet', projectileFrame).setDepth(11.5)
-    : scene.add.sprite(startX, startY, 'sky_player_bolt').setDepth(11.5);
+  const riderKey = st.selectedRider ? st.selectedRider.key : 'timio';
+  let bolt;
+  let baseScale = 0.78;
+  let spinSpeed = 0;
 
-  const baseScale = hasSheet ? 0.21 : 0.78;
+  if (riderKey === 'celes' && scene.textures.exists('l4_celes_dagger')) {
+    bolt = scene.add.sprite(startX, startY, 'l4_celes_dagger').setDepth(11.5);
+    baseScale = 1.05;
+    spinSpeed = 0; // Garde la pointe droite vers l'avant (mets 720 si tu veux qu'elle tourne)
+  } else if (riderKey === 'galathea' && scene.textures.exists('l4_galathea_bolt')) {
+    bolt = scene.add.sprite(startX, startY, 'l4_galathea_bolt').setDepth(11.5);
+    baseScale = 1.08;
+    spinSpeed = 0;
+  } else {
+    // Timio : frame 2 (la 3e frame = orbe d'énergie de attaquegriffon.png)
+    const hasSheet = scene.textures.exists('attaque_griffon_sheet');
+    bolt = hasSheet
+      ? scene.add.sprite(startX, startY, 'attaque_griffon_sheet', 2).setDepth(11.5)
+      : scene.add.sprite(startX, startY, 'sky_player_bolt').setDepth(11.5);
+    baseScale = hasSheet ? 0.21 : 0.78;
+    if (st.selectedRider && st.selectedRider.boltTint) {
+      bolt.setTint(st.selectedRider.boltTint);
+    }
+  }
+
   bolt.setScale(baseScale);
   bolt.setAngle(0);
 
-  if (st.selectedRider && st.selectedRider.boltTint) {
-    bolt.setTint(st.selectedRider.boltTint);
-  }
-
   st.bolts.push({
     sprite: bolt,
-    hasSheet,
+    riderKey,
     baseScale,
+    spinSpeed,
     x: startX,
     startY,
     z: 0.96
   });
 }
+
 
 function spawnBoltImpactSpark(scene, x, y, scale, tint) {
   const spark = scene.add.circle(x, y, Math.max(7, 18 * scale), tint || 0x72efdd, 0.85).setDepth(15);
@@ -1921,7 +2019,12 @@ function updatePlayerBolts(scene, time, dt) {
     }
 
     b.z -= dt * 1.45;
-    b.sprite.setAngle(0);
+       if (b.spinSpeed) {
+      b.sprite.angle += b.spinSpeed * dt;
+    } else {
+      b.sprite.setAngle(0);
+    }
+
 
     const travelFactor = Phaser.Math.Clamp((0.96 - b.z) / 0.82, 0, 1);
     const targetX = b.x;
@@ -1929,7 +2032,9 @@ function updatePlayerBolts(scene, time, dt) {
 
     b.sprite.setPosition(targetX, targetY);
     const startSc = b.baseScale || 0.21;
-    const curScale = Phaser.Math.Linear(startSc, startSc * 0.42, travelFactor);
+    const minFactor = b.riderKey === 'timio' ? 0.36 : 0.24;
+    const curScale = Phaser.Math.Linear(startSc, startSc * minFactor, Math.pow(travelFactor, 0.85));
+
     b.sprite.setScale(curScale);
 
     let consumed = false;

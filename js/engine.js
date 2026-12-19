@@ -2707,7 +2707,7 @@ class LevelPlayScene extends Phaser.Scene {
     return false;
   }
 
-   applyHeroScaleAndHitbox(heroKey) {
+     applyHeroScaleAndHitbox(heroKey) {
     this.activeHeroKey = heroKey;
     const texKey = this.resolveSpriteKey(heroKey);
     if (this.textures.exists(texKey)) {
@@ -2731,6 +2731,7 @@ class LevelPlayScene extends Phaser.Scene {
       this.player.body.setOffset(w * 0.32, offsetY);
     }
   }
+
 
 
   createPauseButtonAndModal() {

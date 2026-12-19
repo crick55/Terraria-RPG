@@ -173,7 +173,7 @@ registerLevel({
   id: 'level5',
   order: 5,
   useDefinitiveHeroes: true,
-  heroTargetHeight: 114,
+  heroTargetHeight: 74,
   menuLabel: 'Niveau 5 : La Tour Nuage',
   hudTitle: 'TIMIO',
   initialHero: 'timio',
@@ -361,8 +361,8 @@ registerLevel({
     }
 
     const st = HeroCombat.init(scene, {
-      defaultTargetHeight: lvlCfg.heroTargetHeight || 114,
-      timioTargetHeight: 120,
+      defaultTargetHeight: lvlCfg.heroTargetHeight || 74,
+      timioTargetHeight: 74,
       keepOriginBottom: true
     });
 
@@ -964,7 +964,7 @@ function rebuildLevel5Companions(scene, chosenHero, baseX, floorY) {
       const compSpr = scene.add.sprite(Math.max(40, baseX - 24 * (i + 1)), floorY + footOffset, sprKey, 0)
         .setOrigin(0.5, 1)
         .setDepth(9 - i);
-      fitSpriteHeight(compSpr, 112);
+      fitSpriteHeight(compSpr, 74);
       st.companions.push({
         id: compCfg.id,
         sprite: compSpr

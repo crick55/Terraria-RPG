@@ -200,8 +200,8 @@ const HeroCombat = (() => {
     st.chainTipSprite = null;
     st.activeChainAnimUntil = 0;
     st.combatOptions = {
-      defaultTargetHeight: options.defaultTargetHeight || 114,
-      timioTargetHeight: options.timioTargetHeight || 114,
+      defaultTargetHeight: options.defaultTargetHeight || 74,
+      timioTargetHeight: options.timioTargetHeight || 74,
       keepOriginBottom: !!options.keepOriginBottom
     };
 
@@ -249,8 +249,9 @@ const HeroCombat = (() => {
     }
 
     const targetHeight = choice.key === 'timio'
-      ? (opts.timioTargetHeight || 114)
-      : (opts.defaultTargetHeight || 114);
+      ? (opts.timioTargetHeight || 74)
+      : (opts.defaultTargetHeight || 74);
+
 
     if (typeof fitSpriteHeight === 'function') {
       try {

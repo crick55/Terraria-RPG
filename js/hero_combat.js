@@ -265,18 +265,26 @@ const HeroCombat = (() => {
     const texKey = typeof scene.resolveSpriteKey === 'function'
       ? scene.resolveSpriteKey(choice.key)
       : choice.key;
-    const footRatio = typeof getSpriteFootRatio === 'function'
-      ? getSpriteFootRatio(scene, texKey, 0)
-      : 0.92;
-    const pw = Math.max(24, scene.player.width || 48);
+        const pw = Math.max(24, scene.player.width || 48);
     const ph = Math.max(32, scene.player.height || 64);
-    const offsetY = ph * 0.08;
-    const boxH = Math.max(20, ph * footRatio - offsetY);
+    const m = (typeof SPRITE_BODY_METRICS !== 'undefined') ? SPRITE_BODY_METRICS[texKey] : null;
 
     if (scene.player.body) {
-      scene.player.body.setSize(pw * 0.34, boxH);
-      scene.player.body.setOffset(pw * 0.33, offsetY);
+      if (m) {
+        const hitW = Math.max(24, m.bodyW * 0.56);
+        scene.player.body.setSize(hitW, Math.max(20, m.bodyH));
+        scene.player.body.setOffset((pw - hitW) / 2, m.minY);
+      } else {
+        const footRatio = typeof getSpriteFootRatio === 'function'
+          ? getSpriteFootRatio(scene, texKey, 0)
+          : 0.92;
+        const offsetY = ph * 0.08;
+        const boxH = Math.max(20, ph * footRatio - offsetY);
+        scene.player.body.setSize(pw * 0.34, boxH);
+        scene.player.body.setOffset(pw * 0.33, offsetY);
+      }
     }
+
 
     if (opts.keepOriginBottom && Number.isFinite(prevBottom)) {
       scene.player.y = prevBottom;
@@ -650,9 +658,9 @@ const HeroCombat = (() => {
       }
     };
 
-    const { bodyW, bodyH } = getBodyMetrics(scene.player);
-    const spriteH = scene.player.displayHeight || bodyH || 114;
-    const shotY = Math.round(scene.player.y - spriteH * 0.36);
+        const { bodyW, bodyH, bodyBottom } = getBodyMetrics(scene.player);
+    const shotY = Math.round(bodyBottom - bodyH * 0.36);
+
 
     // 1. Arbalète de Galathéa
     if (heroId === 'galathea') {
@@ -681,7 +689,7 @@ const HeroCombat = (() => {
 
       const reach = 126;
       const closeThreshold = 62;
-      const chainHandY = Math.round(scene.player.y - spriteH * 0.40);
+      const chainHandY = Math.round(bodyBottom - bodyH * 0.40);
       const handX = scene.player.x + dir * (bodyW * 1.30);
 
       st.activeChainAnimUntil = now + 175;
@@ -749,10 +757,10 @@ const HeroCombat = (() => {
       if (st.activeChainAnimUntil && time < st.activeChainAnimUntil) {
         const dir = st.chainDir || (scene.player.flipX ? -1 : 1);
         const reach = st.chainReach || 126;
-        const { bodyW, bodyH } = getBodyMetrics(scene.player);
-        const spriteH = scene.player.displayHeight || bodyH || 114;
+        const { bodyW, bodyH, bodyBottom } = getBodyMetrics(scene.player);
         const handX = scene.player.x + dir * (bodyW * 1.30);
-        const handY = st.chainHandY || Math.round(scene.player.y - spriteH * 0.40);
+        const handY = st.chainHandY || Math.round(bodyBottom - bodyH * 0.40);
+
 
         const totalDuration = 175;
         const remaining = Math.max(0, st.activeChainAnimUntil - time);

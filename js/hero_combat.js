@@ -498,7 +498,7 @@ const HeroCombat = (() => {
     updateSelectionHighlight();
 
     const onKeyDown = (e) => {
-      if (closed) return;
+      if (closed || scene.isPaused) return;
       if (e.code === 'ArrowLeft' || e.code === 'KeyA' || e.code === 'KeyQ') {
         e.preventDefault();
         selectedIndex = (selectedIndex + HERO_CHOICES.length - 1) % HERO_CHOICES.length;
@@ -517,9 +517,10 @@ const HeroCombat = (() => {
     };
     window.addEventListener('keydown', onKeyDown);
 
-    let prevLeft = false;
+        let prevLeft = false;
     let prevRight = false;
     let lastNavAt = 0;
+    let confirmReleasedOnce = false;
 
     const pollTimer = scene.time.addEvent({
       delay: 30,
@@ -529,6 +530,7 @@ const HeroCombat = (() => {
           cleanupModalListeners();
           return;
         }
+        if (scene.isPaused) return;
 
         const pads = navigator.getGamepads ? navigator.getGamepads() : [];
         let pad = null;
@@ -550,8 +552,7 @@ const HeroCombat = (() => {
           (pad.buttons[0] && pad.buttons[0].pressed) ||
           (pad.buttons[1] && pad.buttons[1].pressed) ||
           (pad.buttons[2] && pad.buttons[2].pressed) ||
-          (pad.buttons[3] && pad.buttons[3].pressed) ||
-          (pad.buttons[9] && pad.buttons[9].pressed)
+          (pad.buttons[3] && pad.buttons[3].pressed)
         );
 
         if (leftNow && (!prevLeft || nowPerf - lastNavAt > 240)) {
@@ -566,7 +567,9 @@ const HeroCombat = (() => {
           updateSelectionHighlight();
         }
 
-        if (confirmNow && nowPerf - openedAt > 350 && nowPerf - lastConfirmAt > 260) {
+        if (!confirmNow) {
+          confirmReleasedOnce = true;
+        } else if (confirmReleasedOnce && nowPerf - openedAt > 350 && nowPerf - lastConfirmAt > 260) {
           lastConfirmAt = nowPerf;
           confirmChoice(selectedIndex);
           return;
@@ -576,7 +579,7 @@ const HeroCombat = (() => {
         prevRight = rightNow;
       }
     });
-  }
+
 
   function clearChainVisual(scene) {
     const st = scene && scene.levelState;

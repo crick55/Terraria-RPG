@@ -2216,10 +2216,10 @@ class CutsceneScene extends Phaser.Scene {
     skipBtn.setDepth(20);
     skipTxt.setDepth(21);
 
-    const boxY = GAME_HEIGHT - 54;
+    const boxY = GAME_HEIGHT - 74;
     this.dialogueBox = this.add.container(cx, boxY).setDepth(18);
 
-    const dBg = makeHDPanel(this, 0, 0, 826, 96, {
+    const dBg = makeHDPanel(this, 0, 0, 826, 136, {
       topColor: '#191138',
       bottomColor: '#0b071a',
       borderColor: '#ffbe0b',
@@ -2240,22 +2240,23 @@ class CutsceneScene extends Phaser.Scene {
 
     this.dPortrait = fitSpriteHeight(this.add.sprite(-364, 0, 'portraits', 0), 56);
 
-    this.dSpeaker = makeSharpText(this, -318, -36, '', {
+      this.dSpeaker = makeSharpText(this, -318, -54, '', {
       fontSize: '14.5px',
       fontStyle: 'bold',
       color: '#ffd166'
     });
 
-    this.dText = makeSharpText(this, -318, -16, '', {
-      fontSize: '13.5px',
+    this.dText = makeSharpText(this, -318, -33, '', {
+      fontSize: '13px',
       fontStyle: 'bold',
       color: '#ffffff',
       lineSpacing: 3,
-      wordWrap: { width: 705 }
+      wordWrap: { width: 710 }
     });
 
+
     const nextHint = this.isMobile ? '[Touchez ▶]' : '[Clic / ESPACE / × ▶]';
-    this.dNext = makeSharpText(this, 398, 34, nextHint, {
+    this.dNext = makeSharpText(this, 398, 54, nextHint, {
       fontSize: '11.5px',
       fontStyle: 'bold',
       color: '#72efdd'
@@ -3797,6 +3798,14 @@ class LevelPlayScene extends Phaser.Scene {
       return;
     }
 
+        if (this._heroModalCleanup) {
+      this.prevPadA = jumpDown;
+      this.prevPadX = actionDown;
+      this.prevPadY = ultDown;
+      return;
+    }
+
+
     if (startJustPressed) {
       sfx.init();
       sfx.blip();
@@ -3871,25 +3880,26 @@ class LevelPlayScene extends Phaser.Scene {
   setupKeyboard() {
     this.cursors = this.input.keyboard.createCursorKeys();
 
-    const onPauseKey = () => {
+      const onPauseKey = () => {
+      if (this.isGameOver || this._heroModalCleanup) return;
       sfx.init();
       sfx.blip();
       this.togglePause();
     };
     const onSpaceKey = () => {
-      if (this.isPaused || this.isGameOver) return;
+      if (this.isPaused || this.isGameOver || this._heroModalCleanup) return;
       sfx.init();
       if (this.dialogueActive) { sfx.blip(); this.advanceDialogue(); }
       else controls.jumpJustPressed = true;
     };
     const onActionKey = () => {
-      if (this.isPaused || this.isGameOver) return;
+      if (this.isPaused || this.isGameOver || this._heroModalCleanup) return;
       sfx.init();
       if (this.dialogueActive) { sfx.blip(); this.advanceDialogue(); }
       else controls.actionJustPressed = true;
     };
     const onUltimateKey = () => {
-      if (this.isPaused || this.isGameOver) return;
+      if (this.isPaused || this.isGameOver || this._heroModalCleanup) return;
       sfx.init();
       if (!this.dialogueActive) controls.ultimateJustPressed = true;
     };
@@ -4082,8 +4092,12 @@ class LevelPlayScene extends Phaser.Scene {
       if (this.oxygen <= 0) {
         this.respawnAtCheckpoint("L'eau est glacée ! Tu as manqué d'air...", { repositionSafe: true });
       }
+        } else if (this.levelState && this.levelState.isKnockingBack) {
+      this.player.body.setGravityY(0);
+      this.player.setVelocityX(0);
     } else {
       this.player.body.setGravityY(0);
+
       const runSpeed = this.currentAct === 2 ? 250 : 225;
       if (left) { this.player.setVelocityX(-runSpeed); this.player.setFlipX(true); isMoving = true; }
       else if (right) { this.player.setVelocityX(runSpeed); this.player.setFlipX(false); isMoving = true; }
@@ -4227,12 +4241,12 @@ class VictoryScene extends Phaser.Scene {
     const defKey = `${heroKey}_def`;
     if (this.textures.exists(defKey) && this.textures.get(defKey).key !== '__MISSING') {
       const tex = this.textures.get(defKey);
-      const maxFrame = Math.max(0, (tex.frameTotal || 1) - 1);
+      const maxFrame = Math.max(0, (tex.frameTotal || 2) - 2);
       return { key: defKey, frame: Math.min(5, maxFrame) };
     }
     if (this.textures.exists(heroKey) && this.textures.get(heroKey).key !== '__MISSING') {
       const tex = this.textures.get(heroKey);
-      const maxFrame = Math.max(0, (tex.frameTotal || 1) - 1);
+      const maxFrame = Math.max(0, (tex.frameTotal || 2) - 2);
       return { key: heroKey, frame: maxFrame };
     }
     return { key: 'portraits', frame: 0 };
@@ -4437,32 +4451,3 @@ class VictoryScene extends Phaser.Scene {
     }
   }
 }
-
-// =========================================================
-// INITIALISATION PHASER
-// =========================================================
-const phaserConfig = {
-  type: Phaser.AUTO,
-  parent: 'game-container',
-  width: GAME_WIDTH,
-  height: GAME_HEIGHT,
-  backgroundColor: '#0b0816',
-  pixelArt: false,
-  antialias: true,
-  roundPixels: false,
-  scale: {
-    mode: Phaser.Scale.FIT,
-    autoCenter: Phaser.Scale.CENTER_BOTH
-  },
-  physics: {
-    default: 'arcade',
-    arcade: {
-      gravity: { y: 980 },
-      debug: false
-    }
-  },
-  input: {
-    gamepad: true
-  },
-  scene: [BootScene, TitleScene, MenuScene, IntroScene, CutsceneScene, LevelPlayScene, VictoryScene]
-};

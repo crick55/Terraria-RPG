@@ -580,9 +580,27 @@ function sliceLevel4SpriteSheets(scene) {
   addAlignedSheetFromRaw(scene, 'l4_raw_azzuriagalathea', 'duo_galathea_sheet', 4);
   addAlignedSheetFromRaw(scene, 'l4_raw_nyxaraface', 'nyxara_face_sheet', 4);
   addAlignedSheetFromRaw(scene, 'l4_raw_nyxarados', 'nyxara_dos_sheet', 4);
-  addAlignedSheetFromRaw(scene, 'l4_raw_attaquegriffon', 'attaque_griffon_sheet', 4);
   addAlignedSheetFromRaw(scene, 'l4_raw_attaquenyxara', 'attaque_nyxara_sheet', 4);
+
+  // Découpe brute en 4 colonnes égales pour attaquegriffon.png -> frame 2 = 3e image (boule + queue)
+  if (!scene.textures.exists('attaque_griffon_sheet') && scene.textures.exists('l4_raw_attaquegriffon')) {
+    const rawTex = scene.textures.get('l4_raw_attaquegriffon');
+    const img = rawTex && rawTex.getSourceImage ? rawTex.getSourceImage() : null;
+    if (img && img.width && img.height) {
+      const cols = 4;
+      const frameW = Math.floor(img.width / cols);
+      const frameH = img.height;
+      const sheet = scene.textures.addSpriteSheet('attaque_griffon_sheet', img, {
+        frameWidth: frameW,
+        frameHeight: frameH
+      });
+      if (sheet) {
+        sheet.setFilter(Phaser.Textures.FilterMode.NEAREST);
+      }
+    }
+  }
 }
+
 
 // =========================================================
 // TEXTURES DE SECOURS & DARD D'ÉNERGIE EFFILÉ

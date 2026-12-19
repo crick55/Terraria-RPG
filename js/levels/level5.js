@@ -186,7 +186,6 @@ function cleanupLevel5Scene(scene) {
   if (scene.physics && scene.physics.world) {
     scene.physics.world.gravity.y = 900;
   }
-}
 
 // =========================================================
 // NIVEAU 5 : LA TOUR NUAGE — LE COULOIR SANS FIN & LA FUITE

@@ -664,6 +664,30 @@ const HeroCombat = (() => {
 
         const { bodyW, bodyH, bodyBottom } = getBodyMetrics(scene.player);
     const shotY = Math.round(bodyBottom - bodyH * 0.36);
+   
+    // Enregistre un unique overlap sur tout le groupe de projectiles
+    if (targetsGroup && st.projectiles && (st._overlapGroup !== targetsGroup || !st._overlapCollider || !st._overlapCollider.active)) {
+      if (st._overlapCollider && typeof st._overlapCollider.destroy === 'function') {
+        try { st._overlapCollider.destroy(); } catch (e) {}
+      }
+      st._overlapGroup = targetsGroup;
+      st._overlapCallback = onDamageCallback;
+      st._overlapCollider = scene.physics.add.overlap(st.projectiles, targetsGroup, (proj, target) => {
+        if (!proj.active || !target.active) return;
+        let dmg = 1;
+        if (proj.getData('isDagger')) {
+          const sx = proj.getData('startX') ?? proj.x;
+          const distFromThrow = Math.abs(target.x - sx);
+          dmg = distFromThrow <= 115 ? 2 : 1;
+        }
+        proj.destroy();
+        if (typeof st._overlapCallback === 'function') {
+          st._overlapCallback(scene, target, dmg);
+        }
+      });
+    } else if (onDamageCallback) {
+      st._overlapCallback = onDamageCallback;
+    }
 
 
     // 1. Arbalète de Galathéa
@@ -676,14 +700,7 @@ const HeroCombat = (() => {
       bolt.setFlipX(dir < 0);
       bolt.body.setAllowGravity(false);
 
-      if (targetsGroup) {
-        scene.physics.add.overlap(bolt, targetsGroup, (proj, target) => {
-          if (!proj.active || !target.active) return;
-          proj.destroy();
-          applyHit(target, 1);
-        });
-      }
-      return;
+     return;
     }
 
     // 2. Pointes à chaîne de Timio
@@ -739,16 +756,7 @@ const HeroCombat = (() => {
     dagger.setData('startX', startX);
     dagger.setData('maxCarry', 210);
 
-    if (targetsGroup) {
-      scene.physics.add.overlap(dagger, targetsGroup, (proj, target) => {
-        if (!proj.active || !target.active) return;
-        const distFromThrow = Math.abs(target.x - (proj.getData('startX') || startX));
-        const dmg = distFromThrow <= 115 ? 2 : 1;
-        proj.destroy();
-        applyHit(target, dmg);
-      });
     }
-  }
 
   function update(scene, time) {
     const st = scene && scene.levelState;
@@ -785,7 +793,9 @@ const HeroCombat = (() => {
     }
 
     if (st.projectiles) {
-      st.projectiles.getChildren().slice().forEach((proj) => {       
+        st.projectiles.getChildren().slice().forEach((proj) => {
+        if (!proj.active) return;
+
 
         if (proj.getData('isDagger')) {
           if (!proj.getData('falling')) {

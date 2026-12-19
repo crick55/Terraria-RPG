@@ -579,7 +579,7 @@ const HeroCombat = (() => {
         prevRight = rightNow;
       }
     });
-
+  }
 
   function clearChainVisual(scene) {
     const st = scene && scene.levelState;
@@ -699,8 +699,7 @@ const HeroCombat = (() => {
       bolt.setVelocityX(dir * 560);
       bolt.setFlipX(dir < 0);
       bolt.body.setAllowGravity(false);
-
-     return;
+      return;
     }
 
     // 2. Pointes à chaîne de Timio

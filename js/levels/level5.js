@@ -149,31 +149,30 @@ function cleanupLevel5Scene(scene) {
       });
       st.companions = [];
     }
-          if (Array.isArray(st.spiders)) {
-    st.spiders.forEach((sp) => {
-      if (sp && sp.web && sp.web.destroy) {
-        try { sp.web.destroy(); } catch (e) {}
-      }
-      if (sp && sp.sprite && sp.sprite.destroy) {
-        try { sp.sprite.destroy(); } catch (e) {}
-      }
-    });
-    st.spiders = [];
-  }
-  if (Array.isArray(st.hearts)) {
-    st.hearts.forEach((h) => {
-      if (h && h.sprite) {
-        try { scene.tweens.killTweensOf(h.sprite); } catch (e) {}
-        if (h.sprite.destroy) {
-          try { h.sprite.destroy(); } catch (e) {}
+    if (Array.isArray(st.spiders)) {
+      st.spiders.forEach((sp) => {
+        if (sp && sp.web && sp.web.destroy) {
+          try { sp.web.destroy(); } catch (e) {}
         }
-      }
-    });
-    st.hearts = [];
-  }
-  st._spiderSpawnIdx = 0;
-
+        if (sp && sp.sprite && sp.sprite.destroy) {
+          try { sp.sprite.destroy(); } catch (e) {}
+        }
+      });
+      st.spiders = [];
     }
+    if (Array.isArray(st.hearts)) {
+      st.hearts.forEach((h) => {
+        if (h && h.sprite) {
+          try { scene.tweens.killTweensOf(h.sprite); } catch (e) {}
+          if (h.sprite.destroy) {
+            try { h.sprite.destroy(); } catch (e) {}
+          }
+        }
+      });
+      st.hearts = [];
+    }
+    st._spiderSpawnIdx = 0;
+
     if (st.spidersGroup && typeof st.spidersGroup.clear === 'function') {
       try { st.spidersGroup.clear(true, true); } catch (e) {}
       st.spidersGroup = null;
@@ -181,11 +180,12 @@ function cleanupLevel5Scene(scene) {
     st.heroChosen = false;
     st._heroModalOpened = false;
     st.isLevel5 = false;
-
   }
   if (scene.physics && scene.physics.world) {
     scene.physics.world.gravity.y = 900;
   }
+}
+
 
 // =========================================================
 // NIVEAU 5 : LA TOUR NUAGE — LE COULOIR SANS FIN & LA FUITE
@@ -535,7 +535,7 @@ registerLevel({
     const onLevel5Cleanup = () => {
       scene.events.off('shutdown', onLevel5Cleanup);
       scene.events.off('destroy', onLevel5Cleanup);
-      cleanupLevel5Scene(scene);
+      (scene);
     };
     scene.events.once('shutdown', onLevel5Cleanup);
     scene.events.once('destroy', onLevel5Cleanup);

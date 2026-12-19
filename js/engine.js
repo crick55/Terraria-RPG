@@ -192,12 +192,56 @@ function makeHDButton(scene, x, y, width, height, label, opts = {}) {
   return { bg, txt };
 }
 
-function fitSpriteHeight(sprite, targetHeight) {
-  if (sprite && sprite.height > 0) {
-    sprite.setScale(targetHeight / sprite.height);
+const SPRITE_BODY_METRICS = {};
+
+function registerSpriteBodyMetrics(scene, texKey, frameIndex = 0) {
+  if (!scene || !scene.textures || !scene.textures.exists(texKey)) return null;
+  const frame = scene.textures.get(texKey).get(frameIndex);
+  if (!frame || !frame.source || !frame.source.image) return null;
+
+  const fw = Math.max(1, Math.floor(frame.cutWidth));
+  const fh = Math.max(1, Math.floor(frame.cutHeight));
+  const c = document.createElement('canvas');
+  c.width = fw;
+  c.height = fh;
+  const ctx = c.getContext('2d');
+  ctx.drawImage(frame.source.image, frame.cutX, frame.cutY, fw, fh, 0, 0, fw, fh);
+
+  const data = ctx.getImageData(0, 0, fw, fh).data;
+  let minX = fw, maxX = -1, minY = fh, maxY = -1;
+  for (let y = 0; y < fh; y++) {
+    for (let x = 0; x < fw; x++) {
+      if (data[(y * fw + x) * 4 + 3] > 25) {
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
   }
+  if (maxY < minY || maxX < minX) return null;
+
+  const metrics = {
+    minX,
+    maxX,
+    minY,
+    maxY,
+    bodyW: maxX - minX + 1,
+    bodyH: maxY - minY + 1
+  };
+  SPRITE_BODY_METRICS[texKey] = metrics;
+  return metrics;
+}
+
+function fitSpriteHeight(sprite, targetHeight) {
+  if (!sprite || sprite.height <= 0) return sprite;
+  const texKey = sprite.texture ? sprite.texture.key : null;
+  const m = texKey ? SPRITE_BODY_METRICS[texKey] : null;
+  const refH = (m && m.bodyH > 0) ? m.bodyH : sprite.height;
+  sprite.setScale(targetHeight / refH);
   return sprite;
 }
+
 
 function getSpriteFootRatio(scene, texKey, frameIndex = 0) {
   if (!scene || !scene.textures || !scene.textures.exists(texKey)) return 0.92;
@@ -257,7 +301,7 @@ function drawCaveBackdrop(scene, cx, cy, overlayAlpha = 0.35) {
 // =========================================================
 // NETTOYAGE AUTOMATIQUE DES SPRITESHEETS (TOUS NIVEAUX)
 // =========================================================
-function cleanHorizontalStripCanvas(source, expectedCols, preserveHeight = true) {
+function cleanHorizontalStripCanvas(source, expectedCols, preserveHeight = true, options = {}) {
   const w = source.width;
   const h = source.height;
   if (!w || !h || expectedCols <= 1) return null;
@@ -336,7 +380,8 @@ function cleanHorizontalStripCanvas(source, expectedCols, preserveHeight = true)
   if (components.length < expectedCols) return null;
 
   components.sort((a, b) => b.count - a.count);
-  const mainSprites = components.slice(0, expectedCols);
+  // Trie tout de suite les 6 corps de gauche à droite (frame 0 à 5)
+  const mainSprites = components.slice(0, expectedCols).sort((a, b) => a.centerX - b.centerX);
   const extras = components.slice(expectedCols);
 
   const remap = new Int32Array(currentLabel + 1);
@@ -344,15 +389,22 @@ function cleanHorizontalStripCanvas(source, expectedCols, preserveHeight = true)
 
   for (let i = 0; i < extras.length; i++) {
     const ex = extras[i];
-    let bestIdx = 0;
-    let bestDist = Infinity;
-    for (let m = 0; m < mainSprites.length; m++) {
-      const d = Math.abs(ex.centerX - mainSprites[m].centerX);
-      if (d < bestDist) {
-        bestDist = d;
-        bestIdx = m;
+    let bestIdx = (typeof options.assignExtra === 'function')
+      ? options.assignExtra(ex, mainSprites)
+      : -1;
+
+    if (bestIdx < 0 || bestIdx >= mainSprites.length) {
+      bestIdx = 0;
+      let bestDist = Infinity;
+      for (let m = 0; m < mainSprites.length; m++) {
+        const d = Math.abs(ex.centerX - mainSprites[m].centerX);
+        if (d < bestDist) {
+          bestDist = d;
+          bestIdx = m;
+        }
       }
     }
+
     remap[ex.label] = bestIdx + 1;
     const target = mainSprites[bestIdx];
     if (ex.minX < target.minX) target.minX = ex.minX;
@@ -361,13 +413,16 @@ function cleanHorizontalStripCanvas(source, expectedCols, preserveHeight = true)
     if (ex.maxY > target.maxY) target.maxY = ex.maxY;
   }
 
-  const ordered = mainSprites
-    .map((sp, origIdx) => ({ ...sp, groupId: origIdx + 1 }))
-    .sort((a, b) => a.centerX - b.centerX);
+  const ordered = mainSprites.map((sp, origIdx) => ({ ...sp, groupId: origIdx + 1 }));
 
   const rawSlotW = Math.floor(w / expectedCols);
   const pad = 20;
-  const cellW = Math.max(rawSlotW, ...ordered.map(s => s.maxX - s.minX + 1)) + pad * 2;
+  // Prévoit assez de marge symétrique pour que la chaîne/dague ne morde jamais sur la frame voisine
+  const maxHalfSpan = Math.max(
+    rawSlotW / 2,
+    ...ordered.map(s => Math.max(s.centerX - s.minX, s.maxX - s.centerX))
+  );
+  const cellW = Math.ceil(maxHalfSpan * 2) + pad * 2;
   const cellH = preserveHeight ? h : Math.max(...ordered.map(s => s.maxY - s.minY + 1)) + pad * 2;
 
   const cleanCanvas = document.createElement('canvas');
@@ -392,7 +447,7 @@ function cleanHorizontalStripCanvas(source, expectedCols, preserveHeight = true)
         if (remap[labels[srcIdx]] !== sp.groupId) continue;
 
         const dx = destX + (sx - sp.minX);
-        if (dx < 0 || dx >= cleanCanvas.width) continue;
+        if (dx < cellX || dx >= cellX + cellW) continue;
 
         const s4 = srcIdx * 4;
         const d4 = (dy * cleanCanvas.width + dx) * 4;
@@ -1189,9 +1244,17 @@ class BootScene extends Phaser.Scene {
     this.sliceSheetInFour('brutus_raw', 'brutus');
     this.sliceSheetInFour('portraits_raw', 'portraits');
 
-    this.sliceGridRow('timio_def_raw', 'timio_def', 0, 1, 6, 0);
-    this.sliceGridRow('celes_def_raw', 'celes_def', 0, 1, 6, 0);
-    this.sliceGridRow('galathea_def_raw', 'galathea_def', 0, 1, 6, 0);
+       this.sliceGridRow('timio_def_raw', 'timio_def', 0, 1, 6, 0);
+    this.sliceGridRow('celes_def_raw', 'celes_def', 0, 1, 6, 0, {
+      assignExtra: (ex) => (ex.maxY < 96 && ex.minX >= 415 && ex.maxX <= 485 ? 3 : -1)
+    });
+    this.sliceGridRow('galathea_def_raw', 'galathea_def', 0, 1, 6, 0, {
+      cutCols: [544]
+    });
+
+    ['timio_def', 'celes_def', 'galathea_def'].forEach((k) => {
+      registerSpriteBodyMetrics(this, k, 0);
+    });
 
 
     this.sliceGridRow('soldats_raw', 'recrue', 0, 4, 6, 0);
@@ -1271,7 +1334,7 @@ class BootScene extends Phaser.Scene {
     });
   }
 
-  sliceGridRow(rawKey, targetKey, rowIndex, totalRows, totalCols, cropTopRatio = 0) {
+  sliceGridRow(rawKey, targetKey, rowIndex, totalRows, totalCols, cropTopRatio = 0, options = {}) {
     if (!this.textures.exists(rawKey) || this.textures.exists(targetKey)) return;
     const tex = this.textures.get(rawKey);
     if (!tex || tex.key === '__MISSING') return;
@@ -1296,7 +1359,15 @@ class BootScene extends Phaser.Scene {
     );
     rawRowCtx.drawImage(source, 0, sy, source.width, rowH, 0, 0, source.width, rowH);
 
-    const cleaned = cleanHorizontalStripCanvas(rawRowCanvas, totalCols, true);
+    if (Array.isArray(options.cutCols) && options.cutCols.length > 0) {
+      options.cutCols.forEach((cx) => {
+        if (cx >= 0 && cx < source.width) {
+          rawRowCtx.clearRect(cx, 0, 1, rowH);
+        }
+      });
+    }
+
+    const cleaned = cleanHorizontalStripCanvas(rawRowCanvas, totalCols, true, options);
     if (cleaned) {
       this.textures.addSpriteSheet(targetKey, cleaned.canvas, {
         frameWidth: cleaned.frameWidth,
@@ -2647,13 +2718,19 @@ class LevelPlayScene extends Phaser.Scene {
 
     const w = Math.max(24, this.player.width);
     const h = Math.max(32, this.player.height);
-    const footRatio = getSpriteFootRatio(this, texKey, 0);
-    const offsetY = h * 0.08;
-    const boxH = Math.max(20, h * footRatio - offsetY);
+        const m = SPRITE_BODY_METRICS[texKey];
+    if (m) {
+      const hitW = Math.max(24, m.bodyW * 0.56);
+      this.player.body.setSize(hitW, Math.max(20, m.bodyH));
+      this.player.body.setOffset((w - hitW) / 2, m.minY);
+    } else {
+      const footRatio = getSpriteFootRatio(this, texKey, 0);
+      const offsetY = h * 0.08;
+      const boxH = Math.max(20, h * footRatio - offsetY);
+      this.player.body.setSize(w * 0.36, boxH);
+      this.player.body.setOffset(w * 0.32, offsetY);
+    }
 
-    this.player.body.setSize(w * 0.36, boxH);
-    this.player.body.setOffset(w * 0.32, offsetY);
-  }
 
   createPauseButtonAndModal() {
     const cx = GAME_WIDTH / 2;

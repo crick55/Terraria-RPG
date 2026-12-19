@@ -663,7 +663,7 @@ const HeroCombat = (() => {
     };
 
         const { bodyW, bodyH, bodyBottom } = getBodyMetrics(scene.player);
-    const shotY = Math.round(bodyBottom - bodyH * 0.36);
+    const shotY = Math.round(bodyBottom - bodyH * 0.56);
    
     // Enregistre un unique overlap sur tout le groupe de projectiles
     if (targetsGroup && st.projectiles && (st._overlapGroup !== targetsGroup || !st._overlapCollider || !st._overlapCollider.active)) {
@@ -709,7 +709,7 @@ const HeroCombat = (() => {
 
       const reach = 126;
       const closeThreshold = 62;
-      const chainHandY = Math.round(bodyBottom - bodyH * 0.40);
+      const chainHandY = Math.round(bodyBottom - bodyH * 0.56);
       const handX = scene.player.x + dir * (bodyW * 1.30);
 
       st.activeChainAnimUntil = now + 175;
@@ -767,7 +767,7 @@ const HeroCombat = (() => {
         const reach = st.chainReach || 126;
         const { bodyW, bodyH, bodyBottom } = getBodyMetrics(scene.player);
         const handX = scene.player.x + dir * (bodyW * 1.30);
-        const handY = st.chainHandY || Math.round(bodyBottom - bodyH * 0.40);
+        const handY = st.chainHandY || Math.round(bodyBottom - bodyH * 0.56);
 
 
         const totalDuration = 175;

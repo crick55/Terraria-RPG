@@ -2421,7 +2421,7 @@ function enterLevel5Phase3Chase(scene) {
 
 
   if (scene.objectiveText) {
-    scene.objectiveText.setText("Esquive les sortilèges verts de la sorcière !");
+    scene.objectiveText.setText("Esquive les sortilèges de la sorcière !");
   }
   updateL5FinaleHud(scene, f, '');
   playL5Phase3Music(scene);

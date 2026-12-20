@@ -2306,7 +2306,7 @@ class CutsceneScene extends Phaser.Scene {
     this.loadSlide(0, true);
   }
 
-  resolveNamedPortraitKey(speaker, portraitKey) {
+   resolveNamedPortraitKey(speaker, portraitKey) {
     if (portraitKey && this.textures.exists(portraitKey) && this.textures.get(portraitKey).key !== '__MISSING') {
       return portraitKey;
     }
@@ -2316,10 +2316,8 @@ class CutsceneScene extends Phaser.Scene {
     if (s.includes('iseult') && this.textures.exists('iseult_portrait')) return 'iseult_portrait';
     if (s.includes('catalina') && this.textures.exists('catalina_portrait')) return 'catalina_portrait';
     if (s.includes('octavius') && this.textures.exists('octavius_portrait')) return 'octavius_portrait';
-    if ((s.includes('galath') || s.includes('galathea')) && this.textures.exists('portraits')) return 'portraits';
     return null;
   }
-
 
   applyPortrait(line) {
     if (!this.dPortrait) return;
@@ -2328,7 +2326,7 @@ class CutsceneScene extends Phaser.Scene {
       this.dPortrait.setVisible(true);
       this.dPortrait.setTexture(resolvedKey);
       fitSpriteHeight(this.dPortrait, 56);
-    } else if (line.portraitFrame !== undefined && this.textures.exists('portraits')) {
+    } else if (line.portraitFrame !== undefined && line.portraitFrame !== null && this.textures.exists('portraits')) {
       this.dPortrait.setVisible(true);
       this.dPortrait.setTexture('portraits', line.portraitFrame);
       fitSpriteHeight(this.dPortrait, 56);
@@ -2338,6 +2336,7 @@ class CutsceneScene extends Phaser.Scene {
       this.dPortrait.setDisplaySize(30, 30);
     }
   }
+
 
   loadSlide(index, instant = false) {
     const slide = this.slides[index];
@@ -3517,7 +3516,7 @@ class LevelPlayScene extends Phaser.Scene {
     this.objectiveText.setText(`${msg}${livesTag}`);
   }
 
-    applyDialoguePortrait(speaker, portraitFrame, portraitKey, noPortrait = false) {
+      applyDialoguePortrait(speaker, portraitFrame, portraitKey, noPortrait = false) {
     if (!this.dPortrait) return;
     const cleanSpeaker = String(speaker || '').trim();
     const s = cleanSpeaker.toLowerCase();
@@ -3556,10 +3555,16 @@ class LevelPlayScene extends Phaser.Scene {
     } else if (speaker === 'OCTAVIUS' && this.textures.exists('octavius_portrait')) {
       this.dPortrait.setTexture('octavius_portrait');
       fitSpriteHeight(this.dPortrait, PORTRAIT_TARGET_H);
-    } else if ((s.includes('galath') || s.includes('galathea')) && this.textures.exists('portraits')) {
-      this.dPortrait.setTexture('portraits', portraitFrame !== undefined ? portraitFrame : 2);
+    } else if (s.includes('galath') && this.textures.exists('portraits')) {
+      this.dPortrait.setTexture('portraits', 1);
       fitSpriteHeight(this.dPortrait, PORTRAIT_TARGET_H);
-    } else if (portraitFrame !== undefined && this.textures.exists('portraits')) {
+    } else if ((s.includes('célès') || s.includes('celes')) && this.textures.exists('portraits')) {
+      this.dPortrait.setTexture('portraits', 2);
+      fitSpriteHeight(this.dPortrait, PORTRAIT_TARGET_H);
+    } else if (s.includes('timio') && this.textures.exists('portraits')) {
+      this.dPortrait.setTexture('portraits', 0);
+      fitSpriteHeight(this.dPortrait, PORTRAIT_TARGET_H);
+    } else if (portraitFrame !== undefined && portraitFrame !== null && this.textures.exists('portraits')) {
       this.dPortrait.setTexture('portraits', portraitFrame);
       fitSpriteHeight(this.dPortrait, PORTRAIT_TARGET_H);
     }

@@ -2409,15 +2409,6 @@ function enterLevel5Phase3Chase(scene) {
     fitSpriteHeight(f.playerSpr, 128);
   }
 
-  const witchKey = pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.witchBroom, 'l5_fb_witch_broom');
-  if (f.witchSpr) f.witchSpr.destroy();
-  f.witchSpr = scene.add.sprite(w * 0.85, h * 0.5, witchKey, 0)
-    .setScrollFactor(0)
-    .setDepth(24);
-  if (typeof fitSpriteHeight === 'function') {
-    fitSpriteHeight(f.witchSpr, 94);
-  }
-
   if (scene.objectiveText) {
     scene.objectiveText.setText("Esquive les sortilèges verts de la sorcière (Haut / Bas) !");
   }

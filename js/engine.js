@@ -3702,8 +3702,20 @@ class LevelPlayScene extends Phaser.Scene {
     this.actionButtons = [];
     this.joystickPointerId = null;
 
-    if (!this.isMobile) {
-      makeHDPanel(this, GAME_WIDTH - 320, GAME_HEIGHT - 22, 620, 30, {
+        if (!this.isMobile) {
+      const hintText = '◀ ▶ / Stick | × Saut | □/○ Action | △ Ultime | 🎮 Appuie sur PS / ×';
+      this.controlsHintText = makeSharpText(this, GAME_WIDTH - 10, GAME_HEIGHT - 20, hintText, {
+        fontSize: '12px', fontStyle: 'bold', color: '#f2ebff'
+      }).setOrigin(0.5).setScrollFactor(0).setDepth(uiDepth + 1);
+
+      const barH = 26;
+      const rawW = Math.ceil(this.controlsHintText.displayWidth) + 24;
+      const barW = Math.ceil(rawW / 2) * 2;
+      const centerX = (GAME_WIDTH - 10) - barW / 2;
+      const centerY = GAME_HEIGHT - 20;
+
+      this.controlsHintBg = makeHDPanel(this, centerX, centerY, barW, barH, {
+        key: `controls_hint_${barW}x${barH}`,
         topColor: '#181133',
         bottomColor: '#090617',
         borderColor: '#7b2cbf',
@@ -3713,9 +3725,7 @@ class LevelPlayScene extends Phaser.Scene {
         gloss: false
       }).setScrollFactor(0).setDepth(uiDepth);
 
-      this.controlsHintText = makeSharpText(this, GAME_WIDTH - 320, GAME_HEIGHT - 22, '◀ ▶ / Stick | × Saut | □ Action | △ Ultime | 🎮 Appuie sur PS / ×', {
-        fontSize: '12px', fontStyle: 'bold', color: '#f2ebff'
-      }).setOrigin(0.5).setScrollFactor(0).setDepth(uiDepth + 1);
+      this.controlsHintText.setPosition(centerX, centerY);
       return;
     }
 
@@ -3881,7 +3891,33 @@ class LevelPlayScene extends Phaser.Scene {
     return fallback;
   }
 
+    layoutControlsHintBar() {
+    if (!this.controlsHintBg || !this.controlsHintText) return;
+    const barH = 26;
+    const rawW = Math.ceil(this.controlsHintText.displayWidth) + 24;
+    const barW = Math.ceil(rawW / 2) * 2;
+    const panelKey = `controls_hint_${barW}x${barH}`;
+
+    createHDPanelTexture(this, panelKey, barW, barH, {
+      topColor: '#181133',
+      bottomColor: '#090617',
+      borderColor: '#7b2cbf',
+      borderWidth: 1.5,
+      radius: 9,
+      alpha: 0.90,
+      gloss: false
+    });
+
+    const centerX = (GAME_WIDTH - 10) - barW / 2;
+    const centerY = GAME_HEIGHT - 20;
+    this.controlsHintBg.setTexture(panelKey);
+    this.controlsHintBg.setSize(barW, barH);
+    this.controlsHintBg.setPosition(centerX, centerY);
+    this.controlsHintText.setPosition(centerX, centerY);
+  }
+
   pollGamepad() {
+
     const pad = this.getActiveNativeGamepad();
     const isConnected = !!pad;
 
@@ -3890,6 +3926,7 @@ class LevelPlayScene extends Phaser.Scene {
       if (this.controlsHintText) {
         const status = isConnected ? '🎮 DualSense OK' : '🎮 Appuie sur PS / ×';
         this.controlsHintText.setText(`◀ ▶ / Stick | × Saut | □/○ Action | △ Ultime | ${status}`);
+        this.layoutControlsHintBar();
       }
     }
 

@@ -1973,18 +1973,21 @@ function enterLevel5Phase3Chase(scene) {
     f.terraceBg = null;
   }
 
-  ensureL5SkyTileBackground(scene, f);
+   ensureL5SkyTileBackground(scene, f, LEVEL5_FINALE_TEXTURE_KEYS.skyBg);
 
   f.playerX = Math.round(w * LEVEL5_FINALE_CFG.p3PlayerXRatio);
   f.playerY = Math.round(h * 0.5);
 
   const duoKey = getL5SideDuoKey(scene);
+  const chosen = (scene.levelState && scene.levelState.selectedHero) || scene.selectedHeroId || 'timio';
   f.playerSpr = scene.add.sprite(f.playerX, f.playerY, duoKey, 0)
     .setScrollFactor(0)
     .setDepth(24);
+  f.playerSpr.setFlipX(!!LEVEL5_P3_FLIP_X[chosen]);
   if (typeof fitSpriteHeight === 'function') {
-    fitSpriteHeight(f.playerSpr, 82);
+    fitSpriteHeight(f.playerSpr, 92);
   }
+
 
   const witchKey = pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.witchBroom, 'l5_fb_witch_broom');
   f.witchSpr = scene.add.sprite(w * 0.85, h * 0.5, witchKey, 0)
@@ -2100,6 +2103,9 @@ function enterLevel5Phase4Fall(scene) {
 
   ensureL5SkyTileBackground(scene, f, LEVEL5_FINALE_TEXTURE_KEYS.skyFallBg);
 
+  // Forcer le joueur sur Galathéa & son griffon
+  f.playerX = w * 0.5;
+  f.playerY = h * 0.44;
   const galaKey = pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.galatheaFall, 'l5_fb_duo_galathea');
   if (f.playerSpr) {
     f.playerSpr.setTexture(galaKey, 0);
@@ -2109,6 +2115,7 @@ function enterLevel5Phase4Fall(scene) {
     if (typeof fitSpriteHeight === 'function') fitSpriteHeight(f.playerSpr, 104);
   }
 
+  // Timio (comique) & Célès côte à côte au-dessus en chute libre
   if (f.fallingDuo) f.fallingDuo.destroy();
   f.fallingDuo = scene.add.container(w * 0.5, h * 0.16).setScrollFactor(0).setDepth(23);
 
@@ -2119,38 +2126,6 @@ function enterLevel5Phase4Fall(scene) {
   const timioPanicKey = pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.timioPanic, 'l5_fb_timio_panic');
   const timioSpr = scene.add.sprite(34, -2, timioPanicKey, 0);
   if (typeof fitSpriteHeight === 'function') fitSpriteHeight(timioSpr, 78);
-
-  f.fallingDuo.add([celesSpr, timioSpr]);
-  f.fallingDuo.setData('timioSpr', timioSpr);
-  f.fallingDuo.setData('celesSpr', celesSpr);
-
-  
-  }
-
-  // Forcer le joueur sur Galathéa & son griffon
-  f.playerX = w * 0.5;
-  f.playerY = h * 0.44;
-  const galaKey = pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.galatheaFall, 'l5_fb_duo_galathea');
-  if (f.playerSpr) {
-    f.playerSpr.setTexture(galaKey, 0);
-    f.playerSpr.setPosition(f.playerX, f.playerY);
-    f.playerSpr.setAngle(0);
-    if (typeof fitSpriteHeight === 'function') {
-      fitSpriteHeight(f.playerSpr, 80);
-    }
-  }
-
-  // Timio (comique, bras dans tous les sens) & Célès juste au-dessus en chute libre
-  if (f.fallingDuo) f.fallingDuo.destroy();
-  f.fallingDuo = scene.add.container(w * 0.5, h * 0.17).setScrollFactor(0).setDepth(23);
-
-  const celesKey = pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.celesFall, 'l5_fb_celes_fall');
-  const celesSpr = scene.add.sprite(0, -28, celesKey, 0);
-  if (typeof fitSpriteHeight === 'function') fitSpriteHeight(celesSpr, 52);
-
-  const timioPanicKey = pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.timioPanic, 'l5_fb_timio_panic');
-  const timioSpr = scene.add.sprite(0, 16, timioPanicKey, 0);
-  if (typeof fitSpriteHeight === 'function') fitSpriteHeight(timioSpr, 58);
 
   f.fallingDuo.add([celesSpr, timioSpr]);
   f.fallingDuo.setData('timioSpr', timioSpr);
@@ -2172,6 +2147,7 @@ function enterLevel5Phase4Fall(scene) {
   }
   updateL5FinaleHud(scene, f, `CHUTE · ${LEVEL5_FINALE_CFG.p4DurationSec}s`);
 }
+
 
 function triggerLevel5GargoylesAndPhase5(scene) {
   const f = ensureL5FinaleState(scene);
@@ -2218,6 +2194,12 @@ function spawnL5GargoyleRescueSequence(scene, onComplete) {
   const f = ensureL5FinaleState(scene);
   const w = scene.scale.width;
   const h = scene.scale.height;
+
+    const targets = [
+    { sx: -60, sy: h * 0.14, tx: w * 0.36, ty: h * 0.32 },
+    { sx: w + 60, sy: h * 0.18, tx: w * 0.64, ty: h * 0.32 },
+    { sx: -60, sy: h * 0.52, tx: w * 0.5, ty: h * 0.5 }
+  ];
 
     const gargKeys = [
     pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.gargoyle1, 'l5_fb_gargoyle'),
@@ -2352,8 +2334,7 @@ function enterLevel5Phase5Duel(scene) {
   f.playerX = Math.round(w * 0.22);
   f.playerY = f.p5FloorY;
   const timioKey = typeof scene.resolveSpriteKey === 'function' ? scene.resolveSpriteKey('timio') : 'timio';
-  const resolvedTimio = hasValidL5Texture(scene, timioKey) ? timioKey : 'l5_fb_timio_panic';
-
+  
   f.witchCastUntil = 0;
 f.p5TimioBaseKey = hasValidL5Texture(scene, timioKey) ? timioKey : 'l5_fb_timio_panic';
 
@@ -2506,11 +2487,14 @@ if (f.witchSpr) {
     });
   };
 
-  if (typeof scene.startDialogue === 'function') {
-    scene.startDialogue(winLines, finishLevel);
-  } else {
-    finishLevel();
-  }
+    scene.time.delayedCall(2500, () => {
+    if (typeof scene.startDialogue === 'function') {
+      scene.startDialogue(winLines, finishLevel);
+    } else {
+      finishLevel();
+    }
+  });
+
 }
 
 function updateLevel5Finale(scene, time, delta, isDialogue) {
@@ -2762,26 +2746,6 @@ function updateLevel5Finale(scene, time, delta, isDialogue) {
       f.playerY = f.p5FloorY;
       f.p5Vy = 0;
       f.p5OnGround = true;
-    }
-
-    if (f.playerSpr) {
-      f.playerSpr.setPosition(f.playerX, f.playerY);
-      const tKey = f.playerSpr.texture.key;
-      if (!f.p5OnGround) {
-        if (scene.anims.exists(`${tKey}_jump`)) f.playerSpr.anims.play(`${tKey}_jump`, true);
-        else safeSetL5Frame(f.playerSpr, 2);
-      } else if (Math.abs(input.vx) > 0.1) {
-        if (scene.anims.exists(`${tKey}_run`)) f.playerSpr.anims.play(`${tKey}_run`, true);
-        else safeSetL5Frame(f.playerSpr, Math.floor(time / 130) % 2 === 0 ? 1 : 2);
-      } else {
-        if (f.playerSpr.anims && f.playerSpr.anims.isPlaying) f.playerSpr.anims.stop();
-        safeSetL5Frame(f.playerSpr, 0);
-      }
-    }
-
-    if (f.witchSpr) {
-      f.witchSpr.y = f.p5FloorY - 12 + Math.sin(time * 0.005) * 8;
-      safeSetL5Frame(f.witchSpr, Math.floor(time / 140) % 4);
     }
 
     // Affichage du bouclier devant Timio + jauge de recharge

@@ -291,13 +291,13 @@ registerLevel({
         const dir = st.chainDir || (scene.player.flipX ? -1 : 1);
         const reach = st.chainReach || 126;
         const handX = scene.player.x + dir * (scene.player.body.width * 0.45);
-        const handY = scene.player.body.bottom - 28;
+        const handY = scene.player.body.bottom - 36;
 
         const totalDuration = 175;
         const remaining = Math.max(0, st.activeChainAnimUntil - time);
         const progress = 1 - Math.min(1, remaining / totalDuration);
         const currentReach = reach * Math.min(1, progress * 1.45);
-        const whipAmp = Math.sin(progress * Math.PI) * 6;
+        const whipAmp = Math.sin(progress * Math.PI) * 2;
 
         const tipX = handX + dir * currentReach;
         const tipY = handY - Math.sin(progress * Math.PI) * 3;
@@ -1643,7 +1643,7 @@ function performHeroAttack(scene) {
     const reach = 126;
     const closeThreshold = 62;
     const handX = scene.player.x + dir * (scene.player.body.width * 0.45);
-    const handY = scene.player.body.bottom - 28;
+    const handY = scene.player.body.bottom - 36;
 
     st.activeChainAnimUntil = now + 175;
     st.chainDir = dir;
@@ -1656,7 +1656,7 @@ function performHeroAttack(scene) {
       .setFlipX(dir < 0)
       .setDepth(19);
 
-    drawFineChain(scene, st.chainGraphics, handX, handY, handX + dir * reach, handY, 3);
+    drawFineChain(scene, st.chainGraphics, handX, handY, handX + dir * reach, handY, 1.5);
 
     const hitCenterX = handX + dir * (reach * 0.56);
 

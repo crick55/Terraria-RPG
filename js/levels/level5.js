@@ -165,9 +165,22 @@ function loadLevel5Assets(scene) {
   if (!scene.textures.exists('couloir_bg')) {
     scene.load.image('couloir_bg', './images/jeu/level5/couloir_bg.jpeg');
   }
-  if (!scene.textures.exists('morla_portrait')) {
+    if (!scene.textures.exists('morla_portrait')) {
     scene.load.image('morla_portrait', './images/jeu/level5/morla_portrait.jpeg');
   }
+  if (!scene.textures.exists('l5_cine_chain_broom')) {
+    scene.load.image('l5_cine_chain_broom', './images/jeu/level5/fondchainebalai.jpeg');
+  }
+  if (!scene.textures.exists('l5_cine_timio_fall')) {
+    scene.load.image('l5_cine_timio_fall', './images/jeu/level5/timiochuteair.jpeg');
+  }
+  if (!scene.textures.exists('l5_cine_celes_fall')) {
+    scene.load.image('l5_cine_celes_fall', './images/jeu/level5/celeschuteair.jpeg');
+  }
+  if (!scene.textures.exists('l5_cine_galathea_horrified')) {
+    scene.load.image('l5_cine_galathea_horrified', './images/jeu/level5/galatheahorrifie.jpeg');
+  }
+
 
   const sheetFiles = [
     { key: 'l5_tab1', path: './images/jeu/level5/tableau1.png' },
@@ -289,6 +302,7 @@ function cleanupLevel5Finale(scene) {
   };
 
   destroyObj(f.terraceBg);
+  destroyObj(f.transitionBg);
   destroyObj(f.bgTile);
   destroyObj(f.p5Backdrop);
   destroyObj(f.p5FloorGfx);
@@ -323,7 +337,58 @@ function cleanupLevel5Finale(scene) {
   }
 }
 
+function playL5Phase3Music(scene) {
+  stopL5Phase3Music(scene);
+  try {
+    if (typeof sfx !== 'undefined' && typeof sfx.stopBGM === 'function') {
+      sfx.stopBGM();
+    }
+  } catch (e) {}
+  try {
+    const audio = new Audio('./images/jeu/level5/coursepoursuitesorciere.mp3');
+    audio.loop = true;
+    audio.volume = 0.5;
+    audio.play().catch(() => {});
+    if (scene && scene.levelState) {
+      scene.levelState._p3BgmAudio = audio;
+    }
+  } catch (e) {}
+}
+
+function stopL5Phase3Music(scene) {
+  const st = scene && scene.levelState;
+  if (st && st._p3BgmAudio) {
+    try {
+      st._p3BgmAudio.pause();
+      st._p3BgmAudio.currentTime = 0;
+    } catch (e) {}
+    st._p3BgmAudio = null;
+  }
+}
+
+function showL5TransitionBg(scene, f, texKey) {
+  if (f.transitionBg && f.transitionBg.destroy) {
+    try { f.transitionBg.destroy(); } catch (e) {}
+    f.transitionBg = null;
+  }
+  if (!texKey || !hasValidL5Texture(scene, texKey)) return;
+  const w = scene.scale.width;
+  const h = scene.scale.height;
+  f.transitionBg = scene.add.image(w / 2, h / 2, texKey)
+    .setDisplaySize(w, h)
+    .setScrollFactor(0)
+    .setDepth(27);
+}
+
+function clearL5TransitionBg(f) {
+  if (f && f.transitionBg && f.transitionBg.destroy) {
+    try { f.transitionBg.destroy(); } catch (e) {}
+  }
+  if (f) f.transitionBg = null;
+}
+
 function cleanupLevel5Scene(scene) {
+  stopL5Phase3Music(scene);
   if (typeof sfx !== 'undefined' && typeof sfx.stopBGM === 'function') {
     sfx.stopBGM();
   }
@@ -2087,6 +2152,7 @@ function ensureL5FinaleState(scene) {
       bgScale: 1,
       keys,
       terraceBg: null,
+      transitionBg: null,
       bgTile: null,
       p5Backdrop: null,
       p5FloorGfx: null,
@@ -2339,14 +2405,24 @@ function enterLevel5Phase3Chase(scene) {
   f.witchSpr = scene.add.sprite(w * 0.85, h * 0.5, witchKey, 0)
     .setScrollFactor(0)
     .setDepth(24);
+    if (typeof fitSpriteHeight === 'function') {
+    fitSpriteHeight(f.playerSpr, 128);
+  }
+
+  const witchKey = pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.witchBroom, 'l5_fb_witch_broom');
+  if (f.witchSpr) f.witchSpr.destroy();
+  f.witchSpr = scene.add.sprite(w * 0.85, h * 0.5, witchKey, 0)
+    .setScrollFactor(0)
+    .setDepth(24);
   if (typeof fitSpriteHeight === 'function') {
-    fitSpriteHeight(f.witchSpr, 88);
+    fitSpriteHeight(f.witchSpr, 94);
   }
 
   if (scene.objectiveText) {
-    scene.objectiveText.setText("Phase 3 : Esquive les sortilèges verts de la sorcière (Haut / Bas) !");
+    scene.objectiveText.setText("Esquive les sortilèges verts de la sorcière (Haut / Bas) !");
   }
-  updateL5FinaleHud(scene, f, "VOL · 0s | TOUCHES 0 / 3");
+  updateL5FinaleHud(scene, f, '');
+  playL5Phase3Music(scene);
 }
 
 function triggerLevel5Phase4Intro(scene) {
@@ -2389,7 +2465,17 @@ function triggerLevel5Phase4Intro(scene) {
   }
   updateL5FinaleHud(scene, f, '');
 
-  const lines = [
+   stopL5Phase3Music(scene);
+
+  const playDialogueSeq = (seqLines, onDone) => {
+    if (typeof scene.startDialogue === 'function') {
+      scene.startDialogue(seqLines, onDone);
+    } else if (typeof onDone === 'function') {
+      onDone();
+    }
+  };
+
+  const part1 = [
     {
       speaker: 'SORCIÈRE',
       portraitKey: 'morla_portrait',
@@ -2401,14 +2487,40 @@ function triggerLevel5Phase4Intro(scene) {
       portraitFrame: 0,
       color: '#72efdd',
       text: "Laisse Célès tranquille ! Prends ça !"
-    },
+    }
+  ];
+
+  const part2 = [
     {
       speaker: '',
+      portraitKey: null,
       color: '#d8cbff',
-      text: "La chaîne de Timio brise le manche du balai de la sorcière, qui bascule dans le vide ! En même temps, Timio dévie son sortilège qui fait éclater la bulle verte de Célès !"
-    },
+      text: "La chaîne de Timio brise le manche du balai de la sorcière, qui bascule dans le vide !"
+    }
+  ];
+
+  const part3 = [
+    {
+      speaker: '',
+      portraitKey: null,
+      color: '#d8cbff',
+      text: "Déséquilibré par la violence du choc, Timio chute de son griffon et tombe dans le vide à son tour !"
+    }
+  ];
+
+  const part4 = [
+    {
+      speaker: '',
+      portraitKey: null,
+      color: '#d8cbff',
+      text: "Dans sa chute, la sorcière perce la bulle verte de Célès, entraînant Celes, inconsciente, vers une mort certaine..."
+    }
+  ];
+
+  const part5 = [
     {
       speaker: 'GALATHÉA',
+      portraitKey: 'galathea_portrait',
       portraitFrame: 2,
       color: '#ff9ebb',
       text: "Mon Dieu ! Tout le monde tombe ! Artax, il faut les sauver !"
@@ -2417,6 +2529,7 @@ function triggerLevel5Phase4Intro(scene) {
 
   const goFall = () => {
     if (!isLevel5Active(scene) || !f.active) return;
+    clearL5TransitionBg(f);
     if (f.bubbleGfx) {
       f.bubbleGfx.destroy();
       f.bubbleGfx = null;
@@ -2428,12 +2541,21 @@ function triggerLevel5Phase4Intro(scene) {
     enterLevel5Phase4Fall(scene);
   };
 
-  if (typeof scene.startDialogue === 'function') {
-    scene.startDialogue(lines, goFall);
-  } else {
-    goFall();
-  }
+  playDialogueSeq(part1, () => {
+    showL5TransitionBg(scene, f, 'l5_cine_chain_broom');
+    playDialogueSeq(part2, () => {
+      showL5TransitionBg(scene, f, 'l5_cine_timio_fall');
+      playDialogueSeq(part3, () => {
+        showL5TransitionBg(scene, f, 'l5_cine_celes_fall');
+        playDialogueSeq(part4, () => {
+          showL5TransitionBg(scene, f, 'l5_cine_galathea_horrified');
+          playDialogueSeq(part5, goFall);
+        });
+      });
+    });
+  });
 }
+
 
 function enterLevel5Phase4Fall(scene) {
   const f = ensureL5FinaleState(scene);
@@ -2875,8 +2997,8 @@ function updateLevel5Finale(scene, time, delta, isDialogue) {
       1250,
       LEVEL5_FINALE_CFG.p3BaseScroll + f.timer * LEVEL5_FINALE_CFG.p3ScrollRamp
     );
-    if (f.bgTile) {
-      f.bgTile.tilePositionX += (scrollPxPerSec * dt) / (f.bgScale || 1);
+        if (f.bgTile) {
+      f.bgTile.tilePositionX -= (scrollPxPerSec * dt) / (f.bgScale || 1);
     }
 
     // Joueur verrouillé à ~25% X : Haut / Bas uniquement
@@ -2959,7 +3081,14 @@ function updateLevel5Finale(scene, time, delta, isDialogue) {
           });
         }
 
-        if (f.p3Hits >= LEVEL5_FINALE_CFG.p3MaxHits) {
+                if (typeof scene.lives === 'number') {
+          scene.lives = Math.max(0, scene.lives - (p.forced ? scene.lives : 1));
+          if (typeof scene.updateHeartsUI === 'function') {
+            scene.updateHeartsUI(scene.lives);
+          }
+        }
+
+        if (f.p3Hits >= LEVEL5_FINALE_CFG.p3MaxHits || (typeof scene.lives === 'number' && scene.lives <= 0)) {
           triggerLevel5Phase4Intro(scene);
           return;
         }
@@ -2970,11 +3099,6 @@ function updateLevel5Finale(scene, time, delta, isDialogue) {
       }
     }
 
-    updateL5FinaleHud(
-      scene,
-      f,
-      `VOL · ${Math.floor(f.timer)}s | TOUCHES ${f.p3Hits} / ${LEVEL5_FINALE_CFG.p3MaxHits}`
-    );
     return;
   }
 

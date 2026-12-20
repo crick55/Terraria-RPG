@@ -2396,21 +2396,23 @@ function enterLevel5Phase3Chase(scene) {
     .setScrollFactor(0)
     .setDepth(24);
   f.playerSpr.setFlipX(!!LEVEL5_P3_FLIP_X[chosen]);
-  if (typeof fitSpriteHeight === 'function') {
-    fitSpriteHeight(f.playerSpr, 92);
-  }
-
+   
   const witchKey = pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.witchBroom, 'l5_fb_witch_broom');
   if (f.witchSpr) f.witchSpr.destroy();
   f.witchSpr = scene.add.sprite(w * 0.85, h * 0.5, witchKey, 0)
     .setScrollFactor(0)
-    .setDepth(24);
-    if (typeof fitSpriteHeight === 'function') {
+    .setDepth(24)
+    .setOrigin(0.5, 0.5)
+    .setScale(1);
+
+  if (typeof fitSpriteHeight === 'function') {
     fitSpriteHeight(f.playerSpr, 128);
+    fitSpriteHeight(f.witchSpr, 96);
   }
 
+
   if (scene.objectiveText) {
-    scene.objectiveText.setText("Esquive les sortilèges verts de la sorcière (Haut / Bas) !");
+    scene.objectiveText.setText("Esquive les sortilèges verts de la sorcière !");
   }
   updateL5FinaleHud(scene, f, '');
   playL5Phase3Music(scene);
@@ -2422,66 +2424,104 @@ function triggerLevel5Phase4Intro(scene) {
   f.step = 'p4_intro';
   clearL5FinaleProjectiles(f);
 
-  const w = scene.scale.width;
-  const h = scene.scale.height;
+  // On retire les sprites de vol figés pour ne pas gêner les images de transition
+  if (f.playerSpr) f.playerSpr.setVisible(false);
+  if (f.witchSpr) f.witchSpr.setVisible(false);
+  if (f.bubbleGfx) { f.bubbleGfx.destroy(); f.bubbleGfx = null; }
+  if (f.chainGfx) { f.chainGfx.destroy(); f.chainGfx = null; }
 
-  // Mise en scène visuelle : Célès enfermée dans une bulle verte
-  if (f.playerSpr) {
-    f.playerSpr.setPosition(w * 0.24, h * 0.56);
-    f.playerSpr.setAngle(0);
-  }
-  if (f.witchSpr) {
-    f.witchSpr.setPosition(w * 0.78, h * 0.44);
-    f.witchSpr.setAngle(0);
-  }
-
-  if (f.bubbleGfx) f.bubbleGfx.destroy();
-  f.bubbleGfx = scene.add.graphics().setScrollFactor(0).setDepth(25);
-  f.bubbleGfx.fillStyle(0x52b788, 0.28);
-  f.bubbleGfx.lineStyle(4, 0x80ed99, 0.95);
-  f.bubbleGfx.fillCircle(w * 0.36, h * 0.4, 42);
-  f.bubbleGfx.strokeCircle(w * 0.36, h * 0.4, 42);
-
-  if (f.chainGfx) f.chainGfx.destroy();
-  f.chainGfx = scene.add.graphics().setScrollFactor(0).setDepth(24);
-  f.chainGfx.lineStyle(3, 0x72efdd, 0.85);
-  f.chainGfx.beginPath();
-  f.chainGfx.moveTo(w * 0.27, h * 0.54);
-  f.chainGfx.lineTo(w * 0.74, h * 0.46);
-  f.chainGfx.strokePath();
-
-  if (scene.cameras && scene.cameras.main) {
-    scene.cameras.main.shake(260, 0.012);
-    scene.cameras.main.flash(220, 128, 237, 153, false, null, 0.35);
-  }
   updateL5FinaleHud(scene, f, '');
+  stopL5Phase3Music(scene);
 
-   stopL5Phase3Music(scene);
+  // Helper : affiche l'image plein écran, laisse le joueur appuyer sur Espace / X / Clic
+  // pour faire apparaître le dialogue (ou passe directement s'il n'y a pas de texte)
+  const playFramedStep = (bgKey, seqLines, onDone) => {
+    showL5TransitionBg(scene, f, bgKey);
 
-  const playDialogueSeq = (seqLines, onDone) => {
-    if (typeof scene.startDialogue === 'function') {
-      scene.startDialogue(seqLines, onDone);
-    } else if (typeof onDone === 'function') {
-      onDone();
+    if (!seqLines || !seqLines.length) {
+      if (typeof onDone === 'function') onDone();
+      return;
     }
+
+    const hintTxt = makeSharpText(
+      scene,
+      scene.scale.width / 2,
+      scene.scale.height - 62,
+      '[ ESPACE / X / CLIC pour afficher le dialogue ]',
+      {
+        fontSize: '13px',
+        fontStyle: 'bold',
+        color: '#ffe66d',
+        stroke: '#0b0719',
+        strokeThickness: 4
+      }
+    ).setOrigin(0.5).setScrollFactor(0).setDepth(35);
+
+    let done = false;
+    const triggerText = () => {
+      if (done) return;
+      done = true;
+      cleanupListeners();
+      if (hintTxt && hintTxt.destroy) hintTxt.destroy();
+      if (typeof scene.startDialogue === 'function') {
+        scene.startDialogue(seqLines, onDone);
+      } else if (typeof onDone === 'function') {
+        onDone();
+      }
+    };
+
+    const onKey = (ev) => {
+      if (ev.code === 'Space' || ev.code === 'Enter' || ev.key === 'x' || ev.key === 'X') {
+        ev.preventDefault();
+        triggerText();
+      }
+    };
+    const onPointer = () => triggerText();
+
+    const cleanupListeners = () => {
+      if (scene.input && scene.input.keyboard) {
+        scene.input.keyboard.off('keydown', onKey);
+      }
+      if (scene.input) {
+        scene.input.off('pointerdown', onPointer);
+      }
+    };
+
+    scene.time.delayedCall(180, () => {
+      if (done) return;
+      if (scene.input && scene.input.keyboard) {
+        scene.input.keyboard.on('keydown', onKey);
+      }
+      if (scene.input) {
+        scene.input.once('pointerdown', onPointer);
+      }
+    });
   };
 
-  const part1 = [
+  const goFall = () => {
+    if (!isLevel5Active(scene) || !f.active) return;
+    clearL5TransitionBg(f);
+    enterLevel5Phase4Fall(scene);
+  };
+
+  // 1) Réplique de la sorcière (sur le fond en cours)
+  const witchLine = [
     {
       speaker: 'SORCIÈRE',
       portraitKey: 'morla_portrait',
       color: '#ff758f',
       text: "Touché ! HAHA ! Maintenant Célès est prisonnière de ma bulle verte, elle ne peut plus rien faire !"
-    },
+    }
+  ];
+
+  // 2) Réplique de Timio + fondchainebalai.jpeg affichée DÈS ce moment-là
+  const timioLine = [
     {
       speaker: 'TIMIO',
       portraitFrame: 0,
       color: '#72efdd',
       text: "Laisse Célès tranquille ! Prends ça !"
-    }
-  ];
-
-  const part2 = [
+    },
     {
       speaker: '',
       portraitKey: null,
@@ -2490,7 +2530,8 @@ function triggerLevel5Phase4Intro(scene) {
     }
   ];
 
-  const part3 = [
+  // 3) Timio chute dans le vide
+  const timioFallLine = [
     {
       speaker: '',
       portraitKey: null,
@@ -2499,52 +2540,40 @@ function triggerLevel5Phase4Intro(scene) {
     }
   ];
 
-  const part4 = [
+  // 4) Célès chute dans le vide
+  const celesFallLine = [
     {
       speaker: '',
       portraitKey: null,
       color: '#d8cbff',
-      text: "Dans sa chute, la sorcière perce la bulle verte de Célès, entraînant Celes, inconsciente, vers une mort certaine..."
+      text: "Dans sa chute, la sorcière perce la bulle verte de Célès, qui chavire à son tour vers une mort certaine..."
     }
   ];
 
-  const part5 = [
+  // 5) Galathéa (portrait forcé en dehors de Célès)
+  const galatheaLine = [
     {
       speaker: 'GALATHÉA',
-      portraitKey: 'galathea_portrait',
-      portraitFrame: 2,
+      portraitKey: 'l5_p3_galathea_sheet',
+      portraitFrame: 0,
       color: '#ff9ebb',
       text: "Mon Dieu ! Tout le monde tombe ! Artax, il faut les sauver !"
     }
   ];
 
-  const goFall = () => {
-    if (!isLevel5Active(scene) || !f.active) return;
-    clearL5TransitionBg(f);
-    if (f.bubbleGfx) {
-      f.bubbleGfx.destroy();
-      f.bubbleGfx = null;
-    }
-    if (f.chainGfx) {
-      f.chainGfx.destroy();
-      f.chainGfx = null;
-    }
-    enterLevel5Phase4Fall(scene);
-  };
-
-  playDialogueSeq(part1, () => {
-    showL5TransitionBg(scene, f, 'l5_cine_chain_broom');
-    playDialogueSeq(part2, () => {
-      showL5TransitionBg(scene, f, 'l5_cine_timio_fall');
-      playDialogueSeq(part3, () => {
-        showL5TransitionBg(scene, f, 'l5_cine_celes_fall');
-        playDialogueSeq(part4, () => {
-          showL5TransitionBg(scene, f, 'l5_cine_galathea_horrified');
-          playDialogueSeq(part5, goFall);
+  if (typeof scene.startDialogue === 'function') {
+    scene.startDialogue(witchLine, () => {
+      playFramedStep('l5_cine_chain_broom', timioLine, () => {
+        playFramedStep('l5_cine_timio_fall', timioFallLine, () => {
+          playFramedStep('l5_cine_celes_fall', celesFallLine, () => {
+            playFramedStep('l5_cine_galathea_horrified', galatheaLine, goFall);
+          });
         });
       });
     });
-  });
+  } else {
+    goFall();
+  }
 }
 
 

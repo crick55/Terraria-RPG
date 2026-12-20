@@ -2453,8 +2453,6 @@ function triggerLevel5Phase4Intro(scene) {
     enterLevel5Phase4Fall(scene);
   };
 
-  const galatheaPortrait = getGalatheaPortraitKey();
-
   const witchLine = [
     {
       speaker: 'SORCIÈRE',

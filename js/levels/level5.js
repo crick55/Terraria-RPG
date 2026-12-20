@@ -643,7 +643,13 @@ registerLevel({
       const initialTex = hasSheetFrames ? texKey : 'l5_portrait_closed';
       const initialFrame = hasSheetFrames ? (wantArmor ? 0 : 2) : undefined;
 
-      const phaseOffset = wantArmor ? (st.cycleDuration * 0.5) : ((idx % 2) * 0.4);
+            // Décalages variés sur le cycle complet (synchro yeux ouverts / cône rouge conservée)
+      const jitter = Math.sin((idx + 1) * 19.37 + px * 0.013) * 43758.5453;
+      const frac = jitter - Math.floor(jitter);
+      const phaseOffset = wantArmor
+        ? ((st.cycleDuration * 0.5 + frac * 4.2) % st.cycleDuration)
+        : (frac * st.cycleDuration);
+
       const propY = (wantArmor ? armorBaseY : portraitBaseY) + customOffsetY;
 
       const propSprite = hasSheetFrames
@@ -1456,18 +1462,44 @@ function playL5RescueSound(scene) {
   } catch (e) {}
 }
 
+function playL5CodexRewardSound(scene) {
+  try {
+    const ctx = getL5AudioCtx(scene);
+    if (!ctx) {
+      if (typeof sfx !== 'undefined' && typeof sfx.switchOn === 'function') sfx.switchOn();
+      return;
+    }
+    const now = ctx.currentTime;
+    const notes = [587.33, 783.99, 987.77, 1174.66]; // Accord de récompense
+    notes.forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      const t0 = now + idx * 0.08;
+      osc.frequency.setValueAtTime(freq, t0);
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.linearRampToValueAtTime(0.18, t0 + 0.025);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.42);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + 0.45);
+    });
+  } catch (e) {}
+}
+
 function playGentleL5Whisper(scene, volScale = 1, isArmor = false) {
   try {
     const ctx = getL5AudioCtx(scene);
     if (!ctx) return;
 
     const now = ctx.currentTime;
-    const duration = isArmor ? 0.56 : 0.68;
+    const duration = isArmor ? 0.58 : 0.72;
     const sampleCount = Math.max(1, Math.floor(ctx.sampleRate * duration));
     const buf = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
     const data = buf.getChannelData(0);
     for (let i = 0; i < sampleCount; i++) {
-      data[i] = (Math.random() * 2 - 1) * 0.35;
+      data[i] = (Math.random() * 2 - 1) * 0.55;
     }
 
     const src = ctx.createBufferSource();
@@ -1475,14 +1507,14 @@ function playGentleL5Whisper(scene, volScale = 1, isArmor = false) {
 
     const filter = ctx.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(isArmor ? 520 : 940, now);
-    filter.frequency.exponentialRampToValueAtTime(isArmor ? 280 : 520, now + duration);
-    filter.Q.value = isArmor ? 2.2 : 3.2;
+    filter.frequency.setValueAtTime(isArmor ? 540 : 980, now);
+    filter.frequency.exponentialRampToValueAtTime(isArmor ? 290 : 540, now + duration);
+    filter.Q.value = isArmor ? 1.9 : 2.6;
 
     const gain = ctx.createGain();
-    const peak = (isArmor ? 0.085 : 0.115) * Phaser.Math.Clamp(volScale, 0.25, 1);
+    const peak = (isArmor ? 0.24 : 0.32) * Phaser.Math.Clamp(volScale, 0.55, 1.25);
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(peak, now + 0.14);
+    gain.gain.linearRampToValueAtTime(peak, now + 0.1);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
     src.connect(filter);
@@ -1498,45 +1530,45 @@ function playSoftL5EyesOpen(scene, volScale = 1, isArmor = false) {
     const ctx = getL5AudioCtx(scene);
     if (!ctx) {
       if (typeof sfx !== 'undefined' && sfx.playTone) {
-        sfx.playTone(isArmor ? 210 : 390, isArmor ? 160 : 540, 0.18, 'sine', 0.055 * volScale);
+        sfx.playTone(isArmor ? 210 : 420, isArmor ? 320 : 680, 0.26, 'triangle', 0.28 * volScale);
       }
       return;
     }
 
     const now = ctx.currentTime;
-    const peak = (isArmor ? 0.065 : 0.085) * Phaser.Math.Clamp(volScale, 0.25, 1);
+    const peak = (isArmor ? 0.28 : 0.36) * Phaser.Math.Clamp(volScale, 0.6, 1.25);
 
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
-    osc.type = 'sine';
-    const startFreq = isArmor ? 220 : 410;
-    const endFreq = isArmor ? 310 : 620;
+    osc.type = 'triangle';
+    const startFreq = isArmor ? 210 : 430;
+    const endFreq = isArmor ? 330 : 720;
     osc.frequency.setValueAtTime(startFreq, now);
-    osc.frequency.exponentialRampToValueAtTime(endFreq, now + 0.22);
+    osc.frequency.exponentialRampToValueAtTime(endFreq, now + 0.24);
 
     gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.linearRampToValueAtTime(peak, now + 0.045);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.34);
+    gain.gain.linearRampToValueAtTime(peak, now + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.44);
 
     osc.connect(gain);
     gain.connect(ctx.destination);
     osc.start(now);
-    osc.stop(now + 0.36);
+    osc.stop(now + 0.46);
 
     const over = ctx.createOscillator();
     const oGain = ctx.createGain();
-    over.type = 'triangle';
+    over.type = 'sawtooth';
     over.frequency.setValueAtTime(startFreq * 1.5, now);
-    over.frequency.exponentialRampToValueAtTime(endFreq * 1.5, now + 0.2);
+    over.frequency.exponentialRampToValueAtTime(endFreq * 1.5, now + 0.22);
 
     oGain.gain.setValueAtTime(0.0001, now);
-    oGain.gain.linearRampToValueAtTime(peak * 0.32, now + 0.05);
-    oGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.26);
+    oGain.gain.linearRampToValueAtTime(peak * 0.28, now + 0.035);
+    oGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.32);
 
     over.connect(oGain);
     oGain.connect(ctx.destination);
     over.start(now);
-    over.stop(now + 0.28);
+    over.stop(now + 0.34);
   } catch (e) {}
 }
 
@@ -1564,17 +1596,19 @@ function updatePortraitsAndArmors(scene, nowSec, duration, time) {
       const isVisible = Math.abs(p.x - (camX + gw * 0.5)) <= gw * 0.75;
       const volFactor = Phaser.Math.Clamp(1 - Math.abs(p.x - refX) / (gw * 0.85), 0.25, 1);
 
-      if (nextState === 'closed') {
+            if (nextState === 'closed') {
         if (p.whisper) p.whisper.setAlpha(0);
       } else if (nextState === 'warning') {
         if (p.whisper) p.whisper.setAlpha(0.95);
-        if (isVisible && time - (st._lastWhisperAt || 0) > 260) {
+        if (isVisible && time - (p._lastSoundAt || 0) > 450 && time - (st._lastWhisperAt || 0) > 140) {
+          p._lastSoundAt = time;
           st._lastWhisperAt = time;
           playGentleL5Whisper(scene, volFactor, p.isArmor);
         }
       } else if (nextState === 'open') {
         if (p.whisper) p.whisper.setAlpha(0.6);
-        if (isVisible && time - (st._lastEyeSoundAt || 0) > 220) {
+        if (isVisible && time - (p._lastSoundAt || 0) > 450 && time - (st._lastEyeSoundAt || 0) > 120) {
+          p._lastSoundAt = time;
           st._lastEyeSoundAt = time;
           playSoftL5EyesOpen(scene, volFactor, p.isArmor);
         }
@@ -1670,8 +1704,7 @@ function triggerLabScene(scene) {
     if (p.whisper) p.whisper.setAlpha(0);
   });
 
-  if (typeof sfx !== 'undefined' && typeof sfx.switchOn === 'function') {
-    sfx.switchOn();
+  playL5CodexRewardSound(scene);
   }
 
   if (scene.cameras && scene.cameras.main) {

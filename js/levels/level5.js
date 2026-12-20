@@ -2057,7 +2057,7 @@ function startLevel5Phase3TerraceIntro(scene) {
       speaker: 'TIMIO',
       portraitFrame: 0,
       color: '#72efdd',
-      text: "Tous sur les griffons, plein gaz ! Évitez ses sortilèges verts !"
+      text: "Tous sur les griffons, plein gaz vers la cité ! "
     }
   ];
 

@@ -285,27 +285,27 @@ registerLevel({
     // Mise à jour des dalles piégées au sol (vague 9 et suivantes)
     updateFloorTraps(scene, delta);
 
-    // Chaîne articulée fine partant de la main avec pointe effilée unique à rubis
-    if (st.chainGraphics || st.chainTipSprite) {
+    // Chaîne articulée fine partant de la main avec pointe barbelée à rubis
+    if (st.chainGraphics || st.chainTipSprite || (st.chainLinks && st.chainLinks.length)) {
       if (st.activeChainAnimUntil && time < st.activeChainAnimUntil) {
         const dir = st.chainDir || (scene.player.flipX ? -1 : 1);
         const reach = st.chainReach || 126;
-        const handX = scene.player.x + dir * (scene.player.body.width * 0.45);
-        const handY = scene.player.body.bottom - 36;
+        const hand = getTimioHandPos(scene, dir);
 
         const totalDuration = 175;
         const remaining = Math.max(0, st.activeChainAnimUntil - time);
         const progress = 1 - Math.min(1, remaining / totalDuration);
-        const currentReach = reach * Math.min(1, progress * 1.45);
+        const currentReach = Math.max(22, reach * Math.min(1, progress * 1.45));
         const whipAmp = Math.sin(progress * Math.PI) * 2;
 
-        const tipX = handX + dir * currentReach;
-        const tipY = handY - Math.sin(progress * Math.PI) * 3;
+        const tipX = hand.x + dir * currentReach;
+        const tipY = hand.y - Math.sin(progress * Math.PI) * 2;
+        const chainEndX = tipX - dir * 20;
 
-        drawFineChain(scene, st.chainGraphics, handX, handY, tipX, tipY, whipAmp);
+        drawFineChain(scene, st.chainGraphics, hand.x, hand.y, chainEndX, tipY, whipAmp, dir, progress);
 
         if (st.chainTipSprite && st.chainTipSprite.active) {
-          st.chainTipSprite.setPosition(tipX, tipY);
+          st.chainTipSprite.setPosition(tipX - dir * 11, tipY);
           st.chainTipSprite.setFlipX(dir < 0);
           st.chainTipSprite.setAngle(0);
         }
@@ -313,6 +313,7 @@ registerLevel({
         clearChainVisual(scene);
       }
     }
+
 
     // Nettoyage des projectiles : la dague tombe au sol après sa portée horizontale
     if (st.projectiles) {
@@ -962,48 +963,167 @@ function spawnBonusHeartOnPlatform(scene) {
 
 // --- Textures fines & soignées des armes du Niveau 3 ---
 function buildLevel3WeaponsTextures(scene) {
+    // Maillon argenté de face (10x6) avec vrai centre creux transparent
+  if (!scene.textures.exists('chain_link_flat')) {
+    const cFlat = document.createElement('canvas');
+    cFlat.width = 10;
+    cFlat.height = 6;
+    const ctx = cFlat.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+
+    ctx.fillStyle = '#141024';
+    ctx.fillRect(2, 0, 6, 1);
+    ctx.fillRect(1, 1, 1, 1);
+    ctx.fillRect(8, 1, 1, 1);
+    ctx.fillRect(0, 2, 1, 2);
+    ctx.fillRect(9, 2, 1, 2);
+    ctx.fillRect(1, 4, 1, 1);
+    ctx.fillRect(8, 4, 1, 1);
+    ctx.fillRect(2, 5, 6, 1);
+
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(2, 1, 4, 1);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(6, 1, 2, 1);
+
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(1, 2, 1, 1);
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillRect(1, 3, 1, 1);
+    ctx.fillRect(8, 2, 1, 1);
+    ctx.fillStyle = '#64748b';
+    ctx.fillRect(8, 3, 1, 1);
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillRect(2, 4, 3, 1);
+    ctx.fillStyle = '#64748b';
+    ctx.fillRect(5, 4, 3, 1);
+
+    scene.textures.addCanvas('chain_link_flat', cFlat);
+    scene.textures.get('chain_link_flat').setFilter(Phaser.Textures.FilterMode.NEAREST);
+  }
+
+  // Maillon de profil (7x4) qui s'emboîte dans les deux anneaux creux voisins
+  if (!scene.textures.exists('chain_link_edge')) {
+    const cEdge = document.createElement('canvas');
+    cEdge.width = 7;
+    cEdge.height = 4;
+    const ctx = cEdge.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+
+    ctx.fillStyle = '#141024';
+    ctx.fillRect(1, 0, 5, 1);
+    ctx.fillRect(0, 1, 1, 2);
+    ctx.fillRect(6, 1, 1, 2);
+    ctx.fillRect(1, 3, 5, 1);
+
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillRect(1, 1, 4, 1);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.fillRect(5, 1, 1, 1);
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillRect(1, 2, 3, 1);
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(4, 2, 2, 1);
+
+    scene.textures.addCanvas('chain_link_edge', cEdge);
+    scene.textures.get('chain_link_edge').setFilter(Phaser.Textures.FilterMode.NEAREST);
+  }
+
+  // Petite virole dorée aux extrémités (poignée et base de la pointe)
+  if (!scene.textures.exists('chain_link_accent')) {
+    const cAcc = document.createElement('canvas');
+    cAcc.width = 6;
+    cAcc.height = 4;
+    const ctx = cAcc.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+
+    ctx.fillStyle = '#1a0f1c';
+    ctx.fillRect(1, 0, 4, 1);
+    ctx.fillRect(0, 1, 1, 2);
+    ctx.fillRect(5, 1, 1, 2);
+    ctx.fillRect(1, 3, 4, 1);
+
+    ctx.fillStyle = '#ffe66d';
+    ctx.fillRect(1, 1, 2, 1);
+    ctx.fillStyle = '#ffbe0b';
+    ctx.fillRect(3, 1, 2, 1);
+    ctx.fillStyle = '#d98a1c';
+    ctx.fillRect(1, 2, 3, 1);
+    ctx.fillStyle = '#9c5a0d';
+    ctx.fillRect(4, 2, 1, 1);
+
+    scene.textures.addCanvas('chain_link_accent', cAcc);
+    scene.textures.get('chain_link_accent').setFilter(Phaser.Textures.FilterMode.NEAREST);
+  }
+
+  // Pointe effilée barbelée à rubis facetté (24x12)
   if (!scene.textures.exists('chain_tip_ruby')) {
     const cTip = document.createElement('canvas');
     cTip.width = 24;
-    cTip.height = 10;
+    cTip.height = 12;
     const ctx = cTip.getContext('2d');
     ctx.imageSmoothingEnabled = false;
 
-    ctx.fillStyle = '#0d0914';
-    ctx.fillRect(0, 3, 4, 4);
+    // Anneau arrière d'attache
+    ctx.fillStyle = '#141024';
+    ctx.fillRect(0, 4, 4, 4);
     ctx.fillStyle = '#cbd5e1';
-    ctx.fillRect(1, 4, 2, 2);
+    ctx.fillRect(1, 5, 2, 1);
+    ctx.fillStyle = '#64748b';
+    ctx.fillRect(1, 6, 2, 1);
 
-    ctx.fillStyle = '#0d0914';
+    // Lame barbelée (contour sombre net)
+    ctx.fillStyle = '#141024';
     ctx.beginPath();
-    ctx.moveTo(4, 2);
-    ctx.lineTo(24, 5);
-    ctx.lineTo(4, 8);
+    ctx.moveTo(5, 2);
+    ctx.lineTo(11, 3);
+    ctx.lineTo(24, 6);
+    ctx.lineTo(11, 9);
+    ctx.lineTo(5, 10);
+    ctx.lineTo(6, 6);
     ctx.closePath();
     ctx.fill();
 
+    // Face supérieure argent clair
+    ctx.fillStyle = '#f8fafc';
+    ctx.beginPath();
+    ctx.moveTo(6, 3);
+    ctx.lineTo(22, 6);
+    ctx.lineTo(7, 6);
+    ctx.closePath();
+    ctx.fill();
+
+    // Face inférieure acier bleuté
+    ctx.fillStyle = '#94a3b8';
+    ctx.beginPath();
+    ctx.moveTo(7, 6);
+    ctx.lineTo(22, 6);
+    ctx.lineTo(6, 9);
+    ctx.closePath();
+    ctx.fill();
+
+    // Reflet d'arête centrale
     ctx.fillStyle = '#e2e8f0';
-    ctx.beginPath();
-    ctx.moveTo(5, 3);
-    ctx.lineTo(22, 5);
-    ctx.lineTo(5, 5);
-    ctx.closePath();
-    ctx.fill();
+    ctx.fillRect(12, 5, 8, 1);
 
-    ctx.fillStyle = '#8fa1b8';
-    ctx.beginPath();
-    ctx.moveTo(5, 5);
-    ctx.lineTo(22, 5);
-    ctx.lineTo(5, 7);
-    ctx.closePath();
-    ctx.fill();
+    // Virole dorée à la base de la lame
+    ctx.fillStyle = '#1a0f1c';
+    ctx.fillRect(3, 3, 3, 6);
+    ctx.fillStyle = '#ffe66d';
+    ctx.fillRect(4, 4, 1, 2);
+    ctx.fillStyle = '#d98a1c';
+    ctx.fillRect(4, 6, 1, 2);
 
-    ctx.fillStyle = '#26030f';
-    ctx.fillRect(6, 3, 4, 4);
+    // Rubis facetté serti
+    ctx.fillStyle = '#2b0512';
+    ctx.fillRect(7, 4, 4, 4);
     ctx.fillStyle = '#ff1654';
-    ctx.fillRect(7, 4, 2, 2);
+    ctx.fillRect(8, 5, 2, 2);
+    ctx.fillStyle = '#ff758f';
+    ctx.fillRect(9, 5, 1, 1);
     ctx.fillStyle = '#ffffff';
-    ctx.fillRect(7, 4, 1, 1);
+    ctx.fillRect(8, 5, 1, 1);
 
     scene.textures.addCanvas('chain_tip_ruby', cTip);
     scene.textures.get('chain_tip_ruby').setFilter(Phaser.Textures.FilterMode.NEAREST);
@@ -1117,6 +1237,16 @@ function clearWaveTimers(scene) {
   st.waveTimers = [];
 }
 
+// Point d'attache unique dans le gant de Timio (à retoucher ici si besoin)
+function getTimioHandPos(scene, dir) {
+  const offsetX = Math.round(scene.player.body.width * 0.45) + 12; // +12 px vers le gant
+  const offsetY = 40; // hauteur au-dessus de body.bottom (monte si tu augmentes)
+  return {
+    x: scene.player.x + dir * offsetX,
+    y: scene.player.body.bottom - offsetY
+  };
+}
+
 function clearChainVisual(scene) {
   const st = scene.levelState;
   if (!st) return;
@@ -1125,48 +1255,88 @@ function clearChainVisual(scene) {
     st.chainGraphics.destroy();
     st.chainGraphics = null;
   }
+  if (st.chainLinks && st.chainLinks.length) {
+    st.chainLinks.forEach((lnk) => {
+      if (lnk && lnk.destroy) lnk.destroy();
+    });
+    st.chainLinks = [];
+  }
   if (st.chainTipSprite) {
     st.chainTipSprite.destroy();
     st.chainTipSprite = null;
   }
 }
 
-function drawFineChain(scene, gfx, x0, y0, x1, y1, whipAmp) {
-  if (!gfx || !gfx.active) return;
-  gfx.clear();
+function drawFineChain(scene, gfx, x0, y0, x1, y1, whipAmp, dir = 1, progress = 0.5) {
+  const st = scene.levelState;
+  if (!st) return;
 
-  const totalLen = Math.hypot(x1 - x0, y1 - y0);
-  if (totalLen < 6) return;
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const totalLen = Math.hypot(dx, dy);
 
-  const links = 14;
-  for (let i = 0; i < links; i++) {
-    const tA = i / links;
-    const tB = (i + 1) / links;
+  // Reflet de vitesse très léger derrière les maillons
+  if (gfx && gfx.active) {
+    gfx.clear();
+    if (totalLen >= 8) {
+      const shimmerAlpha = Math.max(0.08, (1 - progress) * 0.28);
+      gfx.lineStyle(1.4, 0xe2e8f0, shimmerAlpha);
+      gfx.beginPath();
+      const segs = 12;
+      for (let s = 0; s <= segs; s++) {
+        const t = s / segs;
+        const sx = x0 + dx * t;
+        const sy = y0 + dy * t + Math.sin(t * Math.PI) * whipAmp;
+        if (s === 0) gfx.moveTo(sx, sy);
+        else gfx.lineTo(sx, sy);
+      }
+      gfx.strokePath();
+    }
+  }
 
-    const waveA = Math.sin(tA * Math.PI) * whipAmp;
-    const waveB = Math.sin(tB * Math.PI) * whipAmp;
+  if (!scene.textures.exists('chain_link_flat') || !scene.textures.exists('chain_link_edge')) {
+    return;
+  }
 
-    const ax = Phaser.Math.Linear(x0, x1, tA);
-    const ay = Phaser.Math.Linear(y0, y1, tA) + waveA;
-    const bx = Phaser.Math.Linear(x0, x1, tB);
-    const by = Phaser.Math.Linear(y0, y1, tB) + waveB;
+  if (!st.chainLinks) st.chainLinks = [];
+  const step = 5.75;
+  const count = totalLen < 4 ? 0 : Math.min(24, Math.max(2, Math.floor(totalLen / step)));
 
-    const isFlatLink = i % 2 === 0;
-    const thickness = isFlatLink ? 1.8 : 2.6;
+  for (let i = 0; i < count; i++) {
+    const t = count === 1 ? 0 : i / (count - 1);
+    const px = x0 + dx * t;
+    const py = y0 + dy * t + Math.sin(t * Math.PI) * whipAmp;
 
-    gfx.lineStyle(thickness + 1.6, 0x0d0914, 0.92);
-    gfx.beginPath();
-    gfx.moveTo(ax, ay);
-    gfx.lineTo(bx, by);
-    gfx.strokePath();
+    const tNext = Math.min(1, t + 0.04);
+    const nx = x0 + dx * tNext;
+    const ny = y0 + dy * tNext + Math.sin(tNext * Math.PI) * whipAmp;
+    const angle = (nx === px && ny === py) ? (dir < 0 ? Math.PI : 0) : Math.atan2(ny - py, nx - px);
 
-    gfx.lineStyle(thickness, isFlatLink ? 0xdbeafe : 0x94a3b8, 1);
-    gfx.beginPath();
-    gfx.moveTo(ax, ay);
-    gfx.lineTo(bx, by);
-    gfx.strokePath();
+    const isEndClasp = (i === 0 || i === count - 1) && scene.textures.exists('chain_link_accent');
+    const isFlat = !isEndClasp && (i % 2 === 1);
+    const texKey = isEndClasp ? 'chain_link_accent' : (isFlat ? 'chain_link_flat' : 'chain_link_edge');
+
+    let lnk = st.chainLinks[i];
+    if (!lnk || !lnk.active) {
+      lnk = scene.add.image(px, py, texKey);
+      st.chainLinks[i] = lnk;
+    } else if (lnk.texture.key !== texKey) {
+      lnk.setTexture(texKey);
+    }
+
+    lnk.setPosition(px, py);
+    lnk.setRotation(angle);
+    lnk.setDepth(isEndClasp ? 18.8 : (isFlat ? 18 : 18.5));
+    lnk.setVisible(true);
+  }
+
+  for (let i = count; i < st.chainLinks.length; i++) {
+    if (st.chainLinks[i] && st.chainLinks[i].active) {
+      st.chainLinks[i].setVisible(false);
+    }
   }
 }
+
 
 // --- Fonctions locales au Niveau 3 (avec support complet Manette PS5 + Clavier + Souris) ---
 function openHeroSelectionModal(scene) {
@@ -1640,25 +1810,26 @@ function performHeroAttack(scene) {
     sfx.throwShoe();
     clearChainVisual(scene);
 
-    const reach = 126;
+        const reach = 126;
     const closeThreshold = 62;
-    const handX = scene.player.x + dir * (scene.player.body.width * 0.45);
-    const handY = scene.player.body.bottom - 36;
+    const hand = getTimioHandPos(scene, dir);
+    const initReach = Math.round(reach * 0.42);
+    const initTipX = hand.x + dir * initReach;
 
     st.activeChainAnimUntil = now + 175;
     st.chainDir = dir;
     st.chainReach = reach;
 
-    st.chainGraphics = scene.add.graphics().setDepth(18);
+    st.chainGraphics = scene.add.graphics().setDepth(17.5);
     const tipTex = scene.textures.exists('chain_tip_ruby') ? 'chain_tip_ruby' : 'chain_tip';
-    st.chainTipSprite = scene.add.image(handX + dir * reach, handY, tipTex)
-      .setScale(1.05)
+    st.chainTipSprite = scene.add.image(initTipX - dir * 11, hand.y, tipTex)
+      .setScale(1)
       .setFlipX(dir < 0)
       .setDepth(19);
 
-    drawFineChain(scene, st.chainGraphics, handX, handY, handX + dir * reach, handY, 1.5);
+    drawFineChain(scene, st.chainGraphics, hand.x, hand.y, initTipX - dir * 20, hand.y, 1.5, dir, 0);
 
-    const hitCenterX = handX + dir * (reach * 0.56);
+    const hitCenterX = hand.x + dir * (reach * 0.56);
 
     st.enemies.getChildren().forEach((enemy) => {
       if (!enemy.active) return;

@@ -2319,12 +2319,25 @@ class CutsceneScene extends Phaser.Scene {
     return null;
   }
 
-  applyPortrait(line) {
+    applyPortrait(line) {
     if (!this.dPortrait) return;
+    const s = String(line.speaker || '').trim().toLowerCase();
     const resolvedKey = this.resolveNamedPortraitKey(line.speaker, line.portraitKey);
     if (resolvedKey) {
       this.dPortrait.setVisible(true);
       this.dPortrait.setTexture(resolvedKey);
+      fitSpriteHeight(this.dPortrait, 56);
+    } else if ((s === 'galathéa' || s === 'galathea') && this.textures.exists('portraits')) {
+      this.dPortrait.setVisible(true);
+      this.dPortrait.setTexture('portraits', 1);
+      fitSpriteHeight(this.dPortrait, 56);
+    } else if ((s === 'célès' || s === 'celes') && this.textures.exists('portraits')) {
+      this.dPortrait.setVisible(true);
+      this.dPortrait.setTexture('portraits', 2);
+      fitSpriteHeight(this.dPortrait, 56);
+    } else if (s === 'timio' && this.textures.exists('portraits')) {
+      this.dPortrait.setVisible(true);
+      this.dPortrait.setTexture('portraits', 0);
       fitSpriteHeight(this.dPortrait, 56);
     } else if (line.portraitFrame !== undefined && line.portraitFrame !== null && this.textures.exists('portraits')) {
       this.dPortrait.setVisible(true);
@@ -2336,6 +2349,7 @@ class CutsceneScene extends Phaser.Scene {
       this.dPortrait.setDisplaySize(30, 30);
     }
   }
+
 
 
   loadSlide(index, instant = false) {

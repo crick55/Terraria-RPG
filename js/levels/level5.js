@@ -2001,7 +2001,7 @@ function triggerLabScene(scene) {
   const morlaDialogue = [
     {
       speaker: 'CÉLÈS',
-      portraitFrame: 1,
+      portraitFrame: 2,
       color: '#e0aaff',
       text: "Vite, fouillons cet endroit ! Regardez ce tableau, c'est celui de la vraie gardienne de la Tour Nuage et... Elle a bougé !"
     },
@@ -2025,7 +2025,7 @@ function triggerLabScene(scene) {
     },
     {
       speaker: 'CÉLÈS',
-      portraitFrame: 1,
+      portraitFrame: 2,
       color: '#e0aaff',
       text: "Ma grand-mère... Vanessa est venue ici ?! C'était donc bien sa voix que j'entendais..."
     },
@@ -2342,7 +2342,7 @@ function startLevel5Phase3TerraceIntro(scene) {
   const lines = [
     {
       speaker: 'CÉLÈS',
-      portraitFrame: 1,
+      portraitFrame: 2,
       color: '#e0aaff',
       text: "Vite ! On décolle tout de suite pour retourner à la cité ! La sorcière est à nos trousses !"
     },
@@ -2517,8 +2517,7 @@ function triggerLevel5Phase4Intro(scene) {
   const galatheaLine = [
     {
       speaker: 'GALATHÉA',
-      portraitKey: galatheaPortrait,
-      portraitFrame: galatheaPortrait ? 0 : 2,
+      portraitFrame: 1,
       noPortrait: false,
       color: '#ff9ebb',
       text: "Mon Dieu ! Tout le monde tombe ! Artax, il faut les sauver !"
@@ -2621,7 +2620,7 @@ function triggerLevel5GargoylesAndPhase5(scene) {
     },
     {
       speaker: 'CÉLÈS',
-      portraitFrame: 1,
+      portraitFrame: 2,
       color: '#e0aaff',
       text: "« Expergiscimini custodes et obediunt mihi ! »"
     }

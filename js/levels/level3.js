@@ -5,7 +5,7 @@ registerLevel({
   id: 'level3',
   order: 3,
   useDefinitiveHeroes: true,
-  heroTargetHeight: 114,
+  heroTargetHeight: 88,
   menuLabel: "Niveau 3 : L'arène d'entraînement",
   hudTitle: 'TIMIO',
   initialHero: 'timio',
@@ -291,7 +291,7 @@ registerLevel({
         const dir = st.chainDir || (scene.player.flipX ? -1 : 1);
         const reach = st.chainReach || 126;
         const handX = scene.player.x + dir * (scene.player.body.width * 0.45);
-        const handY = scene.player.body.bottom - 36;
+        const handY = scene.player.body.bottom - 28;
 
         const totalDuration = 175;
         const remaining = Math.max(0, st.activeChainAnimUntil - time);
@@ -1400,7 +1400,7 @@ function selectHeroAndStartTraining(scene, choice) {
 
   scene.applyHeroScaleAndHitbox(choice.key);
 
-  const targetHeight = choice.key === 'timio' ? 120 : 114;
+  const targetHeight = choice.key === 'timio' ? 92 : 88;
   fitSpriteHeight(scene.player, targetHeight);
 
   const texKey = scene.resolveSpriteKey(choice.key);
@@ -1642,7 +1642,7 @@ function performHeroAttack(scene) {
     const reach = 126;
     const closeThreshold = 62;
     const handX = scene.player.x + dir * (scene.player.body.width * 0.45);
-    const handY = scene.player.body.bottom - 36;
+    const handY = scene.player.body.bottom - 28;
 
     st.activeChainAnimUntil = now + 175;
     st.chainDir = dir;

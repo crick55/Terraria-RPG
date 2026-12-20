@@ -369,6 +369,17 @@ function cleanupLevel5Scene(scene) {
     }
     st._spiderSpawnIdx = 0;
 
+    if (st.morlaPortrait) {
+      try { scene.tweens.killTweensOf(st.morlaPortrait); } catch (e) {}
+      try { if (st.morlaPortrait.destroy) st.morlaPortrait.destroy(); } catch (e) {}
+      st.morlaPortrait = null;
+    }
+    if (st.codexGlow) {
+      try { scene.tweens.killTweensOf(st.codexGlow); } catch (e) {}
+      try { if (st.codexGlow.destroy) st.codexGlow.destroy(); } catch (e) {}
+      st.codexGlow = null;
+    }
+
     if (st.spidersGroup && typeof st.spidersGroup.clear === 'function') {
       try { st.spidersGroup.clear(true, true); } catch (e) {}
       st.spidersGroup = null;
@@ -908,19 +919,27 @@ registerLevel({
       return;
     }
 
-    const movingNow = Math.abs(scene.player.body.velocity.x) > 12;
+        const movingNow = Math.abs(scene.player.body.velocity.x) > 12;
     const isJumping = !scene.player.body.blocked.down;
     const dirSign = scene.player.flipX ? 1 : -1;
+    const compDt = Math.min(0.05, (delta || 16) / 1000);
+    const offsetEase = 1 - Math.exp(-9 * compDt);
 
-    // Coordonnées entières pour que les compagnons restent 100% nets pendant le déplacement
+    // Calage direct sur la position exacte du joueur (zéro décalage avec la caméra)
     (st.companions || []).forEach((comp, idx) => {
       if (!comp.sprite || !comp.sprite.active) return;
       const spacing = idx === 0 ? 24 : 46;
-      const targetX = scene.player.x + dirSign * spacing;
+      const targetOffset = dirSign * spacing;
+      if (typeof comp.offsetX !== 'number') {
+        comp.offsetX = targetOffset;
+      } else if (Math.abs(targetOffset - comp.offsetX) < 0.25) {
+        comp.offsetX = targetOffset;
+      } else {
+        comp.offsetX += (targetOffset - comp.offsetX) * offsetEase;
+      }
       const footOffset = LEVEL5_COMPANION_FOOT_OFFSET[comp.id] || 0;
-      const nextX = Phaser.Math.Linear(comp.sprite.x, targetX, 0.24);
-      comp.sprite.x = Math.round(nextX);
-      comp.sprite.y = Math.round(scene.player.y + footOffset);
+      comp.sprite.x = scene.player.x + comp.offsetX;
+      comp.sprite.y = scene.player.y + footOffset;
       comp.sprite.setFlipX(scene.player.flipX);
 
       const compKey = comp.sprite.texture.key;
@@ -1053,18 +1072,36 @@ function startEscapePhase(scene) {
     scene.tweens.add({ targets: st.doorAura, alpha: 0, duration: 400 });
   }
 
+   // Disparition du tableau de la vraie Morla et de son halo au début de la Phase 2
+  if (st.morlaPortrait) {
+    const mPortrait = st.morlaPortrait;
+    st.morlaPortrait = null;
+    scene.tweens.add({
+      targets: mPortrait,
+      alpha: 0,
+      duration: 280,
+      onComplete: () => {
+        if (mPortrait && mPortrait.destroy) mPortrait.destroy();
+      }
+    });
+  }
+  if (st.codexGlow) {
+    scene.tweens.killTweensOf(st.codexGlow);
+    st.codexGlow.destroy();
+    st.codexGlow = null;
+  }
+
   if (scene.cameras && scene.cameras.main) {
     scene.cameras.main.shake(220, 0.006);
   }
-  // Son sympa de récompense / récupération du codex (au lieu de roar qui sonnait comme un dégât)
-  playL5RescueSound(scene);
 
   if (scene.objectiveText) {
-    scene.objectiveText.setText("Fuyez vers la sortie de la tour ! Éliminez les araignées (ACTION / E) !");
+    scene.objectiveText.setText("Fuyez vite vers la sortie ! Éliminez les araignées (ACTION / E) !");
   }
 
   spawnEscapeHearts(scene);
-  spawnSpiderWave(scene, 2);
+  spawnSpiderWave(scene, 3);
+
 }
 
 function spawnSpiderWave(scene, count = 1) {
@@ -1076,17 +1113,27 @@ function spawnSpiderWave(scene, count = 1) {
 
   const floorY = scene.floorY || (scene.levelConfig && scene.levelConfig.floorY) || 424;
   for (let i = 0; i < count; i++) {
-    const fromCeiling = (st._spiderSpawnIdx || 0) % 2 === 1;
+    // Alterne : devant -> plafond -> derrière
+    const pattern = (st._spiderSpawnIdx || 0) % 3;
     st._spiderSpawnIdx = (st._spiderSpawnIdx || 0) + 1;
 
-    const spawnX = fromCeiling
-      ? Phaser.Math.Clamp(scene.player.x + Phaser.Math.Between(170, 390) + i * 65, st.doorX + 100, st.exitDoorX - 90)
-      : Math.min(st.exitDoorX - 60, scene.player.x + 380 + i * 95);
+    const mode = pattern === 1 ? 'ceiling' : (pattern === 2 ? 'behind' : 'front');
+    const fromCeiling = mode === 'ceiling';
 
-    if (!fromCeiling && spawnX <= scene.player.x + 80) continue;
+    let spawnX;
+    if (mode === 'ceiling') {
+      spawnX = Phaser.Math.Clamp(scene.player.x + Phaser.Math.Between(170, 390) + i * 65, st.doorX + 100, st.exitDoorX - 90);
+    } else if (mode === 'behind') {
+      spawnX = Math.max(st.doorX - 260, scene.player.x - Phaser.Math.Between(310, 430) - i * 80);
+    } else {
+      spawnX = Math.min(st.exitDoorX - 60, scene.player.x + 380 + i * 95);
+    }
+
+    if (mode === 'front' && spawnX <= scene.player.x + 80) continue;
+    if (mode === 'behind' && spawnX >= scene.player.x - 100) continue;
 
     const startY = fromCeiling ? 0 : floorY - 2;
-    const dropSpeed = fromCeiling ? Phaser.Math.Between(115, 150) : 0;
+    const dropSpeed = fromCeiling ? Phaser.Math.Between(120, 155) : 0;
 
     const spiderKey = hasValidL5Texture(scene, 'l5_spider_sheet') ? 'l5_spider_sheet' : 'l5_spider';
     const startFrame = fromCeiling ? 4 : 0;
@@ -1094,12 +1141,16 @@ function spawnSpiderWave(scene, count = 1) {
       .setOrigin(0.5, 0.62)
       .setDepth(8);
 
+    if (mode === 'behind') {
+      spSprite.setFlipX(true);
+    }
+
     if (spiderKey === 'l5_spider_sheet' && typeof fitSpriteHeight === 'function') {
-      // Taille agrandie pour un bon rendu et des coups faciles à placer
-      fitSpriteHeight(spSprite, 260);
+      // Araignées agrandies pour être imposantes (260 -> 350)
+      fitSpriteHeight(spSprite, 350);
     } else {
       spSprite.setOrigin(0.5, 1);
-      spSprite.setScale(1.35);
+      spSprite.setScale(1.9);
     }
 
     if (spSprite.body) {
@@ -1107,13 +1158,14 @@ function spawnSpiderWave(scene, count = 1) {
       if (spiderKey === 'l5_spider_sheet') {
         const fw = spSprite.frame ? spSprite.frame.width : 120;
         const fh = spSprite.frame ? spSprite.frame.height : 120;
-        const bw = Math.round(fw * 0.72);
-        const bh = Math.round(fh * 0.36);
+        // Hitbox resserrée sur le corps réel (moins de marge transparente autour)
+        const bw = Math.round(fw * 0.46);
+        const bh = Math.round(fh * 0.28);
         spSprite.body.setSize(bw, bh);
-        spSprite.body.setOffset(Math.round((fw - bw) * 0.5), Math.round(fh * 0.42));
+        spSprite.body.setOffset(Math.round((fw - bw) * 0.5), Math.round(fh * 0.46));
       } else {
-        spSprite.body.setSize(46, 36);
-        spSprite.body.setOffset(2, 0);
+        spSprite.body.setSize(34, 24);
+        spSprite.body.setOffset(7, 8);
       }
       if (fromCeiling) {
         spSprite.setVelocityY(dropSpeed);
@@ -1128,7 +1180,8 @@ function spawnSpiderWave(scene, count = 1) {
       state: fromCeiling ? 'descending' : 'chase',
       dropSpeed,
       hp: 2,
-      speed: Phaser.Math.Between(92, 138),
+      // Celles qui arrivent par derrière courent un peu plus vite pour mettre la pression
+      speed: mode === 'behind' ? Phaser.Math.Between(148, 192) : Phaser.Math.Between(98, 142),
       bobOffset: Math.random() * Math.PI * 2,
       alive: true
     };
@@ -1144,19 +1197,15 @@ function damageLevel5Spider(scene, target, dmg = 1) {
   const sp = target && target.getData ? target.getData('spiderRef') : null;
   if (!sp || !sp.alive || !target.active) return;
 
-  sp.hp -= dmg;
+   sp.hp -= dmg;
   target.setTint(0xff595e);
-
-  const knockDir = target.x >= scene.player.x ? 1 : -1;
-  target.x = Phaser.Math.Clamp(target.x + knockDir * 40, st.doorX + 20, st.exitDoorX - 20);
 
   scene.time.delayedCall(120, () => {
     if (target && target.active) target.clearTint();
   });
 
-  if (typeof sfx !== 'undefined' && typeof sfx.switchOn === 'function') {
-    sfx.switchOn();
-  }
+  playL5SpiderHitSound(scene, sp.hp <= 0);
+
 
   if (sp.hp <= 0) {
     sp.alive = false;
@@ -1213,11 +1262,12 @@ function updateEscapePhase(scene, time, delta) {
     });
   }
 
-  st.spiderSpawnTimer -= delta;
-  if (st.spiderSpawnTimer <= 0 && st.spiders.length < 8 && scene.player.x < st.exitDoorX - 280) {
-    spawnSpiderWave(scene, scene.player.x > 9000 ? 2 : 1);
-    st.spiderSpawnTimer = 2400;
+   st.spiderSpawnTimer -= delta;
+  if (st.spiderSpawnTimer <= 0 && st.spiders.length < 10 && scene.player.x < st.exitDoorX - 280) {
+    spawnSpiderWave(scene, scene.player.x > 8600 ? 2 : 1);
+    st.spiderSpawnTimer = 2100;
   }
+
 
   for (let i = st.spiders.length - 1; i >= 0; i--) {
     const sp = st.spiders[i];
@@ -1226,6 +1276,17 @@ function updateEscapePhase(scene, time, delta) {
         sp.web.destroy();
         sp.web = null;
       }
+      st.spiders.splice(i, 1);
+      continue;
+    }
+
+    if (scene.player.x - sp.sprite.x > 950) {
+      if (sp.web && sp.web.destroy) {
+        sp.web.destroy();
+        sp.web = null;
+      }
+      sp.alive = false;
+      sp.sprite.destroy();
       st.spiders.splice(i, 1);
       continue;
     }
@@ -1249,7 +1310,7 @@ function updateEscapePhase(scene, time, delta) {
         sp.web.lineStyle(2, 0xe2e8f0, 0.78);
         sp.web.beginPath();
         sp.web.moveTo(sp.sprite.x, 0);
-        sp.web.lineTo(sp.sprite.x, Math.max(0, sp.sprite.y - 24));
+        sp.web.lineTo(sp.sprite.x, Math.max(0, sp.sprite.y - 34));
         sp.web.strokePath();
       }
 
@@ -1289,7 +1350,7 @@ function updateEscapePhase(scene, time, delta) {
       scene.respawnAtCheckpoint("Une araignée vous a attaqués !");
       sp.sprite.x = Phaser.Math.Clamp(
         sp.sprite.x + (dx >= 0 ? -70 : 70),
-        st.doorX + 20,
+        st.doorX + 260,
         st.exitDoorX - 20
       );
     }
@@ -1485,6 +1546,60 @@ function playL5CodexRewardSound(scene) {
       osc.start(t0);
       osc.stop(t0 + 0.45);
     });
+  } catch (e) {}
+}
+
+function playL5SpiderHitSound(scene, isKill = false) {
+  try {
+    const ctx = getL5AudioCtx(scene);
+    if (!ctx) {
+      if (typeof sfx !== 'undefined' && typeof sfx.hurt === 'function') sfx.hurt();
+      return;
+    }
+
+    const now = ctx.currentTime;
+    const dur = isKill ? 0.22 : 0.12;
+
+    // Impact sourd qui descend (différent du son de récompense / vie)
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = isKill ? 'sawtooth' : 'triangle';
+    osc.frequency.setValueAtTime(isKill ? 230 : 190, now);
+    osc.frequency.exponentialRampToValueAtTime(isKill ? 52 : 72, now + dur);
+
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(isKill ? 0.22 : 0.17, now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + dur + 0.02);
+
+    // Petit craquement sec
+    const nDur = isKill ? 0.14 : 0.07;
+    const nLen = Math.max(1, Math.floor(ctx.sampleRate * nDur));
+    const nBuf = ctx.createBuffer(1, nLen, ctx.sampleRate);
+    const nData = nBuf.getChannelData(0);
+    for (let i = 0; i < nLen; i++) {
+      nData[i] = (Math.random() * 2 - 1) * 0.6;
+    }
+    const nSrc = ctx.createBufferSource();
+    nSrc.buffer = nBuf;
+    const nFilter = ctx.createBiquadFilter();
+    nFilter.type = 'lowpass';
+    nFilter.frequency.setValueAtTime(isKill ? 1200 : 1800, now);
+    nFilter.frequency.exponentialRampToValueAtTime(260, now + nDur);
+    const nGain = ctx.createGain();
+    nGain.gain.setValueAtTime(0.0001, now);
+    nGain.gain.linearRampToValueAtTime(isKill ? 0.2 : 0.13, now + 0.01);
+    nGain.gain.exponentialRampToValueAtTime(0.0001, now + nDur);
+
+    nSrc.connect(nFilter);
+    nFilter.connect(nGain);
+    nGain.connect(ctx.destination);
+    nSrc.start(now);
+    nSrc.stop(now + nDur + 0.02);
   } catch (e) {}
 }
 
@@ -1704,18 +1819,20 @@ function triggerLabScene(scene) {
     if (p.whisper) p.whisper.setAlpha(0);
   });
 
-  playL5CodexRewardSound(scene);
-
-  if (scene.cameras && scene.cameras.main) {
+   if (scene.cameras && scene.cameras.main) {
     scene.cameras.main.flash(450, 255, 255, 255);
   }
 
   const morlaTex = hasValidL5Texture(scene, 'morla_portrait') ? 'morla_portrait' : 'l5_morla_frame';
+  if (st.morlaPortrait && st.morlaPortrait.destroy) st.morlaPortrait.destroy();
   const portraitMorla = scene.add.image(st.doorX - 120, floorY - 125, morlaTex).setDepth(5);
+  st.morlaPortrait = portraitMorla;
   if (morlaTex === 'morla_portrait' && typeof fitSpriteHeight === 'function') {
     fitSpriteHeight(portraitMorla, 90);
   }
+  if (st.codexGlow && st.codexGlow.destroy) st.codexGlow.destroy();
   const codexGlow = scene.add.circle(st.doorX - 120, floorY - 125, 34, 0xffbe0b, 0.35).setDepth(4);
+  st.codexGlow = codexGlow;
 
   scene.tweens.add({
     targets: codexGlow,
@@ -1769,35 +1886,59 @@ function triggerLabScene(scene) {
     }
   ];
 
-  const beginEscape = () => {
-    const codexSprite = scene.add.image(st.doorX - 120, floorY - 125, 'l5_codex_page').setDepth(7);
+    const beginEscape = () => {
+    playL5CodexRewardSound(scene);
+
+    const codexSprite = scene.add.image(st.doorX - 120, floorY - 125, 'l5_codex_page')
+      .setDepth(7)
+      .setScale(0.45)
+      .setAlpha(0);
+
+    const burst = scene.add.circle(st.doorX - 120, floorY - 135, 22, 0xffe66d, 0.75).setDepth(6);
+    scene.tweens.add({
+      targets: burst,
+      scale: 3.1,
+      alpha: 0,
+      duration: 550,
+      onComplete: () => burst.destroy()
+    });
+
     scene.tweens.add({
       targets: codexSprite,
-      y: floorY - 150,
-      scale: 1.25,
-      duration: 500,
-      yoyo: true,
+      y: floorY - 160,
+      scale: 1.05,
+      alpha: 1,
+      duration: 550,
+      ease: 'Back.easeOut',
       onComplete: () => {
-        codexSprite.destroy();
-        codexGlow.destroy();
-
-        const celesLine = [
-          {
-            speaker: 'CÉLÈS',
-            portraitFrame: 1,
-            color: '#e0aaff',
-            text: "Maintenant qu'on possède le Codex, il est temps de rentrer."
+        scene.time.delayedCall(650, () => {
+          if (codexSprite && codexSprite.active) codexSprite.destroy();
+          if (st.codexGlow) {
+            scene.tweens.killTweensOf(st.codexGlow);
+            st.codexGlow.destroy();
+            st.codexGlow = null;
           }
-        ];
+          if (!isLevel5Active(scene)) return;
 
-        if (typeof scene.startDialogue === 'function') {
-          scene.startDialogue(celesLine, () => startEscapePhase(scene));
-        } else {
-          startEscapePhase(scene);
-        }
+          const celesLine = [
+            {
+              speaker: 'CÉLÈS',
+              portraitFrame: 1,
+              color: '#e0aaff',
+              text: "Maintenant qu'on possède le Codex, il est temps de rentrer."
+            }
+          ];
+
+          if (typeof scene.startDialogue === 'function') {
+            scene.startDialogue(celesLine, () => startEscapePhase(scene));
+          } else {
+            startEscapePhase(scene);
+          }
+        });
       }
     });
   };
+
 
   if (typeof scene.startDialogue === 'function') {
     scene.startDialogue(morlaDialogue, beginEscape);
@@ -3335,25 +3476,164 @@ function buildLevel5Textures(scene) {
     scene.textures.addCanvas('l5_morla_frame', c);
   }
 
-  if (!scene.textures.exists('l5_codex_page')) {
+    if (!scene.textures.exists('l5_codex_page')) {
     const c = document.createElement('canvas');
-    c.width = 40;
-    c.height = 48;
+    c.width = 84;
+    c.height = 102;
     const ctx = c.getContext('2d');
-    ctx.fillStyle = '#fff3b0';
-    ctx.fillRect(2, 2, 36, 44);
-    ctx.strokeStyle = '#d4af37';
+
+    // Halo doré/violet autour du parchemin
+    const halo = ctx.createRadialGradient(42, 51, 8, 42, 51, 46);
+    halo.addColorStop(0, 'rgba(255, 230, 109, 0.55)');
+    halo.addColorStop(0.55, 'rgba(199, 125, 255, 0.25)');
+    halo.addColorStop(1, 'rgba(199, 125, 255, 0)');
+    ctx.fillStyle = halo;
+    ctx.fillRect(0, 0, 84, 102);
+
+    // Ombre portée du parchemin
+    ctx.fillStyle = 'rgba(11, 7, 25, 0.45)';
+    ctx.fillRect(16, 19, 56, 70);
+
+    // Corps du parchemin vieilli
+    const parch = ctx.createLinearGradient(14, 16, 70, 86);
+    parch.addColorStop(0, '#fff9db');
+    parch.addColorStop(0.5, '#f4dfa6');
+    parch.addColorStop(1, '#d9b56c');
+    ctx.fillStyle = parch;
+    ctx.fillRect(14, 16, 56, 70);
+
+    // Ombres légères sur les bords verticaux
+    ctx.fillStyle = 'rgba(139, 94, 52, 0.22)';
+    ctx.fillRect(14, 16, 4, 70);
+    ctx.fillRect(66, 16, 4, 70);
+
+    // Rouleaux dorés en haut et en bas
+    const drawRod = (y) => {
+      const rodGrad = ctx.createLinearGradient(0, y, 0, y + 7);
+      rodGrad.addColorStop(0, '#ffe066');
+      rodGrad.addColorStop(0.5, '#d4af37');
+      rodGrad.addColorStop(1, '#8c6219');
+      ctx.fillStyle = rodGrad;
+      ctx.fillRect(10, y, 64, 7);
+      ctx.fillStyle = '#fff3b0';
+      ctx.fillRect(12, y + 1, 60, 1.5);
+      // Embouts sculptés
+      ctx.fillStyle = '#b08924';
+      ctx.fillRect(7, y - 1, 4, 9);
+      ctx.fillRect(73, y - 1, 4, 9);
+      ctx.fillStyle = '#72efdd';
+      ctx.fillRect(8, y + 2, 2, 3);
+      ctx.fillRect(74, y + 2, 2, 3);
+    };
+    drawRod(10);
+    drawRod(85);
+
+    // Double bordure enluminée dorée
+    ctx.strokeStyle = '#9e721b';
     ctx.lineWidth = 2;
-    ctx.strokeRect(2, 2, 36, 44);
+    ctx.strokeRect(17, 19, 50, 64);
+    ctx.strokeStyle = '#ffd166';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(20, 22, 44, 58);
+
+    // Coins ornés
+    ctx.fillStyle = '#d4af37';
+    [[20, 22], [64, 22], [20, 80], [64, 80]].forEach(([x, y]) => {
+      ctx.beginPath();
+      ctx.arc(x, y, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // Fines lignes de runes calligraphiées
     ctx.fillStyle = '#5a189a';
-    ctx.fillRect(8, 10, 24, 3);
-    ctx.fillRect(8, 17, 20, 3);
-    ctx.fillStyle = '#ff2a55';
+    ctx.fillRect(25, 27, 34, 2);
+    ctx.fillRect(28, 32, 28, 1.5);
+    ctx.fillStyle = '#7b2cbf';
+    ctx.fillRect(25, 69, 24, 1.5);
+    ctx.fillRect(25, 74, 20, 1.5);
+
+    // Médaillon magique central (cercle + étoile à 8 branches + gemme)
+    ctx.fillStyle = 'rgba(90, 24, 154, 0.16)';
     ctx.beginPath();
-    ctx.arc(20, 31, 6, 0, Math.PI * 2);
+    ctx.arc(42, 51, 15, 0, Math.PI * 2);
     ctx.fill();
+    ctx.strokeStyle = '#9e721b';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(42, 51, 13, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffd166';
+    ctx.beginPath();
+    for (let i = 0; i < 16; i++) {
+      const ang = (i * Math.PI) / 8 - Math.PI / 2;
+      const r = i % 2 === 0 ? 14 : 4.5;
+      const px = 42 + Math.cos(ang) * r;
+      const py = 51 + Math.sin(ang) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+
+    // Cœur lumineux du sceau
+    ctx.fillStyle = '#72efdd';
+    ctx.beginPath();
+    ctx.arc(42, 51, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(41, 50, 1.8, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Sceau de cire rouge + rubans en bas à droite
+    ctx.fillStyle = '#9d0208';
+    ctx.beginPath();
+    ctx.moveTo(55, 78);
+    ctx.lineTo(52, 91);
+    ctx.lineTo(57, 87);
+    ctx.lineTo(60, 91);
+    ctx.lineTo(61, 78);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#c1121f';
+    ctx.beginPath();
+    ctx.arc(58, 76, 7.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#660708';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(58, 76, 4.8, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#ff758f';
+    ctx.beginPath();
+    ctx.arc(55.5, 73.5, 1.7, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Petites étincelles autour
+    const drawSparkle = (sx, sy, sz, col) => {
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy - sz);
+      ctx.lineTo(sx + sz * 0.3, sy - sz * 0.3);
+      ctx.lineTo(sx + sz, sy);
+      ctx.lineTo(sx + sz * 0.3, sy + sz * 0.3);
+      ctx.lineTo(sx, sy + sz);
+      ctx.lineTo(sx - sz * 0.3, sy + sz * 0.3);
+      ctx.lineTo(sx - sz, sy);
+      ctx.lineTo(sx - sz * 0.3, sy - sz * 0.3);
+      ctx.closePath();
+      ctx.fill();
+    };
+    drawSparkle(10, 28, 4.5, '#ffe66d');
+    drawSparkle(74, 32, 3.8, '#72efdd');
+    drawSparkle(11, 72, 3.4, '#e0aaff');
+    drawSparkle(73, 66, 4.2, '#ffe66d');
+
     scene.textures.addCanvas('l5_codex_page', c);
   }
+
 
   // ---- Placeholders propres Phases 3, 4 & 5 ----
   if (!scene.textures.exists('l5_fb_sky_clouds')) {

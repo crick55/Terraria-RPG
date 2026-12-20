@@ -2316,8 +2316,10 @@ class CutsceneScene extends Phaser.Scene {
     if (s.includes('iseult') && this.textures.exists('iseult_portrait')) return 'iseult_portrait';
     if (s.includes('catalina') && this.textures.exists('catalina_portrait')) return 'catalina_portrait';
     if (s.includes('octavius') && this.textures.exists('octavius_portrait')) return 'octavius_portrait';
+    if ((s.includes('galath') || s.includes('galathea')) && this.textures.exists('portraits')) return 'portraits';
     return null;
   }
+
 
   applyPortrait(line) {
     if (!this.dPortrait) return;
@@ -3515,9 +3517,20 @@ class LevelPlayScene extends Phaser.Scene {
     this.objectiveText.setText(`${msg}${livesTag}`);
   }
 
-  applyDialoguePortrait(speaker, portraitFrame, portraitKey) {
+    applyDialoguePortrait(speaker, portraitFrame, portraitKey, noPortrait = false) {
     if (!this.dPortrait) return;
-    const s = (speaker || '').toLowerCase();
+    const cleanSpeaker = String(speaker || '').trim();
+    const s = cleanSpeaker.toLowerCase();
+
+    if (noPortrait || cleanSpeaker === '•') {
+      this.dPortrait.setVisible(false);
+      if (this.pBg) this.pBg.setVisible(false);
+      return;
+    }
+
+    this.dPortrait.setVisible(true);
+    if (this.pBg) this.pBg.setVisible(true);
+
     if (s.includes('nyxara') && this.textures.exists('l4_nyxara_portrait') && this.textures.get('l4_nyxara_portrait').key !== '__MISSING') {
       this.dPortrait.setTexture('l4_nyxara_portrait');
       fitSpriteHeight(this.dPortrait, PORTRAIT_TARGET_H);
@@ -3543,11 +3556,15 @@ class LevelPlayScene extends Phaser.Scene {
     } else if (speaker === 'OCTAVIUS' && this.textures.exists('octavius_portrait')) {
       this.dPortrait.setTexture('octavius_portrait');
       fitSpriteHeight(this.dPortrait, PORTRAIT_TARGET_H);
+    } else if ((s.includes('galath') || s.includes('galathea')) && this.textures.exists('portraits')) {
+      this.dPortrait.setTexture('portraits', portraitFrame !== undefined ? portraitFrame : 2);
+      fitSpriteHeight(this.dPortrait, PORTRAIT_TARGET_H);
     } else if (portraitFrame !== undefined && this.textures.exists('portraits')) {
       this.dPortrait.setTexture('portraits', portraitFrame);
       fitSpriteHeight(this.dPortrait, PORTRAIT_TARGET_H);
     }
   }
+
 
   showBanterBanner(speaker, portraitFrame, color, text, duration = 2600, portraitKey = null) {
     if (!this.dialogueBox || !this.dSpeaker || !this.dText) return;
@@ -3957,7 +3974,7 @@ class LevelPlayScene extends Phaser.Scene {
     const text = current.text || '';
     this.dSpeaker.setText(speaker).setColor(current.color || '#72efdd');
     this.dText.setText(text);
-    this.applyDialoguePortrait(speaker, current.portraitFrame, current.portraitKey);
+    this.applyDialoguePortrait(speaker, current.portraitFrame, current.portraitKey, !!current.noPortrait);
     this.layoutDialogueBox(speaker, text);
     this.dialogueBox.setVisible(true);
   }

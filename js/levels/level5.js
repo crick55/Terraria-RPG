@@ -11,6 +11,39 @@ const LEVEL5_PORTRAIT_KEYS = [
 ];
 const LEVEL5_ARMOR_KEY = 'l5_armor';
 
+// CLÉS DES FUTURS SPRITES PERSONNALISÉS (PHASES 3, 4 & 5)
+// Dès qu'une image est chargée dans BootScene sous l'une de ces clés,
+// elle remplace automatiquement le sprite de secours généré par le code.
+const LEVEL5_FINALE_TEXTURE_KEYS = {
+  skyBg: 'l4_raw_fondnuage',
+  duoTimioSide: 'l5_p3_timio_sheet',       // 4 frames côte à côte (vol droite)
+  duoCelesSide: 'l5_p3_celes_sheet',       // 4 frames côte à côte (vol droite)
+  duoGalatheaSide: 'l5_p3_galathea_sheet', // 4 frames côte à côte (vol droite)
+  galatheaFall: 'l5_p4_galathea_sheet',    // 4 frames (chute/esquive verticale)
+  witchBroom: 'l5_witch_broom_sheet',      // 4 frames (sorcière sur balai)
+  witchFall: 'l5_witch_fall_sheet',        // 2-4 frames (sorcière en chute)
+  timioPanic: 'l5_timio_panic_sheet',      // 2-4 frames (Timio comique qui gesticule)
+  celesFall: 'l5_celes_fall_sprite',       // sprite Célès en chute
+  gargoyle: 'l5_gargoyle_sprite',          // sprite gargouille
+  witchCat: 'l5_witch_cat_sprite',         // sprite chat mignon final
+  spellGreen: 'l5_spell_green_sprite',     // projectile vert de la sorcière
+  spellReflected: 'l5_spell_reflect_sprite'// projectile renvoyé par le bouclier
+};
+
+// PARAMÈTRES DES PHASES FINALES (3, 4 & 5)
+const LEVEL5_FINALE_CFG = {
+  p3MaxHits: 3,
+  p3ForceHitSec: 45,
+  p3BaseScroll: 420,
+  p3ScrollRamp: 18,
+  p3PlayerXRatio: 0.25,
+  p4DurationSec: 30,
+  p4Scroll: 540,
+  p5ReflectsToWin: 5,
+  p5ShieldActiveMs: 560,
+  p5ShieldCooldownMs: 820
+};
+
 // RÉGLAGE MANUEL DES ÉLÉMENTS DU COULOIR (PHASE 1 ~5900PX) :
 // - type: 'portrait' (alterne tableau1..6) ou 'armor' (statue armure)
 // - x: position horizontale dans le couloir (augmente pour décaler à droite)
@@ -73,6 +106,26 @@ function isLevel5Active(scene) {
   return !!(scene && scene.levelState && scene.levelState.isLevel5);
 }
 
+function hasValidL5Texture(scene, key) {
+  if (!scene || !scene.textures || !key) return false;
+  if (!scene.textures.exists(key)) return false;
+  const tex = scene.textures.get(key);
+  return !!(tex && tex.key !== '__MISSING');
+}
+
+function pickL5Texture(scene, preferredKey, fallbackKey) {
+  return hasValidL5Texture(scene, preferredKey) ? preferredKey : fallbackKey;
+}
+
+function safeSetL5Frame(sprite, frameIdx) {
+  if (!sprite || !sprite.texture) return;
+  if (sprite.texture.has(frameIdx)) {
+    sprite.setFrame(frameIdx);
+  } else if (sprite.texture.has(0)) {
+    sprite.setFrame(0);
+  }
+}
+
 function loadLevel5Assets(scene) {
   if (!scene || !scene.load) return;
   if (!scene.textures.exists('cine_terrasse_vent')) {
@@ -105,34 +158,114 @@ function loadLevel5Assets(scene) {
   });
 }
 
+function sliceHorizontalSheet(scene, key, cols) {
+  if (!hasValidL5Texture(scene, key)) return;
+  const tex = scene.textures.get(key);
+  const srcImg = tex.getSourceImage();
+  if (!srcImg || !srcImg.width || !srcImg.height) return;
+  if (tex.has(0) && tex.has(cols - 1)) return;
+
+  const frameW = Math.max(1, Math.floor(srcImg.width / cols));
+  const frameH = Math.max(1, Math.floor(srcImg.height));
+  for (let i = 0; i < cols; i++) {
+    if (!tex.has(i)) {
+      tex.add(i, 0, i * frameW, 0, frameW, frameH);
+    }
+  }
+}
+
 function ensureLevel5SpriteSheets(scene) {
   if (!scene || !scene.textures) return;
   const allKeys = [...LEVEL5_PORTRAIT_KEYS, LEVEL5_ARMOR_KEY];
+  allKeys.forEach((key) => sliceHorizontalSheet(scene, key, 4));
 
-  allKeys.forEach((key) => {
-    if (!scene.textures.exists(key)) return;
-    const tex = scene.textures.get(key);
-    if (!tex || tex.key === '__MISSING') return;
-    const srcImg = tex.getSourceImage();
-    if (!srcImg || !srcImg.width || !srcImg.height) return;
-
-    if (tex.has(0) && tex.has(1) && tex.has(2) && tex.has(3)) return;
-
-    const cols = 4;
-    const rows = 1;
-    const frameW = Math.max(1, Math.floor(srcImg.width / cols));
-    const frameH = Math.max(1, Math.floor(srcImg.height / rows));
-
-    for (let i = 0; i < cols; i++) {
-      tex.add(i, 0, i * frameW, 0, frameW, frameH);
+  // Découpe auto en 4 colonnes si tes futurs sprites finaux sont chargés
+  [
+    LEVEL5_FINALE_TEXTURE_KEYS.duoTimioSide,
+    LEVEL5_FINALE_TEXTURE_KEYS.duoCelesSide,
+    LEVEL5_FINALE_TEXTURE_KEYS.duoGalatheaSide,
+    LEVEL5_FINALE_TEXTURE_KEYS.galatheaFall,
+    LEVEL5_FINALE_TEXTURE_KEYS.witchBroom
+  ].forEach((key) => {
+    if (hasValidL5Texture(scene, key)) {
+      sliceHorizontalSheet(scene, key, 4);
     }
   });
+
+  [
+    LEVEL5_FINALE_TEXTURE_KEYS.witchFall,
+    LEVEL5_FINALE_TEXTURE_KEYS.timioPanic
+  ].forEach((key) => {
+    if (hasValidL5Texture(scene, key)) {
+      const tex = scene.textures.get(key);
+      const src = tex.getSourceImage();
+      if (src && src.width && src.height && src.width >= src.height * 2.8) {
+        sliceHorizontalSheet(scene, key, 4);
+      } else if (src && src.width && src.height && src.width >= src.height * 1.5) {
+        sliceHorizontalSheet(scene, key, 2);
+      }
+    }
+  });
+}
+
+function cleanupLevel5Finale(scene) {
+  const st = scene && scene.levelState;
+  const f = st && st.finale;
+  if (!f) return;
+
+  clearL5FinaleProjectiles(f);
+
+  const destroyObj = (obj) => {
+    if (!obj) return;
+    try {
+      if (scene && scene.tweens) scene.tweens.killTweensOf(obj);
+    } catch (e) {}
+    try {
+      if (obj.destroy) obj.destroy();
+    } catch (e) {}
+  };
+
+  destroyObj(f.terraceBg);
+  destroyObj(f.bgTile);
+  destroyObj(f.p5Backdrop);
+  destroyObj(f.p5FloorGfx);
+  destroyObj(f.playerSpr);
+  destroyObj(f.witchSpr);
+  destroyObj(f.fallingDuo);
+  destroyObj(f.bubbleGfx);
+  destroyObj(f.chainGfx);
+  destroyObj(f.shieldGfx);
+  destroyObj(f.shieldBarGfx);
+  destroyObj(f.hudText);
+  destroyObj(f.hudBg);
+
+  if (Array.isArray(f.gargoyles)) {
+    f.gargoyles.forEach(destroyObj);
+  }
+  f.gargoyles = [];
+
+  if (Array.isArray(f.tempFx)) {
+    f.tempFx.forEach(destroyObj);
+  }
+  f.tempFx = [];
+
+  f.active = false;
+  f.step = 'idle';
+  f.keys = null;
+  st.finale = null;
+
+  if (scene && scene.player) {
+    scene.player.setVisible(true);
+    if (scene.player.body) scene.player.body.enable = true;
+  }
 }
 
 function cleanupLevel5Scene(scene) {
   if (typeof sfx !== 'undefined' && typeof sfx.stopBGM === 'function') {
     sfx.stopBGM();
   }
+  cleanupLevel5Finale(scene);
+
   const st = scene && scene.levelState;
   if (st && st.isLevel5) {
     if (Array.isArray(st.portraits)) {
@@ -188,7 +321,7 @@ function cleanupLevel5Scene(scene) {
 
 
 // =========================================================
-// NIVEAU 5 : LA TOUR NUAGE — LE COULOIR SANS FIN & LA FUITE
+// NIVEAU 5 : LA TOUR NUAGE — DU COULOIR AU DUEL FINAL
 // =========================================================
 registerLevel({
   id: 'level5',
@@ -232,7 +365,7 @@ registerLevel({
           speaker: 'TIMIO',
           portraitFrame: 0,
           color: '#72efdd',
-          text: "Célès, tu peux projeter ton esprit pour faire du repérage à travers les murs pendant qu'on monte la garde autour de ton corps ?\nJ'ouvre un canal par télépathie en permanence pour que l'on puisse se parler. "
+          text: "Célès, tu peux projeter ton esprit pour faire du repérage à travers les murs pendant qu'on monte la garde autour de ton corps ?\nJ'ouvre un canal par télépathie en permanence pour que l'on puisse se parler."
         },
         {
           speaker: 'CÉLÈS',
@@ -345,7 +478,7 @@ registerLevel({
           speaker: 'TIMIO',
           portraitFrame: 0,
           color: '#72efdd',
-          text: "Les filles, j'ai compris !  Il ne faut pas bouger si on est dans leur champ de vision ! On doit avancer quand ils ferment leurs yeux !"
+          text: "Les filles, j'ai compris ! Il ne faut pas bouger si on est dans leur champ de vision ! On doit avancer quand ils ferment leurs yeux !"
         }
       ]
     }
@@ -353,7 +486,6 @@ registerLevel({
 
   buildLevel(scene) {
     const lvlCfg = scene.levelConfig || {};
-    const spawnCfg = lvlCfg.spawn || scene.spawn || { x: 110, y: 424 };
     const floorY = scene.floorY || lvlCfg.floorY || 424;
     const worldW = scene.worldWidth || lvlCfg.worldWidth || 12600;
     const worldH = scene.worldHeight || lvlCfg.worldHeight || 480;
@@ -361,7 +493,7 @@ registerLevel({
     buildLevel5Textures(scene);
     ensureLevel5SpriteSheets(scene);
 
-    if (scene.textures.exists('couloir_bg') && scene.textures.get('couloir_bg').key !== '__MISSING') {
+    if (hasValidL5Texture(scene, 'couloir_bg')) {
       const bgTex = scene.textures.get('couloir_bg');
       const src = bgTex.getSourceImage();
       if (src && src.width > 0 && src.height > 0) {
@@ -389,9 +521,9 @@ registerLevel({
 
     st.isLevel5 = true;
     st.levelId = 'level5';
-    st.phase = 'stealth'; // 'stealth' (Phase 1) -> 'escape' (Phase 2)
+    st.phase = 'stealth'; // 'stealth' (Phase 1) -> 'escape' (Phase 2) -> finale (Phases 3, 4, 5)
     st.corridorLength = 5805; // Emplacement de la porte du laboratoire (fin Phase 1)
-    st.exitDoorX = worldW - 46; // Sortie collée tout au bord droit (fin Phase 2)
+    st.exitDoorX = worldW - 46; // Sortie tout au bord droit (fin Phase 2)
     st.cycleDuration = 9.6;
     st.spottedCooldown = 0;
     st.isKnockingBack = false;
@@ -400,12 +532,14 @@ registerLevel({
     st.spiders = [];
     st.hearts = [];
     st._spiderSpawnIdx = 0;
+    st._lastWhisperAt = 0;
+    st._lastEyeSoundAt = 0;
     st.spidersGroup = scene.physics.add.group();
     st.spiderSpawnTimer = 0;
     st.spidersDefeated = 0;
     st.spiderHitCooldown = 0;
     st.portraitTargets = scene.physics.add.group();
-
+    st.finale = null;
 
     if (scene.platforms) {
       for (let x = 0; x < worldW + 32; x += 32) {
@@ -426,7 +560,7 @@ registerLevel({
     LEVEL5_PROPS.forEach((cfg, idx) => {
       const px = cfg.x;
       const customOffsetY = cfg.offsetY || 0;
-      const wantArmor = cfg.type === 'armor' && scene.textures.exists(LEVEL5_ARMOR_KEY);
+      const wantArmor = cfg.type === 'armor' && hasValidL5Texture(scene, LEVEL5_ARMOR_KEY);
       const chosenPortraitKey = LEVEL5_PORTRAIT_KEYS[portraitCycleIdx % LEVEL5_PORTRAIT_KEYS.length];
       if (!wantArmor) {
         portraitCycleIdx += 1;
@@ -434,15 +568,15 @@ registerLevel({
 
       const texKey = wantArmor
         ? LEVEL5_ARMOR_KEY
-        : (scene.textures.exists(chosenPortraitKey) ? chosenPortraitKey : 'l5_portrait_closed');
+        : (hasValidL5Texture(scene, chosenPortraitKey) ? chosenPortraitKey : 'l5_portrait_closed');
 
       const hasSheetFrames = scene.textures.exists(texKey) && scene.textures.get(texKey).has(3);
       const initialTex = hasSheetFrames ? texKey : 'l5_portrait_closed';
       const initialFrame = hasSheetFrames ? (wantArmor ? 0 : 2) : undefined;
 
       const phaseOffset = wantArmor ? (st.cycleDuration * 0.5) : ((idx % 2) * 0.4);
-
       const propY = (wantArmor ? armorBaseY : portraitBaseY) + customOffsetY;
+
       const propSprite = hasSheetFrames
         ? scene.add.sprite(px, propY, initialTex, initialFrame).setDepth(-2)
         : scene.add.image(px, propY, initialTex).setDepth(-2);
@@ -513,33 +647,28 @@ registerLevel({
       repeat: -1
     });
 
-    // Grande sortie vers la tour (fin Phase 2), alignée sur la porte de Morla
-  st.exitDoor = scene.add.image(st.exitDoorX, floorY - 42, 'l5_lab_door')
-    .setOrigin(0.5, 1)
-    .setScale(1.12)
-    .setDepth(-1);
-  st.exitAura = scene.add.circle(st.exitDoorX, floorY - 108, 48, 0x72efdd, 0.18).setDepth(-2);
-  scene.tweens.add({
-    targets: st.exitAura,
-    scale: 1.22,
-    alpha: 0.34,
-    duration: 950,
-    yoyo: true,
-    repeat: -1
-  });
-
-
-    // const chosenHero = scene.selectedHeroId || lvlCfg.initialHero || 'timio';
-    // rebuildLevel5Companions(scene, chosenHero, spawnCfg.x || 110, floorY);
+    // Grande sortie vers la terrasse (fin Phase 2)
+    st.exitDoor = scene.add.image(st.exitDoorX, floorY - 42, 'l5_lab_door')
+      .setOrigin(0.5, 1)
+      .setScale(1.12)
+      .setDepth(-1);
+    st.exitAura = scene.add.circle(st.exitDoorX, floorY - 108, 48, 0x72efdd, 0.18).setDepth(-2);
+    scene.tweens.add({
+      targets: st.exitAura,
+      scale: 1.22,
+      alpha: 0.34,
+      duration: 950,
+      yoyo: true,
+      repeat: -1
+    });
 
     const onLevel5Cleanup = () => {
       scene.events.off('shutdown', onLevel5Cleanup);
       scene.events.off('destroy', onLevel5Cleanup);
-      (scene);
+      cleanupLevel5Scene(scene);
     };
     scene.events.once('shutdown', onLevel5Cleanup);
     scene.events.once('destroy', onLevel5Cleanup);
-
   },
 
   onAfterPlayerCreate(scene) {
@@ -589,7 +718,16 @@ registerLevel({
   onAction(scene) {
     if (!isLevel5Active(scene) || !scene || scene.dialogueActive || !scene.player) return;
     const st = scene.levelState;
-    if (!st || !st.isLevel5 || !st.heroChosen || st.escapeCompleted) return;
+    if (!st || !st.isLevel5 || !st.heroChosen) return;
+
+    if (st.finale && st.finale.active) {
+      if (st.finale.step === 'p5') {
+        triggerL5Phase5Shield(scene);
+      }
+      return;
+    }
+
+    if (st.escapeCompleted) return;
 
     if (st.phase === 'stealth') {
       if (st.labReached) return;
@@ -609,7 +747,16 @@ registerLevel({
   onUltimate(scene) {
     if (!isLevel5Active(scene) || !scene || scene.dialogueActive || !scene.player) return;
     const st = scene.levelState;
-    if (!st || !st.isLevel5 || !st.heroChosen || st.escapeCompleted) return;
+    if (!st || !st.isLevel5 || !st.heroChosen) return;
+
+    if (st.finale && st.finale.active) {
+      if (st.finale.step === 'p5') {
+        triggerL5Phase5Shield(scene);
+      }
+      return;
+    }
+
+    if (st.escapeCompleted) return;
     if (st.phase === 'stealth' && st.labReached) return;
 
     if (st.phase === 'escape') {
@@ -619,15 +766,20 @@ registerLevel({
     }
   },
 
-
   onUpdate(scene, time, delta, isDialogue) {
     if (!isLevel5Active(scene)) return;
+    const st = scene && scene.levelState;
+    if (!st || !st.isLevel5) return;
+
+    // Phases 3, 4 & 5 prennent le relais dès la sortie du couloir
+    if (st.finale && st.finale.active) {
+      updateLevel5Finale(scene, time, delta, isDialogue);
+      return;
+    }
+
     if (scene.player && scene.player.originY !== 1) {
       scene.player.setOrigin(0.5, 1);
     }
-
-    const st = scene && scene.levelState;
-    if (!st || !st.isLevel5) return;
 
     if (!st.heroChosen) {
       if (scene.player && scene.player.body) {
@@ -676,51 +828,51 @@ registerLevel({
         if (comp.sprite.anims && comp.sprite.anims.isPlaying) {
           comp.sprite.anims.stop();
         }
-        comp.sprite.setFrame(0);
+        safeSetL5Frame(comp.sprite, 0);
       });
       return;
     }
 
-      const movingNow = Math.abs(scene.player.body.velocity.x) > 12;
-  const isJumping = !scene.player.body.blocked.down;
-  const dirSign = scene.player.flipX ? 1 : -1;
+    const movingNow = Math.abs(scene.player.body.velocity.x) > 12;
+    const isJumping = !scene.player.body.blocked.down;
+    const dirSign = scene.player.flipX ? 1 : -1;
 
-  (st.companions || []).forEach((comp, idx) => {
-    if (!comp.sprite || !comp.sprite.active) return;
-    const spacing = idx === 0 ? 24 : 46;
-    const targetX = scene.player.x + dirSign * spacing;
-    const footOffset = LEVEL5_COMPANION_FOOT_OFFSET[comp.id] || 0;
-    comp.sprite.x = Phaser.Math.Linear(comp.sprite.x, targetX, 0.18);
-    comp.sprite.y = scene.player.y + footOffset;
-    comp.sprite.setFlipX(scene.player.flipX);
+    (st.companions || []).forEach((comp, idx) => {
+      if (!comp.sprite || !comp.sprite.active) return;
+      const spacing = idx === 0 ? 24 : 46;
+      const targetX = scene.player.x + dirSign * spacing;
+      const footOffset = LEVEL5_COMPANION_FOOT_OFFSET[comp.id] || 0;
+      comp.sprite.x = Phaser.Math.Linear(comp.sprite.x, targetX, 0.18);
+      comp.sprite.y = scene.player.y + footOffset;
+      comp.sprite.setFlipX(scene.player.flipX);
 
-    const compKey = comp.sprite.texture.key;
-    if (isJumping) {
-      if (scene.anims.exists(`${compKey}_jump`)) {
-        if (!comp.sprite.anims.isPlaying || comp.sprite.anims.currentAnim.key !== `${compKey}_jump`) {
-          comp.sprite.anims.play(`${compKey}_jump`, true);
+      const compKey = comp.sprite.texture.key;
+      if (isJumping) {
+        if (scene.anims.exists(`${compKey}_jump`)) {
+          if (!comp.sprite.anims.isPlaying || comp.sprite.anims.currentAnim.key !== `${compKey}_jump`) {
+            comp.sprite.anims.play(`${compKey}_jump`, true);
+          }
+        } else {
+          if (comp.sprite.anims && comp.sprite.anims.isPlaying) {
+            comp.sprite.anims.stop();
+          }
+          safeSetL5Frame(comp.sprite, 2);
+        }
+      } else if (movingNow) {
+        if (scene.anims.exists(`${compKey}_run`)) {
+          if (!comp.sprite.anims.isPlaying || comp.sprite.anims.currentAnim.key !== `${compKey}_run`) {
+            comp.sprite.anims.play(`${compKey}_run`, true);
+          }
+        } else {
+          safeSetL5Frame(comp.sprite, (Math.floor(time / 130) + idx) % 2 === 0 ? 1 : 2);
         }
       } else {
         if (comp.sprite.anims && comp.sprite.anims.isPlaying) {
           comp.sprite.anims.stop();
         }
-        comp.sprite.setFrame(2);
+        safeSetL5Frame(comp.sprite, 0);
       }
-    } else if (movingNow) {
-      if (scene.anims.exists(`${compKey}_run`)) {
-        if (!comp.sprite.anims.isPlaying || comp.sprite.anims.currentAnim.key !== `${compKey}_run`) {
-          comp.sprite.anims.play(`${compKey}_run`, true);
-        }
-      } else {
-        comp.sprite.setFrame((Math.floor(time / 130) + idx) % 2 === 0 ? 1 : 2);
-      }
-    } else {
-      if (comp.sprite.anims && comp.sprite.anims.isPlaying) {
-        comp.sprite.anims.stop();
-      }
-      comp.sprite.setFrame(0);
-    }
-  });
+    });
 
     if (st.phase === 'escape') {
       updateEscapePhase(scene, time, delta);
@@ -757,10 +909,11 @@ registerLevel({
 
   victory: {
     title: '1ER FRAGMENT DU CODEX RÉCUPÉRÉ !',
-    text: "Célès tient entre ses mains le premier fragment du codex que lui avait remis la véritable gardienne de la tour.\nIl était temps de rentrer à la cité.",
+    text: "Célès tient entre ses mains le premier fragment du codex que lui avait remis la véritable gardienne de la tour.\nLa sorcière n'est plus qu'un adorable chaton : il est enfin temps de rentrer à la cité !",
     replayLabel: '↺ REJOUER LA TOUR NUAGE'
   }
 });
+
 
 // =========================================================
 // PHASE 2 : FUITE DANS LE COULOIR & VAGUES D'ARAIGNÉES
@@ -782,7 +935,7 @@ function spawnEscapeHearts(scene) {
   st.hearts = [];
 
   const floorY = scene.floorY || (scene.levelConfig && scene.levelConfig.floorY) || 424;
-  const texKey = scene.textures.exists('heart_full') ? 'heart_full' : 'sparkle';
+  const texKey = hasValidL5Texture(scene, 'heart_full') ? 'heart_full' : 'sparkle';
   const heartPositions = [8050, 10300];
 
   heartPositions.forEach((hx) => {
@@ -865,7 +1018,6 @@ function spawnSpiderWave(scene, count = 1) {
 
     if (spSprite.body) {
       spSprite.body.setAllowGravity(false);
-      // Hitbox sur toute la hauteur de l'araignée (48x34 x1.25) pour bien matcher shotY = 0.56
       spSprite.body.setSize(42, 34);
       spSprite.body.setOffset(3, 0);
       if (fromCeiling) {
@@ -1034,9 +1186,12 @@ function updateEscapePhase(scene, time, delta) {
     }
   }
 
+  // Sortie atteinte -> Transition vers la terrasse & Phase 3 !
   if (scene.player.x >= st.exitDoorX - 48) {
     st.escapeCompleted = true;
     scene.player.setVelocity(0, 0);
+    HeroCombat.clearChainVisual(scene);
+
     st.spiders.forEach((sp) => {
       if (sp.web && sp.web.destroy) {
         sp.web.destroy();
@@ -1058,24 +1213,14 @@ function updateEscapePhase(scene, time, delta) {
       st.hearts = [];
     }
 
-    if (typeof sfx !== 'undefined' && typeof sfx.stopBGM === 'function') sfx.stopBGM();
-    if (typeof scene.playHeroAnim === 'function') scene.playHeroAnim('victory', true);
-    if (typeof sfx !== 'undefined' && typeof sfx.victory === 'function') sfx.victory();
-
-    if (scene.objectiveText) {
-      scene.objectiveText.setText("Sortie de la Tour Nuage atteinte ! Victoire !");
-    }
-
-    scene.time.delayedCall(750, () => {
-      if (scene.sys && scene.sys.isActive() && isLevel5Active(scene) && !scene.isLeavingScene) {
-        scene.scene.start('VictoryScene', { levelId: 'level5' });
-      }
-    });
+    startLevel5Phase3TerraceIntro(scene);
   }
 }
 
 
-
+// =========================================================
+// PHASE 1 : PORTRAITS, ARMURES & SONS ADOUCIS
+// =========================================================
 function computePropCycleState(localSec, duration, isArmor) {
   const t = ((localSec % duration) + duration) % duration;
   if (!isArmor) {
@@ -1093,21 +1238,13 @@ function applyPropStateFrame(pObj, mode) {
   if (pObj.hasSheetFrames) {
     pObj.sprite.setTexture(pObj.sheetKey);
     if (pObj.isArmor) {
-      if (mode === 'open') {
-        pObj.sprite.setFrame(3);
-      } else if (mode === 'warning') {
-        pObj.sprite.setFrame(1);
-      } else {
-        pObj.sprite.setFrame(0);
-      }
+      if (mode === 'open') safeSetL5Frame(pObj.sprite, 3);
+      else if (mode === 'warning') safeSetL5Frame(pObj.sprite, 1);
+      else safeSetL5Frame(pObj.sprite, 0);
     } else {
-      if (mode === 'closed') {
-        pObj.sprite.setFrame(2);
-      } else if (mode === 'warning') {
-        pObj.sprite.setFrame(1);
-      } else {
-        pObj.sprite.setFrame(0);
-      }
+      if (mode === 'closed') safeSetL5Frame(pObj.sprite, 2);
+      else if (mode === 'warning') safeSetL5Frame(pObj.sprite, 1);
+      else safeSetL5Frame(pObj.sprite, 0);
     }
   } else {
     const fallbackKey = mode === 'closed'
@@ -1140,7 +1277,6 @@ function rebuildLevel5Companions(scene, chosenHero, baseX, floorY) {
   const st = scene && scene.levelState;
   if (!st || !st.isLevel5) return;
 
-  // Nettoyage radical des anciens compagnons
   if (Array.isArray(st.companions)) {
     st.companions.forEach((c) => {
       if (c && c.sprite && c.sprite.destroy) {
@@ -1163,12 +1299,14 @@ function rebuildLevel5Companions(scene, chosenHero, baseX, floorY) {
     const sprKey = typeof scene.resolveSpriteKey === 'function'
       ? scene.resolveSpriteKey(compCfg.baseKey)
       : compCfg.baseKey;
-    if (scene.textures.exists(sprKey)) {
+    if (hasValidL5Texture(scene, sprKey)) {
       const footOffset = LEVEL5_COMPANION_FOOT_OFFSET[compCfg.id] || 0;
       const compSpr = scene.add.sprite(Math.max(40, baseX - 24 * (i + 1)), floorY + footOffset, sprKey, 0)
         .setOrigin(0.5, 1)
         .setDepth(9 - i);
-      fitSpriteHeight(compSpr, 74);
+      if (typeof fitSpriteHeight === 'function') {
+        fitSpriteHeight(compSpr, 74);
+      }
       st.companions.push({
         id: compCfg.id,
         sprite: compSpr
@@ -1177,9 +1315,108 @@ function rebuildLevel5Companions(scene, chosenHero, baseX, floorY) {
   });
 }
 
+function getL5AudioCtx(scene) {
+  const ctx =
+    (typeof sfx !== 'undefined' && sfx && sfx.ctx) ||
+    (scene && scene.sound && scene.sound.context) ||
+    null;
+  if (!ctx || ctx.state === 'closed') return null;
+  return ctx;
+}
+
+function playGentleL5Whisper(scene, volScale = 1, isArmor = false) {
+  try {
+    const ctx = getL5AudioCtx(scene);
+    if (!ctx) return;
+
+    const now = ctx.currentTime;
+    const duration = isArmor ? 0.52 : 0.62;
+    const sampleCount = Math.max(1, Math.floor(ctx.sampleRate * duration));
+    const buf = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < sampleCount; i++) {
+      data[i] = (Math.random() * 2 - 1) * 0.3;
+    }
+
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(isArmor ? 520 : 940, now);
+    filter.frequency.exponentialRampToValueAtTime(isArmor ? 280 : 520, now + duration);
+    filter.Q.value = isArmor ? 2.4 : 3.6;
+
+    const gain = ctx.createGain();
+    const peak = (isArmor ? 0.022 : 0.032) * Phaser.Math.Clamp(volScale, 0.15, 1);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(peak, now + 0.16);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    src.start(now);
+    src.stop(now + duration + 0.03);
+  } catch (e) {}
+}
+
+function playSoftL5EyesOpen(scene, volScale = 1, isArmor = false) {
+  try {
+    const ctx = getL5AudioCtx(scene);
+    if (!ctx) {
+      if (typeof sfx !== 'undefined' && sfx.playTone) {
+        sfx.playTone(isArmor ? 210 : 390, isArmor ? 160 : 540, 0.18, 'sine', 0.018 * volScale);
+      }
+      return;
+    }
+
+    const now = ctx.currentTime;
+    const peak = (isArmor ? 0.018 : 0.026) * Phaser.Math.Clamp(volScale, 0.15, 1);
+
+    // Note douce principale (sinusoïde pure sans aucune stridence)
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    const startFreq = isArmor ? 220 : 410;
+    const endFreq = isArmor ? 310 : 620;
+    osc.frequency.setValueAtTime(startFreq, now);
+    osc.frequency.exponentialRampToValueAtTime(endFreq, now + 0.22);
+
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(peak, now + 0.045);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.34);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.36);
+
+    // Légère harmonique cristalline en fond pour le côté mystérieux
+    const over = ctx.createOscillator();
+    const oGain = ctx.createGain();
+    over.type = 'triangle';
+    over.frequency.setValueAtTime(startFreq * 1.5, now);
+    over.frequency.exponentialRampToValueAtTime(endFreq * 1.5, now + 0.2);
+
+    oGain.gain.setValueAtTime(0.0001, now);
+    oGain.gain.linearRampToValueAtTime(peak * 0.28, now + 0.05);
+    oGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.26);
+
+    over.connect(oGain);
+    oGain.connect(ctx.destination);
+    over.start(now);
+    over.stop(now + 0.28);
+  } catch (e) {}
+}
+
 function updatePortraitsAndArmors(scene, nowSec, duration, time) {
   const st = scene && scene.levelState;
   if (!st || !st.isLevel5 || !Array.isArray(st.portraits)) return;
+
+  const gw = typeof GAME_WIDTH !== 'undefined' ? GAME_WIDTH : scene.scale.width;
+  const camX = scene.cameras && scene.cameras.main ? scene.cameras.main.scrollX : 0;
+  const refX = scene.player ? scene.player.x : (camX + gw * 0.5);
 
   st.portraits.forEach((p) => {
     if (p.stunnedUntil && time < p.stunnedUntil) {
@@ -1194,17 +1431,23 @@ function updatePortraitsAndArmors(scene, nowSec, duration, time) {
       p.state = nextState;
       applyPropStateFrame(p, nextState);
 
+      // Ne jouer le son que si le tableau/armure est proche de la caméra
+      const isVisible = Math.abs(p.x - (camX + gw * 0.5)) <= gw * 0.65;
+      const volFactor = Phaser.Math.Clamp(1 - Math.abs(p.x - refX) / (gw * 0.72), 0.2, 1);
+
       if (nextState === 'closed') {
         if (p.whisper) p.whisper.setAlpha(0);
       } else if (nextState === 'warning') {
         if (p.whisper) p.whisper.setAlpha(0.95);
-        if (!p.isArmor && typeof sfx !== 'undefined' && sfx.playTone) {
-          sfx.playTone(320, 90, 0.1, 'triangle', 0.03);
+        if (isVisible && time - (st._lastWhisperAt || 0) > 280) {
+          st._lastWhisperAt = time;
+          playGentleL5Whisper(scene, volFactor, p.isArmor);
         }
       } else if (nextState === 'open') {
         if (p.whisper) p.whisper.setAlpha(0.6);
-        if (!p.isArmor && typeof sfx !== 'undefined' && sfx.playTone) {
-          sfx.playTone(150, 140, 0.16, 'sawtooth', 0.04);
+        if (isVisible && time - (st._lastEyeSoundAt || 0) > 240) {
+          st._lastEyeSoundAt = time;
+          playSoftL5EyesOpen(scene, volFactor, p.isArmor);
         }
       }
     }
@@ -1306,7 +1549,7 @@ function triggerLabScene(scene) {
     scene.cameras.main.flash(450, 255, 255, 255);
   }
 
-  const morlaTex = scene.textures.exists('morla_portrait') ? 'morla_portrait' : 'l5_morla_frame';
+  const morlaTex = hasValidL5Texture(scene, 'morla_portrait') ? 'morla_portrait' : 'l5_morla_frame';
   const portraitMorla = scene.add.image(st.doorX - 120, floorY - 125, morlaTex).setDepth(5);
   if (morlaTex === 'morla_portrait' && typeof fitSpriteHeight === 'function') {
     fitSpriteHeight(portraitMorla, 90);
@@ -1402,6 +1645,1211 @@ function triggerLabScene(scene) {
   }
 }
 
+
+// =========================================================
+// PHASES 3, 4 & 5 : FUITE AÉRIENNE, CHUTE LIBRE & DUEL FINAL
+// =========================================================
+function ensureL5FinaleState(scene) {
+  const st = scene.levelState;
+  if (!st.finale) {
+    let keys = null;
+    if (scene.input && scene.input.keyboard) {
+      keys = scene.input.keyboard.addKeys({
+        up: Phaser.Input.Keyboard.KeyCodes.UP,
+        down: Phaser.Input.Keyboard.KeyCodes.DOWN,
+        left: Phaser.Input.Keyboard.KeyCodes.LEFT,
+        right: Phaser.Input.Keyboard.KeyCodes.RIGHT,
+        w: Phaser.Input.Keyboard.KeyCodes.W,
+        s: Phaser.Input.Keyboard.KeyCodes.S,
+        a: Phaser.Input.Keyboard.KeyCodes.A,
+        d: Phaser.Input.Keyboard.KeyCodes.D,
+        z: Phaser.Input.Keyboard.KeyCodes.Z,
+        q: Phaser.Input.Keyboard.KeyCodes.Q,
+        e: Phaser.Input.Keyboard.KeyCodes.E,
+        f: Phaser.Input.Keyboard.KeyCodes.F,
+        x: Phaser.Input.Keyboard.KeyCodes.X,
+        shift: Phaser.Input.Keyboard.KeyCodes.SHIFT
+      });
+    }
+
+    st.finale = {
+      active: false,
+      step: 'idle', // 'terrace' | 'p3' | 'p4_intro' | 'p4' | 'p4_gargoyles' | 'p5' | 'done'
+      timer: 0,
+      wasDialogue: false,
+      dialogueEndedAt: -99999,
+      p3Hits: 0,
+      p3HitCooldown: 0,
+      p3ForceNextHit: false,
+      p3ForcedShotSpawned: false,
+      p3ShotTimer: 0.9,
+      p4ShotTimer: 0.85,
+      p4ShotCount: 0,
+      p4HitCooldown: 0,
+      p5ShotTimer: 1.0,
+      p5ShotCount: 0,
+      p5HitCooldown: 0,
+      p5Reflects: 0,
+      p5Vy: 0,
+      p5OnGround: true,
+      p5FloorY: 418,
+      shieldUntil: 0,
+      shieldCooldownUntil: 0,
+      playerX: 210,
+      playerY: 240,
+      bgScale: 1,
+      keys,
+      terraceBg: null,
+      bgTile: null,
+      p5Backdrop: null,
+      p5FloorGfx: null,
+      playerSpr: null,
+      witchSpr: null,
+      fallingDuo: null,
+      bubbleGfx: null,
+      chainGfx: null,
+      shieldGfx: null,
+      shieldBarGfx: null,
+      hudBg: null,
+      hudText: null,
+      gargoyles: [],
+      projectiles: [],
+      tempFx: []
+    };
+  }
+  return st.finale;
+}
+
+function clearL5FinaleProjectiles(f) {
+  if (!f || !Array.isArray(f.projectiles)) return;
+  f.projectiles.forEach((p) => {
+    if (p && p.spr && p.spr.destroy) {
+      try { p.spr.destroy(); } catch (e) {}
+    }
+  });
+  f.projectiles = [];
+}
+
+function readL5FinaleInput(scene, f) {
+  let vx = 0;
+  let vy = 0;
+  let jumpPressed = false;
+  let shieldPressed = false;
+
+  const k = f.keys;
+  if (scene.cursors) {
+    if (scene.cursors.left.isDown) vx -= 1;
+    if (scene.cursors.right.isDown) vx += 1;
+    if (scene.cursors.up.isDown) vy -= 1;
+    if (scene.cursors.down.isDown) vy += 1;
+  }
+  if (k) {
+    if (k.left.isDown || k.a.isDown || k.q.isDown) vx -= 1;
+    if (k.right.isDown || k.d.isDown) vx += 1;
+    if (k.up.isDown || k.w.isDown || k.z.isDown) vy -= 1;
+    if (k.down.isDown || k.s.isDown) vy += 1;
+
+    if (
+      Phaser.Input.Keyboard.JustDown(k.up) ||
+      Phaser.Input.Keyboard.JustDown(k.w) ||
+      Phaser.Input.Keyboard.JustDown(k.z)
+    ) {
+      jumpPressed = true;
+    }
+    if (
+      Phaser.Input.Keyboard.JustDown(k.e) ||
+      Phaser.Input.Keyboard.JustDown(k.f) ||
+      Phaser.Input.Keyboard.JustDown(k.x) ||
+      Phaser.Input.Keyboard.JustDown(k.shift)
+    ) {
+      shieldPressed = true;
+    }
+  }
+  if (typeof controls !== 'undefined' && controls) {
+    if (controls.left) vx -= 1;
+    if (controls.right) vx += 1;
+    if (controls.up) vy -= 1;
+    if (controls.down) vy += 1;
+  }
+
+  return {
+    vx: Phaser.Math.Clamp(vx, -1, 1),
+    vy: Phaser.Math.Clamp(vy, -1, 1),
+    jumpPressed,
+    shieldPressed
+  };
+}
+
+function updateL5FinaleHud(scene, f, label) {
+  const w = scene.scale.width;
+  if (!f.hudBg) {
+    f.hudBg = scene.add.graphics().setScrollFactor(0).setDepth(28);
+  }
+  if (!f.hudText) {
+    f.hudText = makeSharpText(scene, w - 18, 22, '', {
+      fontSize: '13px',
+      fontStyle: 'bold',
+      color: '#ffffff',
+      stroke: '#0b0719',
+      strokeThickness: 3
+    }).setOrigin(1, 0.5).setScrollFactor(0).setDepth(29);
+  }
+
+  f.hudText.setText(label || '');
+  f.hudBg.clear();
+  if (label) {
+    const bw = Math.max(120, f.hudText.width + 26);
+    f.hudBg.fillStyle(0x0b0719, 0.62);
+    f.hudBg.lineStyle(1.5, 0x72efdd, 0.55);
+    f.hudBg.fillRect(w - 10 - bw, 8, bw, 28);
+    f.hudBg.strokeRect(w - 10 - bw, 8, bw, 28);
+  }
+}
+
+function ensureL5SkyTileBackground(scene, f) {
+  const w = scene.scale.width;
+  const h = scene.scale.height;
+  const bgKey = pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.skyBg, 'l5_fb_sky_clouds');
+
+  if (f.bgTile) {
+    f.bgTile.destroy();
+    f.bgTile = null;
+  }
+
+  const tex = scene.textures.get(bgKey);
+  const src = tex && tex.getSourceImage ? tex.getSourceImage() : null;
+  const scale = src && src.height > 0 ? Math.max(w / src.width, h / src.height) : 1;
+  f.bgScale = scale;
+
+  f.bgTile = scene.add.tileSprite(w / 2, h / 2, w, h, bgKey)
+    .setScrollFactor(0)
+    .setDepth(19);
+  f.bgTile.setTileScale(scale, scale);
+}
+
+function getL5SideDuoKey(scene) {
+  const chosen =
+    (scene.levelState && scene.levelState.selectedHero) ||
+    scene.selectedHeroId ||
+    'timio';
+
+  if (chosen === 'celes') {
+    return pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.duoCelesSide, 'l5_fb_duo_celes');
+  }
+  if (chosen === 'galathea') {
+    return pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.duoGalatheaSide, 'l5_fb_duo_galathea');
+  }
+  return pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.duoTimioSide, 'l5_fb_duo_timio');
+}
+
+function startLevel5Phase3TerraceIntro(scene) {
+  const f = ensureL5FinaleState(scene);
+  f.active = true;
+  f.step = 'terrace';
+
+  const w = scene.scale.width;
+  const h = scene.scale.height;
+  const cam = scene.cameras && scene.cameras.main;
+  if (cam) {
+    cam.stopFollow();
+    cam.setScroll(0, 0);
+  }
+
+  if (scene.player) {
+    scene.player.setVelocity(0, 0);
+    scene.player.setVisible(false);
+    if (scene.player.body) scene.player.body.enable = false;
+  }
+  (scene.levelState.companions || []).forEach((c) => {
+    if (c && c.sprite) c.sprite.setVisible(false);
+  });
+  (scene.levelState.portraits || []).forEach((p) => {
+    if (p && p.cone) p.cone.clear();
+    if (p && p.whisper) p.whisper.setAlpha(0);
+  });
+
+  const terraceKey = pickL5Texture(scene, 'cine_terrasse_vent', 'l5_fb_sky_clouds');
+  f.terraceBg = scene.add.image(w / 2, h / 2, terraceKey)
+    .setDisplaySize(w, h)
+    .setScrollFactor(0)
+    .setDepth(18);
+
+  if (scene.objectiveText) {
+    scene.objectiveText.setText("Sur la terrasse des quatre vents...");
+  }
+
+  const lines = [
+    {
+      speaker: 'CÉLÈS',
+      portraitFrame: 1,
+      color: '#e0aaff',
+      text: "Vite ! On décolle tout de suite pour retourner à la cité ! La sorcière est à nos trousses !"
+    },
+    {
+      speaker: 'TIMIO',
+      portraitFrame: 0,
+      color: '#72efdd',
+      text: "Tous sur les griffons, plein gaz ! Évitez ses sortilèges verts !"
+    }
+  ];
+
+  const goPhase3 = () => {
+    if (!isLevel5Active(scene) || !f.active) return;
+    enterLevel5Phase3Chase(scene);
+  };
+
+  if (typeof scene.startDialogue === 'function') {
+    scene.startDialogue(lines, goPhase3);
+  } else {
+    goPhase3();
+  }
+}
+
+function enterLevel5Phase3Chase(scene) {
+  const f = ensureL5FinaleState(scene);
+  f.step = 'p3';
+  f.timer = 0;
+  f.p3Hits = 0;
+  f.p3HitCooldown = 0;
+  f.p3ForceNextHit = false;
+  f.p3ForcedShotSpawned = false;
+  f.p3ShotTimer = 0.95;
+  clearL5FinaleProjectiles(f);
+
+  const w = scene.scale.width;
+  const h = scene.scale.height;
+
+  if (f.terraceBg) {
+    f.terraceBg.destroy();
+    f.terraceBg = null;
+  }
+
+  ensureL5SkyTileBackground(scene, f);
+
+  f.playerX = Math.round(w * LEVEL5_FINALE_CFG.p3PlayerXRatio);
+  f.playerY = Math.round(h * 0.5);
+
+  const duoKey = getL5SideDuoKey(scene);
+  f.playerSpr = scene.add.sprite(f.playerX, f.playerY, duoKey, 0)
+    .setScrollFactor(0)
+    .setDepth(24);
+  if (typeof fitSpriteHeight === 'function') {
+    fitSpriteHeight(f.playerSpr, 82);
+  }
+
+  const witchKey = pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.witchBroom, 'l5_fb_witch_broom');
+  f.witchSpr = scene.add.sprite(w * 0.85, h * 0.5, witchKey, 0)
+    .setScrollFactor(0)
+    .setDepth(24);
+  if (typeof fitSpriteHeight === 'function') {
+    fitSpriteHeight(f.witchSpr, 88);
+  }
+
+  if (scene.objectiveText) {
+    scene.objectiveText.setText("Phase 3 : Esquive les sortilèges verts de la sorcière (Haut / Bas) !");
+  }
+  updateL5FinaleHud(scene, f, "VOL · 0s | TOUCHES 0 / 3");
+}
+
+function triggerLevel5Phase4Intro(scene) {
+  const f = ensureL5FinaleState(scene);
+  if (f.step === 'p4_intro' || f.step === 'p4') return;
+  f.step = 'p4_intro';
+  clearL5FinaleProjectiles(f);
+
+  const w = scene.scale.width;
+  const h = scene.scale.height;
+
+  // Mise en scène visuelle : Célès enfermée dans une bulle verte
+  if (f.playerSpr) {
+    f.playerSpr.setPosition(w * 0.24, h * 0.56);
+    f.playerSpr.setAngle(0);
+  }
+  if (f.witchSpr) {
+    f.witchSpr.setPosition(w * 0.78, h * 0.44);
+    f.witchSpr.setAngle(0);
+  }
+
+  if (f.bubbleGfx) f.bubbleGfx.destroy();
+  f.bubbleGfx = scene.add.graphics().setScrollFactor(0).setDepth(25);
+  f.bubbleGfx.fillStyle(0x52b788, 0.28);
+  f.bubbleGfx.lineStyle(4, 0x80ed99, 0.95);
+  f.bubbleGfx.fillCircle(w * 0.36, h * 0.4, 42);
+  f.bubbleGfx.strokeCircle(w * 0.36, h * 0.4, 42);
+
+  if (f.chainGfx) f.chainGfx.destroy();
+  f.chainGfx = scene.add.graphics().setScrollFactor(0).setDepth(24);
+  f.chainGfx.lineStyle(3, 0x72efdd, 0.85);
+  f.chainGfx.beginPath();
+  f.chainGfx.moveTo(w * 0.27, h * 0.54);
+  f.chainGfx.lineTo(w * 0.74, h * 0.46);
+  f.chainGfx.strokePath();
+
+  if (scene.cameras && scene.cameras.main) {
+    scene.cameras.main.shake(260, 0.012);
+    scene.cameras.main.flash(220, 128, 237, 153, false, null, 0.35);
+  }
+  updateL5FinaleHud(scene, f, '');
+
+  const lines = [
+    {
+      speaker: 'SORCIÈRE',
+      portraitKey: 'sorcierebalai',
+      color: '#ff758f',
+      text: "Touché ! HAHA ! Maintenant Célès est prisonnière de ma bulle verte, elle ne peut plus rien faire !"
+    },
+    {
+      speaker: 'TIMIO',
+      portraitFrame: 0,
+      color: '#72efdd',
+      text: "Lâche-la ! Prends ma chaîne !"
+    },
+    {
+      speaker: '',
+      color: '#d8cbff',
+      text: "La chaîne de Timio brise le manche du balai de la sorcière, qui bascule dans le vide ! En même temps, Timio dévie son sortilège qui fait éclater la bulle verte de Célès !"
+    },
+    {
+      speaker: 'GALATHÉA',
+      portraitFrame: 2,
+      color: '#ff9ebb',
+      text: "Tout le monde tombe ! Je plonge vous protéger pendant la chute, tenez bon !"
+    }
+  ];
+
+  const goFall = () => {
+    if (!isLevel5Active(scene) || !f.active) return;
+    if (f.bubbleGfx) {
+      f.bubbleGfx.destroy();
+      f.bubbleGfx = null;
+    }
+    if (f.chainGfx) {
+      f.chainGfx.destroy();
+      f.chainGfx = null;
+    }
+    enterLevel5Phase4Fall(scene);
+  };
+
+  if (typeof scene.startDialogue === 'function') {
+    scene.startDialogue(lines, goFall);
+  } else {
+    goFall();
+  }
+}
+
+function enterLevel5Phase4Fall(scene) {
+  const f = ensureL5FinaleState(scene);
+  f.step = 'p4';
+  f.timer = 0;
+  f.p4ShotTimer = 0.85;
+  f.p4ShotCount = 0;
+  f.p4HitCooldown = 0;
+  clearL5FinaleProjectiles(f);
+
+  const w = scene.scale.width;
+  const h = scene.scale.height;
+
+  if (!f.bgTile) {
+    ensureL5SkyTileBackground(scene, f);
+  }
+
+  // Forcer le joueur sur Galathéa & son griffon
+  f.playerX = w * 0.5;
+  f.playerY = h * 0.44;
+  const galaKey = pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.galatheaFall, 'l5_fb_duo_galathea');
+  if (f.playerSpr) {
+    f.playerSpr.setTexture(galaKey, 0);
+    f.playerSpr.setPosition(f.playerX, f.playerY);
+    f.playerSpr.setAngle(0);
+    if (typeof fitSpriteHeight === 'function') {
+      fitSpriteHeight(f.playerSpr, 80);
+    }
+  }
+
+  // Timio (comique, bras dans tous les sens) & Célès juste au-dessus en chute libre
+  if (f.fallingDuo) f.fallingDuo.destroy();
+  f.fallingDuo = scene.add.container(w * 0.5, h * 0.17).setScrollFactor(0).setDepth(23);
+
+  const celesKey = pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.celesFall, 'l5_fb_celes_fall');
+  const celesSpr = scene.add.sprite(0, -28, celesKey, 0);
+  if (typeof fitSpriteHeight === 'function') fitSpriteHeight(celesSpr, 52);
+
+  const timioPanicKey = pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.timioPanic, 'l5_fb_timio_panic');
+  const timioSpr = scene.add.sprite(0, 16, timioPanicKey, 0);
+  if (typeof fitSpriteHeight === 'function') fitSpriteHeight(timioSpr, 58);
+
+  f.fallingDuo.add([celesSpr, timioSpr]);
+  f.fallingDuo.setData('timioSpr', timioSpr);
+  f.fallingDuo.setData('celesSpr', celesSpr);
+
+  // Sorcière en bas de l'écran, tombant en premier et tirant vers le haut
+  const fallWitchKey = pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.witchFall, 'l5_fb_witch_fall');
+  if (f.witchSpr) {
+    f.witchSpr.setTexture(fallWitchKey, 0);
+    f.witchSpr.setPosition(w * 0.5, h * 0.84);
+    f.witchSpr.setAngle(0);
+    if (typeof fitSpriteHeight === 'function') {
+      fitSpriteHeight(f.witchSpr, 84);
+    }
+  }
+
+  if (scene.objectiveText) {
+    scene.objectiveText.setText("Phase 4 : Chute libre avec Galathéa ! Esquive les tirs montants (Gauche / Droite) !");
+  }
+  updateL5FinaleHud(scene, f, `CHUTE · ${LEVEL5_FINALE_CFG.p4DurationSec}s`);
+}
+
+function triggerLevel5GargoylesAndPhase5(scene) {
+  const f = ensureL5FinaleState(scene);
+  if (f.step === 'p4_gargoyles' || f.step === 'p5') return;
+  f.step = 'p4_gargoyles';
+  clearL5FinaleProjectiles(f);
+  updateL5FinaleHud(scene, f, '');
+
+  const lines = [
+    {
+      speaker: '',
+      color: '#d8cbff',
+      text: "Le sol approche dangereusement... Tout à coup, le pouvoir de Célès résonne dans son esprit."
+    },
+    {
+      speaker: 'GRAND-MÈRE DE CÉLÈS',
+      color: '#ffd166',
+      text: "Célès, n'aie pas peur ! Appelle les gargouilles de la Tour Nuage, elles sauveront tes amis !"
+    },
+    {
+      speaker: 'CÉLÈS',
+      portraitFrame: 1,
+      color: '#e0aaff',
+      text: "« Expergiscimini custodes et obediunt mihi ! »"
+    }
+  ];
+
+  const afterSpell = () => {
+    if (!isLevel5Active(scene) || !f.active) return;
+    spawnL5GargoyleRescueSequence(scene, () => {
+      if (!isLevel5Active(scene) || !f.active) return;
+      enterLevel5Phase5Duel(scene);
+    });
+  };
+
+  if (typeof scene.startDialogue === 'function') {
+    scene.startDialogue(lines, afterSpell);
+  } else {
+    afterSpell();
+  }
+}
+
+function spawnL5GargoyleRescueSequence(scene, onComplete) {
+  const f = ensureL5FinaleState(scene);
+  const w = scene.scale.width;
+  const h = scene.scale.height;
+
+  const gargKey = pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.gargoyle, 'l5_fb_gargoyle');
+  const targets = [
+    { sx: -60, sy: h * 0.2, tx: f.fallingDuo ? f.fallingDuo.x - 16 : w * 0.45, ty: f.fallingDuo ? f.fallingDuo.y : h * 0.22 },
+    { sx: w + 60, sy: h * 0.25, tx: f.fallingDuo ? f.fallingDuo.x + 18 : w * 0.55, ty: f.fallingDuo ? f.fallingDuo.y : h * 0.22 },
+    { sx: -60, sy: h * 0.55, tx: f.playerSpr ? f.playerSpr.x : w * 0.5, ty: f.playerSpr ? f.playerSpr.y : h * 0.46 }
+  ];
+
+  f.gargoyles = [];
+  targets.forEach((cfg) => {
+    const g = scene.add.sprite(cfg.sx, cfg.sy, gargKey, 0)
+      .setScrollFactor(0)
+      .setDepth(26);
+    if (typeof fitSpriteHeight === 'function') fitSpriteHeight(g, 74);
+    if (cfg.sx > w * 0.5) g.setFlipX(true);
+    f.gargoyles.push(g);
+
+    scene.tweens.add({
+      targets: g,
+      x: cfg.tx,
+      y: cfg.ty,
+      duration: 550,
+      ease: 'Cubic.easeOut'
+    });
+  });
+
+  if (typeof sfx !== 'undefined' && typeof sfx.roar === 'function') sfx.roar();
+
+  // Une fois le groupe sauvé, la sorcière fait exploser les gargouilles
+  scene.time.delayedCall(950, () => {
+    if (!f.active || f.step !== 'p4_gargoyles') return;
+
+    if (scene.cameras && scene.cameras.main) {
+      scene.cameras.main.flash(360, 140, 255, 165, false, null, 0.55);
+      scene.cameras.main.shake(320, 0.015);
+    }
+    if (typeof sfx !== 'undefined' && typeof sfx.hurt === 'function') sfx.hurt();
+
+    f.gargoyles.forEach((g) => {
+      if (!g || !g.active) return;
+      const boom = scene.add.circle(g.x, g.y, 18, 0x80ed99, 0.9)
+        .setScrollFactor(0)
+        .setDepth(27);
+      f.tempFx.push(boom);
+      scene.tweens.add({
+        targets: boom,
+        scale: 3.4,
+        alpha: 0,
+        duration: 420,
+        onComplete: () => boom.destroy()
+      });
+      g.destroy();
+    });
+    f.gargoyles = [];
+
+    const witchDuelLine = [
+      {
+        speaker: 'SORCIÈRE',
+        portraitKey: 'sorcierebalai',
+        color: '#ff758f',
+        text: "Tes cailloux ailés ne t'aideront pas ! À nous deux, gamin !"
+      },
+      {
+        speaker: 'TIMIO',
+        portraitFrame: 0,
+        color: '#72efdd',
+        text: "Les filles, reculez ! Mon bouclier d'énergie vient de se débloquer : je vais lui renvoyer ses propres sorts !"
+      }
+    ];
+
+    if (typeof scene.startDialogue === 'function') {
+      scene.startDialogue(witchDuelLine, onComplete);
+    } else if (typeof onComplete === 'function') {
+      onComplete();
+    }
+  });
+}
+
+function enterLevel5Phase5Duel(scene) {
+  const f = ensureL5FinaleState(scene);
+  f.step = 'p5';
+  f.p5Reflects = 0;
+  f.p5ShotTimer = 1.05;
+  f.p5ShotCount = 0;
+  f.p5HitCooldown = 0;
+  f.p5Vy = 0;
+  f.p5OnGround = true;
+  f.shieldUntil = 0;
+  f.shieldCooldownUntil = 0;
+  clearL5FinaleProjectiles(f);
+
+  const w = scene.scale.width;
+  const h = scene.scale.height;
+  f.p5FloorY = h - 54;
+
+  // Remise à niveau des vies pour le duel final
+  if (typeof scene.maxLives === 'number') {
+    const prev = typeof scene.lives === 'number' ? scene.lives : scene.maxLives;
+    scene.lives = scene.maxLives;
+    if (typeof scene.updateHeartsUI === 'function' && prev < scene.maxLives) {
+      for (let idx = prev; idx < scene.maxLives; idx++) {
+        scene.updateHeartsUI(idx);
+      }
+    }
+  }
+
+  if (f.fallingDuo) {
+    f.fallingDuo.destroy();
+    f.fallingDuo = null;
+  }
+  if (f.bgTile) {
+    f.bgTile.destroy();
+    f.bgTile = null;
+  }
+
+  // Décor statique de la terrasse pour le face-à-face
+  const duelBgKey = pickL5Texture(scene, 'cine_terrasse_vent', 'l5_fb_sky_clouds');
+  if (f.p5Backdrop) f.p5Backdrop.destroy();
+  f.p5Backdrop = scene.add.image(w / 2, h / 2, duelBgKey)
+    .setDisplaySize(w, h)
+    .setScrollFactor(0)
+    .setDepth(18);
+
+  if (f.p5FloorGfx) f.p5FloorGfx.destroy();
+  f.p5FloorGfx = scene.add.graphics().setScrollFactor(0).setDepth(20);
+  f.p5FloorGfx.fillStyle(0x1f1733, 0.92);
+  f.p5FloorGfx.fillRect(0, f.p5FloorY, w, h - f.p5FloorY);
+  f.p5FloorGfx.fillStyle(0x9d7cd8, 0.85);
+  f.p5FloorGfx.fillRect(0, f.p5FloorY, w, 4);
+
+  // Timio (frames habituelles hero_combat) à gauche
+  f.playerX = Math.round(w * 0.22);
+  f.playerY = f.p5FloorY;
+  const timioKey = typeof scene.resolveSpriteKey === 'function' ? scene.resolveSpriteKey('timio') : 'timio';
+  const resolvedTimio = hasValidL5Texture(scene, timioKey) ? timioKey : 'l5_fb_timio_panic';
+
+  if (f.playerSpr) {
+    f.playerSpr.setTexture(resolvedTimio, 0);
+    f.playerSpr.setOrigin(0.5, 1);
+    f.playerSpr.setPosition(f.playerX, f.playerY);
+    f.playerSpr.setFlipX(false);
+    f.playerSpr.setAngle(0);
+    f.playerSpr.setAlpha(1);
+    if (typeof fitSpriteHeight === 'function') {
+      fitSpriteHeight(f.playerSpr, 86);
+    }
+  }
+
+  // Sorcière statique / flottante à droite
+  const witchKey = pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.witchBroom, 'l5_fb_witch_broom');
+  if (f.witchSpr) {
+    f.witchSpr.setTexture(witchKey, 0);
+    f.witchSpr.setOrigin(0.5, 1);
+    f.witchSpr.setPosition(w * 0.78, f.p5FloorY - 12);
+    f.witchSpr.setFlipX(false);
+    f.witchSpr.setAngle(0);
+    f.witchSpr.setAlpha(1);
+    if (typeof fitSpriteHeight === 'function') {
+      fitSpriteHeight(f.witchSpr, 98);
+    }
+  }
+
+  if (f.shieldGfx) f.shieldGfx.destroy();
+  f.shieldGfx = scene.add.graphics().setScrollFactor(0).setDepth(26).setVisible(false);
+
+  if (f.shieldBarGfx) f.shieldBarGfx.destroy();
+  f.shieldBarGfx = scene.add.graphics().setScrollFactor(0).setDepth(26);
+
+  if (scene.objectiveText) {
+    scene.objectiveText.setText("Phase 5 : Renvoie 5 sorts avec le BOUCLIER (Action / E / F / Shift) !");
+  }
+  updateL5FinaleHud(scene, f, `RENVOIS : 0 / ${LEVEL5_FINALE_CFG.p5ReflectsToWin}`);
+}
+
+function triggerL5Phase5Shield(scene) {
+  const f = scene && scene.levelState && scene.levelState.finale;
+  if (!f || f.step !== 'p5' || scene.dialogueActive) return;
+
+  const now = scene.time.now;
+  if (now - (f.dialogueEndedAt || -99999) < 180) return;
+  if (now < f.shieldCooldownUntil) return;
+
+  f.shieldUntil = now + LEVEL5_FINALE_CFG.p5ShieldActiveMs;
+  f.shieldCooldownUntil = now + LEVEL5_FINALE_CFG.p5ShieldCooldownMs;
+  playSoftL5EyesOpen(scene, 0.9, false);
+}
+
+function spawnL5Spell(scene, f, x, y, vx, vy, forced = false) {
+  const spellKey = pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.spellGreen, 'l5_fb_spell_green');
+  const spr = scene.add.sprite(x, y, spellKey, 0)
+    .setScrollFactor(0)
+    .setDepth(25);
+  if (typeof fitSpriteHeight === 'function') {
+    fitSpriteHeight(spr, forced ? 34 : 26);
+  }
+  if (forced) {
+    spr.setTint(0xb7e4c7);
+  }
+  f.projectiles.push({
+    spr,
+    vx,
+    vy,
+    fromWitch: true,
+    reflected: false,
+    forced
+  });
+}
+
+function triggerL5WitchToCatVictory(scene, f) {
+  f.step = 'done';
+  clearL5FinaleProjectiles(f);
+  if (f.shieldGfx) f.shieldGfx.setVisible(false);
+  if (f.shieldBarGfx) f.shieldBarGfx.clear();
+
+  const wx = f.witchSpr ? f.witchSpr.x : scene.scale.width * 0.78;
+  const wy = f.witchSpr ? f.witchSpr.y : f.p5FloorY - 24;
+
+  // Boum magique + transformation en petit chat tout mignon
+  if (scene.cameras && scene.cameras.main) {
+    scene.cameras.main.flash(420, 255, 240, 200, false, null, 0.65);
+    scene.cameras.main.shake(220, 0.008);
+  }
+  const puff = scene.add.circle(wx, wy - 36, 22, 0xffe66d, 0.9).setScrollFactor(0).setDepth(27);
+  f.tempFx.push(puff);
+  scene.tweens.add({
+    targets: puff,
+    scale: 4.2,
+    alpha: 0,
+    duration: 520,
+    onComplete: () => puff.destroy()
+  });
+
+  const catKey = pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.witchCat, 'l5_fb_witch_cat');
+  if (f.witchSpr) {
+    f.witchSpr.setTexture(catKey, 0);
+    f.witchSpr.setOrigin(0.5, 1);
+    f.witchSpr.setPosition(wx, f.p5FloorY);
+    f.witchSpr.clearTint();
+    if (typeof fitSpriteHeight === 'function') {
+      fitSpriteHeight(f.witchSpr, 58);
+    }
+    scene.tweens.add({
+      targets: f.witchSpr,
+      y: f.p5FloorY - 10,
+      duration: 360,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut'
+    });
+  }
+
+  const meowTxt = makeSharpText(scene, wx, f.p5FloorY - 76, '« Miaou ! »', {
+    fontSize: '16px',
+    fontStyle: 'bold',
+    color: '#ffe66d',
+    stroke: '#0b0719',
+    strokeThickness: 4
+  }).setOrigin(0.5).setScrollFactor(0).setDepth(28);
+  f.tempFx.push(meowTxt);
+
+  updateL5FinaleHud(scene, f, 'VICTOIRE !');
+  if (scene.objectiveText) {
+    scene.objectiveText.setText("La sorcière est transformée en petit chat ! Niveau 5 terminé !");
+  }
+
+  const winLines = [
+    {
+      speaker: 'SORCIÈRE (CHAT)',
+      color: '#ffd166',
+      text: "Miaou... ?! Meow ! (Impossible ! Mon propre sortilège m'a changée en chaton !)"
+    },
+    {
+      speaker: 'TIMIO',
+      portraitFrame: 0,
+      color: '#72efdd',
+      text: "Ha ! Pas si menaçante en boule de poils ! On tient le premier fragment du Codex, en route vers la cité !"
+    }
+  ];
+
+  const finishLevel = () => {
+    if (typeof sfx !== 'undefined' && typeof sfx.stopBGM === 'function') sfx.stopBGM();
+    if (typeof sfx !== 'undefined' && typeof sfx.victory === 'function') sfx.victory();
+    scene.time.delayedCall(550, () => {
+      if (scene.sys && scene.sys.isActive() && isLevel5Active(scene) && !scene.isLeavingScene) {
+        scene.scene.start('VictoryScene', { levelId: 'level5' });
+      }
+    });
+  };
+
+  if (typeof scene.startDialogue === 'function') {
+    scene.startDialogue(winLines, finishLevel);
+  } else {
+    finishLevel();
+  }
+}
+
+function updateLevel5Finale(scene, time, delta, isDialogue) {
+  const f = scene.levelState && scene.levelState.finale;
+  if (!f || !f.active) return;
+
+  const dialogueNow = !!(isDialogue || scene.dialogueActive);
+  if (f.wasDialogue && !dialogueNow) {
+    f.dialogueEndedAt = time;
+  }
+  f.wasDialogue = dialogueNow;
+  if (dialogueNow) return;
+
+  const dt = Math.min(0.05, (delta || 16) / 1000);
+  const w = scene.scale.width;
+  const h = scene.scale.height;
+  const input = readL5FinaleInput(scene, f);
+
+  // ---------------- PHASE 3 : FUITE HORIZONTALE ----------------
+  if (f.step === 'p3') {
+    f.timer += dt;
+    const scrollPxPerSec = Math.min(
+      1250,
+      LEVEL5_FINALE_CFG.p3BaseScroll + f.timer * LEVEL5_FINALE_CFG.p3ScrollRamp
+    );
+    if (f.bgTile) {
+      f.bgTile.tilePositionX += (scrollPxPerSec * dt) / (f.bgScale || 1);
+    }
+
+    // Joueur verrouillé à ~25% X : Haut / Bas uniquement
+    f.playerX = Math.round(w * LEVEL5_FINALE_CFG.p3PlayerXRatio);
+    f.playerY = Phaser.Math.Clamp(f.playerY + input.vy * 305 * dt, 78, h - 66);
+
+    if (f.playerSpr) {
+      const bob = Math.sin(time * 0.015) * 4;
+      f.playerSpr.setPosition(f.playerX, f.playerY + bob);
+      f.playerSpr.setAngle(input.vy * 10);
+      safeSetL5Frame(f.playerSpr, Math.floor(time / 115) % 4);
+    }
+
+    if (f.witchSpr) {
+      const weaveAmp = h * 0.3;
+      const witchSpeed = 0.0036 + Math.min(0.0022, f.timer * 0.00005);
+      f.witchSpr.setPosition(w * 0.84, h * 0.5 + Math.sin(time * witchSpeed) * weaveAmp);
+      safeSetL5Frame(f.witchSpr, Math.floor(time / 140) % 4);
+    }
+
+    // Au bout de 45s sans 3 touches, déclencher un tir guidé garanti pour passer en Phase 4
+    if (f.timer >= LEVEL5_FINALE_CFG.p3ForceHitSec && !f.p3ForceNextHit) {
+      f.p3ForceNextHit = true;
+    }
+
+    if (f.p3ForceNextHit && !f.p3ForcedShotSpawned) {
+      f.p3ForcedShotSpawned = true;
+      const wy = f.witchSpr ? f.witchSpr.y : f.playerY;
+      spawnL5Spell(scene, f, w * 0.8, wy, -520, 0, true);
+    } else {
+      f.p3ShotTimer -= dt;
+      if (f.p3ShotTimer <= 0) {
+        f.p3ShotTimer = Math.max(0.36, 1.12 - f.timer * 0.016);
+        const wy = f.witchSpr ? f.witchSpr.y : h * 0.5;
+        const speed = -(340 + f.timer * 7.5);
+        spawnL5Spell(scene, f, w * 0.8, wy, speed, 0, false);
+
+        // À partir de 16s, double tir léger pour monter la pression
+        if (f.timer > 16 && Math.random() < 0.36) {
+          const drift = f.playerY > wy ? 72 : -72;
+          spawnL5Spell(scene, f, w * 0.8, wy, speed * 0.92, drift, false);
+        }
+      }
+    }
+
+    for (let i = f.projectiles.length - 1; i >= 0; i--) {
+      const p = f.projectiles[i];
+      if (!p || !p.spr || !p.spr.active) {
+        f.projectiles.splice(i, 1);
+        continue;
+      }
+
+      if (p.forced) {
+        // Suivi guidé vers le joueur pour garantir la transition vers la Phase 4
+        const dy = f.playerY - p.spr.y;
+        p.vy = Phaser.Math.Clamp(dy * 7.5, -460, 460);
+      }
+
+      p.spr.x += p.vx * dt;
+      p.spr.y += p.vy * dt;
+      p.spr.angle += 240 * dt;
+
+      const hitDist = Math.hypot(p.spr.x - f.playerX, p.spr.y - f.playerY);
+      const canHit = p.forced || time > f.p3HitCooldown;
+
+      if (hitDist < (p.forced ? 42 : 34) && canHit) {
+        p.spr.destroy();
+        f.projectiles.splice(i, 1);
+        f.p3HitCooldown = time + 920;
+        f.p3Hits = p.forced ? LEVEL5_FINALE_CFG.p3MaxHits : f.p3Hits + 1;
+
+        if (typeof sfx !== 'undefined' && typeof sfx.hurt === 'function') sfx.hurt();
+        if (scene.cameras && scene.cameras.main) {
+          scene.cameras.main.shake(180, 0.01);
+          scene.cameras.main.flash(140, 112, 224, 0, false, null, 0.25);
+        }
+        if (f.playerSpr) {
+          f.playerSpr.setTint(0x80ed99);
+          scene.time.delayedCall(200, () => {
+            if (f.playerSpr && f.playerSpr.active) f.playerSpr.clearTint();
+          });
+        }
+
+        if (f.p3Hits >= LEVEL5_FINALE_CFG.p3MaxHits) {
+          triggerLevel5Phase4Intro(scene);
+          return;
+        }
+      } else if (p.spr.x < -50 || p.spr.y < -60 || p.spr.y > h + 60) {
+        if (p.forced) f.p3ForcedShotSpawned = false;
+        p.spr.destroy();
+        f.projectiles.splice(i, 1);
+      }
+    }
+
+    updateL5FinaleHud(
+      scene,
+      f,
+      `VOL · ${Math.floor(f.timer)}s | TOUCHES ${f.p3Hits} / ${LEVEL5_FINALE_CFG.p3MaxHits}`
+    );
+    return;
+  }
+
+  // ---------------- PHASE 4 : CHUTE LIBRE VERTICALE (GALATHÉA) ----------------
+  if (f.step === 'p4') {
+    f.timer += dt;
+    if (f.bgTile) {
+      f.bgTile.tilePositionY += (LEVEL5_FINALE_CFG.p4Scroll * dt) / (f.bgScale || 1);
+    }
+
+    // Galathéa esquive librement (Gauche/Droite principal + léger Haut/Bas)
+    f.playerX = Phaser.Math.Clamp(f.playerX + input.vx * 320 * dt, 70, w - 70);
+    f.playerY = Phaser.Math.Clamp(f.playerY + input.vy * 185 * dt, h * 0.31, h * 0.57);
+
+    if (f.playerSpr) {
+      f.playerSpr.setPosition(f.playerX, f.playerY);
+      f.playerSpr.setAngle(input.vx * 14);
+      safeSetL5Frame(f.playerSpr, Math.floor(time / 115) % 4);
+    }
+
+    // Timio (gesticulation comique) et Célès au-dessus de Galathéa
+    if (f.fallingDuo) {
+      const targetDuoX = Phaser.Math.Linear(f.fallingDuo.x, f.playerX, 0.08);
+      f.fallingDuo.x = targetDuoX + Math.sin(time * 0.015) * 2.5;
+      f.fallingDuo.y = h * 0.16 + Math.sin(time * 0.011) * 7;
+
+      const timioSpr = f.fallingDuo.getData('timioSpr');
+      if (timioSpr) {
+        timioSpr.setAngle(Math.sin(time * 0.022) * 24);
+        safeSetL5Frame(timioSpr, Math.floor(time / 110) % 2);
+      }
+      const celesSpr = f.fallingDuo.getData('celesSpr');
+      if (celesSpr) {
+        celesSpr.setAngle(Math.sin(time * 0.01 + 1.2) * 9);
+      }
+    }
+
+    // Sorcière en bas de l'écran qui balance des sorts vers le haut
+    if (f.witchSpr) {
+      const wx = w * 0.5 + Math.sin(time * 0.004) * (w * 0.34);
+      f.witchSpr.setPosition(wx, h * 0.84 + Math.cos(time * 0.013) * 4);
+      f.witchSpr.setAngle(Math.cos(time * 0.004) * 10);
+      safeSetL5Frame(f.witchSpr, Math.floor(time / 150) % 2);
+    }
+
+    f.p4ShotTimer -= dt;
+    if (f.p4ShotTimer <= 0) {
+      f.p4ShotCount += 1;
+      f.p4ShotTimer = Math.max(0.46, 0.88 - f.timer * 0.011);
+      const sx = f.witchSpr ? f.witchSpr.x : w * 0.5;
+      const aimVx = (f.p4ShotCount % 3 === 0)
+        ? Phaser.Math.Clamp((f.playerX - sx) * 0.9, -180, 180)
+        : 0;
+      spawnL5Spell(scene, f, sx, h * 0.78, aimVx, -(320 + f.timer * 4.5), false);
+    }
+
+    for (let i = f.projectiles.length - 1; i >= 0; i--) {
+      const p = f.projectiles[i];
+      if (!p || !p.spr || !p.spr.active) {
+        f.projectiles.splice(i, 1);
+        continue;
+      }
+
+      p.spr.x += p.vx * dt;
+      p.spr.y += p.vy * dt;
+      p.spr.angle -= 220 * dt;
+
+      if (Math.hypot(p.spr.x - f.playerX, p.spr.y - f.playerY) < 33 && time > f.p4HitCooldown) {
+        p.spr.destroy();
+        f.projectiles.splice(i, 1);
+        f.p4HitCooldown = time + 650;
+        if (typeof sfx !== 'undefined' && typeof sfx.hurt === 'function') sfx.hurt();
+        if (scene.cameras && scene.cameras.main) {
+          scene.cameras.main.shake(140, 0.008);
+        }
+        if (f.playerSpr) {
+          f.playerSpr.setTint(0xff9ebb);
+          scene.time.delayedCall(180, () => {
+            if (f.playerSpr && f.playerSpr.active) f.playerSpr.clearTint();
+          });
+        }
+      } else if (p.spr.y < -50 || p.spr.x < -50 || p.spr.x > w + 50) {
+        p.spr.destroy();
+        f.projectiles.splice(i, 1);
+      }
+    }
+
+    const leftSec = Math.max(0, Math.ceil(LEVEL5_FINALE_CFG.p4DurationSec - f.timer));
+    updateL5FinaleHud(scene, f, `CHUTE · ${leftSec}s`);
+
+    if (f.timer >= LEVEL5_FINALE_CFG.p4DurationSec) {
+      triggerLevel5GargoylesAndPhase5(scene);
+    }
+    return;
+  }
+
+  // ---------------- PHASE 5 : DUEL FINAL (TIMIO + BOUCLIER) ----------------
+  if (f.step === 'p5') {
+    if (input.shieldPressed) {
+      triggerL5Phase5Shield(scene);
+    }
+
+    // Déplacement gauche/droite limité à la moitié gauche + saut
+    f.playerX = Phaser.Math.Clamp(f.playerX + input.vx * 240 * dt, 70, w * 0.44);
+    if (input.jumpPressed && f.p5OnGround) {
+      f.p5Vy = -450;
+      f.p5OnGround = false;
+    }
+
+    f.p5Vy += 1180 * dt;
+    f.playerY += f.p5Vy * dt;
+    if (f.playerY >= f.p5FloorY) {
+      f.playerY = f.p5FloorY;
+      f.p5Vy = 0;
+      f.p5OnGround = true;
+    }
+
+    if (f.playerSpr) {
+      f.playerSpr.setPosition(f.playerX, f.playerY);
+      const tKey = f.playerSpr.texture.key;
+      if (!f.p5OnGround) {
+        if (scene.anims.exists(`${tKey}_jump`)) f.playerSpr.anims.play(`${tKey}_jump`, true);
+        else safeSetL5Frame(f.playerSpr, 2);
+      } else if (Math.abs(input.vx) > 0.1) {
+        if (scene.anims.exists(`${tKey}_run`)) f.playerSpr.anims.play(`${tKey}_run`, true);
+        else safeSetL5Frame(f.playerSpr, Math.floor(time / 130) % 2 === 0 ? 1 : 2);
+      } else {
+        if (f.playerSpr.anims && f.playerSpr.anims.isPlaying) f.playerSpr.anims.stop();
+        safeSetL5Frame(f.playerSpr, 0);
+      }
+    }
+
+    if (f.witchSpr) {
+      f.witchSpr.y = f.p5FloorY - 12 + Math.sin(time * 0.005) * 8;
+      safeSetL5Frame(f.witchSpr, Math.floor(time / 140) % 4);
+    }
+
+    // Affichage du bouclier devant Timio + jauge de recharge
+    const shieldOn = time < f.shieldUntil;
+    const shieldCenterX = f.playerX + 42;
+    const shieldCenterY = f.playerY - 40;
+
+    if (f.shieldGfx) {
+      f.shieldGfx.setVisible(shieldOn);
+      f.shieldGfx.clear();
+      if (shieldOn) {
+        const pulse = 0.78 + Math.sin(time * 0.03) * 0.2;
+        f.shieldGfx.fillStyle(0x72efdd, 0.26);
+        f.shieldGfx.fillCircle(shieldCenterX, shieldCenterY, 36);
+        f.shieldGfx.lineStyle(5, 0x72efdd, pulse);
+        f.shieldGfx.strokeCircle(shieldCenterX, shieldCenterY, 36);
+        f.shieldGfx.lineStyle(2, 0xffffff, 0.9);
+        f.shieldGfx.beginPath();
+        f.shieldGfx.arc(shieldCenterX, shieldCenterY, 32, -1.1, 1.1, false);
+        f.shieldGfx.strokePath();
+      }
+    }
+
+    if (f.shieldBarGfx) {
+      f.shieldBarGfx.clear();
+      const readyRatio = time >= f.shieldCooldownUntil
+        ? 1
+        : Phaser.Math.Clamp(
+            1 - (f.shieldCooldownUntil - time) / LEVEL5_FINALE_CFG.p5ShieldCooldownMs,
+            0,
+            1
+          );
+      f.shieldBarGfx.fillStyle(0x0b0719, 0.75);
+      f.shieldBarGfx.fillRect(f.playerX - 24, f.playerY + 8, 48, 6);
+      f.shieldBarGfx.fillStyle(readyRatio >= 1 ? 0x72efdd : 0x64dfdf, 0.95);
+      f.shieldBarGfx.fillRect(f.playerX - 23, f.playerY + 9, 46 * readyRatio, 4);
+    }
+
+    // Tirs de la sorcière (rythme progressif selon les renvois déjà encaissés)
+    f.p5ShotTimer -= dt;
+    if (f.p5ShotTimer <= 0) {
+      f.p5ShotCount += 1;
+      f.p5ShotTimer = Math.max(0.88, 1.55 - f.p5Reflects * 0.12);
+      const sx = f.witchSpr ? f.witchSpr.x - 28 : w * 0.74;
+      const highShot = f.p5ShotCount % 3 === 0;
+      const sy = highShot ? f.p5FloorY - 82 : f.p5FloorY - 40;
+      const speed = -(285 + f.p5Reflects * 28);
+      spawnL5Spell(scene, f, sx, sy, speed, 0, false);
+    }
+
+    const reflectTex = pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.spellReflected, 'l5_fb_spell_reflect');
+
+    for (let i = f.projectiles.length - 1; i >= 0; i--) {
+      const p = f.projectiles[i];
+      if (!p || !p.spr || !p.spr.active) {
+        f.projectiles.splice(i, 1);
+        continue;
+      }
+
+      p.spr.x += p.vx * dt;
+      p.spr.y += p.vy * dt;
+      p.spr.angle += (p.reflected ? -380 : 240) * dt;
+
+      if (p.fromWitch && !p.reflected) {
+        // Test de renvoi sur le bouclier
+        const hitShield =
+          shieldOn &&
+          Math.abs(p.spr.x - shieldCenterX) < 42 &&
+          Math.abs(p.spr.y - shieldCenterY) < 50;
+
+        if (hitShield) {
+          p.reflected = true;
+          p.vx = 540;
+          p.vy = 0;
+          p.spr.setTexture(reflectTex, 0);
+          if (typeof fitSpriteHeight === 'function') fitSpriteHeight(p.spr, 32);
+          f.shieldCooldownUntil = time + 260; // Permet de chaîner facilement !
+          playSoftL5EyesOpen(scene, 1, false);
+          if (scene.cameras && scene.cameras.main) {
+            scene.cameras.main.shake(90, 0.005);
+          }
+          continue;
+        }
+
+        // Sinon, collision sur Timio
+        const hitTimio =
+          Math.abs(p.spr.x - f.playerX) < 26 &&
+          Math.abs(p.spr.y - (f.playerY - 42)) < 38;
+
+        if (hitTimio && time > f.p5HitCooldown) {
+          p.spr.destroy();
+          f.projectiles.splice(i, 1);
+          f.p5HitCooldown = time + 1100;
+          if (typeof sfx !== 'undefined' && typeof sfx.hurt === 'function') sfx.hurt();
+          if (scene.cameras && scene.cameras.main) {
+            scene.cameras.main.flash(180, 255, 42, 85, false, null, 0.35);
+            scene.cameras.main.shake(180, 0.009);
+          }
+          if (typeof scene.lives === 'number') {
+            scene.lives = Math.max(0, scene.lives - 1);
+            if (typeof scene.updateHeartsUI === 'function') {
+              scene.updateHeartsUI(scene.lives);
+            }
+            if (scene.lives <= 0 && typeof scene.triggerLevelGameOver === 'function') {
+              scene.triggerLevelGameOver();
+              return;
+            }
+          }
+          continue;
+        }
+      } else if (p.reflected && f.witchSpr) {
+        const hitWitch =
+          Math.abs(p.spr.x - f.witchSpr.x) < 42 &&
+          Math.abs(p.spr.y - (f.witchSpr.y - 44)) < 58;
+
+        if (hitWitch) {
+          p.spr.destroy();
+          f.projectiles.splice(i, 1);
+          f.p5Reflects += 1;
+
+          if (typeof sfx !== 'undefined' && typeof sfx.switchOn === 'function') sfx.switchOn();
+          if (scene.cameras && scene.cameras.main) {
+            scene.cameras.main.shake(170, 0.01);
+          }
+          f.witchSpr.setTint(0x72efdd);
+          scene.time.delayedCall(200, () => {
+            if (f.witchSpr && f.witchSpr.active && f.step === 'p5') f.witchSpr.clearTint();
+          });
+
+          updateL5FinaleHud(scene, f, `RENVOIS : ${f.p5Reflects} / ${LEVEL5_FINALE_CFG.p5ReflectsToWin}`);
+
+          if (f.p5Reflects >= LEVEL5_FINALE_CFG.p5ReflectsToWin) {
+            triggerL5WitchToCatVictory(scene, f);
+            return;
+          }
+          continue;
+        }
+      }
+
+      if (p.spr.x < -60 || p.spr.x > w + 60) {
+        p.spr.destroy();
+        f.projectiles.splice(i, 1);
+      }
+    }
+  }
+}
+
+
+// =========================================================
+// TEXTURES PROCÉDURALES DU NIVEAU 5 + PLACEHOLDERS PHASES 3/4/5
+// =========================================================
 function buildLevel5Textures(scene) {
   if (!scene.textures.exists('l5_floor_top')) {
     const c = document.createElement('canvas');
@@ -1486,26 +2934,22 @@ function buildLevel5Textures(scene) {
     const ctx = c.getContext('2d');
     ctx.imageSmoothingEnabled = false;
 
-    // 1. Grande arche en pierre gothique assortie aux colonnes du couloir
     ctx.fillStyle = '#261e36';
     ctx.fillRect(2, 34, 92, 128);
     ctx.beginPath();
     ctx.arc(48, 38, 46, Math.PI, 0, false);
     ctx.fill();
 
-    // Pierre de taille / relief
     ctx.strokeStyle = '#3d3054';
     ctx.lineWidth = 3;
     ctx.strokeRect(4, 38, 88, 122);
 
-    // 2. Intérieur de l'arche (profondeur)
     ctx.fillStyle = '#120e21';
     ctx.fillRect(12, 42, 72, 120);
     ctx.beginPath();
     ctx.arc(48, 42, 36, Math.PI, 0, false);
     ctx.fill();
 
-    // 3. Double battant en chêne sombre entrouvert / portail lumineux
     const grad = ctx.createLinearGradient(0, 20, 0, 162);
     grad.addColorStop(0, '#c8fff8');
     grad.addColorStop(0.5, '#72efdd');
@@ -1516,11 +2960,9 @@ function buildLevel5Textures(scene) {
     ctx.arc(48, 46, 30, Math.PI, 0, false);
     ctx.fill();
 
-    // Faisceau clair au centre
     ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
     ctx.fillRect(36, 46, 24, 116);
 
-    // 4. Moulure dorée fine autour de l'arche
     ctx.strokeStyle = '#d4af37';
     ctx.lineWidth = 2.5;
     ctx.beginPath();
@@ -1531,7 +2973,6 @@ function buildLevel5Textures(scene) {
     ctx.lineTo(84, 162);
     ctx.stroke();
 
-    // 5. Deux battants de porte entrouverts sur les côtés (bois + fer forgé)
     ctx.fillStyle = '#3d2312';
     ctx.fillRect(12, 44, 14, 118);
     ctx.fillRect(70, 44, 14, 118);
@@ -1541,7 +2982,6 @@ function buildLevel5Textures(scene) {
       ctx.fillRect(69, sy, 16, 6);
     });
 
-    // 6. Clé de voûte dorée en haut de l'arche
     ctx.fillStyle = '#d4af37';
     ctx.fillRect(42, 2, 12, 16);
     ctx.fillStyle = '#ffe66d';
@@ -1642,8 +3082,7 @@ function buildLevel5Textures(scene) {
     ctx.fillStyle = '#1f1008';
     ctx.fillRect(36, 26, 2, 92);
 
-    const strapsY = [37, 88];
-    strapsY.forEach((sy) => {
+    [37, 88].forEach((sy) => {
       ctx.fillStyle = '#1c2029';
       ctx.fillRect(12, sy, 50, 6);
       ctx.fillStyle = '#566075';
@@ -1711,5 +3150,407 @@ function buildLevel5Textures(scene) {
     ctx.arc(20, 31, 6, 0, Math.PI * 2);
     ctx.fill();
     scene.textures.addCanvas('l5_codex_page', c);
+  }
+
+  // ---- Placeholders propres Phases 3, 4 & 5 ----
+  if (!scene.textures.exists('l5_fb_sky_clouds')) {
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 256;
+    const ctx = c.getContext('2d');
+    const g = ctx.createLinearGradient(0, 0, 0, 256);
+    g.addColorStop(0, '#10102b');
+    g.addColorStop(0.55, '#2b2d6e');
+    g.addColorStop(1, '#574b90');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 512, 256);
+
+    ctx.fillStyle = 'rgba(255,255,255,0.2)';
+    const clouds = [
+      [80, 62, 56, 18], [260, 48, 70, 22], [430, 86, 62, 20],
+      [140, 152, 82, 24], [350, 178, 76, 22], [48, 210, 58, 18], [460, 218, 60, 18]
+    ];
+    clouds.forEach(([x, y, rx, ry]) => {
+      ctx.beginPath();
+      ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(x - rx * 0.4, y + 6, rx * 0.65, ry * 0.85, 0, 0, Math.PI * 2);
+      ctx.fill();
+    });
+    scene.textures.addCanvas('l5_fb_sky_clouds', c);
+  }
+
+  // Duos sur griffon vus de côté (4 frames avec battement d'ailes)
+  [
+    { key: 'l5_fb_duo_timio', cape: '#48bfe3', hair: '#ffd166', griffon: '#c9a66b' },
+    { key: 'l5_fb_duo_celes', cape: '#c77dff', hair: '#f1f5f9', griffon: '#d6ccc2' },
+    { key: 'l5_fb_duo_galathea', cape: '#ff758f', hair: '#3c096c', griffon: '#b08968' }
+  ].forEach((cfg) => {
+    if (scene.textures.exists(cfg.key)) return;
+    const fw = 96;
+    const fh = 72;
+    const c = document.createElement('canvas');
+    c.width = fw * 4;
+    c.height = fh;
+    const ctx = c.getContext('2d');
+    const wingOffsets = [-18, -6, 12, 0];
+
+    for (let i = 0; i < 4; i++) {
+      const ox = i * fw;
+      const wy = wingOffsets[i];
+      // Aile arrière
+      ctx.fillStyle = '#8f7245';
+      ctx.beginPath();
+      ctx.moveTo(ox + 34, 38);
+      ctx.lineTo(ox + 18, 22 + wy);
+      ctx.lineTo(ox + 54, 24 + wy * 0.6);
+      ctx.closePath();
+      ctx.fill();
+      // Corps du griffon
+      ctx.fillStyle = cfg.griffon;
+      ctx.beginPath();
+      ctx.ellipse(ox + 48, 44, 24, 12, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Queue
+      ctx.fillRect(ox + 10, 42, 16, 4);
+      // Tête d'aigle
+      ctx.fillStyle = '#f8f9fa';
+      ctx.beginPath();
+      ctx.arc(ox + 72, 34, 9, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffbe0b';
+      ctx.beginPath();
+      ctx.moveTo(ox + 79, 32);
+      ctx.lineTo(ox + 89, 35);
+      ctx.lineTo(ox + 79, 38);
+      ctx.closePath();
+      ctx.fill();
+      // Cavalier
+      ctx.fillStyle = cfg.cape;
+      ctx.fillRect(ox + 36, 22, 18, 18);
+      ctx.fillStyle = '#ffddd2';
+      ctx.beginPath();
+      ctx.arc(ox + 47, 17, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = cfg.hair;
+      ctx.fillRect(ox + 40, 11, 12, 5);
+      // Aile avant
+      ctx.fillStyle = '#e6ccb2';
+      ctx.beginPath();
+      ctx.moveTo(ox + 42, 40);
+      ctx.lineTo(ox + 28, 18 + wy);
+      ctx.lineTo(ox + 60, 26 + wy * 0.6);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    scene.textures.addCanvas(cfg.key, c);
+    sliceHorizontalSheet(scene, cfg.key, 4);
+  });
+
+  if (!scene.textures.exists('l5_fb_witch_broom')) {
+    const fw = 88;
+    const fh = 84;
+    const c = document.createElement('canvas');
+    c.width = fw * 4;
+    c.height = fh;
+    const ctx = c.getContext('2d');
+    for (let i = 0; i < 4; i++) {
+      const ox = i * fw;
+      const bob = Math.sin((i / 4) * Math.PI * 2) * 3;
+      // Balai (tourné vers la gauche)
+      ctx.fillStyle = '#6c4322';
+      ctx.fillRect(ox + 16, 54 + bob, 60, 5);
+      ctx.fillStyle = '#d4a373';
+      ctx.beginPath();
+      ctx.moveTo(ox + 68, 56 + bob);
+      ctx.lineTo(ox + 86, 44 + bob);
+      ctx.lineTo(ox + 86, 68 + bob);
+      ctx.closePath();
+      ctx.fill();
+      // Robe + cape
+      ctx.fillStyle = '#2b0f42';
+      ctx.beginPath();
+      ctx.moveTo(ox + 40, 28 + bob);
+      ctx.lineTo(ox + 24, 58 + bob);
+      ctx.lineTo(ox + 62, 58 + bob);
+      ctx.closePath();
+      ctx.fill();
+      // Tête + chapeau pointu
+      ctx.fillStyle = '#b7e4c7';
+      ctx.beginPath();
+      ctx.arc(ox + 40, 24 + bob, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#1b0729';
+      ctx.beginPath();
+      ctx.moveTo(ox + 26, 20 + bob);
+      ctx.lineTo(ox + 42, 2 + bob);
+      ctx.lineTo(ox + 56, 20 + bob);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillRect(ox + 22, 18 + bob, 36, 4);
+      // Lueur verte de sort au bout de la main
+      ctx.fillStyle = i % 2 === 0 ? '#70e000' : '#ccff33';
+      ctx.beginPath();
+      ctx.arc(ox + 18, 42 + bob, 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    scene.textures.addCanvas('l5_fb_witch_broom', c);
+    sliceHorizontalSheet(scene, 'l5_fb_witch_broom', 4);
+  }
+
+  if (!scene.textures.exists('l5_fb_witch_fall')) {
+    const fw = 84;
+    const fh = 84;
+    const c = document.createElement('canvas');
+    c.width = fw * 2;
+    c.height = fh;
+    const ctx = c.getContext('2d');
+    for (let i = 0; i < 2; i++) {
+      const ox = i * fw;
+      // Balai cassé
+      ctx.fillStyle = '#6c4322';
+      ctx.fillRect(ox + 12, 18 + i * 3, 28, 4);
+      ctx.fillRect(ox + 48, 28 - i * 3, 26, 4);
+      // Sorcière tête en haut, bras en l'air
+      ctx.fillStyle = '#2b0f42';
+      ctx.beginPath();
+      ctx.moveTo(ox + 42, 34);
+      ctx.lineTo(ox + 22, 68);
+      ctx.lineTo(ox + 62, 68);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#b7e4c7';
+      ctx.beginPath();
+      ctx.arc(ox + 42, 30, 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#1b0729';
+      ctx.fillRect(ox + 28, 18, 28, 4);
+      ctx.fillStyle = '#70e000';
+      ctx.beginPath();
+      ctx.arc(ox + 22, 18 + i * 5, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(ox + 62, 22 - i * 5, 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    scene.textures.addCanvas('l5_fb_witch_fall', c);
+    sliceHorizontalSheet(scene, 'l5_fb_witch_fall', 2);
+  }
+
+  if (!scene.textures.exists('l5_fb_timio_panic')) {
+    const fw = 60;
+    const fh = 64;
+    const c = document.createElement('canvas');
+    c.width = fw * 2;
+    c.height = fh;
+    const ctx = c.getContext('2d');
+    for (let i = 0; i < 2; i++) {
+      const ox = i * fw;
+      // Corps
+      ctx.fillStyle = '#48bfe3';
+      ctx.fillRect(ox + 22, 26, 16, 20);
+      // Tête paniquée
+      ctx.fillStyle = '#ffddd2';
+      ctx.beginPath();
+      ctx.arc(ox + 30, 18, 8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#0b0719';
+      ctx.fillRect(ox + 26, 15, 3, 3);
+      ctx.fillRect(ox + 32, 15, 3, 3);
+      ctx.fillRect(ox + 28, 20, 4, 3);
+      // Cheveux en l'air
+      ctx.fillStyle = '#ffd166';
+      ctx.fillRect(ox + 21, 7, 18, 6);
+      // Bras qui gesticulent dans tous les sens !
+      ctx.strokeStyle = '#ffddd2';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(ox + 22, 29);
+      ctx.lineTo(ox + (i === 0 ? 6 : 10), i === 0 ? 12 : 40);
+      ctx.moveTo(ox + 38, 29);
+      ctx.lineTo(ox + (i === 0 ? 52 : 50), i === 0 ? 38 : 10);
+      ctx.stroke();
+      // Jambes agitées
+      ctx.strokeStyle = '#1d3557';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(ox + 26, 46);
+      ctx.lineTo(ox + (i === 0 ? 14 : 24), 60);
+      ctx.moveTo(ox + 34, 46);
+      ctx.lineTo(ox + (i === 0 ? 44 : 36), 60);
+      ctx.stroke();
+    }
+    scene.textures.addCanvas('l5_fb_timio_panic', c);
+    sliceHorizontalSheet(scene, 'l5_fb_timio_panic', 2);
+  }
+
+  if (!scene.textures.exists('l5_fb_celes_fall')) {
+    const c = document.createElement('canvas');
+    c.width = 52;
+    c.height = 56;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#f1f5f9';
+    ctx.fillRect(16, 4, 20, 14);
+    ctx.fillStyle = '#ffddd2';
+    ctx.beginPath();
+    ctx.arc(26, 20, 7, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#c77dff';
+    ctx.beginPath();
+    ctx.moveTo(26, 26);
+    ctx.lineTo(10, 48);
+    ctx.lineTo(42, 48);
+    ctx.closePath();
+    ctx.fill();
+    scene.textures.addCanvas('l5_fb_celes_fall', c);
+  }
+
+  if (!scene.textures.exists('l5_fb_gargoyle')) {
+    const c = document.createElement('canvas');
+    c.width = 88;
+    c.height = 68;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#6c757d';
+    // Ailes de pierre
+    ctx.beginPath();
+    ctx.moveTo(42, 34);
+    ctx.lineTo(6, 8);
+    ctx.lineTo(22, 44);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(46, 34);
+    ctx.lineTo(82, 8);
+    ctx.lineTo(66, 44);
+    ctx.closePath();
+    ctx.fill();
+    // Corps
+    ctx.fillStyle = '#495057';
+    ctx.beginPath();
+    ctx.ellipse(44, 38, 16, 18, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Cornes + yeux lumineux
+    ctx.fillStyle = '#adb5bd';
+    ctx.fillRect(36, 12, 4, 10);
+    ctx.fillRect(48, 12, 4, 10);
+    ctx.fillStyle = '#e0aaff';
+    ctx.fillRect(38, 28, 4, 4);
+    ctx.fillRect(46, 28, 4, 4);
+    scene.textures.addCanvas('l5_fb_gargoyle', c);
+  }
+
+  if (!scene.textures.exists('l5_fb_spell_green')) {
+    const c = document.createElement('canvas');
+    c.width = 32;
+    c.height = 32;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = 'rgba(112, 224, 0, 0.35)';
+    ctx.beginPath();
+    ctx.arc(16, 16, 15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#70e000';
+    ctx.beginPath();
+    ctx.arc(16, 16, 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#eeffdb';
+    ctx.beginPath();
+    ctx.arc(14, 14, 4, 0, Math.PI * 2);
+    ctx.fill();
+    scene.textures.addCanvas('l5_fb_spell_green', c);
+  }
+
+  if (!scene.textures.exists('l5_fb_spell_reflect')) {
+    const c = document.createElement('canvas');
+    c.width = 34;
+    c.height = 34;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = 'rgba(114, 239, 221, 0.4)';
+    ctx.beginPath();
+    ctx.arc(17, 17, 16, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#72efdd';
+    ctx.beginPath();
+    ctx.arc(17, 17, 11, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(15, 15, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    scene.textures.addCanvas('l5_fb_spell_reflect', c);
+  }
+
+  if (!scene.textures.exists('l5_fb_witch_cat')) {
+    const c = document.createElement('canvas');
+    c.width = 64;
+    c.height = 60;
+    const ctx = c.getContext('2d');
+    // Queue enroulée
+    ctx.strokeStyle = '#3c096c';
+    ctx.lineWidth = 6;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(42, 46);
+    ctx.quadraticCurveTo(60, 42, 54, 26);
+    ctx.stroke();
+    // Corps tout rond
+    ctx.fillStyle = '#3c096c';
+    ctx.beginPath();
+    ctx.ellipse(32, 42, 16, 14, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Tête
+    ctx.beginPath();
+    ctx.arc(32, 24, 14, 0, Math.PI * 2);
+    ctx.fill();
+    // Oreilles pointues
+    ctx.beginPath();
+    ctx.moveTo(19, 17);
+    ctx.lineTo(18, 4);
+    ctx.lineTo(28, 12);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(45, 17);
+    ctx.lineTo(46, 4);
+    ctx.lineTo(36, 12);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#ff9ebb';
+    ctx.beginPath();
+    ctx.moveTo(21, 14);
+    ctx.lineTo(21, 8);
+    ctx.lineTo(26, 13);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(43, 14);
+    ctx.lineTo(43, 8);
+    ctx.lineTo(38, 13);
+    ctx.closePath();
+    ctx.fill();
+    // Grands yeux mignons verts
+    ctx.fillStyle = '#80ed99';
+    ctx.beginPath();
+    ctx.arc(26, 24, 4.2, 0, Math.PI * 2);
+    ctx.arc(38, 24, 4.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#0b0719';
+    ctx.beginPath();
+    ctx.arc(26, 24, 2.2, 0, Math.PI * 2);
+    ctx.arc(38, 24, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(24, 22, 2, 2);
+    ctx.fillRect(36, 22, 2, 2);
+    // Petit nez rose + nœud
+    ctx.fillStyle = '#ff9ebb';
+    ctx.fillRect(30, 28, 4, 2);
+    ctx.fillStyle = '#ffbe0b';
+    ctx.fillRect(26, 35, 12, 4);
+    ctx.beginPath();
+    ctx.arc(32, 37, 3, 0, Math.PI * 2);
+    ctx.fill();
+    scene.textures.addCanvas('l5_fb_witch_cat', c);
   }
 }

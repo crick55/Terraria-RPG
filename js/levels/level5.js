@@ -45,6 +45,9 @@ const LEVEL5_P3_FLIP_X = {
 };
 
 
+// RACCOURCIS DE TEST TEMPORAIRES (passer à false avant la version finale)
+const LEVEL5_DEBUG_SHORTCUTS = true;
+
 // PARAMÈTRES DES PHASES FINALES (3, 4 & 5)
 const LEVEL5_FINALE_CFG = {
   p3MaxHits: 3,
@@ -467,10 +470,131 @@ function cleanupLevel5Scene(scene) {
 }
 
 
+function jumpToLevel5DebugPhase(scene, phase) {
+  if (!LEVEL5_DEBUG_SHORTCUTS || !isLevel5Active(scene) || !scene || !scene.levelState) return;
+  const st = scene.levelState;
+  const floorY = scene.floorY || (scene.levelConfig && scene.levelConfig.floorY) || 424;
+
+  // Ferme une éventuelle modale de sélection ou un dialogue affiché
+  if (scene._heroModalCleanup) {
+    try { scene._heroModalCleanup(); } catch (e) {}
+    scene._heroModalCleanup = null;
+  }
+  if (scene.dialogueActive) {
+    scene.dialogueActive = false;
+    if (scene.dialogueBox) scene.dialogueBox.setVisible(false);
+  }
+
+  // Garantit qu'un héros est prêt si le saut part dès l'ouverture du niveau
+  if (!st.heroChosen && typeof HeroCombat !== 'undefined' && typeof HeroCombat.applyHero === 'function') {
+    HeroCombat.applyHero(scene, st.selectedHero || 'timio');
+    st.selectedHero = st.selectedHero || 'timio';
+    st.heroChosen = true;
+  }
+
+  HeroCombat.clearChainVisual(scene);
+  stopL5Phase3Music(scene);
+  cleanupLevel5Finale(scene);
+
+  // Nettoie les entités de fuite éventuelles (araignées / cœurs / cônes)
+  (st.spiders || []).forEach((sp) => {
+    if (sp && sp.web && sp.web.destroy) { try { sp.web.destroy(); } catch (e) {} }
+    if (sp && sp.sprite && sp.sprite.active) { try { sp.sprite.destroy(); } catch (e) {} }
+  });
+  st.spiders = [];
+  if (st.spidersGroup && typeof st.spidersGroup.clear === 'function') {
+    st.spidersGroup.clear(true, true);
+  }
+  (st.hearts || []).forEach((h) => {
+    if (h && h.sprite) {
+      try { scene.tweens.killTweensOf(h.sprite); } catch (e) {}
+      if (h.sprite.destroy) { try { h.sprite.destroy(); } catch (e) {} }
+    }
+  });
+  st.hearts = [];
+  (st.portraits || []).forEach((p) => {
+    if (p && p.cone) p.cone.clear();
+    if (p && p.whisper) p.whisper.setAlpha(0);
+  });
+
+  if (phase === 'p2') {
+    st.labReached = true;
+    st.escapeCompleted = false;
+    st.isKnockingBack = false;
+
+    if (scene.player) {
+      scene.player.setVisible(true);
+      if (scene.player.body) scene.player.body.enable = true;
+      scene.player.setOrigin(0.5, 1);
+      scene.player.setPosition(st.doorX + 90, floorY - 20);
+      scene.player.setVelocity(0, 0);
+      scene.player.setFlipX(false);
+    }
+    if (!Array.isArray(st.companions) || st.companions.length === 0) {
+      rebuildLevel5Companions(scene, st.selectedHero || 'timio', st.doorX + 90, floorY);
+    } else {
+      st.companions.forEach((c) => {
+        if (c && c.sprite) c.sprite.setVisible(true);
+      });
+    }
+    const cam = scene.cameras && scene.cameras.main;
+    if (cam && scene.player) {
+      cam.startFollow(scene.player, true);
+    }
+    restoreL5FullLives(scene);
+    if (typeof sfx !== 'undefined' && typeof sfx.startBGM === 'function') {
+      sfx.startBGM('level5');
+    }
+    startEscapePhase(scene);
+    return;
+  }
+
+  // Préparation commune pour Phases 3, 4 (slides ou chute) et 5
+  st.labReached = true;
+  st.escapeCompleted = true;
+  st.isKnockingBack = false;
+
+  const cam = scene.cameras && scene.cameras.main;
+  if (cam) {
+    cam.stopFollow();
+    cam.setScroll(0, 0);
+  }
+  if (scene.player) {
+    scene.player.setVelocity(0, 0);
+    scene.player.setVisible(false);
+    if (scene.player.body) scene.player.body.enable = false;
+  }
+  (st.companions || []).forEach((c) => {
+    if (c && c.sprite) c.sprite.setVisible(false);
+  });
+  if (typeof sfx !== 'undefined' && typeof sfx.stopBGM === 'function') {
+    sfx.stopBGM();
+  }
+
+  const f = ensureL5FinaleState(scene);
+  f.active = true;
+
+  if (phase === 'p3') {
+    enterLevel5Phase3Chase(scene);
+  } else if (phase === 'p4_intro') {
+    triggerLevel5Phase4Intro(scene);
+  } else if (phase === 'p4') {
+    enterLevel5Phase4Fall(scene);
+  } else if (phase === 'p5') {
+    const timioKey = typeof scene.resolveSpriteKey === 'function' ? scene.resolveSpriteKey('timio') : 'timio';
+    const baseKey = pickL5Texture(scene, timioKey, 'l5_fb_timio_panic');
+    const witchKey = pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.witchAttack, 'l5_fb_witch_broom');
+    f.playerSpr = scene.add.sprite(0, 0, baseKey, 0).setScrollFactor(0).setDepth(24);
+    f.witchSpr = scene.add.sprite(0, 0, witchKey, 0).setScrollFactor(0).setDepth(24);
+    enterLevel5Phase5Duel(scene);
+  }
+}
+
 // =========================================================
 // NIVEAU 5 : LA TOUR NUAGE — DU COULOIR AU DUEL FINAL
 // =========================================================
 registerLevel({
+
   id: 'level5',
   order: 5,
   useDefinitiveHeroes: true,
@@ -836,9 +960,30 @@ registerLevel({
         comp.sprite.y = scene.player.y + footOffset;
       });
     };
-    scene.events.on('prerender', syncL5CompanionsPos);
+        scene.events.on('prerender', syncL5CompanionsPos);
+
+    const onL5DebugKey = (e) => {
+      if (!LEVEL5_DEBUG_SHORTCUTS) return;
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (!isLevel5Active(scene) || scene.isPaused || scene.isLeavingScene) return;
+      const phaseByKey = {
+        Digit2: 'p2', Numpad2: 'p2',
+        Digit3: 'p3', Numpad3: 'p3',
+        Digit4: 'p4_intro', Numpad4: 'p4_intro',
+        Digit5: 'p4', Numpad5: 'p4',
+        Digit6: 'p5', Numpad6: 'p5'
+      };
+      const targetPhase = phaseByKey[e.code];
+      if (!targetPhase) return;
+      e.preventDefault();
+      jumpToLevel5DebugPhase(scene, targetPhase);
+    };
+    if (LEVEL5_DEBUG_SHORTCUTS) {
+      window.addEventListener('keydown', onL5DebugKey);
+    }
 
     const onLevel5Cleanup = () => {
+      window.removeEventListener('keydown', onL5DebugKey);
       scene.events.off('prerender', syncL5CompanionsPos);
       scene.events.off('shutdown', onLevel5Cleanup);
       scene.events.off('destroy', onLevel5Cleanup);
@@ -846,6 +991,7 @@ registerLevel({
     };
     scene.events.once('shutdown', onLevel5Cleanup);
     scene.events.once('destroy', onLevel5Cleanup);
+
 
   },
 

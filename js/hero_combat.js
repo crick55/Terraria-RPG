@@ -14,7 +14,7 @@ const HeroCombat = (() => {
     },
     {
       key: 'celes',
-      frame: 1,
+      frame: 2,
       name: 'CÉLÈS',
       weapon: 'Dague',
       range: 'Portée : moyenne',
@@ -23,7 +23,7 @@ const HeroCombat = (() => {
     },
     {
       key: 'galathea',
-      frame: 2,
+      frame: 1,
       name: 'GALATHÉA',
       weapon: 'Arbalète',
       range: 'Portée : longue',

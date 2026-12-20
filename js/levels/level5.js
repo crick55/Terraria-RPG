@@ -748,13 +748,32 @@ registerLevel({
       repeat: -1
     });
 
+        const syncL5CompanionsPos = () => {
+      const stNow = scene && scene.levelState;
+      if (!stNow || !stNow.isLevel5 || !stNow.heroChosen) return;
+      if (stNow.finale && stNow.finale.active) return;
+      if (!scene.player || !Array.isArray(stNow.companions)) return;
+      const dirSign = scene.player.flipX ? 1 : -1;
+      stNow.companions.forEach((comp, idx) => {
+        if (!comp || !comp.sprite || !comp.sprite.active) return;
+        const spacing = idx === 0 ? 24 : 46;
+        const offX = typeof comp.offsetX === 'number' ? Math.round(comp.offsetX) : dirSign * spacing;
+        const footOffset = LEVEL5_COMPANION_FOOT_OFFSET[comp.id] || 0;
+        comp.sprite.x = scene.player.x + offX;
+        comp.sprite.y = scene.player.y + footOffset;
+      });
+    };
+    scene.events.on('prerender', syncL5CompanionsPos);
+
     const onLevel5Cleanup = () => {
+      scene.events.off('prerender', syncL5CompanionsPos);
       scene.events.off('shutdown', onLevel5Cleanup);
       scene.events.off('destroy', onLevel5Cleanup);
       cleanupLevel5Scene(scene);
     };
     scene.events.once('shutdown', onLevel5Cleanup);
     scene.events.once('destroy', onLevel5Cleanup);
+
   },
 
   onAfterPlayerCreate(scene) {
@@ -925,21 +944,16 @@ registerLevel({
     const compDt = Math.min(0.05, (delta || 16) / 1000);
     const offsetEase = 1 - Math.exp(-9 * compDt);
 
-    // Calage direct sur la position exacte du joueur (zéro décalage avec la caméra)
+        // Le positionnement final (x, y) est fait dans prerender pour zéro retard sur la caméra
     (st.companions || []).forEach((comp, idx) => {
       if (!comp.sprite || !comp.sprite.active) return;
       const spacing = idx === 0 ? 24 : 46;
       const targetOffset = dirSign * spacing;
-      if (typeof comp.offsetX !== 'number') {
-        comp.offsetX = targetOffset;
-      } else if (Math.abs(targetOffset - comp.offsetX) < 0.25) {
+      if (typeof comp.offsetX !== 'number' || Math.abs(targetOffset - comp.offsetX) < 0.5) {
         comp.offsetX = targetOffset;
       } else {
         comp.offsetX += (targetOffset - comp.offsetX) * offsetEase;
       }
-      const footOffset = LEVEL5_COMPANION_FOOT_OFFSET[comp.id] || 0;
-      comp.sprite.x = scene.player.x + comp.offsetX;
-      comp.sprite.y = scene.player.y + footOffset;
       comp.sprite.setFlipX(scene.player.flipX);
 
       const compKey = comp.sprite.texture.key;
@@ -1054,10 +1068,12 @@ function startEscapePhase(scene) {
   const st = scene && scene.levelState;
   if (!st || !st.isLevel5) return;
 
+  const nowMs = scene.time ? scene.time.now : 0;
   st.phase = 'escape';
-  st.spiderSpawnTimer = 900;
-  st.spiderHitCooldown = 0;
+  st.spiderSpawnTimer = 2800;
+  st.spiderHitCooldown = nowMs + 1500;
   st._spiderSpawnIdx = 0;
+
 
   // Checkpoint début de Phase 2
   if (scene.checkpoint) {
@@ -1099,10 +1115,70 @@ function startEscapePhase(scene) {
     scene.objectiveText.setText("Fuyez vite vers la sortie ! Éliminez les araignées (ACTION / E) !");
   }
 
-  spawnEscapeHearts(scene);
-  spawnSpiderWave(scene, 3);
-
+   spawnEscapeHearts(scene);
+  spawnSpiderWave(scene, 1);
 }
+
+function restartEscapePhaseFromCheckpoint(scene) {
+  const st = scene && scene.levelState;
+  if (!st || !st.isLevel5) return;
+
+  const floorY = scene.floorY || (scene.levelConfig && scene.levelConfig.floorY) || 424;
+  const cpX = (scene.checkpoint && typeof scene.checkpoint.x === 'number')
+    ? scene.checkpoint.x
+    : (st.doorX + 90);
+  const nowMs = scene.time ? scene.time.now : 0;
+
+  HeroCombat.clearChainVisual(scene);
+
+  // Nettoyer toutes les araignées et toiles en cours
+  (st.spiders || []).forEach((sp) => {
+    if (sp && sp.web && sp.web.destroy) {
+      try { sp.web.destroy(); } catch (e) {}
+      sp.web = null;
+    }
+    if (sp && sp.sprite && sp.sprite.active) {
+      try { sp.sprite.destroy(); } catch (e) {}
+    }
+  });
+  st.spiders = [];
+  if (st.spidersGroup && typeof st.spidersGroup.clear === 'function') {
+    st.spidersGroup.clear(true, true);
+  }
+
+  // Replacer le joueur et ses compagnons juste après le Codex
+  if (scene.player) {
+    scene.player.setPosition(cpX, floorY - 20);
+    scene.player.setVelocity(0, 0);
+    scene.player.setFlipX(false);
+  }
+  (st.companions || []).forEach((comp, idx) => {
+    if (!comp || !comp.sprite || !comp.sprite.active) return;
+    comp.offsetX = -(idx === 0 ? 24 : 46);
+    comp.sprite.setFlipX(false);
+  });
+
+  // Remettre les 3 vies, les cœurs et une fenêtre tranquille pour repartir
+  restoreL5FullLives(scene);
+  spawnEscapeHearts(scene);
+  st.phase = 'escape';
+  st.escapeCompleted = false;
+  st._spiderSpawnIdx = 0;
+  st.spiderHitCooldown = nowMs + 1800;
+  st.spiderSpawnTimer = 2800;
+
+  if (typeof sfx !== 'undefined' && typeof sfx.hurt === 'function') sfx.hurt();
+  if (scene.cameras && scene.cameras.main) {
+    scene.cameras.main.flash(260, 255, 42, 85, false, null, 0.4);
+    scene.cameras.main.shake(220, 0.01);
+  }
+  if (scene.objectiveText) {
+    scene.objectiveText.setText("3 vies perdues ! Retour au début de la fuite (3 vies) !");
+  }
+
+  spawnSpiderWave(scene, 1);
+}
+
 
 function spawnSpiderWave(scene, count = 1) {
   const st = scene && scene.levelState;
@@ -1113,21 +1189,23 @@ function spawnSpiderWave(scene, count = 1) {
 
   const floorY = scene.floorY || (scene.levelConfig && scene.levelConfig.floorY) || 424;
   for (let i = 0; i < count; i++) {
-    // Alterne : devant -> plafond -> derrière
+        // Alterne : devant -> plafond -> derrière (pas d'attaque par derrière tout au début près du labo)
     const pattern = (st._spiderSpawnIdx || 0) % 3;
     st._spiderSpawnIdx = (st._spiderSpawnIdx || 0) + 1;
 
-    const mode = pattern === 1 ? 'ceiling' : (pattern === 2 ? 'behind' : 'front');
+    const canSpawnBehind = scene.player.x > st.doorX + 360;
+    const mode = pattern === 1 ? 'ceiling' : (pattern === 2 && canSpawnBehind ? 'behind' : 'front');
     const fromCeiling = mode === 'ceiling';
 
     let spawnX;
     if (mode === 'ceiling') {
-      spawnX = Phaser.Math.Clamp(scene.player.x + Phaser.Math.Between(170, 390) + i * 65, st.doorX + 100, st.exitDoorX - 90);
+      spawnX = Phaser.Math.Clamp(scene.player.x + Phaser.Math.Between(280, 440) + i * 80, st.doorX + 160, st.exitDoorX - 90);
     } else if (mode === 'behind') {
-      spawnX = Math.max(st.doorX - 260, scene.player.x - Phaser.Math.Between(310, 430) - i * 80);
+      spawnX = Math.max(st.doorX - 260, scene.player.x - Phaser.Math.Between(360, 470) - i * 95);
     } else {
-      spawnX = Math.min(st.exitDoorX - 60, scene.player.x + 380 + i * 95);
+      spawnX = Math.min(st.exitDoorX - 60, scene.player.x + 440 + i * 130);
     }
+
 
     if (mode === 'front' && spawnX <= scene.player.x + 80) continue;
     if (mode === 'behind' && spawnX >= scene.player.x - 100) continue;
@@ -1262,11 +1340,12 @@ function updateEscapePhase(scene, time, delta) {
     });
   }
 
-   st.spiderSpawnTimer -= delta;
-  if (st.spiderSpawnTimer <= 0 && st.spiders.length < 10 && scene.player.x < st.exitDoorX - 280) {
-    spawnSpiderWave(scene, scene.player.x > 8600 ? 2 : 1);
-    st.spiderSpawnTimer = 2100;
+     st.spiderSpawnTimer -= delta;
+  if (st.spiderSpawnTimer <= 0 && st.spiders.length < 7 && scene.player.x < st.exitDoorX - 280) {
+    spawnSpiderWave(scene, scene.player.x > 9200 ? 2 : 1);
+    st.spiderSpawnTimer = 2600;
   }
+
 
 
   for (let i = st.spiders.length - 1; i >= 0; i--) {
@@ -1344,15 +1423,19 @@ function updateEscapePhase(scene, time, delta) {
       }
       sp.sprite.y = floorY - 2 - Math.abs(Math.sin(time * 0.012 + sp.bobOffset)) * 5;
     }
-
-    if (Math.abs(dx) < 38 && Math.abs(scene.player.y - sp.sprite.y) < 58 && time > st.spiderHitCooldown) {
-      st.spiderHitCooldown = time + 1200;
+       if (Math.abs(dx) < 38 && Math.abs(scene.player.y - sp.sprite.y) < 58 && time > st.spiderHitCooldown) {
+      if (typeof scene.lives === 'number' && scene.lives <= 1) {
+        restartEscapePhaseFromCheckpoint(scene);
+        return;
+      }
+      st.spiderHitCooldown = time + 1500;
       scene.respawnAtCheckpoint("Une araignée vous a attaqués !");
       sp.sprite.x = Phaser.Math.Clamp(
-        sp.sprite.x + (dx >= 0 ? -70 : 70),
-        st.doorX + 260,
+        sp.sprite.x + (dx >= 0 ? -120 : 120),
+        st.doorX - 260,
         st.exitDoorX - 20
       );
+      return;
     }
   }
 

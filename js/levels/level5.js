@@ -292,6 +292,11 @@ function cleanupLevel5Finale(scene) {
   const f = st && st.finale;
   if (!f) return;
 
+  if (typeof f.slideWaitCleanup === 'function') {
+    try { f.slideWaitCleanup(); } catch (e) {}
+    f.slideWaitCleanup = null;
+  }
+
   clearL5FinaleProjectiles(f);
 
   const destroyObj = (obj) => {
@@ -2154,6 +2159,7 @@ function ensureL5FinaleState(scene) {
       playerY: 240,
       bgScale: 1,
       keys,
+      slideWaitCleanup: null,
       terraceBg: null,
       transitionBg: null,
       bgTile: null,
@@ -2421,6 +2427,153 @@ function enterLevel5Phase3Chase(scene) {
   playL5Phase3Music(scene);
 }
 
+function waitForL5SlideInput(scene, f, onReveal) {
+  if (!scene || !f) {
+    if (typeof onReveal === 'function') onReveal();
+    return;
+  }
+
+  if (typeof f.slideWaitCleanup === 'function') {
+    try { f.slideWaitCleanup(); } catch (e) {}
+    f.slideWaitCleanup = null;
+  }
+
+  const h = scene.scale.height;
+  const label = '× / ESPACE / Clic · Afficher le texte';
+  const hintText = makeSharpText(scene, 24, h - 20, label, {
+    fontSize: '11px',
+    fontStyle: 'bold',
+    color: '#ffe66d',
+    stroke: '#0b0719',
+    strokeThickness: 3
+  }).setOrigin(0, 0.5).setScrollFactor(0).setDepth(31);
+
+  const padX = 10;
+  const bw = Math.ceil(hintText.displayWidth || hintText.width) + padX * 2;
+  const bh = 24;
+  const hintBg = scene.add.graphics().setScrollFactor(0).setDepth(30);
+  hintBg.fillStyle(0x0b0719, 0.72);
+  hintBg.fillRoundedRect(24 - padX, h - 20 - bh / 2, bw, bh, 7);
+  hintBg.lineStyle(1.2, 0xffbe0b, 0.75);
+  hintBg.strokeRoundedRect(24 - padX, h - 20 - bh / 2, bw, bh, 7);
+
+  scene.tweens.add({
+    targets: hintText,
+    alpha: { from: 0.65, to: 1 },
+    duration: 700,
+    yoyo: true,
+    repeat: -1
+  });
+
+  let closed = false;
+  const openedAt = performance.now();
+  let padReleasedOnce = false;
+  let padPressedAfterRelease = false;
+  let pollTimer = null;
+
+  const cleanup = () => {
+    if (closed) return;
+    closed = true;
+    window.removeEventListener('keydown', onKeyDown, true);
+    if (scene.input) scene.input.off('pointerdown', onPointerDown);
+    if (scene.events) scene.events.off('shutdown', cleanup);
+    if (pollTimer && typeof pollTimer.remove === 'function') {
+      try { pollTimer.remove(false); } catch (e) {}
+    }
+    try { scene.tweens.killTweensOf(hintText); } catch (e) {}
+    try { hintText.destroy(); } catch (e) {}
+    try { hintBg.destroy(); } catch (e) {}
+    if (f.slideWaitCleanup === cleanup) {
+      f.slideWaitCleanup = null;
+    }
+  };
+
+  const triggerReveal = () => {
+    if (closed || !isLevel5Active(scene) || !f.active) return;
+    cleanup();
+    if (typeof sfx !== 'undefined' && typeof sfx.blip === 'function') {
+      try { sfx.blip(); } catch (e) {}
+    }
+    if (typeof onReveal === 'function') {
+      if (scene.time) {
+        scene.time.delayedCall(30, () => {
+          if (isLevel5Active(scene) && f.active && f.step === 'p4_intro') {
+            onReveal();
+          }
+        });
+      } else {
+        onReveal();
+      }
+    }
+  };
+
+  const onKeyDown = (e) => {
+    if (closed || scene.isPaused || scene.dialogueActive) return;
+    if (e.repeat) return;
+    if (
+      e.code === 'Space' ||
+      e.code === 'Enter' ||
+      e.code === 'KeyX' ||
+      e.code === 'KeyE'
+    ) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (performance.now() - openedAt < 280) return;
+      triggerReveal();
+    }
+  };
+
+  const onPointerDown = (pointer, currentlyOver) => {
+    if (closed || scene.isPaused || scene.dialogueActive) return;
+    if (performance.now() - openedAt < 280) return;
+    if (currentlyOver && currentlyOver.length > 0) return;
+    triggerReveal();
+  };
+
+  window.addEventListener('keydown', onKeyDown, true);
+  if (scene.input) scene.input.on('pointerdown', onPointerDown);
+  if (scene.events) scene.events.once('shutdown', cleanup);
+
+  pollTimer = scene.time.addEvent({
+    delay: 30,
+    loop: true,
+    callback: () => {
+      if (closed || !scene.sys || !scene.sys.isActive()) {
+        cleanup();
+        return;
+      }
+      if (scene.isPaused || scene.dialogueActive) return;
+
+      const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+      let pad = null;
+      for (let i = 0; i < pads.length; i++) {
+        if (pads[i] && pads[i].connected) {
+          pad = pads[i];
+          break;
+        }
+      }
+      if (!pad) return;
+
+      const confirmNow = !!(
+        (pad.buttons[0] && pad.buttons[0].pressed) ||
+        (pad.buttons[2] && pad.buttons[2].pressed)
+      );
+
+      if (!confirmNow) {
+        if (padPressedAfterRelease) {
+          triggerReveal();
+          return;
+        }
+        padReleasedOnce = true;
+      } else if (padReleasedOnce && performance.now() - openedAt >= 280) {
+        padPressedAfterRelease = true;
+      }
+    }
+  });
+
+  f.slideWaitCleanup = cleanup;
+}
+
 function triggerLevel5Phase4Intro(scene) {
   const f = ensureL5FinaleState(scene);
   if (f.step === 'p4_intro' || f.step === 'p4') return;
@@ -2436,9 +2589,22 @@ function triggerLevel5Phase4Intro(scene) {
   updateL5FinaleHud(scene, f, '');
   stopL5Phase3Music(scene);
 
+  if (scene.objectiveText) {
+    scene.objectiveText.setText("La chute dans les cieux...");
+  }
+
   const playStepWithBg = (bgKey, seqLines, onDone) => {
     if (bgKey) {
       showL5TransitionBg(scene, f, bgKey);
+      waitForL5SlideInput(scene, f, () => {
+        if (!isLevel5Active(scene) || !f.active || f.step !== 'p4_intro') return;
+        if (typeof scene.startDialogue === 'function') {
+          scene.startDialogue(seqLines, onDone);
+        } else if (typeof onDone === 'function') {
+          onDone();
+        }
+      });
+      return;
     }
     if (typeof scene.startDialogue === 'function') {
       scene.startDialogue(seqLines, onDone);
@@ -2465,7 +2631,7 @@ function triggerLevel5Phase4Intro(scene) {
 
   const timioLine = [
     {
-      speaker: '•',
+      speaker: '',
       portraitKey: null,
       portraitFrame: null,
       noPortrait: true,
@@ -2476,7 +2642,7 @@ function triggerLevel5Phase4Intro(scene) {
 
   const timioFallLine = [
     {
-      speaker: '•',
+      speaker: '',
       portraitKey: null,
       portraitFrame: null,
       noPortrait: true,
@@ -2487,7 +2653,7 @@ function triggerLevel5Phase4Intro(scene) {
 
   const celesFallLine = [
     {
-      speaker: '•',
+      speaker: '',
       portraitKey: null,
       portraitFrame: null,
       noPortrait: true,

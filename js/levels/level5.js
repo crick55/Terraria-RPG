@@ -171,6 +171,9 @@ function loadLevel5Assets(scene) {
   if (!scene.textures.exists('l5_cine_chain_broom')) {
     scene.load.image('l5_cine_chain_broom', './images/jeu/level5/fondchainebalai.jpeg');
   }
+    if (!scene.textures.exists('l5_cine_celes_trapped')) {
+    scene.load.image('l5_cine_celes_trapped', './images/jeu/level5/celespiege.jpeg');
+  }
   if (!scene.textures.exists('l5_cine_timio_fall')) {
     scene.load.image('l5_cine_timio_fall', './images/jeu/level5/timiochuteair.jpeg');
   }
@@ -2433,69 +2436,31 @@ function triggerLevel5Phase4Intro(scene) {
   updateL5FinaleHud(scene, f, '');
   stopL5Phase3Music(scene);
 
-  // Helper : affiche l'image plein écran, laisse le joueur appuyer sur Espace / X / Clic
-  // pour faire apparaître le dialogue (ou passe directement s'il n'y a pas de texte)
-  const playFramedStep = (bgKey, seqLines, onDone) => {
-    showL5TransitionBg(scene, f, bgKey);
-
-    if (!seqLines || !seqLines.length) {
-      if (typeof onDone === 'function') onDone();
-      return;
+    const getGalatheaPortraitKey = () => {
+    const candidates = [
+      'galathea_portrait',
+      'portrait_galathea',
+      'galathea_hud',
+      'hud_galathea',
+      'galathea_icon'
+    ];
+    if (scene.textures && typeof scene.textures.exists === 'function') {
+      for (const k of candidates) {
+        if (scene.textures.exists(k)) return k;
+      }
     }
+    return null;
+  };
 
-    const hintTxt = makeSharpText(
-      scene,
-      scene.scale.width / 2,
-      scene.scale.height - 62,
-      '[ ESPACE / X / CLIC pour afficher le dialogue ]',
-      {
-        fontSize: '13px',
-        fontStyle: 'bold',
-        color: '#ffe66d',
-        stroke: '#0b0719',
-        strokeThickness: 4
-      }
-    ).setOrigin(0.5).setScrollFactor(0).setDepth(35);
-
-    let done = false;
-    const triggerText = () => {
-      if (done) return;
-      done = true;
-      cleanupListeners();
-      if (hintTxt && hintTxt.destroy) hintTxt.destroy();
-      if (typeof scene.startDialogue === 'function') {
-        scene.startDialogue(seqLines, onDone);
-      } else if (typeof onDone === 'function') {
-        onDone();
-      }
-    };
-
-    const onKey = (ev) => {
-      if (ev.code === 'Space' || ev.code === 'Enter' || ev.key === 'x' || ev.key === 'X') {
-        ev.preventDefault();
-        triggerText();
-      }
-    };
-    const onPointer = () => triggerText();
-
-    const cleanupListeners = () => {
-      if (scene.input && scene.input.keyboard) {
-        scene.input.keyboard.off('keydown', onKey);
-      }
-      if (scene.input) {
-        scene.input.off('pointerdown', onPointer);
-      }
-    };
-
-    scene.time.delayedCall(180, () => {
-      if (done) return;
-      if (scene.input && scene.input.keyboard) {
-        scene.input.keyboard.on('keydown', onKey);
-      }
-      if (scene.input) {
-        scene.input.once('pointerdown', onPointer);
-      }
-    });
+  const playStepWithBg = (bgKey, seqLines, onDone) => {
+    if (bgKey) {
+      showL5TransitionBg(scene, f, bgKey);
+    }
+    if (typeof scene.startDialogue === 'function') {
+      scene.startDialogue(seqLines, onDone);
+    } else if (typeof onDone === 'function') {
+      onDone();
+    }
   };
 
   const goFall = () => {
@@ -2504,76 +2469,71 @@ function triggerLevel5Phase4Intro(scene) {
     enterLevel5Phase4Fall(scene);
   };
 
-  // 1) Réplique de la sorcière (sur le fond en cours)
+  const galatheaPortrait = getGalatheaPortraitKey();
+
   const witchLine = [
     {
       speaker: 'SORCIÈRE',
       portraitKey: 'morla_portrait',
+      noPortrait: false,
       color: '#ff758f',
       text: "Touché ! HAHA ! Maintenant Célès est prisonnière de ma bulle verte, elle ne peut plus rien faire !"
     }
   ];
 
-  // 2) Réplique de Timio + fondchainebalai.jpeg affichée DÈS ce moment-là
   const timioLine = [
     {
-      speaker: 'TIMIO',
-      portraitFrame: 0,
-      color: '#72efdd',
-      text: "Laisse Célès tranquille ! Prends ça !"
-    },
-    {
-      speaker: '',
+      speaker: '•',
       portraitKey: null,
+      portraitFrame: null,
+      noPortrait: true,
       color: '#d8cbff',
       text: "La chaîne de Timio brise le manche du balai de la sorcière, qui bascule dans le vide !"
     }
   ];
 
-  // 3) Timio chute dans le vide
   const timioFallLine = [
     {
-      speaker: '',
+      speaker: '•',
       portraitKey: null,
+      portraitFrame: null,
+      noPortrait: true,
       color: '#d8cbff',
       text: "Déséquilibré par la violence du choc, Timio chute de son griffon et tombe dans le vide à son tour !"
     }
   ];
 
-  // 4) Célès chute dans le vide
   const celesFallLine = [
     {
-      speaker: '',
+      speaker: '•',
       portraitKey: null,
+      portraitFrame: null,
+      noPortrait: true,
       color: '#d8cbff',
-      text: "Dans sa chute, la sorcière perce la bulle verte de Célès, qui chavire à son tour vers une mort certaine..."
+      text: "Dans sa chute, la sorcière perce la bulle verte de Célès, qui chavire vers une mort certaine..."
     }
   ];
 
-  // 5) Galathéa (portrait forcé en dehors de Célès)
   const galatheaLine = [
     {
       speaker: 'GALATHÉA',
-      portraitKey: 'l5_p3_galathea_sheet',
-      portraitFrame: 0,
+      portraitKey: galatheaPortrait,
+      portraitFrame: galatheaPortrait ? 0 : 2,
+      noPortrait: false,
       color: '#ff9ebb',
       text: "Mon Dieu ! Tout le monde tombe ! Artax, il faut les sauver !"
     }
   ];
 
-  if (typeof scene.startDialogue === 'function') {
-    scene.startDialogue(witchLine, () => {
-      playFramedStep('l5_cine_chain_broom', timioLine, () => {
-        playFramedStep('l5_cine_timio_fall', timioFallLine, () => {
-          playFramedStep('l5_cine_celes_fall', celesFallLine, () => {
-            playFramedStep('l5_cine_galathea_horrified', galatheaLine, goFall);
-          });
+  playStepWithBg('l5_cine_celes_trapped', witchLine, () => {
+    playStepWithBg('l5_cine_chain_broom', timioLine, () => {
+      playStepWithBg('l5_cine_timio_fall', timioFallLine, () => {
+        playStepWithBg('l5_cine_celes_fall', celesFallLine, () => {
+          playStepWithBg('l5_cine_galathea_horrified', galatheaLine, goFall);
         });
       });
     });
-  } else {
-    goFall();
-  }
+  });
 }
 
 

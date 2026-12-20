@@ -26,7 +26,7 @@ const L4_RIDER_CHOICES = [
     key: 'celes',
     shortName: 'CÉLÈS',
     sheetKey: 'duo_celes_sheet',
-    frame: 1,
+    frame: 2,
     boltTint: 0xe0aaff,
     name: 'CÉLÈS & ARTAX',
     speed: 325,
@@ -37,7 +37,7 @@ const L4_RIDER_CHOICES = [
     key: 'galathea',
     shortName: 'GALATHÉA',
     sheetKey: 'duo_galathea_sheet',
-    frame: 2,
+    frame: 1,
     boltTint: 0xff9ebb,
     name: 'GALATHÉA & AZZURIA',
     speed: 355,
@@ -101,7 +101,7 @@ registerLevel({
         },
         {
           speaker: 'CÉLÈS',
-          portraitFrame: 1,
+          portraitFrame: 2,
           color: '#e0aaff',
           text: "Ce grand rapace vert penche la tête en même temps que moi... Artax, je sens qu'on va faire une sacrée équipe tous les deux !"
         },
@@ -113,7 +113,7 @@ registerLevel({
         },
         {
           speaker: 'GALATHÉA',
-          portraitFrame: 2,
+          portraitFrame: 1,
           color: '#ff9ebb',
           text: "Et toi ma belle Azzuria, tu as déjà repéré mes friandises ! Avec mon collier, je comprends tout ce que tu me dis. En route pour la Tour Nuage !"
         }

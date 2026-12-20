@@ -5,7 +5,7 @@ registerLevel({
   id: 'level3',
   order: 3,
   useDefinitiveHeroes: true,
-  heroTargetHeight: 88,
+  heroTargetHeight: 70,
   menuLabel: "Niveau 3 : L'arène d'entraînement",
   hudTitle: 'TIMIO',
   initialHero: 'timio',
@@ -1400,7 +1400,8 @@ function selectHeroAndStartTraining(scene, choice) {
 
   scene.applyHeroScaleAndHitbox(choice.key);
 
-  const targetHeight = choice.key === 'timio' ? 92 : 88;
+  const targetHeight = choice.key === 'timio' ? 73 : 70;
+  st.heroTargetHeight = targetHeight;
   fitSpriteHeight(scene.player, targetHeight);
 
   const texKey = scene.resolveSpriteKey(choice.key);

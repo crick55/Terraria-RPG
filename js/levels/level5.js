@@ -162,7 +162,9 @@ function loadLevel5Assets(scene) {
     { key: 'l5_tab4', path: './images/jeu/level5/tableau4.png' },
     { key: 'l5_tab5', path: './images/jeu/level5/tableau5.png' },
     { key: 'l5_tab6', path: './images/jeu/level5/tableau6.png' },
-    { key: LEVEL5_ARMOR_KEY, path: './images/jeu/level5/armure.png' }
+    { key: LEVEL5_ARMOR_KEY, path: './images/jeu/level5/armure.png' },
+    { key: 'l5_spider_sheet', path: './images/jeu/level5/araignee.png' }
+
   ];
 
     const finaleAssets = [
@@ -219,6 +221,10 @@ function ensureLevel5SpriteSheets(scene) {
   if (!scene || !scene.textures) return;
   const allKeys = [...LEVEL5_PORTRAIT_KEYS, LEVEL5_ARMOR_KEY];
   allKeys.forEach((key) => sliceHorizontalSheet(scene, key, 4));
+    if (hasValidL5Texture(scene, 'l5_spider_sheet')) {
+    sliceHorizontalSheet(scene, 'l5_spider_sheet', 8);
+  }
+
 
   // Toutes tes planches finales en 4 colonnes
   [
@@ -1057,10 +1063,18 @@ function spawnSpiderWave(scene, count = 1) {
     const startY = fromCeiling ? 0 : floorY - 2;
     const dropSpeed = fromCeiling ? Phaser.Math.Between(115, 150) : 0;
 
-    const spSprite = st.spidersGroup.create(spawnX, startY, 'l5_spider')
-      .setOrigin(0.5, 1)
+        const spiderKey = hasValidL5Texture(scene, 'l5_spider_sheet') ? 'l5_spider_sheet' : 'l5_spider';
+    const startFrame = fromCeiling ? 4 : 0;
+    const spSprite = st.spidersGroup.create(spawnX, startY, spiderKey, startFrame)
+      .setOrigin(0.5, 0.62) // 0.62 cale les pattes près du sol malgré le vide en bas/haut du PNG
       .setDepth(8);
-    spSprite.setScale(1.25);
+
+    if (spiderKey === 'l5_spider_sheet' && typeof fitSpriteHeight === 'function') {
+      fitSpriteHeight(spSprite, 200); // ajuste (180..240) si elle est trop petite ou trop grande
+    } else {
+      spSprite.setOrigin(0.5, 1);
+      spSprite.setScale(1.25);
+    }
 
     if (spSprite.body) {
       spSprite.body.setAllowGravity(false);
@@ -1183,12 +1197,16 @@ function updateEscapePhase(scene, time, delta) {
 
     const dx = scene.player.x - sp.sprite.x;
 
-    if (sp.state === 'descending') {
+        if (sp.state === 'descending') {
       if (sp.sprite.body) {
         sp.sprite.setVelocityX(0);
         sp.sprite.setVelocityY(sp.dropSpeed);
       } else {
         sp.sprite.y += (sp.dropSpeed * delta) / 1000;
+      }
+
+      if (sp.sprite.texture && sp.sprite.texture.has(5)) {
+        safeSetL5Frame(sp.sprite, Math.floor(time / 160 + sp.bobOffset) % 2 === 0 ? 4 : 5);
       }
 
       if (sp.web) {
@@ -1210,6 +1228,7 @@ function updateEscapePhase(scene, time, delta) {
         }
       }
     } else {
+      const isCloseAttack = Math.abs(dx) < 95;
       if (sp.sprite.body) {
         sp.sprite.setVelocityX(Math.abs(dx) > 10 ? Math.sign(dx) * sp.speed : 0);
       } else if (Math.abs(dx) > 10) {
@@ -1218,8 +1237,18 @@ function updateEscapePhase(scene, time, delta) {
       if (Math.abs(dx) > 10) {
         sp.sprite.setFlipX(dx > 0);
       }
+      if (sp.sprite.texture && sp.sprite.texture.has(7)) {
+        if (isCloseAttack) {
+          // Garde avant d'attaquer (frames 6 et 7)
+          safeSetL5Frame(sp.sprite, Math.floor(time / 130 + sp.bobOffset) % 2 === 0 ? 6 : 7);
+        } else {
+          // Déplacement (frames 0 à 3)
+          safeSetL5Frame(sp.sprite, Math.floor(time / 105 + sp.bobOffset) % 4);
+        }
+      }
       sp.sprite.y = floorY - 2 - Math.abs(Math.sin(time * 0.012 + sp.bobOffset)) * 5;
     }
+
 
     if (Math.abs(dx) < 34 && Math.abs(scene.player.y - sp.sprite.y) < 55 && time > st.spiderHitCooldown) {
       st.spiderHitCooldown = time + 1200;

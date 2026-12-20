@@ -1705,7 +1705,6 @@ function triggerLabScene(scene) {
   });
 
   playL5CodexRewardSound(scene);
-  }
 
   if (scene.cameras && scene.cameras.main) {
     scene.cameras.main.flash(450, 255, 255, 255);

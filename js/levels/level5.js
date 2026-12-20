@@ -499,7 +499,7 @@ registerLevel({
       lines: [
         {
           speaker: 'GALATHÉA',
-          portraitFrame: 2,
+          portraitFrame: 1,
           color: '#ff9ebb',
           text: "Nous y voilà, le sommet de la Tour Nuage ! Restons sur nos gardes."
         },
@@ -511,7 +511,7 @@ registerLevel({
         },
         {
           speaker: 'CÉLÈS',
-          portraitFrame: 1,
+          portraitFrame: 2,
           color: '#e0aaff',
           text: "Entendu. Je vais fouiller les étages... (Seule en fouillant) : Punaise ! Il y a beaucoup de portes... Tiens, au 3ᵉ étage il y a un laboratoire, et une plume qui bouge toute seule devant le portrait d'une sorcière sinistre. Je vais aller voir."
         },
@@ -534,7 +534,7 @@ registerLevel({
         },
         {
           speaker: 'GALATHÉA',
-          portraitFrame: 2,
+          portraitFrame: 1,
           color: '#ff9ebb',
           text: "Notre amie a fait un malaise à cause de l'altitude ! Elle a déjà le vertige en haut d'un escabeau, aidez-nous s'il vous plaît !"
         },
@@ -568,7 +568,7 @@ registerLevel({
         },
         {
           speaker: 'CÉLÈS',
-          portraitFrame: 1,
+          portraitFrame: 2,
           color: '#e0aaff',
           text: "Grand-mère ? C'est toi ? C'est... impossible, tu es... morte il y a deux ans."
         },
@@ -584,7 +584,7 @@ registerLevel({
         },
         {
           speaker: 'CÉLÈS',
-          portraitFrame: 1,
+          portraitFrame: 2,
           color: '#e0aaff',
           text: "(Par télépathie) Timio, Galathéa, méfiez-vous ! La vraie Morla sur le portrait est une vieille sorcière aux cheveux blancs, elle ne lui ressemble pas ! Celle-ci est une impostrice ! Je sais où est le codex, mais avec cette sorcière sur le dos, on ne va pas pouvoir l'atteindre."
         },
@@ -601,7 +601,7 @@ registerLevel({
         },
         {
           speaker: 'CÉLÈS',
-          portraitFrame: 1,
+          portraitFrame: 2,
           color: '#e0aaff',
           text: "Sale piaf des enfers, il va la prévenir ! Vite, fuyons par le couloir de droite !"
         },
@@ -2074,7 +2074,7 @@ function triggerLabScene(scene) {
           const celesLine = [
             {
               speaker: 'CÉLÈS',
-              portraitFrame: 1,
+              portraitFrame: 2,
               color: '#e0aaff',
               text: "Maintenant qu'on possède le Codex, il est temps de rentrer."
             }
@@ -2436,22 +2436,6 @@ function triggerLevel5Phase4Intro(scene) {
   updateL5FinaleHud(scene, f, '');
   stopL5Phase3Music(scene);
 
-    const getGalatheaPortraitKey = () => {
-    const candidates = [
-      'galathea_portrait',
-      'portrait_galathea',
-      'galathea_hud',
-      'hud_galathea',
-      'galathea_icon'
-    ];
-    if (scene.textures && typeof scene.textures.exists === 'function') {
-      for (const k of candidates) {
-        if (scene.textures.exists(k)) return k;
-      }
-    }
-    return null;
-  };
-
   const playStepWithBg = (bgKey, seqLines, onDone) => {
     if (bgKey) {
       showL5TransitionBg(scene, f, bgKey);
@@ -2609,12 +2593,14 @@ function triggerLevel5GargoylesAndPhase5(scene) {
   const lines = [
     {
       speaker: '',
+      noPortrait: true,
       color: '#d8cbff',
       text: "Le sol approche dangereusement... Tout à coup, le pouvoir de Célès résonne dans son esprit."
     },
     {
       speaker: 'GRAND-MÈRE DE CÉLÈS',
       portraitKey: null,
+      noPortrait: true,
       color: '#ffd166',
       text: "Célès, n'aie pas peur ! Appelle les gargouilles de la Tour Nuage, elles sauveront tes amis !"
     },

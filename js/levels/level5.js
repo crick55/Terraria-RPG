@@ -15,20 +15,34 @@ const LEVEL5_ARMOR_KEY = 'l5_armor';
 // Dès qu'une image est chargée dans BootScene sous l'une de ces clés,
 // elle remplace automatiquement le sprite de secours généré par le code.
 const LEVEL5_FINALE_TEXTURE_KEYS = {
-  skyBg: 'l4_raw_fondnuage',
-  duoTimioSide: 'l5_p3_timio_sheet',       // 4 frames côte à côte (vol droite)
-  duoCelesSide: 'l5_p3_celes_sheet',       // 4 frames côte à côte (vol droite)
-  duoGalatheaSide: 'l5_p3_galathea_sheet', // 4 frames côte à côte (vol droite)
-  galatheaFall: 'l5_p4_galathea_sheet',    // 4 frames (chute/esquive verticale)
-  witchBroom: 'l5_witch_broom_sheet',      // 4 frames (sorcière sur balai)
-  witchFall: 'l5_witch_fall_sheet',        // 2-4 frames (sorcière en chute)
-  timioPanic: 'l5_timio_panic_sheet',      // 2-4 frames (Timio comique qui gesticule)
-  celesFall: 'l5_celes_fall_sprite',       // sprite Célès en chute
-  gargoyle: 'l5_gargoyle_sprite',          // sprite gargouille
-  witchCat: 'l5_witch_cat_sprite',         // sprite chat mignon final
-  spellGreen: 'l5_spell_green_sprite',     // projectile vert de la sorcière
-  spellReflected: 'l5_spell_reflect_sprite'// projectile renvoyé par le bouclier
+  skyBg: 'l5_sky_bg_v2',                   // fondnuagev2.jpeg (Phase 3)
+  skyBgAlt: 'l5_sky_bg_v1',                // fondnuagev1.jpeg (variante si tu préfères v1)
+  skyFallBg: 'l5_sky_fall_bg',             // fondnuagechute.jpeg (Phase 4 vertical)
+  duoTimioSide: 'l5_p3_timio_sheet',       // timio_griffon_vol.png (4 frames)
+  duoCelesSide: 'l5_p3_celes_sheet',       // celes_griffon_vol.png (4 frames)
+  duoGalatheaSide: 'l5_p3_galathea_sheet', // galathea_griffon_vol.png (4 frames)
+  galatheaFall: 'l5_p4_galathea_sheet',    // galathea_griffonvuebas.png (4 frames)
+  witchBroom: 'l5_witch_broom_sheet',      // sorciere_balai.png (4 frames)
+  witchFall: 'l5_witch_fall_sheet',        // sorciere_chute.png (2 ou 4 frames)
+  witchAttack: 'l5_witch_attack_sheet',    // sorciere_attaque.png (4 frames)
+  timioShield: 'l5_timio_shield_sheet',    // timio_bouclier.png (4 frames)
+  timioPanic: 'l5_timio_panic_sheet',      // timio_chute_comique.png (4 frames)
+  celesFall: 'l5_celes_fall_sheet',        // celes_chute.png (4 frames)
+  gargoyle1: 'l5_gargoyle1_sheet',         // gargouille1.png (4 frames)
+  gargoyle2: 'l5_gargoyle2_sheet',         // gargouille2.png (4 frames)
+  gargoyle3: 'l5_gargoyle3_sheet',         // gargouille3.png (4 frames)
+  witchCat: 'l5_witch_cat_sheet',          // sorciere_chat.png (4 frames)
+  spellGreen: 'l5_spell_green_sprite',     // absent du dossier -> fallback procédural conservé
+  spellReflected: 'l5_spell_reflect_sprite'// idem
 };
+
+// Passe à false si l'une de tes planches de vol regarde déjà vers la droite
+const LEVEL5_P3_FLIP_X = {
+  timio: true,
+  celes: true,
+  galathea: true
+};
+
 
 // PARAMÈTRES DES PHASES FINALES (3, 4 & 5)
 const LEVEL5_FINALE_CFG = {
@@ -151,6 +165,33 @@ function loadLevel5Assets(scene) {
     { key: LEVEL5_ARMOR_KEY, path: './images/jeu/level5/armure.png' }
   ];
 
+    const finaleAssets = [
+    { key: LEVEL5_FINALE_TEXTURE_KEYS.skyBg,           path: './images/jeu/level5/fondnuagev2.jpeg' },
+    { key: LEVEL5_FINALE_TEXTURE_KEYS.skyBgAlt,        path: './images/jeu/level5/fondnuagev1.jpeg' },
+    { key: LEVEL5_FINALE_TEXTURE_KEYS.skyFallBg,       path: './images/jeu/level5/fondnuagechute.jpeg' },
+    { key: LEVEL5_FINALE_TEXTURE_KEYS.duoTimioSide,    path: './images/jeu/level5/timio_griffon_vol.png' },
+    { key: LEVEL5_FINALE_TEXTURE_KEYS.duoCelesSide,    path: './images/jeu/level5/celes_griffon_vol.png' },
+    { key: LEVEL5_FINALE_TEXTURE_KEYS.duoGalatheaSide, path: './images/jeu/level5/galathea_griffon_vol.png' },
+    { key: LEVEL5_FINALE_TEXTURE_KEYS.galatheaFall,    path: './images/jeu/level5/galathea_griffonvuebas.png' },
+    { key: LEVEL5_FINALE_TEXTURE_KEYS.witchBroom,      path: './images/jeu/level5/sorciere_balai.png' },
+    { key: LEVEL5_FINALE_TEXTURE_KEYS.witchFall,       path: './images/jeu/level5/sorciere_chute.png' },
+    { key: LEVEL5_FINALE_TEXTURE_KEYS.witchAttack,     path: './images/jeu/level5/sorciere_attaque.png' },
+    { key: LEVEL5_FINALE_TEXTURE_KEYS.timioShield,     path: './images/jeu/level5/timio_bouclier.png' },
+    { key: LEVEL5_FINALE_TEXTURE_KEYS.timioPanic,      path: './images/jeu/level5/timio_chute_comique.png' },
+    { key: LEVEL5_FINALE_TEXTURE_KEYS.celesFall,       path: './images/jeu/level5/celes_chute.png' },
+    { key: LEVEL5_FINALE_TEXTURE_KEYS.gargoyle1,       path: './images/jeu/level5/gargouille1.png' },
+    { key: LEVEL5_FINALE_TEXTURE_KEYS.gargoyle2,       path: './images/jeu/level5/gargouille2.png' },
+    { key: LEVEL5_FINALE_TEXTURE_KEYS.gargoyle3,       path: './images/jeu/level5/gargouille3.png' },
+    { key: LEVEL5_FINALE_TEXTURE_KEYS.witchCat,        path: './images/jeu/level5/sorciere_chat.png' }
+  ];
+
+  finaleAssets.forEach((item) => {
+    if (!scene.textures.exists(item.key)) {
+      scene.load.image(item.key, item.path);
+    }
+  });
+
+  
   sheetFiles.forEach((item) => {
     if (!scene.textures.exists(item.key)) {
       scene.load.image(item.key, item.path);
@@ -179,34 +220,39 @@ function ensureLevel5SpriteSheets(scene) {
   const allKeys = [...LEVEL5_PORTRAIT_KEYS, LEVEL5_ARMOR_KEY];
   allKeys.forEach((key) => sliceHorizontalSheet(scene, key, 4));
 
-  // Découpe auto en 4 colonnes si tes futurs sprites finaux sont chargés
+  // Toutes tes planches finales en 4 colonnes
   [
     LEVEL5_FINALE_TEXTURE_KEYS.duoTimioSide,
     LEVEL5_FINALE_TEXTURE_KEYS.duoCelesSide,
     LEVEL5_FINALE_TEXTURE_KEYS.duoGalatheaSide,
     LEVEL5_FINALE_TEXTURE_KEYS.galatheaFall,
-    LEVEL5_FINALE_TEXTURE_KEYS.witchBroom
+    LEVEL5_FINALE_TEXTURE_KEYS.witchBroom,
+    LEVEL5_FINALE_TEXTURE_KEYS.witchAttack,
+    LEVEL5_FINALE_TEXTURE_KEYS.timioShield,
+    LEVEL5_FINALE_TEXTURE_KEYS.timioPanic,
+    LEVEL5_FINALE_TEXTURE_KEYS.celesFall,
+    LEVEL5_FINALE_TEXTURE_KEYS.gargoyle1,
+    LEVEL5_FINALE_TEXTURE_KEYS.gargoyle2,
+    LEVEL5_FINALE_TEXTURE_KEYS.gargoyle3,
+    LEVEL5_FINALE_TEXTURE_KEYS.witchCat
   ].forEach((key) => {
     if (hasValidL5Texture(scene, key)) {
       sliceHorizontalSheet(scene, key, 4);
     }
   });
 
-  [
-    LEVEL5_FINALE_TEXTURE_KEYS.witchFall,
-    LEVEL5_FINALE_TEXTURE_KEYS.timioPanic
-  ].forEach((key) => {
-    if (hasValidL5Texture(scene, key)) {
-      const tex = scene.textures.get(key);
-      const src = tex.getSourceImage();
-      if (src && src.width && src.height && src.width >= src.height * 2.8) {
-        sliceHorizontalSheet(scene, key, 4);
-      } else if (src && src.width && src.height && src.width >= src.height * 1.5) {
-        sliceHorizontalSheet(scene, key, 2);
-      }
+  // Détection auto 2 ou 4 frames pour sorciere_chute.png
+  if (hasValidL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.witchFall)) {
+    const tex = scene.textures.get(LEVEL5_FINALE_TEXTURE_KEYS.witchFall);
+    const src = tex.getSourceImage();
+    if (src && src.width && src.height && src.width >= src.height * 2.8) {
+      sliceHorizontalSheet(scene, LEVEL5_FINALE_TEXTURE_KEYS.witchFall, 4);
+    } else if (src && src.width && src.height && src.width >= src.height * 1.5) {
+      sliceHorizontalSheet(scene, LEVEL5_FINALE_TEXTURE_KEYS.witchFall, 2);
     }
-  });
+  }
 }
+
 
 function cleanupLevel5Finale(scene) {
   const st = scene && scene.levelState;
@@ -1714,7 +1760,9 @@ function ensureL5FinaleState(scene) {
       hudText: null,
       gargoyles: [],
       projectiles: [],
-      tempFx: []
+      tempFx: [],
+      witchCastUntil: 0,
+      p5TimioBaseKey: 'timio'
     };
   }
   return st.finale;
@@ -1806,10 +1854,10 @@ function updateL5FinaleHud(scene, f, label) {
   }
 }
 
-function ensureL5SkyTileBackground(scene, f) {
+function ensureL5SkyTileBackground(scene, f, preferredKey = LEVEL5_FINALE_TEXTURE_KEYS.skyBg) {
   const w = scene.scale.width;
   const h = scene.scale.height;
-  const bgKey = pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.skyBg, 'l5_fb_sky_clouds');
+  const bgKey = pickL5Texture(scene, preferredKey, 'l5_fb_sky_clouds');
 
   if (f.bgTile) {
     f.bgTile.destroy();
@@ -1826,6 +1874,7 @@ function ensureL5SkyTileBackground(scene, f) {
     .setDepth(19);
   f.bgTile.setTileScale(scale, scale);
 }
+
 
 function getL5SideDuoKey(scene) {
   const chosen =
@@ -2049,8 +2098,33 @@ function enterLevel5Phase4Fall(scene) {
   const w = scene.scale.width;
   const h = scene.scale.height;
 
-  if (!f.bgTile) {
-    ensureL5SkyTileBackground(scene, f);
+  ensureL5SkyTileBackground(scene, f, LEVEL5_FINALE_TEXTURE_KEYS.skyFallBg);
+
+  const galaKey = pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.galatheaFall, 'l5_fb_duo_galathea');
+  if (f.playerSpr) {
+    f.playerSpr.setTexture(galaKey, 0);
+    f.playerSpr.setPosition(f.playerX, f.playerY);
+    f.playerSpr.setFlipX(false);
+    f.playerSpr.setAngle(0);
+    if (typeof fitSpriteHeight === 'function') fitSpriteHeight(f.playerSpr, 104);
+  }
+
+  if (f.fallingDuo) f.fallingDuo.destroy();
+  f.fallingDuo = scene.add.container(w * 0.5, h * 0.16).setScrollFactor(0).setDepth(23);
+
+  const celesKey = pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.celesFall, 'l5_fb_celes_fall');
+  const celesSpr = scene.add.sprite(-34, -4, celesKey, 0);
+  if (typeof fitSpriteHeight === 'function') fitSpriteHeight(celesSpr, 74);
+
+  const timioPanicKey = pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.timioPanic, 'l5_fb_timio_panic');
+  const timioSpr = scene.add.sprite(34, -2, timioPanicKey, 0);
+  if (typeof fitSpriteHeight === 'function') fitSpriteHeight(timioSpr, 78);
+
+  f.fallingDuo.add([celesSpr, timioSpr]);
+  f.fallingDuo.setData('timioSpr', timioSpr);
+  f.fallingDuo.setData('celesSpr', celesSpr);
+
+  
   }
 
   // Forcer le joueur sur Galathéa & son griffon
@@ -2145,20 +2219,19 @@ function spawnL5GargoyleRescueSequence(scene, onComplete) {
   const w = scene.scale.width;
   const h = scene.scale.height;
 
-  const gargKey = pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.gargoyle, 'l5_fb_gargoyle');
-  const targets = [
-    { sx: -60, sy: h * 0.2, tx: f.fallingDuo ? f.fallingDuo.x - 16 : w * 0.45, ty: f.fallingDuo ? f.fallingDuo.y : h * 0.22 },
-    { sx: w + 60, sy: h * 0.25, tx: f.fallingDuo ? f.fallingDuo.x + 18 : w * 0.55, ty: f.fallingDuo ? f.fallingDuo.y : h * 0.22 },
-    { sx: -60, sy: h * 0.55, tx: f.playerSpr ? f.playerSpr.x : w * 0.5, ty: f.playerSpr ? f.playerSpr.y : h * 0.46 }
+    const gargKeys = [
+    pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.gargoyle1, 'l5_fb_gargoyle'),
+    pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.gargoyle2, 'l5_fb_gargoyle'),
+    pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.gargoyle3, 'l5_fb_gargoyle')
   ];
 
   f.gargoyles = [];
-  targets.forEach((cfg) => {
-    const g = scene.add.sprite(cfg.sx, cfg.sy, gargKey, 0)
+  targets.forEach((cfg, idx) => {
+    const g = scene.add.sprite(cfg.sx, cfg.sy, gargKeys[idx % gargKeys.length], 0)
       .setScrollFactor(0)
       .setDepth(26);
-    if (typeof fitSpriteHeight === 'function') fitSpriteHeight(g, 74);
-    if (cfg.sx > w * 0.5) g.setFlipX(true);
+    if (typeof fitSpriteHeight === 'function') fitSpriteHeight(g, 82);
+    if (cfg.sx < w * 0.5) g.setFlipX(true);
     f.gargoyles.push(g);
 
     scene.tweens.add({
@@ -2169,6 +2242,7 @@ function spawnL5GargoyleRescueSequence(scene, onComplete) {
       ease: 'Cubic.easeOut'
     });
   });
+
 
   if (typeof sfx !== 'undefined' && typeof sfx.roar === 'function') sfx.roar();
 
@@ -2280,31 +2354,29 @@ function enterLevel5Phase5Duel(scene) {
   const timioKey = typeof scene.resolveSpriteKey === 'function' ? scene.resolveSpriteKey('timio') : 'timio';
   const resolvedTimio = hasValidL5Texture(scene, timioKey) ? timioKey : 'l5_fb_timio_panic';
 
-  if (f.playerSpr) {
-    f.playerSpr.setTexture(resolvedTimio, 0);
-    f.playerSpr.setOrigin(0.5, 1);
-    f.playerSpr.setPosition(f.playerX, f.playerY);
-    f.playerSpr.setFlipX(false);
-    f.playerSpr.setAngle(0);
-    f.playerSpr.setAlpha(1);
-    if (typeof fitSpriteHeight === 'function') {
-      fitSpriteHeight(f.playerSpr, 86);
-    }
-  }
+  f.witchCastUntil = 0;
+f.p5TimioBaseKey = hasValidL5Texture(scene, timioKey) ? timioKey : 'l5_fb_timio_panic';
 
-  // Sorcière statique / flottante à droite
-  const witchKey = pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.witchBroom, 'l5_fb_witch_broom');
-  if (f.witchSpr) {
-    f.witchSpr.setTexture(witchKey, 0);
-    f.witchSpr.setOrigin(0.5, 1);
-    f.witchSpr.setPosition(w * 0.78, f.p5FloorY - 12);
-    f.witchSpr.setFlipX(false);
-    f.witchSpr.setAngle(0);
-    f.witchSpr.setAlpha(1);
-    if (typeof fitSpriteHeight === 'function') {
-      fitSpriteHeight(f.witchSpr, 98);
-    }
-  }
+if (f.playerSpr) {
+  f.playerSpr.setTexture(f.p5TimioBaseKey, 0);
+  f.playerSpr.setOrigin(0.5, 1);
+  f.playerSpr.setPosition(f.playerX, f.playerY);
+  f.playerSpr.setFlipX(false);
+  f.playerSpr.setAngle(0);
+  f.playerSpr.setAlpha(1);
+  if (typeof fitSpriteHeight === 'function') fitSpriteHeight(f.playerSpr, 86);
+}
+
+const witchKey = pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.witchAttack, 'l5_fb_witch_broom');
+if (f.witchSpr) {
+  f.witchSpr.setTexture(witchKey, 0);
+  f.witchSpr.setOrigin(0.5, 1);
+  f.witchSpr.setPosition(w * 0.78, f.p5FloorY);
+  f.witchSpr.setFlipX(false);
+  f.witchSpr.setAngle(0);
+  f.witchSpr.setAlpha(1);
+  if (typeof fitSpriteHeight === 'function') fitSpriteHeight(f.witchSpr, 98);
+}
 
   if (f.shieldGfx) f.shieldGfx.destroy();
   f.shieldGfx = scene.add.graphics().setScrollFactor(0).setDepth(26).setVisible(false);
@@ -2377,23 +2449,24 @@ function triggerL5WitchToCatVictory(scene, f) {
   });
 
   const catKey = pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.witchCat, 'l5_fb_witch_cat');
-  if (f.witchSpr) {
-    f.witchSpr.setTexture(catKey, 0);
-    f.witchSpr.setOrigin(0.5, 1);
-    f.witchSpr.setPosition(wx, f.p5FloorY);
-    f.witchSpr.clearTint();
-    if (typeof fitSpriteHeight === 'function') {
-      fitSpriteHeight(f.witchSpr, 58);
-    }
-    scene.tweens.add({
-      targets: f.witchSpr,
-      y: f.p5FloorY - 10,
-      duration: 360,
-      yoyo: true,
-      repeat: -1,
-      ease: 'Sine.easeInOut'
-    });
-  }
+if (f.witchSpr) {
+  f.witchSpr.setTexture(catKey, 0);
+  f.witchSpr.setOrigin(0.5, 1);
+  f.witchSpr.setPosition(wx, f.p5FloorY);
+  f.witchSpr.clearTint();
+  if (typeof fitSpriteHeight === 'function') fitSpriteHeight(f.witchSpr, 98);
+
+  scene.time.delayedCall(320, () => {
+    if (f.witchSpr && f.witchSpr.active) safeSetL5Frame(f.witchSpr, 1);
+  });
+  scene.time.delayedCall(720, () => {
+    if (f.witchSpr && f.witchSpr.active) safeSetL5Frame(f.witchSpr, 2);
+  });
+  scene.time.delayedCall(1200, () => {
+    if (f.witchSpr && f.witchSpr.active) safeSetL5Frame(f.witchSpr, 3);
+  });
+}
+
 
   const meowTxt = makeSharpText(scene, wx, f.p5FloorY - 76, '« Miaou ! »', {
     fontSize: '16px',
@@ -2457,6 +2530,14 @@ function updateLevel5Finale(scene, time, delta, isDialogue) {
   const input = readL5FinaleInput(scene, f);
 
   // ---------------- PHASE 3 : FUITE HORIZONTALE ----------------
+  
+    if (f.step === 'p4_gargoyles') {
+    const gFrame = Math.floor(time / 110) % 4;
+    (f.gargoyles || []).forEach((g) => { if (g && g.active) safeSetL5Frame(g, gFrame); });
+    return;
+  }
+
+  
   if (f.step === 'p3') {
     f.timer += dt;
     const scrollPxPerSec = Math.min(
@@ -2590,24 +2671,26 @@ function updateLevel5Finale(scene, time, delta, isDialogue) {
       f.fallingDuo.x = targetDuoX + Math.sin(time * 0.015) * 2.5;
       f.fallingDuo.y = h * 0.16 + Math.sin(time * 0.011) * 7;
 
-      const timioSpr = f.fallingDuo.getData('timioSpr');
+            const timioSpr = f.fallingDuo.getData('timioSpr');
       if (timioSpr) {
-        timioSpr.setAngle(Math.sin(time * 0.022) * 24);
-        safeSetL5Frame(timioSpr, Math.floor(time / 110) % 2);
+        timioSpr.setAngle(Math.sin(time * 0.022) * 14);
+        safeSetL5Frame(timioSpr, Math.floor(time / 120) % 4);
       }
       const celesSpr = f.fallingDuo.getData('celesSpr');
       if (celesSpr) {
-        celesSpr.setAngle(Math.sin(time * 0.01 + 1.2) * 9);
+        celesSpr.setAngle(Math.sin(time * 0.01 + 1.2) * 5);
+        safeSetL5Frame(celesSpr, Math.floor(time / 140) % 4);
       }
     }
 
-    // Sorcière en bas de l'écran qui balance des sorts vers le haut
     if (f.witchSpr) {
       const wx = w * 0.5 + Math.sin(time * 0.004) * (w * 0.34);
       f.witchSpr.setPosition(wx, h * 0.84 + Math.cos(time * 0.013) * 4);
       f.witchSpr.setAngle(Math.cos(time * 0.004) * 10);
-      safeSetL5Frame(f.witchSpr, Math.floor(time / 150) % 2);
+      const witchFrames = f.witchSpr.texture.has(3) ? 4 : 2;
+      safeSetL5Frame(f.witchSpr, Math.floor(time / 140) % witchFrames);
     }
+
 
     f.p4ShotTimer -= dt;
     if (f.p4ShotTimer <= 0) {
@@ -2702,40 +2785,66 @@ function updateLevel5Finale(scene, time, delta, isDialogue) {
     }
 
     // Affichage du bouclier devant Timio + jauge de recharge
-    const shieldOn = time < f.shieldUntil;
-    const shieldCenterX = f.playerX + 42;
-    const shieldCenterY = f.playerY - 40;
+   const shieldOn = time < f.shieldUntil;
+const hasShieldSheet = hasValidL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.timioShield);
 
-    if (f.shieldGfx) {
-      f.shieldGfx.setVisible(shieldOn);
-      f.shieldGfx.clear();
-      if (shieldOn) {
-        const pulse = 0.78 + Math.sin(time * 0.03) * 0.2;
-        f.shieldGfx.fillStyle(0x72efdd, 0.26);
-        f.shieldGfx.fillCircle(shieldCenterX, shieldCenterY, 36);
-        f.shieldGfx.lineStyle(5, 0x72efdd, pulse);
-        f.shieldGfx.strokeCircle(shieldCenterX, shieldCenterY, 36);
-        f.shieldGfx.lineStyle(2, 0xffffff, 0.9);
-        f.shieldGfx.beginPath();
-        f.shieldGfx.arc(shieldCenterX, shieldCenterY, 32, -1.1, 1.1, false);
-        f.shieldGfx.strokePath();
-      }
-    }
+if (f.playerSpr) {
+  f.playerSpr.setPosition(f.playerX, f.playerY);
+  const targetKey = (shieldOn && hasShieldSheet)
+    ? LEVEL5_FINALE_TEXTURE_KEYS.timioShield
+    : f.p5TimioBaseKey;
 
-    if (f.shieldBarGfx) {
-      f.shieldBarGfx.clear();
-      const readyRatio = time >= f.shieldCooldownUntil
-        ? 1
-        : Phaser.Math.Clamp(
-            1 - (f.shieldCooldownUntil - time) / LEVEL5_FINALE_CFG.p5ShieldCooldownMs,
-            0,
-            1
-          );
-      f.shieldBarGfx.fillStyle(0x0b0719, 0.75);
-      f.shieldBarGfx.fillRect(f.playerX - 24, f.playerY + 8, 48, 6);
-      f.shieldBarGfx.fillStyle(readyRatio >= 1 ? 0x72efdd : 0x64dfdf, 0.95);
-      f.shieldBarGfx.fillRect(f.playerX - 23, f.playerY + 9, 46 * readyRatio, 4);
-    }
+  if (f.playerSpr.texture.key !== targetKey) {
+    if (f.playerSpr.anims && f.playerSpr.anims.isPlaying) f.playerSpr.anims.stop();
+    f.playerSpr.setTexture(targetKey, 0);
+    f.playerSpr.setOrigin(0.5, 1);
+    if (typeof fitSpriteHeight === 'function') fitSpriteHeight(f.playerSpr, 86);
+  }
+
+  if (shieldOn && hasShieldSheet) {
+    // Frames 0 -> 1 (formation) puis 2/3 (bouclier doré déployé)
+    const prog = Phaser.Math.Clamp(1 - (f.shieldUntil - time) / LEVEL5_FINALE_CFG.p5ShieldActiveMs, 0, 1);
+    const sFrame = prog < 0.16 ? 0 : (prog < 0.32 ? 1 : (Math.floor(time / 90) % 2 === 0 ? 2 : 3));
+    safeSetL5Frame(f.playerSpr, sFrame);
+  } else if (!f.p5OnGround) {
+    if (scene.anims.exists(`${targetKey}_jump`)) f.playerSpr.anims.play(`${targetKey}_jump`, true);
+    else safeSetL5Frame(f.playerSpr, 2);
+  } else if (Math.abs(input.vx) > 0.1) {
+    if (scene.anims.exists(`${targetKey}_run`)) f.playerSpr.anims.play(`${targetKey}_run`, true);
+    else safeSetL5Frame(f.playerSpr, Math.floor(time / 130) % 2 === 0 ? 1 : 2);
+  } else {
+    if (f.playerSpr.anims && f.playerSpr.anims.isPlaying) f.playerSpr.anims.stop();
+    safeSetL5Frame(f.playerSpr, 0);
+  }
+}
+
+if (f.witchSpr) {
+  f.witchSpr.y = f.p5FloorY;
+  const wFrame = time < f.witchCastUntil
+    ? (f.witchCastUntil - time > 160 ? 2 : 3)
+    : (f.p5ShotTimer < 0.35 ? 1 : 0);
+  safeSetL5Frame(f.witchSpr, wFrame);
+}
+
+// On masque le cercle cyan procédural puisque timio_bouclier.png dessine déjà le bouclier doré
+const shieldCenterX = f.playerX + 42;
+const shieldCenterY = f.playerY - 40;
+if (f.shieldGfx) {
+  f.shieldGfx.setVisible(shieldOn && !hasShieldSheet);
+  f.shieldGfx.clear();
+}
+
+if (f.shieldBarGfx) {
+  f.shieldBarGfx.clear();
+  const readyRatio = time >= f.shieldCooldownUntil
+    ? 1
+    : Phaser.Math.Clamp(1 - (f.shieldCooldownUntil - time) / LEVEL5_FINALE_CFG.p5ShieldCooldownMs, 0, 1);
+  f.shieldBarGfx.fillStyle(0x0b0719, 0.75);
+  f.shieldBarGfx.fillRect(f.playerX - 24, f.playerY + 8, 48, 6);
+  f.shieldBarGfx.fillStyle(readyRatio >= 1 ? 0xffd166 : 0xf4a261, 0.95);
+  f.shieldBarGfx.fillRect(f.playerX - 23, f.playerY + 9, 46 * readyRatio, 4);
+}
+
 
     // Tirs de la sorcière (rythme progressif selon les renvois déjà encaissés)
     f.p5ShotTimer -= dt;
@@ -2747,6 +2856,7 @@ function updateLevel5Finale(scene, time, delta, isDialogue) {
       const sy = highShot ? f.p5FloorY - 82 : f.p5FloorY - 40;
       const speed = -(285 + f.p5Reflects * 28);
       spawnL5Spell(scene, f, sx, sy, speed, 0, false);
+      f.witchCastUntil = time + 320;
     }
 
     const reflectTex = pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.spellReflected, 'l5_fb_spell_reflect');

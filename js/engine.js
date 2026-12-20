@@ -4365,15 +4365,15 @@ class VictoryScene extends Phaser.Scene {
 
     const galSprite = fitSpriteHeight(
       this.add.sprite(cx - 125, stageY, galPose.key, galPose.frame).setOrigin(0.5, 1),
-      148
+      114
     );
     const timSprite = fitSpriteHeight(
       this.add.sprite(cx, stageY, timPose.key, timPose.frame).setOrigin(0.5, 1),
-      156
+      120
     );
     const celSprite = fitSpriteHeight(
       this.add.sprite(cx + 125, stageY, celPose.key, celPose.frame).setOrigin(0.5, 1),
-      148
+      114
     );
 
     [galSprite, timSprite, celSprite].forEach((sp, idx) => {
@@ -4417,7 +4417,7 @@ class VictoryScene extends Phaser.Scene {
       replayBtn.on('pointerup', replayAction);
       navItems.push({ rect: replayBtn, text: replayTxt, onActivate: replayAction });
 
-      const { bg: menuBtn, txt: menuTxt } = makeHDButton(this, cx - 35, btnY, 210, 48, '☰ MENU NIVEAUX', {
+        const { bg: menuBtn, txt: menuTxt } = makeHDButton(this, cx - 35, btnY, 210, 48, '☰ RETOUR AU MENU', {
         topColor: '#231942',
         bottomColor: '#120c24',
         borderColor: '#8b6fd6',
@@ -4448,7 +4448,7 @@ class VictoryScene extends Phaser.Scene {
       replayBtn.on('pointerup', replayAction);
       navItems.push({ rect: replayBtn, text: replayTxt, onActivate: replayAction });
 
-      const { bg: menuBtn, txt: menuTxt } = makeHDButton(this, cx + 155, btnY, 260, 48, '☰ MENU NIVEAUX', {
+      const { bg: menuBtn, txt: menuTxt } = makeHDButton(this, cx + 155, btnY, 260, 48, '☰ RETOUR AU MENU', {
         topColor: '#7b2cbf',
         bottomColor: '#48127a',
         borderColor: '#f3d9fa',
@@ -4459,7 +4459,7 @@ class VictoryScene extends Phaser.Scene {
       navItems.push({ rect: menuBtn, text: menuTxt, onActivate: menuAction });
     }
 
-    makeSharpText(this, cx, 454, '🎮 Stick / Croix : Choisir   |   × : Valider   |   ○ : Menu Niveaux', {
+    makeSharpText(this, cx, 454, '🎮 Stick / Croix : Choisir   |   × : Valider   |   ○ : Retour au Menu', {
       fontSize: '12px', fontStyle: 'bold', color: '#e6dcff'
     }).setOrigin(0.5);
 

@@ -1211,7 +1211,7 @@ function openHeroSelectionModal(scene) {
     },
     {
       key: 'celes',
-      frame: 1,
+      frame: 2,
       x: cx,
       name: 'CÉLÈS',
       weapon: 'Dague',
@@ -1221,7 +1221,7 @@ function openHeroSelectionModal(scene) {
     },
     {
       key: 'galathea',
-      frame: 2,
+      frame: 1,
       x: cx + 235,
       name: 'GALATHÉA',
       weapon: 'Arbalète',

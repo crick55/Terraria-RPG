@@ -4078,30 +4078,42 @@ if (f.p4ShotTimer <= 0) {
       f.shieldBarGfx.clear();
     }
 
-       // Tirs de la sorcière : rapides mais plus espacés (adaptés pour 15 renvois)
+          // Tirs de la sorcière : progressifs (espacés au début -> rapides & imprévisibles vers la fin)
     f.p5ShotTimer -= dt;
     if (f.p5ShotTimer <= 0) {
       f.p5ShotCount += 1;
 
+      const prog = Phaser.Math.Clamp(f.p5Reflects / LEVEL5_FINALE_CFG.p5ReflectsToWin, 0, 1);
+
       if (!f._p5BurstLeft) {
-        f._p5BurstLeft = Math.random() < 0.22 ? 2 : 1; // Rafales un peu plus rares
+        // Chances de rafale (2 coups rapprochés) : rares au début (10%), fréquentes à la fin (55%)
+        const burstChance = 0.1 + prog * 0.45;
+        f._p5BurstLeft = Math.random() < burstChance ? (prog > 0.65 && Math.random() < 0.35 ? 3 : 2) : 1;
       }
       f._p5BurstLeft -= 1;
 
       if (f._p5BurstLeft > 0) {
-        f.p5ShotTimer = Phaser.Math.FloatBetween(0.5, 0.72);
+        // Coups enchaînés dans une rafale
+        f.p5ShotTimer = Phaser.Math.FloatBetween(0.32, 0.56 - prog * 0.1);
       } else {
-        const minDelay = Math.max(0.85, 1.35 - f.p5Reflects * 0.03);
-        const maxDelay = Math.max(1.35, 1.95 - f.p5Reflects * 0.035);
-        f.p5ShotTimer = Phaser.Math.FloatBetween(minDelay, maxDelay);
+        // Pause entre deux salves : tantôt longue, tantôt courte (de plus en plus serrée)
+        const surpriseFast = Math.random() < (0.15 + prog * 0.35);
+        if (surpriseFast) {
+          f.p5ShotTimer = Phaser.Math.FloatBetween(0.45, 0.78);
+        } else {
+          const minDelay = 1.35 - prog * 0.5;  // 1.35s au début -> 0.85s à la fin
+          const maxDelay = 2.05 - prog * 0.75; // 2.05s au début -> 1.30s à la fin
+          f.p5ShotTimer = Phaser.Math.FloatBetween(minDelay, maxDelay);
+        }
       }
 
       const sx = f.witchSpr ? f.witchSpr.x - 32 : w * 0.74;
       const heightChoices = [f.p5FloorY - 32, f.p5FloorY - 68, f.p5FloorY - 118];
       const sy = heightChoices[Phaser.Math.Between(0, heightChoices.length - 1)];
 
-      const speed = -(420 + f.p5Reflects * 14 + Phaser.Math.Between(0, 100));
-      const vy = Math.random() < 0.28 ? Phaser.Math.Between(-38, 38) : 0;
+      // Vitesse : calme au début (~350), bien plus vive vers la fin (~620)
+      const speed = -(350 + prog * 230 + Phaser.Math.Between(0, 80));
+      const vy = Math.random() < (0.15 + prog * 0.25) ? Phaser.Math.Between(-42, 42) : 0;
       spawnL5Spell(scene, f, sx, sy, speed, vy, false);
       f.witchCastUntil = time + 260;
     }

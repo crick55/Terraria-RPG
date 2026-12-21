@@ -758,7 +758,7 @@ class RetroSFX {
     this.bgmPaused = false;
     this.bgmMuted = localStorage.getItem('terraria_bgm_muted') === 'true';
     this.bgmVolume = parseFloat(localStorage.getItem('terraria_bgm_vol'));
-    if (isNaN(this.bgmVolume)) this.bgmVolume = 0.45;
+    if (isNaN(this.bgmVolume)) this.bgmVolume = 0.5;
   }
 
   init() {
@@ -2707,6 +2707,11 @@ class LevelPlayScene extends Phaser.Scene {
       this.createPlatformControls();
       this.setupKeyboard();
 
+      if (typeof window.setL5MusicState === 'function') {
+      window.setL5MusicState(sfx.bgmMuted, sfx.bgmVolume);
+      }
+
+      
       sfx.startBGM(this.levelId);
 
       this.events.once('shutdown', () => {
@@ -2937,6 +2942,10 @@ class LevelPlayScene extends Phaser.Scene {
         }
         if (typeof syncLevel4MusicState === 'function') {
           syncLevel4MusicState();
+          if (typeof window.setL5MusicState === 'function') {
+         window.setL5MusicState(sfx.bgmMuted, sfx.bgmVolume);
+        }
+
         }
       }
     );
@@ -2954,6 +2963,10 @@ class LevelPlayScene extends Phaser.Scene {
         }
         if (typeof syncLevel4MusicState === 'function') {
           syncLevel4MusicState();
+          if (typeof window.setL5MusicState === 'function') {
+         window.setL5MusicState(sfx.bgmMuted, sfx.bgmVolume);
+        }
+
         }
       }
     );
@@ -3150,6 +3163,10 @@ class LevelPlayScene extends Phaser.Scene {
     const objHeader = makeSharpText(this, objCenterX, 20, '◆ OBJECTIF ◆', {
       fontSize: '10.5px', fontStyle: 'bold', color: '#ffd166'
     }).setOrigin(0.5);
+
+    this.objectiveBg = objBg;
+    this.objectiveHeader = objHeader;
+
 
     this.objectiveText = makeSharpText(this, objCenterX, 39, cfg.initialObjective || '', {
       fontSize: '12.5px', fontStyle: 'bold', color: '#ffffff',

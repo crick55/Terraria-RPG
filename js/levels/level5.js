@@ -3458,8 +3458,8 @@ function enterLevel5Phase5Duel(scene) {
     pickL5Texture(scene, 'cine_terrasse_vent', 'l5_fb_sky_clouds')
   );
   if (f.p5Backdrop) f.p5Backdrop.destroy();
-  f.p5Backdrop = scene.add.image(w / 2, h / 2 - 10, duelBgKey)
-    .setDisplaySize(w * 1.18, h * 1.18)
+  f.p5Backdrop = scene.add.image(w / 2, h / 2 - 28, duelBgKey)
+    .setDisplaySize(w * 1.45, h * 1.45)
     .setScrollFactor(0)
     .setDepth(18);
 
@@ -4078,7 +4078,7 @@ if (f.p4ShotTimer <= 0) {
       f.shieldBarGfx.clear();
     }
 
-          // Tirs de la sorcière : progressifs (espacés au début -> rapides & imprévisibles vers la fin)
+       // Tirs de la sorcière : plus rapides, plus vicieux et progression marquée sur 20 coups
     f.p5ShotTimer -= dt;
     if (f.p5ShotTimer <= 0) {
       f.p5ShotCount += 1;
@@ -4086,38 +4086,45 @@ if (f.p4ShotTimer <= 0) {
       const prog = Phaser.Math.Clamp(f.p5Reflects / LEVEL5_FINALE_CFG.p5ReflectsToWin, 0, 1);
 
       if (!f._p5BurstLeft) {
-        // Chances de rafale (2 coups rapprochés) : rares au début (10%), fréquentes à la fin (55%)
-        const burstChance = 0.1 + prog * 0.45;
-        f._p5BurstLeft = Math.random() < burstChance ? (prog > 0.65 && Math.random() < 0.35 ? 3 : 2) : 1;
+        // Rafales plus fréquentes : 30% au début -> 70% à la fin (parfois 3 coups)
+        const burstChance = 0.3 + prog * 0.4;
+        f._p5BurstLeft = Math.random() < burstChance
+          ? (prog > 0.45 && Math.random() < 0.4 ? 3 : 2)
+          : 1;
       }
       f._p5BurstLeft -= 1;
 
       if (f._p5BurstLeft > 0) {
-        // Coups enchaînés dans une rafale
-        f.p5ShotTimer = Phaser.Math.FloatBetween(0.32, 0.56 - prog * 0.1);
+        f.p5ShotTimer = Phaser.Math.FloatBetween(0.24, 0.42 - prog * 0.08);
       } else {
-        // Pause entre deux salves : tantôt longue, tantôt courte (de plus en plus serrée)
-        const surpriseFast = Math.random() < (0.15 + prog * 0.35);
+        const surpriseFast = Math.random() < (0.28 + prog * 0.35);
         if (surpriseFast) {
-          f.p5ShotTimer = Phaser.Math.FloatBetween(0.45, 0.78);
+          f.p5ShotTimer = Phaser.Math.FloatBetween(0.32, 0.56);
         } else {
-          const minDelay = 1.35 - prog * 0.5;  // 1.35s au début -> 0.85s à la fin
-          const maxDelay = 2.05 - prog * 0.75; // 2.05s au début -> 1.30s à la fin
+          const minDelay = 0.95 - prog * 0.4;  // 0.95s -> 0.55s
+          const maxDelay = 1.45 - prog * 0.55; // 1.45s -> 0.90s
           f.p5ShotTimer = Phaser.Math.FloatBetween(minDelay, maxDelay);
         }
       }
 
       const sx = f.witchSpr ? f.witchSpr.x - 32 : w * 0.74;
-      const heightChoices = [f.p5FloorY - 32, f.p5FloorY - 68, f.p5FloorY - 118];
+      const heightChoices = [f.p5FloorY - 30, f.p5FloorY - 64, f.p5FloorY - 108];
       const sy = heightChoices[Phaser.Math.Between(0, heightChoices.length - 1)];
 
-      // Vitesse : calme au début (~350), bien plus vive vers la fin (~620)
-      const speed = -(350 + prog * 230 + Phaser.Math.Between(0, 80));
-      const vy = Math.random() < (0.15 + prog * 0.25) ? Phaser.Math.Between(-42, 42) : 0;
+      // Vitesse : vive dès le début (~460) -> très rapide en fin de duel (~780+)
+      const speed = -(460 + prog * 300 + Phaser.Math.Between(0, 85));
+      const vy = Math.random() < (0.35 + prog * 0.3) ? Phaser.Math.Between(-65, 65) : 0;
       spawnL5Spell(scene, f, sx, sy, speed, vy, false);
-      f.witchCastUntil = time + 260;
-    }
 
+      // À partir de 35% du combat, parfois une 2e boule décalée en hauteur (feinte)
+      if (prog > 0.35 && Math.random() < (0.18 + prog * 0.25)) {
+        const altHeights = heightChoices.filter((hh) => hh !== sy);
+        const sy2 = altHeights[Phaser.Math.Between(0, altHeights.length - 1)];
+        spawnL5Spell(scene, f, sx, sy2, speed * 0.88, 0, false);
+      }
+
+      f.witchCastUntil = time + 220;
+    }
 
     const reflectTex = pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.spellReflected, 'l5_fb_spell_reflect');
 

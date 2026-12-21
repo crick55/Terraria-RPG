@@ -60,7 +60,7 @@ const LEVEL5_FINALE_CFG = {
   p3PlayerXRatio: 0.25,
   p4DurationSec: 30,
   p4Scroll: 540,
-  p5ReflectsToWin: 8,
+  p5ReflectsToWin: 20,
   p5ShieldActiveMs: 560,
   p5ShieldCooldownMs: 820
 };
@@ -4078,34 +4078,33 @@ if (f.p4ShotTimer <= 0) {
       f.shieldBarGfx.clear();
     }
 
-   // Tirs de la sorcière : rapides, aléatoires et avec quelques feintes/rafales
-f.p5ShotTimer -= dt;
-if (f.p5ShotTimer <= 0) {
-  f.p5ShotCount += 1;
+       // Tirs de la sorcière : rapides mais plus espacés (adaptés pour 15 renvois)
+    f.p5ShotTimer -= dt;
+    if (f.p5ShotTimer <= 0) {
+      f.p5ShotCount += 1;
 
-  if (!f._p5BurstLeft) {
-    f._p5BurstLeft = Math.random() < 0.35 ? 2 : 1;
-  }
-  f._p5BurstLeft -= 1;
+      if (!f._p5BurstLeft) {
+        f._p5BurstLeft = Math.random() < 0.22 ? 2 : 1; // Rafales un peu plus rares
+      }
+      f._p5BurstLeft -= 1;
 
-  if (f._p5BurstLeft > 0) {
-    f.p5ShotTimer = Phaser.Math.FloatBetween(0.28, 0.42);
-  } else {
-    const minDelay = Math.max(0.42, 0.82 - f.p5Reflects * 0.04);
-    const maxDelay = Math.max(0.75, 1.32 - f.p5Reflects * 0.05);
-    f.p5ShotTimer = Phaser.Math.FloatBetween(minDelay, maxDelay);
-  }
+      if (f._p5BurstLeft > 0) {
+        f.p5ShotTimer = Phaser.Math.FloatBetween(0.5, 0.72);
+      } else {
+        const minDelay = Math.max(0.85, 1.35 - f.p5Reflects * 0.03);
+        const maxDelay = Math.max(1.35, 1.95 - f.p5Reflects * 0.035);
+        f.p5ShotTimer = Phaser.Math.FloatBetween(minDelay, maxDelay);
+      }
 
-  const sx = f.witchSpr ? f.witchSpr.x - 32 : w * 0.74;
-  const heightChoices = [f.p5FloorY - 32, f.p5FloorY - 68, f.p5FloorY - 118];
-  const sy = heightChoices[Phaser.Math.Between(0, heightChoices.length - 1)];
+      const sx = f.witchSpr ? f.witchSpr.x - 32 : w * 0.74;
+      const heightChoices = [f.p5FloorY - 32, f.p5FloorY - 68, f.p5FloorY - 118];
+      const sy = heightChoices[Phaser.Math.Between(0, heightChoices.length - 1)];
 
-  // Beaucoup plus rapide et plus vicieux qu'avant (290 -> 430+)
-  const speed = -(430 + f.p5Reflects * 28 + Phaser.Math.Between(0, 120));
-  const vy = Math.random() < 0.28 ? Phaser.Math.Between(-38, 38) : 0;
-  spawnL5Spell(scene, f, sx, sy, speed, vy, false);
-  f.witchCastUntil = time + 260;
-}
+      const speed = -(420 + f.p5Reflects * 14 + Phaser.Math.Between(0, 100));
+      const vy = Math.random() < 0.28 ? Phaser.Math.Between(-38, 38) : 0;
+      spawnL5Spell(scene, f, sx, sy, speed, vy, false);
+      f.witchCastUntil = time + 260;
+    }
 
 
     const reflectTex = pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.spellReflected, 'l5_fb_spell_reflect');

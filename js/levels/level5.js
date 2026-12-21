@@ -2663,7 +2663,7 @@ function readL5FinaleInput(scene, f) {
     if (controls.down) vy += 1;
   }
 
-  const padJumpNow = getL5PadJumpPressed() || !!(typeof controls !== 'undefined' && controls && controls.jump);
+  const padJumpNow = getL5PadJumpPressed() || !!(typeof controls !== 'undefined' && controls && controls.jumpJustPressed);
   if (padJumpNow && !f._prevPadJump) {
     jumpPressed = true;
   }

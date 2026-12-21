@@ -31,9 +31,10 @@ const LEVEL5_FINALE_TEXTURE_KEYS = {
   celesFall: 'l5_celes_fall_sheet',        // celes_chute.png (4 frames)
   gargoyle1: 'l5_gargoyle1_sheet',         // gargouille1.png (4 frames)
   gargoyle2: 'l5_gargoyle2_sheet',         // gargouille2.png (4 frames)
-   gargoyle3: 'l5_gargoyle3_sheet',         // gargouille3.png (4 frames)
+  gargoyle3: 'l5_gargoyle3_sheet',         // gargouille3.png (4 frames)
   witchCat: 'l5_witch_cat_sheet',          // sorciere_chat.png (4 frames)
   cineWitchDestroyGargoyles: 'l5_cine_witch_destroy_gargoyles', // futur fond destruction des gargouilles
+  cineFinalFaceoff: 'l5_cine_final_faceoff',                    // combatfinal.jpeg
   spellGreen: 'l5_spell_green_sprite',     // absent du dossier -> fallback procédural conservé
   spellReflected: 'l5_spell_reflect_sprite'// idem
 };
@@ -188,12 +189,15 @@ function loadLevel5Assets(scene) {
     if (!scene.textures.exists('l5_cine_galathea_horrified')) {
     scene.load.image('l5_cine_galathea_horrified', './images/jeu/level5/galatheahorrifie.jpeg');
   }
-  // Futur fond (dès que l'image existe, décommenter et adapter le nom du fichier) :
-  // if (!scene.textures.exists(LEVEL5_FINALE_TEXTURE_KEYS.cineWitchDestroyGargoyles)) {
-  //   scene.load.image(LEVEL5_FINALE_TEXTURE_KEYS.cineWitchDestroyGargoyles, './images/jeu/level5/sorciere_detruit_gargouilles.jpeg');
-  // }
-
-
+   if (!scene.textures.exists(LEVEL5_FINALE_TEXTURE_KEYS.cineWitchDestroyGargoyles)) {
+    scene.load.image(LEVEL5_FINALE_TEXTURE_KEYS.cineWitchDestroyGargoyles, './images/jeu/level5/sorciere_detruit_gargouilles.jpeg');
+  }
+  if (!scene.textures.exists(LEVEL5_FINALE_TEXTURE_KEYS.cineFinalFaceoff)) {
+    scene.load.image(LEVEL5_FINALE_TEXTURE_KEYS.cineFinalFaceoff, './images/jeu/level5/combatfinal.jpeg');
+  }
+  if (!scene.textures.exists(LEVEL5_FINALE_TEXTURE_KEYS.p5Bg)) {
+    scene.load.image(LEVEL5_FINALE_TEXTURE_KEYS.p5Bg, './images/jeu/level5/fondcombatfinal.jpeg');
+  }
 
   const sheetFiles = [
     { key: 'l5_tab1', path: './images/jeu/level5/tableau1.png' },
@@ -333,8 +337,11 @@ function cleanupLevel5Finale(scene) {
   destroyObj(f.chainGfx);
   destroyObj(f.shieldGfx);
   destroyObj(f.shieldBarGfx);
+  destroyObj(f.p5TipBg);
+  destroyObj(f.p5TipText);
   destroyObj(f.hudText);
   destroyObj(f.hudBg);
+
 
   if (Array.isArray(f.gargoyles)) {
     f.gargoyles.forEach(destroyObj);
@@ -359,22 +366,46 @@ function cleanupLevel5Finale(scene) {
   }
 }
 
+function applyL5MusicStateToAudio(audio) {
+  if (!audio) return;
+  const st = (typeof window !== 'undefined' && window.__l5MusicState) || { muted: false, volume: 0.5 };
+  audio.muted = !!st.muted;
+  audio.volume = Phaser.Math.Clamp(typeof st.volume === 'number' ? st.volume : 0.5, 0, 1);
+}
+
+if (typeof window !== 'undefined') {
+  window.__l5MusicState = window.__l5MusicState || { muted: false, volume: 0.5 };
+  window.setL5MusicState = function (muted, volume) {
+    if (typeof muted === 'boolean') window.__l5MusicState.muted = muted;
+    if (typeof volume === 'number') {
+      window.__l5MusicState.volume = Phaser.Math.Clamp(volume, 0, 1);
+    }
+    const lvlSt = window.__l5ActiveLevelState;
+    if (!lvlSt) return;
+    ['_p3BgmAudio', '_p4BgmAudio', '_p5BgmAudio'].forEach((k) => {
+      applyL5MusicStateToAudio(lvlSt[k]);
+    });
+  };
+}
+
 function playL5Phase3Music(scene) {
   stopL5Phase3Music(scene);
   stopL5Phase4Music(scene);
+  stopL5Phase5Music(scene);
   try {
-    if (typeof sfx !== 'undefined' && typeof sfx.stopBGM === 'function') {
+  if (typeof sfx !== 'undefined' && typeof sfx.stopBGM === 'function') {
       sfx.stopBGM();
     }
   } catch (e) {}
 
-  try {
+    try {
     const audio = new Audio('./images/jeu/level5/coursepoursuitesorciere.mp3');
     audio.loop = true;
-    audio.volume = 0.5;
+    applyL5MusicStateToAudio(audio);
     audio.play().catch(() => {});
     if (scene && scene.levelState) {
       scene.levelState._p3BgmAudio = audio;
+      window.__l5ActiveLevelState = scene.levelState;
     }
   } catch (e) {}
 }
@@ -392,15 +423,17 @@ function stopL5Phase3Music(scene) {
 
 function playL5Phase4Music(scene, restart = false) {
   stopL5Phase3Music(scene);
+  stopL5Phase5Music(scene);
   try {
-    if (typeof sfx !== 'undefined' && typeof sfx.stopBGM === 'function') {
+  if (typeof sfx !== 'undefined' && typeof sfx.stopBGM === 'function') {
       sfx.stopBGM();
     }
   } catch (e) {}
 
   const st = scene && scene.levelState;
   if (st && st._p4BgmAudio) {
-    if (!restart) {
+       if (!restart) {
+      applyL5MusicStateToAudio(st._p4BgmAudio);
       if (st._p4BgmAudio.paused) {
         st._p4BgmAudio.play().catch(() => {});
       }
@@ -412,10 +445,11 @@ function playL5Phase4Music(scene, restart = false) {
   try {
     const audio = new Audio('./images/jeu/level5/chutegroupe.mp3');
     audio.loop = true;
-    audio.volume = 0.5;
+    applyL5MusicStateToAudio(audio);
     audio.play().catch(() => {});
     if (st) {
       st._p4BgmAudio = audio;
+      window.__l5ActiveLevelState = st;
     }
   } catch (e) {}
 }
@@ -431,23 +465,67 @@ function stopL5Phase4Music(scene) {
   }
 }
 
+function playL5Phase5Music(scene, restart = false) {
+  stopL5Phase3Music(scene);
+  stopL5Phase4Music(scene);
+  try {
+    if (typeof sfx !== 'undefined' && typeof sfx.stopBGM === 'function') {
+      sfx.stopBGM();
+    }
+  } catch (e) {}
+
+  const st = scene && scene.levelState;
+  if (st && st._p5BgmAudio) {
+    if (!restart) {
+      applyL5MusicStateToAudio(st._p5BgmAudio); // <-- AJOUT 1 : réapplique le mute/volume avant de relancer
+      if (st._p5BgmAudio.paused) {
+        st._p5BgmAudio.play().catch(() => {});
+      }
+      return;
+    }
+    stopL5Phase5Music(scene);
+  }
+
+  try {
+    const audio = new Audio('./images/jeu/level5/combatfinalsorciere.mp3');
+    audio.loop = true;
+    applyL5MusicStateToAudio(audio);            // <-- AJOUT 2 : remplace audio.volume = 0.5;
+    audio.play().catch(() => {});
+    if (st) {
+      st._p5BgmAudio = audio;
+      window.__l5ActiveLevelState = st;        // <-- AJOUT 3 : permet au menu Pause de retrouver la piste
+    }
+  } catch (e) {}
+}
+
+
+function stopL5Phase5Music(scene) {
+  const st = scene && scene.levelState;
+  if (st && st._p5BgmAudio) {
+    try {
+      st._p5BgmAudio.pause();
+      st._p5BgmAudio.currentTime = 0;
+    } catch (e) {}
+    st._p5BgmAudio = null;
+  }
+}
+
+
 function setL5ObjectiveBannerVisible(scene, visible) {
   if (!scene) return;
   const st = scene.levelState;
   if (!st) return;
 
-  if (!visible) {
-    if (Array.isArray(st._hiddenObjectiveEntries) && st._hiddenObjectiveEntries.length > 0) {
-      st._hiddenObjectiveEntries.forEach((entry) => {
-        if (entry && entry.obj && entry.obj.active !== false && typeof entry.obj.setVisible === 'function') {
-          entry.obj.setVisible(false);
-        }
-      });
-      return;
-    }
-
-    const entries = [];
+    if (!visible) {
+    const entries = Array.isArray(st._hiddenObjectiveEntries) ? st._hiddenObjectiveEntries : [];
     const seen = new Set();
+    entries.forEach((entry) => {
+      if (entry && entry.obj && entry.obj.active !== false && typeof entry.obj.setVisible === 'function') {
+        seen.add(entry.obj);
+        entry.obj.setVisible(false);
+      }
+    });
+
     const rememberAndHide = (obj) => {
       if (!obj || seen.has(obj) || obj.active === false || typeof obj.setVisible !== 'function') return;
       seen.add(obj);
@@ -458,17 +536,17 @@ function setL5ObjectiveBannerVisible(scene, visible) {
     const objText = scene.objectiveText || null;
     if (objText) {
       rememberAndHide(objText);
-      if (objText.parentContainer && Array.isArray(objText.parentContainer.list) && objText.parentContainer.list.length <= 3) {
+      if (objText.parentContainer && Array.isArray(objText.parentContainer.list) && objText.parentContainer.list.length <= 4) {
         const hasProtected = objText.parentContainer.list.some((c) => {
           const tk = c && c.texture && c.texture.key ? String(c.texture.key).toLowerCase() : '';
-          return tk.includes('heart') || tk.includes('pause') || tk.includes('portrait');
+          return tk.includes('heart') || tk.includes('pause') || tk.includes('portrait') || tk.includes('sound') || tk.includes('audio');
         });
         if (!hasProtected) rememberAndHide(objText.parentContainer);
       }
     }
 
     Object.keys(scene).forEach((key) => {
-      if (!/obj(ective)?/i.test(key) || /hearts?/i.test(key)) return;
+      if (!/obj(ective)?/i.test(key) || /hearts?|pause|portrait|sound|audio/i.test(key)) return;
       const val = scene[key];
       if (!val || typeof val !== 'object') return;
       if (val === scene.levelConfig || val === scene.levelState || val === scene.player) return;
@@ -484,12 +562,24 @@ function setL5ObjectiveBannerVisible(scene, visible) {
       if (objText && typeof objText.getBounds === 'function') {
         try { objBounds = objText.getBounds(); } catch (e) {}
       }
+      let probeBounds = null;
+      if (objBounds) {
+        probeBounds = new Phaser.Geom.Rectangle(
+          objBounds.x - 8,
+          objBounds.y - 6,
+          Math.max(80, objBounds.width + 16),
+          Math.max(24, objBounds.height + 12)
+        );
+      } else if (objText) {
+        probeBounds = new Phaser.Geom.Rectangle(objText.x - 8, objText.y - 6, 120, 28);
+      }
       const objDepth = objText && typeof objText.depth === 'number' ? objText.depth : 100;
       const f = st.finale || {};
       const excluded = new Set([
-        f.bgTile, f.terraceBg, f.transitionBg, f.p5Backdrop,
+        f.bgTile, f.terraceBg, f.transitionBg, f.p5Backdrop, f.p5FloorGfx,
         f.playerSpr, f.witchSpr, f.celesFallSpr, f.timioFallSpr,
-        f.hudBg, f.hudText
+        f.shieldGfx, f.shieldBarGfx, f.p5TipBg, f.p5TipText,
+        f.hudBg, f.hudText, ...(f.gargoyles || [])
       ]);
 
       scene.children.list.forEach((child) => {
@@ -497,25 +587,25 @@ function setL5ObjectiveBannerVisible(scene, visible) {
         if (child.scrollFactorX !== 0 || child.scrollFactorY !== 0) return;
 
         if (child.type === 'Text' && typeof child.text === 'string') {
-          if (/^objectif\s*:?$/i.test(child.text.trim())) {
+          if (/^objectif\b/i.test(child.text.trim())) {
             rememberAndHide(child);
           }
           return;
         }
 
         if (
-          objBounds &&
-          (child.type === 'Rectangle' || child.type === 'Image' || child.type === 'NineSlice') &&
+          probeBounds &&
+          (child.type === 'Rectangle' || child.type === 'Image' || child.type === 'NineSlice' || child.type === 'Container' || child.type === 'Graphics') &&
           typeof child.getBounds === 'function' &&
           (typeof child.depth !== 'number' || child.depth <= objDepth)
         ) {
           const texKey = child.texture && child.texture.key ? String(child.texture.key).toLowerCase() : '';
-          if (texKey.includes('heart') || texKey.includes('pause') || texKey.includes('portrait')) return;
+          if (/heart|pause|portrait|sound|audio|mute|btn|button/.test(texKey)) return;
           let cb = null;
           try { cb = child.getBounds(); } catch (e) {}
           if (!cb) return;
-          const isSmallBanner = cb.width < w * 0.92 && cb.height < h * 0.25 && cb.width > 40 && cb.height > 16;
-          if (isSmallBanner && Phaser.Geom.Rectangle.Overlaps(cb, objBounds)) {
+          const isBanner = cb.width <= w + 4 && cb.height < h * 0.25 && cb.width > 40 && cb.height > 14;
+          if (isBanner && Phaser.Geom.Rectangle.Overlaps(cb, probeBounds)) {
             rememberAndHide(child);
           }
         }
@@ -525,6 +615,7 @@ function setL5ObjectiveBannerVisible(scene, visible) {
     st._hiddenObjectiveEntries = entries;
     return;
   }
+
 
   if (Array.isArray(st._hiddenObjectiveEntries)) {
     st._hiddenObjectiveEntries.forEach((entry) => {
@@ -563,6 +654,11 @@ function clearL5TransitionBg(f) {
 function cleanupLevel5Scene(scene) {
   stopL5Phase3Music(scene);
   stopL5Phase4Music(scene);
+  stopL5Phase5Music(scene);
+  if (typeof window !== 'undefined' && scene && window.__l5ActiveLevelState === scene.levelState) {
+    window.__l5ActiveLevelState = null;
+  }
+
   if (typeof sfx !== 'undefined' && typeof sfx.stopBGM === 'function') {
     sfx.stopBGM();
   }
@@ -656,9 +752,10 @@ function jumpToLevel5DebugPhase(scene, phase) {
     st.heroChosen = true;
   }
 
-  HeroCombat.clearChainVisual(scene);
+   HeroCombat.clearChainVisual(scene);
   stopL5Phase3Music(scene);
   stopL5Phase4Music(scene);
+  stopL5Phase5Music(scene);
   cleanupLevel5Finale(scene);
 
 
@@ -1497,7 +1594,7 @@ function startEscapePhase(scene) {
   }
 
   if (scene.objectiveText) {
-    scene.objectiveText.setText("Fuyez vite vers la sortie ! Éliminez les araignées (ACTION / E) !");
+    scene.objectiveText.setText("Fuyez vite vers la sortie !");
   }
 
    spawnEscapeHearts(scene);
@@ -2486,6 +2583,9 @@ function ensureL5FinaleState(scene) {
       chainGfx: null,
       shieldGfx: null,
       shieldBarGfx: null,
+      p5TipBg: null,
+      p5TipText: null,
+      _prevPadJump: false,
       hudBg: null,
       hudText: null,
       gargoyles: [],
@@ -2494,6 +2594,7 @@ function ensureL5FinaleState(scene) {
       witchCastUntil: 0,
       p5TimioBaseKey: 'timio'
     };
+
   }
   return st.finale;
 }
@@ -2506,6 +2607,17 @@ function clearL5FinaleProjectiles(f) {
     }
   });
   f.projectiles = [];
+}
+
+function getL5PadJumpPressed() {
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  for (let i = 0; i < pads.length; i++) {
+    const pad = pads[i];
+    if (pad && pad.connected && pad.buttons && pad.buttons[0] && pad.buttons[0].pressed) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function readL5FinaleInput(scene, f) {
@@ -2544,12 +2656,18 @@ function readL5FinaleInput(scene, f) {
       shieldPressed = true;
     }
   }
-  if (typeof controls !== 'undefined' && controls) {
+   if (typeof controls !== 'undefined' && controls) {
     if (controls.left) vx -= 1;
     if (controls.right) vx += 1;
     if (controls.up) vy -= 1;
     if (controls.down) vy += 1;
   }
+
+  const padJumpNow = getL5PadJumpPressed() || !!(typeof controls !== 'undefined' && controls && controls.jump);
+  if (padJumpNow && !f._prevPadJump) {
+    jumpPressed = true;
+  }
+  f._prevPadJump = padJumpNow;
 
   return {
     vx: Phaser.Math.Clamp(vx, -1, 1),
@@ -2561,28 +2679,23 @@ function readL5FinaleInput(scene, f) {
 
 function updateL5FinaleHud(scene, f, label) {
   const w = scene.scale.width;
-  if (!f.hudBg) {
-    f.hudBg = scene.add.graphics().setScrollFactor(0).setDepth(28);
+  if (f.hudBg) {
+    f.hudBg.clear();
+    f.hudBg.destroy();
+    f.hudBg = null;
   }
   if (!f.hudText) {
-    f.hudText = makeSharpText(scene, w - 18, 22, '', {
-      fontSize: '13px',
+    f.hudText = makeSharpText(scene, Math.round(w * 0.5), 24, '', {
+      fontSize: '14px',
       fontStyle: 'bold',
-      color: '#ffffff',
+      color: '#ffe66d',
       stroke: '#0b0719',
-      strokeThickness: 3
-    }).setOrigin(1, 0.5).setScrollFactor(0).setDepth(29);
+      strokeThickness: 4
+    }).setOrigin(0.5, 0.5).setScrollFactor(0).setDepth(29);
   }
 
+  f.hudText.setPosition(Math.round(w * 0.5), 24);
   f.hudText.setText(label || '');
-  f.hudBg.clear();
-  if (label) {
-    const bw = Math.max(120, f.hudText.width + 26);
-    f.hudBg.fillStyle(0x0b0719, 0.62);
-    f.hudBg.lineStyle(1.5, 0x72efdd, 0.55);
-    f.hudBg.fillRect(w - 10 - bw, 8, bw, 28);
-    f.hudBg.strokeRect(w - 10 - bw, 8, bw, 28);
-  }
 }
 
 function ensureL5SkyTileBackground(scene, f, preferredKey = LEVEL5_FINALE_TEXTURE_KEYS.skyBg) {
@@ -2904,9 +3017,7 @@ function triggerLevel5Phase4Intro(scene) {
   stopL5Phase3Music(scene);
   playL5Phase4Music(scene, true);
 
-  if (scene.objectiveText) {
-    scene.objectiveText.setText("La chute dans les cieux...");
-  }
+    setL5ObjectiveBannerVisible(scene, false);
 
 
   const playStepWithBg = (bgKey, seqLines, onDone) => {
@@ -3007,12 +3118,21 @@ function enterLevel5Phase4Fall(scene, fromCheckpoint = false) {
   f.timer = 0;
   f.p4ShotTimer = 0.8;
   f.p4ShotCount = 0;
-  f.p4HitCooldown = fromCheckpoint ? ((scene.time ? scene.time.now : 0) + 1200) : 0;
+    f.p4HitCooldown = fromCheckpoint ? ((scene.time ? scene.time.now : 0) + 1200) : 0;
   scene.isGameOver = false;
   clearL5FinaleProjectiles(f);
   restoreL5FullLives(scene);
   playL5Phase4Music(scene, false);
   setL5ObjectiveBannerVisible(scene, false);
+
+  // Bascule le héros actif sur Galathéa pour la Phase 4 tout en gardant scene.player caché
+  if (typeof HeroCombat !== 'undefined' && typeof HeroCombat.applyHero === 'function') {
+    HeroCombat.applyHero(scene, 'galathea');
+  }
+  if (scene.player) {
+    scene.player.setVisible(false);
+    if (scene.player.body) scene.player.body.enable = false;
+  }
 
   const w = scene.scale.width;
   const h = scene.scale.height;
@@ -3208,43 +3328,70 @@ function spawnL5GargoyleRescueSequence(scene, onComplete) {
     });
     f.gargoyles = [];
 
-    const witchDuelLine = [
+       const witchLine = [
       {
         speaker: 'SORCIÈRE',
         portraitKey: 'morla_portrait',
+        noPortrait: false,
         color: '#ff758f',
         text: "Tes cailloux ailés ne t'aideront pas ! À nous deux, gamin !"
-      },
+      }
+    ];
+
+    const timioLine = [
       {
         speaker: 'TIMIO',
         portraitFrame: 0,
+        noPortrait: false,
         color: '#72efdd',
         text: "Les filles, restez derrière moi ! Il est grand temps qu'on en finisse !"
       }
     ];
 
-       const startWitchLines = () => {
-      if (!f.active || f.step !== 'p4_gargoyles') return;
-      const finishGargoyleSeq = () => {
-        clearL5TransitionBg(f);
-        if (typeof onComplete === 'function') onComplete();
+    const finishGargoyleSeq = () => {
+      clearL5TransitionBg(f);
+      if (typeof onComplete === 'function') onComplete();
+    };
+
+    const showFaceoffSlide = () => {
+      if (!isLevel5Active(scene) || !f.active || f.step !== 'p4_gargoyles') return;
+      const runTimioLine = () => {
+        if (!isLevel5Active(scene) || !f.active || f.step !== 'p4_gargoyles') return;
+        if (typeof scene.startDialogue === 'function') {
+          scene.startDialogue(timioLine, finishGargoyleSeq);
+        } else {
+          finishGargoyleSeq();
+        }
       };
-      if (typeof scene.startDialogue === 'function') {
-        scene.startDialogue(witchDuelLine, finishGargoyleSeq);
+
+      const faceoffKey = LEVEL5_FINALE_TEXTURE_KEYS.cineFinalFaceoff;
+      if (hasValidL5Texture(scene, faceoffKey)) {
+        showL5TransitionBg(scene, f, faceoffKey);
+        waitForL5SlideInput(scene, f, runTimioLine, 'p4_gargoyles');
       } else {
-        finishGargoyleSeq();
+        runTimioLine();
+      }
+    };
+
+    const startWitchLine = () => {
+      if (!isLevel5Active(scene) || !f.active || f.step !== 'p4_gargoyles') return;
+      if (typeof scene.startDialogue === 'function') {
+        scene.startDialogue(witchLine, showFaceoffSlide);
+      } else {
+        showFaceoffSlide();
       }
     };
 
     const destroyKey = LEVEL5_FINALE_TEXTURE_KEYS.cineWitchDestroyGargoyles;
     if (hasValidL5Texture(scene, destroyKey)) {
       showL5TransitionBg(scene, f, destroyKey);
-      waitForL5SlideInput(scene, f, startWitchLines, 'p4_gargoyles');
+      waitForL5SlideInput(scene, f, startWitchLine, 'p4_gargoyles');
     } else {
-      startWitchLines();
+      startWitchLine();
     }
   });
 }
+
 
 function enterLevel5Phase5Duel(scene) {
   const f = ensureL5FinaleState(scene);
@@ -3260,7 +3407,18 @@ function enterLevel5Phase5Duel(scene) {
   f.shieldCooldownUntil = 0;
   clearL5FinaleProjectiles(f);
   stopL5Phase4Music(scene);
+  playL5Phase5Music(scene, false);
   restoreL5FullLives(scene);
+  f._prevPadJump = getL5PadJumpPressed();
+
+  // Retour du HUD sur Timio pour le duel final
+  if (typeof HeroCombat !== 'undefined' && typeof HeroCombat.applyHero === 'function') {
+    HeroCombat.applyHero(scene, 'timio');
+  }
+  if (scene.player) {
+    scene.player.setVisible(false);
+    if (scene.player.body) scene.player.body.enable = false;
+  }
 
   const w = scene.scale.width;
   const h = scene.scale.height;
@@ -3335,16 +3493,66 @@ function enterLevel5Phase5Duel(scene) {
   if (f.shieldGfx) f.shieldGfx.destroy();
   f.shieldGfx = scene.add.graphics().setScrollFactor(0).setDepth(26).setVisible(false);
 
-  if (f.shieldBarGfx) f.shieldBarGfx.destroy();
-  f.shieldBarGfx = scene.add.graphics().setScrollFactor(0).setDepth(26);
-
-setL5ObjectiveBannerVisible(scene, true);
-  if (scene.objectiveText) {
-    scene.objectiveText.setText(`Phase 5 : Renvoie ${LEVEL5_FINALE_CFG.p5ReflectsToWin} sorts (BOUCLIER : Action / E / F / Shift, Saut : Haut / Espace) !`);
+   if (f.shieldBarGfx) {
+    f.shieldBarGfx.destroy();
+    f.shieldBarGfx = null;
   }
-  updateL5FinaleHud(scene, f, `RENVOIS : 0 / ${LEVEL5_FINALE_CFG.p5ReflectsToWin}`);
-}
 
+  setL5ObjectiveBannerVisible(scene, false);
+  updateL5FinaleHud(scene, f, '');
+
+  // Infobulle sobre sur l'attaque spéciale débloquée (sans spoiler la mécanique)
+  if (f.p5TipBg) {
+    try { scene.tweens.killTweensOf(f.p5TipBg); } catch (e) {}
+    f.p5TipBg.destroy();
+    f.p5TipBg = null;
+  }
+  if (f.p5TipText) {
+    try { scene.tweens.killTweensOf(f.p5TipText); } catch (e) {}
+    f.p5TipText.destroy();
+    f.p5TipText = null;
+  }
+
+  const tipMsg = "Attaque spéciale de Timio débloquée !\nTouche Rond (O) pour lancer le bouclier";
+  const tipText = makeSharpText(scene, Math.round(w * 0.5), 62, tipMsg, {
+    fontSize: '13px',
+    fontStyle: 'bold',
+    color: '#ffe66d',
+    align: 'center',
+    stroke: '#0b0719',
+    strokeThickness: 3,
+    lineSpacing: 4
+  }).setOrigin(0.5).setScrollFactor(0).setDepth(30);
+
+  const padX = 16;
+  const padY = 9;
+  const bw = Math.ceil(tipText.displayWidth || tipText.width) + padX * 2;
+  const bh = Math.ceil(tipText.displayHeight || tipText.height) + padY * 2;
+  const bx = Math.round(w * 0.5 - bw / 2);
+  const by = Math.round(62 - bh / 2);
+
+  const tipBg = scene.add.graphics().setScrollFactor(0).setDepth(29);
+  tipBg.fillStyle(0x0b0719, 0.78);
+  tipBg.fillRoundedRect(bx, by, bw, bh, 9);
+  tipBg.lineStyle(1.5, 0xffd166, 0.85);
+  tipBg.strokeRoundedRect(bx, by, bw, bh, 9);
+
+  f.p5TipBg = tipBg;
+  f.p5TipText = tipText;
+
+  scene.tweens.add({
+    targets: [tipBg, tipText],
+    alpha: 0,
+    delay: 5500,
+    duration: 700,
+    onComplete: () => {
+      if (f.p5TipBg === tipBg) f.p5TipBg = null;
+      if (f.p5TipText === tipText) f.p5TipText = null;
+      try { tipBg.destroy(); } catch (e) {}
+      try { tipText.destroy(); } catch (e) {}
+    }
+  });
+}
 
 function triggerL5Phase5Shield(scene) {
   const f = scene && scene.levelState && scene.levelState.finale;
@@ -3437,23 +3645,28 @@ function triggerL5WitchToCatVictory(scene, f) {
     scene.objectiveText.setText("La sorcière est transformée en petit chat ! Niveau 5 terminé !");
   }
 
-  const winLines = [
+    const winLines = [
     {
       speaker: 'SORCIÈRE (CHAT)',
+      portraitKey: 'morla_portrait',
+      noPortrait: false,
       color: '#ffd166',
       text: "Miaou... ?! Meow ! (Impossible ! Mon propre sortilège m'a changée en chaton !)"
     },
     {
       speaker: 'TIMIO',
       portraitFrame: 0,
+      noPortrait: false,
       color: '#72efdd',
       text: "Ha ! Pas si menaçante en boule de poils ! On tient le premier fragment du Codex, en route vers la cité !"
     }
   ];
 
   const finishLevel = () => {
+    stopL5Phase5Music(scene);
     if (typeof sfx !== 'undefined' && typeof sfx.stopBGM === 'function') sfx.stopBGM();
     if (typeof sfx !== 'undefined' && typeof sfx.victory === 'function') sfx.victory();
+
     scene.time.delayedCall(550, () => {
       if (scene.sys && scene.sys.isActive() && isLevel5Active(scene) && !scene.isLeavingScene) {
         scene.scene.start('VictoryScene', { levelId: 'level5' });
@@ -3478,8 +3691,15 @@ function updateLevel5Finale(scene, time, delta, isDialogue) {
   if (f.wasDialogue && !dialogueNow) {
     f.dialogueEndedAt = time;
   }
-  f.wasDialogue = dialogueNow;
-  if (dialogueNow) return;
+    f.wasDialogue = dialogueNow;
+    if (dialogueNow) {
+    if (f.step === 'p5') {
+      f._prevPadJump = getL5PadJumpPressed() || !!(typeof controls !== 'undefined' && controls && controls.jump);
+    }
+    return;
+  }
+  if (scene.isGameOver) return;
+
 
   const dt = Math.min(0.05, (delta || 16) / 1000);
   const w = scene.scale.width;
@@ -3695,18 +3915,23 @@ function updateLevel5Finale(scene, time, delta, isDialogue) {
             if (f.playerSpr && f.playerSpr.active) f.playerSpr.clearTint();
           });
         }
-        // Perte de vie réelle -> recommencer la Phase 4 au checkpoint à 0 vie
-        if (typeof scene.lives === 'number') {
+               if (typeof scene.lives === 'number') {
           scene.lives = Math.max(0, scene.lives - 1);
           if (typeof scene.updateHeartsUI === 'function') {
             scene.updateHeartsUI(scene.lives);
           }
           if (scene.lives <= 0) {
-            enterLevel5Phase4Fall(scene, true);
+            clearL5FinaleProjectiles(f);
+            stopL5Phase4Music(scene);
+            if (typeof scene.triggerLevelGameOver === 'function') {
+              scene.triggerLevelGameOver();
+            } else {
+              enterLevel5Phase4Fall(scene, true);
+            }
             return;
           }
-
         }
+
       } else if (p.spr.y < -50 || p.spr.x < -50 || p.spr.x > w + 50) {
         p.spr.destroy();
         f.projectiles.splice(i, 1);
@@ -3790,15 +4015,9 @@ function updateLevel5Finale(scene, time, delta, isDialogue) {
       f.shieldGfx.clear();
     }
 
+        // Plus de jauge affichée sous Timio : le délai interne (shieldCooldownUntil) reste actif
     if (f.shieldBarGfx) {
       f.shieldBarGfx.clear();
-      const readyRatio = time >= f.shieldCooldownUntil
-        ? 1
-        : Phaser.Math.Clamp(1 - (f.shieldCooldownUntil - time) / LEVEL5_FINALE_CFG.p5ShieldCooldownMs, 0, 1);
-      f.shieldBarGfx.fillStyle(0x0b0719, 0.75);
-      f.shieldBarGfx.fillRect(f.playerX - 24, f.playerY + 8, 48, 6);
-      f.shieldBarGfx.fillStyle(readyRatio >= 1 ? 0xffd166 : 0xf4a261, 0.95);
-      f.shieldBarGfx.fillRect(f.playerX - 23, f.playerY + 9, 46 * readyRatio, 4);
     }
 
     // Tirs de la sorcière : délais, hauteurs et vitesses aléatoires
@@ -3894,10 +4113,9 @@ function updateLevel5Finale(scene, time, delta, isDialogue) {
             if (f.witchSpr && f.witchSpr.active && f.step === 'p5') f.witchSpr.clearTint();
           });
 
-          updateL5FinaleHud(scene, f, `RENVOIS : ${f.p5Reflects} / ${LEVEL5_FINALE_CFG.p5ReflectsToWin}`);
+            if (f.p5Reflects >= LEVEL5_FINALE_CFG.p5ReflectsToWin) {
 
-          if (f.p5Reflects >= LEVEL5_FINALE_CFG.p5ReflectsToWin) {
-            triggerL5WitchToCatVictory(scene, f);
+           triggerL5WitchToCatVictory(scene, f);
             return;
           }
           continue;

@@ -340,6 +340,7 @@ function cleanupLevel5Finale(scene) {
   destroyObj(f.p5TipBg);
   destroyObj(f.p5TipText);
   destroyObj(f.hudText);
+  destroyObj(f.p4HeartSpr);
   destroyObj(f.hudBg);
 
 
@@ -3183,6 +3184,14 @@ function enterLevel5Phase4Fall(scene, fromCheckpoint = false) {
 
   updateL5FinaleHud(scene, f, `CHUTE · ${LEVEL5_FINALE_CFG.p4DurationSec}s`);
 
+  if (f.p4HeartSpr) {
+  try { f.p4HeartSpr.destroy(); } catch (e) {}
+  f.p4HeartSpr = null;
+  }
+  f.p4HeartSpawned = false;
+  f.p4HeartCollected = false;
+
+  
   if (fromCheckpoint) {
     if (scene.cameras && scene.cameras.main) {
       scene.cameras.main.flash(240, 255, 65, 85, false, null, 0.38);
@@ -3449,17 +3458,16 @@ function enterLevel5Phase5Duel(scene) {
     pickL5Texture(scene, 'cine_terrasse_vent', 'l5_fb_sky_clouds')
   );
   if (f.p5Backdrop) f.p5Backdrop.destroy();
-  f.p5Backdrop = scene.add.image(w / 2, h / 2, duelBgKey)
-    .setDisplaySize(w, h)
+  f.p5Backdrop = scene.add.image(w / 2, h / 2 - 10, duelBgKey)
+    .setDisplaySize(w * 1.18, h * 1.18)
     .setScrollFactor(0)
     .setDepth(18);
 
-  if (f.p5FloorGfx) f.p5FloorGfx.destroy();
-  f.p5FloorGfx = scene.add.graphics().setScrollFactor(0).setDepth(20);
-  f.p5FloorGfx.fillStyle(0x1f1733, 0.92);
-  f.p5FloorGfx.fillRect(0, f.p5FloorY, w, h - f.p5FloorY);
-  f.p5FloorGfx.fillStyle(0x9d7cd8, 0.85);
-  f.p5FloorGfx.fillRect(0, f.p5FloorY, w, 4);
+  if (f.p5FloorGfx) {
+    f.p5FloorGfx.destroy();
+    f.p5FloorGfx = null;
+  }
+
 
   // Timio (frames habituelles hero_combat) à gauche
   f.playerX = Math.round(w * 0.22);
@@ -3865,29 +3873,84 @@ function updateLevel5Finale(scene, time, delta, isDialogue) {
       safeSetL5Frame(f.witchSpr, Math.floor(time / 140) % witchFrames);
     }
 
-    // Tirs de la sorcière visant réellement Galathéa (impossible de camper sur un bord)
-    f.p4ShotTimer -= dt;
-    if (f.p4ShotTimer <= 0) {
-      f.p4ShotCount += 1;
-      f.p4ShotTimer = Math.max(0.46, 0.88 - f.timer * 0.011);
-      const sx = f.witchSpr ? f.witchSpr.x : w * 0.5;
-      const sy = h * 0.78;
-      const isSniper = f.p4ShotCount % 3 === 0;
-      const targetX = isSniper
-        ? f.playerX
-        : Phaser.Math.Clamp(f.playerX + Phaser.Math.Between(-24, 24), 40, w - 40);
-      const dx = targetX - sx;
-      const dy = f.playerY - sy;
-      const baseAngle = Math.atan2(dy, dx);
-      const speed = (340 + f.timer * 4.8 + Phaser.Math.Between(0, 50)) * (isSniper ? 1.12 : 1);
+    // Cœur de vie unique vers le milieu de la chute (entre 11s et 15s)
+if (!f.p4HeartSpawned && f.timer >= 11) {
+  f.p4HeartSpawned = true;
+  const heartKey = hasValidL5Texture(scene, 'heart_full') ? 'heart_full' : 'sparkle';
+  const hx = Phaser.Math.Between(110, w - 110);
+  f.p4HeartSpr = scene.add.image(hx, h + 30, heartKey)
+    .setScrollFactor(0)
+    .setDepth(25)
+    .setScale(heartKey === 'heart_full' ? 0.5 : 2.2);
+}
+if (f.p4HeartSpr && f.p4HeartSpr.active && !f.p4HeartCollected) {
+  f.p4HeartSpr.y -= 175 * dt;
+  f.p4HeartSpr.x += Math.sin(time * 0.008) * 35 * dt;
 
-      spawnL5Spell(scene, f, sx, sy, Math.cos(baseAngle) * speed, Math.sin(baseAngle) * speed, false);
-
-      if (f.timer >= 12 && f.p4ShotCount % 4 === 0) {
-        const sideAngle = baseAngle + (Math.random() < 0.5 ? -0.18 : 0.18);
-        spawnL5Spell(scene, f, sx, sy, Math.cos(sideAngle) * speed * 0.94, Math.sin(sideAngle) * speed * 0.94, false);
+  if (Math.hypot(f.p4HeartSpr.x - f.playerX, f.p4HeartSpr.y - f.playerY) < 42) {
+    f.p4HeartCollected = true;
+    if (typeof scene.lives === 'number' && scene.lives < scene.maxLives) {
+      scene.lives = Math.min(scene.maxLives, scene.lives + 1);
+      if (typeof scene.updateHeartsUI === 'function') {
+        scene.updateHeartsUI(scene.lives - 1);
       }
     }
+    if (typeof sfx !== 'undefined' && typeof sfx.switchOn === 'function') sfx.switchOn();
+    f.p4HeartSpr.destroy();
+    f.p4HeartSpr = null;
+  } else if (f.p4HeartSpr.y < -40) {
+    f.p4HeartSpr.destroy();
+    f.p4HeartSpr = null;
+  }
+}
+
+
+    // Tirs de la sorcière plus aléatoires : rafales rapides, pauses longues, 1 à 3 boules
+f.p4ShotTimer -= dt;
+if (f.p4ShotTimer <= 0) {
+  f.p4ShotCount += 1;
+
+  if (!f._p4BurstLeft) {
+    // Choisit un rythme : rafale rapide (2-3 coups) ou tir espacé (1-2 coups)
+    f._p4IsFastBurst = Math.random() < 0.52;
+    f._p4BurstLeft = f._p4IsFastBurst
+      ? Phaser.Math.Between(2, 3)
+      : Phaser.Math.Between(1, 2);
+  }
+
+  f._p4BurstLeft -= 1;
+  if (f._p4BurstLeft > 0) {
+    f.p4ShotTimer = f._p4IsFastBurst
+      ? Phaser.Math.FloatBetween(0.24, 0.38)
+      : Phaser.Math.FloatBetween(0.85, 1.3);
+  } else {
+    f.p4ShotTimer = Phaser.Math.FloatBetween(0.55, 1.25);
+  }
+
+  const sx = f.witchSpr ? f.witchSpr.x : w * 0.5;
+  const sy = h * 0.78;
+  const isSniper = Math.random() < 0.35;
+  const targetX = isSniper
+    ? f.playerX
+    : Phaser.Math.Clamp(f.playerX + Phaser.Math.Between(-34, 34), 40, w - 40);
+  const dx = targetX - sx;
+  const dy = f.playerY - sy;
+  const baseAngle = Math.atan2(dy, dx);
+  const speed = (360 + f.timer * 5.2 + Phaser.Math.Between(0, 65)) * (isSniper ? 1.15 : 1);
+
+  // Nombre de boules vertes : 1 (souvent), 2 ou 3
+  const roll = Math.random();
+  const ballCount = roll < 0.42 ? 1 : (roll < 0.78 ? 2 : 3);
+  const offsets = ballCount === 1
+    ? [0]
+    : (ballCount === 2 ? [-0.14, 0.14] : [-0.22, 0, 0.22]);
+
+  offsets.forEach((off) => {
+    const ang = baseAngle + off;
+    spawnL5Spell(scene, f, sx, sy, Math.cos(ang) * speed, Math.sin(ang) * speed, false);
+  });
+}
+
 
     for (let i = f.projectiles.length - 1; i >= 0; i--) {
       const p = f.projectiles[i];
@@ -3921,14 +3984,12 @@ function updateLevel5Finale(scene, time, delta, isDialogue) {
             scene.updateHeartsUI(scene.lives);
           }
           if (scene.lives <= 0) {
-            clearL5FinaleProjectiles(f);
-            stopL5Phase4Music(scene);
-            if (typeof scene.triggerLevelGameOver === 'function') {
-              scene.triggerLevelGameOver();
-            } else {
-              enterLevel5Phase4Fall(scene, true);
-            }
-            return;
+          clearL5FinaleProjectiles(f);
+          stopL5Phase4Music(scene);
+          enterLevel5Phase4Fall(scene, true);
+          return;
+          }
+
           }
         }
 
@@ -4020,21 +4081,35 @@ function updateLevel5Finale(scene, time, delta, isDialogue) {
       f.shieldBarGfx.clear();
     }
 
-    // Tirs de la sorcière : délais, hauteurs et vitesses aléatoires
-    f.p5ShotTimer -= dt;
-    if (f.p5ShotTimer <= 0) {
-      f.p5ShotCount += 1;
-      const minDelay = Math.max(0.65, 1.15 - f.p5Reflects * 0.05);
-      const maxDelay = Math.max(1.05, 1.65 - f.p5Reflects * 0.06);
-      f.p5ShotTimer = Phaser.Math.FloatBetween(minDelay, maxDelay);
+   // Tirs de la sorcière : rapides, aléatoires et avec quelques feintes/rafales
+f.p5ShotTimer -= dt;
+if (f.p5ShotTimer <= 0) {
+  f.p5ShotCount += 1;
 
-      const sx = f.witchSpr ? f.witchSpr.x - 28 : w * 0.74;
-      const heightChoices = [f.p5FloorY - 28, f.p5FloorY - 56, f.p5FloorY - 96];
-      const sy = heightChoices[Phaser.Math.Between(0, heightChoices.length - 1)];
-      const speed = -(290 + f.p5Reflects * 24 + Phaser.Math.Between(0, 75));
-      spawnL5Spell(scene, f, sx, sy, speed, 0, false);
-      f.witchCastUntil = time + 320;
-    }
+  if (!f._p5BurstLeft) {
+    f._p5BurstLeft = Math.random() < 0.35 ? 2 : 1;
+  }
+  f._p5BurstLeft -= 1;
+
+  if (f._p5BurstLeft > 0) {
+    f.p5ShotTimer = Phaser.Math.FloatBetween(0.28, 0.42);
+  } else {
+    const minDelay = Math.max(0.42, 0.82 - f.p5Reflects * 0.04);
+    const maxDelay = Math.max(0.75, 1.32 - f.p5Reflects * 0.05);
+    f.p5ShotTimer = Phaser.Math.FloatBetween(minDelay, maxDelay);
+  }
+
+  const sx = f.witchSpr ? f.witchSpr.x - 32 : w * 0.74;
+  const heightChoices = [f.p5FloorY - 32, f.p5FloorY - 68, f.p5FloorY - 118];
+  const sy = heightChoices[Phaser.Math.Between(0, heightChoices.length - 1)];
+
+  // Beaucoup plus rapide et plus vicieux qu'avant (290 -> 430+)
+  const speed = -(430 + f.p5Reflects * 28 + Phaser.Math.Between(0, 120));
+  const vy = Math.random() < 0.28 ? Phaser.Math.Between(-38, 38) : 0;
+  spawnL5Spell(scene, f, sx, sy, speed, vy, false);
+  f.witchCastUntil = time + 260;
+}
+
 
     const reflectTex = pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.spellReflected, 'l5_fb_spell_reflect');
 

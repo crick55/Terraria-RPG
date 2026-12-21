@@ -3989,10 +3989,7 @@ if (f.p4ShotTimer <= 0) {
           enterLevel5Phase4Fall(scene, true);
           return;
           }
-
-          }
         }
-
       } else if (p.spr.y < -50 || p.spr.x < -50 || p.spr.x > w + 50) {
         p.spr.destroy();
         f.projectiles.splice(i, 1);

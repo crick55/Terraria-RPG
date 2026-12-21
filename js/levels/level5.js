@@ -60,7 +60,7 @@ const LEVEL5_FINALE_CFG = {
   p3PlayerXRatio: 0.25,
   p4DurationSec: 30,
   p4Scroll: 540,
-  p5ReflectsToWin: 20,
+  p5ReflectsToWin: 40,
   p5ShieldActiveMs: 560,
   p5ShieldCooldownMs: 820
 };
@@ -3064,7 +3064,7 @@ function triggerLevel5Phase4Intro(scene) {
       portraitFrame: null,
       noPortrait: true,
       color: '#d8cbff',
-      text: "La chaîne de Timio brise le manche du balai de la sorcière, qui bascule dans le vide !"
+      text: "La chaîne de Timio brise le manche du balai de la sorcière, et se prend de plein fouet la sorcière, qui bascule dans le vide !"
     }
   ];
 
@@ -3075,7 +3075,7 @@ function triggerLevel5Phase4Intro(scene) {
       portraitFrame: null,
       noPortrait: true,
       color: '#d8cbff',
-      text: "Déséquilibré par la violence du choc, Timio chute de son griffon et tombe dans le vide à son tour !"
+      text: "Déséquilibré par la violence du choc, Condor est blessé et dérive dans les cieux étourdit, pendant que Timio chute et tombe dans le vide à son tour !"
     }
   ];
 

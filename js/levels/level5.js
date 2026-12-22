@@ -2614,42 +2614,66 @@ function destroyL5BossBar(f) {
   }
 }
 
-function createL5BossBar(scene, f, name, maxHp, barY = 29) {
+function positionL5BossBar(scene, f) {
+  const bar = f && f.bossBar;
+  const target = bar && bar.target;
+  if (!bar || !bar.container || !bar.container.active) return;
+  if (!target || !target.active || !target.visible) {
+    bar.container.setVisible(false);
+    return;
+  }
+  bar.container.setVisible(true);
+
+  const w = (scene && scene.scale && scene.scale.width) || 854;
+  const halfW = bar.barW / 2 + 8;
+  const dispW = target.displayWidth || 0;
+  const dispH = target.displayHeight || 96;
+  const originX = typeof target.originX === 'number' ? target.originX : 0.5;
+  const originY = typeof target.originY === 'number' ? target.originY : 1;
+
+  const centerX = target.x + (0.5 - originX) * dispW;
+  const topY = target.y - originY * dispH;
+
+  const clampedX = Math.round(Math.max(halfW, Math.min(w - halfW, centerX)));
+  const clampedY = Math.round(Math.max(24, topY - bar.offsetY));
+  bar.container.setPosition(clampedX, clampedY);
+}
+
+function createL5BossBar(scene, f, name, maxHp, targetSprite, offsetY = 16) {
   if (!scene || !f) return;
   destroyL5BossBar(f);
 
-  const w = (scene.scale && scene.scale.width) || 854;
-  const cx = Math.round(w / 2);
-  const barW = 280;
-  const barH = 11;
-  const left = Math.round(cx - barW / 2);
+  const barW = 124;
+  const barH = 8;
+  const left = -barW / 2;
+  const top = -barH / 2;
 
-  const container = scene.add.container(0, 0).setScrollFactor(0).setDepth(29);
+  const container = scene.add.container(0, 0).setScrollFactor(0).setDepth(28);
 
   const frameGfx = scene.add.graphics();
-  frameGfx.fillStyle(0x0b0719, 0.84);
-  frameGfx.fillRoundedRect(left - 6, barY - 21, barW + 12, barH + 28, 8);
-  frameGfx.lineStyle(1.5, 0xffd166, 0.9);
-  frameGfx.strokeRoundedRect(left - 6, barY - 21, barW + 12, barH + 28, 8);
+  frameGfx.fillStyle(0x0b0719, 0.82);
+  frameGfx.fillRoundedRect(left - 5, top - 18, barW + 10, barH + 22, 6);
+  frameGfx.lineStyle(1.3, 0xffd166, 0.9);
+  frameGfx.strokeRoundedRect(left - 5, top - 18, barW + 10, barH + 22, 6);
   frameGfx.fillStyle(0x1f1433, 1);
-  frameGfx.fillRoundedRect(left, barY, barW, barH, 5);
+  frameGfx.fillRoundedRect(left, top, barW, barH, 4);
 
   const fillGfx = scene.add.graphics();
 
-  const nameTxt = makeSharpText(scene, left, barY - 12, name, {
-    fontSize: '11.5px',
+  const nameTxt = makeSharpText(scene, left, top - 9, name, {
+    fontSize: '10px',
     fontStyle: 'bold',
     color: '#80ed99',
     stroke: '#0b0719',
-    strokeThickness: 3
+    strokeThickness: 2.5
   }).setOrigin(0, 0.5);
 
-  const hpTxt = makeSharpText(scene, left + barW, barY - 12, `${maxHp} / ${maxHp}`, {
-    fontSize: '11.5px',
+  const hpTxt = makeSharpText(scene, left + barW, top - 9, `${maxHp} / ${maxHp}`, {
+    fontSize: '10px',
     fontStyle: 'bold',
     color: '#ffe66d',
     stroke: '#0b0719',
-    strokeThickness: 3
+    strokeThickness: 2.5
   }).setOrigin(1, 0.5);
 
   container.add([frameGfx, fillGfx, nameTxt, hpTxt]);
@@ -2658,14 +2682,17 @@ function createL5BossBar(scene, f, name, maxHp, barY = 29) {
     container,
     fillGfx,
     hpTxt,
+    target: targetSprite,
+    offsetY,
     left,
-    barY,
+    top,
     barW,
     barH,
     maxHp: Math.max(1, maxHp)
   };
 
   updateL5BossBar(f, maxHp, maxHp);
+  positionL5BossBar(scene, f);
 }
 
 function updateL5BossBar(f, currentHp, maxHp) {
@@ -2684,11 +2711,11 @@ function updateL5BossBar(f, currentHp, maxHp) {
   if (fillW > 0) {
     bar.fillGfx.fillStyle(color, 1);
     if (fillW >= 6) {
-      bar.fillGfx.fillRoundedRect(bar.left, bar.barY, fillW, bar.barH, Math.min(5, fillW / 2));
+      bar.fillGfx.fillRoundedRect(bar.left, bar.top, fillW, bar.barH, Math.min(4, fillW / 2));
       bar.fillGfx.fillStyle(shineColor, 0.32);
-      bar.fillGfx.fillRect(bar.left + 2, bar.barY + 1, fillW - 4, Math.max(2, Math.floor(bar.barH * 0.38)));
+      bar.fillGfx.fillRect(bar.left + 2, bar.top + 1, fillW - 4, 2);
     } else {
-      bar.fillGfx.fillRect(bar.left, bar.barY, fillW, bar.barH);
+      bar.fillGfx.fillRect(bar.left, bar.top, fillW, bar.barH);
     }
   }
 
@@ -3605,7 +3632,7 @@ function enterLevel5Phase5Duel(scene) {
 
    setL5ObjectiveBannerVisible(scene, false);
   updateL5FinaleHud(scene, f, '');
-  createL5BossBar(scene, f, 'SORCIÈRE', LEVEL5_FINALE_CFG.p5ReflectsToWin, 29);
+  createL5BossBar(scene, f, 'SORCIÈRE', LEVEL5_FINALE_CFG.p5ReflectsToWin, f.witchSpr, 16);
 
 
   // Infobulle sobre sur l'attaque spéciale débloquée (sans spoiler la mécanique)
@@ -3621,7 +3648,7 @@ function enterLevel5Phase5Duel(scene) {
   }
 
   const tipMsg = "Attaque spéciale de Timio débloquée !\nTouche Rond (O) pour lancer le bouclier";
-  const tipText = makeSharpText(scene, Math.round(w * 0.5), 82, tipMsg, {
+  const tipText = makeSharpText(scene, Math.round(w * 0.5), 62, tipMsg, {
     fontSize: '13px',
     fontStyle: 'bold',
     color: '#ffe66d',
@@ -3636,7 +3663,7 @@ function enterLevel5Phase5Duel(scene) {
   const bw = Math.ceil(tipText.displayWidth || tipText.width) + padX * 2;
   const bh = Math.ceil(tipText.displayHeight || tipText.height) + padY * 2;
   const bx = Math.round(w * 0.5 - bw / 2);
-  const by = Math.round(82 - bh / 2);
+  const by = Math.round(62 - bh / 2);
 
   const tipBg = scene.add.graphics().setScrollFactor(0).setDepth(29);
   tipBg.fillStyle(0x0b0719, 0.78);
@@ -4158,12 +4185,13 @@ if (f.p4ShotTimer <= 0) {
       }
     }
 
-    if (f.witchSpr) {
+        if (f.witchSpr) {
       f.witchSpr.y = f.p5FloorY;
       const wFrame = time < f.witchCastUntil
         ? (f.witchCastUntil - time > 160 ? 2 : 3)
         : (f.p5ShotTimer < 0.35 ? 1 : 0);
       safeSetL5Frame(f.witchSpr, wFrame);
+      positionL5BossBar(scene, f);
     }
 
     const shieldCenterX = f.playerX + 42;

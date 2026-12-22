@@ -185,12 +185,13 @@ registerLevel({
 
     st.shadowEllipse = scene.add.ellipse(st.riderX, 438, 84, 18, 0x09131c, 0).setDepth(6).setVisible(false);
     const initialMountKey = scene.textures.exists('duo_timio_sheet') ? 'duo_timio_sheet' : 'sky_player_bolt';
-    st.thunderBackGfx = scene.add.graphics().setDepth(11.8).setVisible(false);
     st.mountSprite = scene.add.sprite(st.riderX, st.riderY, initialMountKey, 0).setDepth(12);
     st.thunderGfx = scene.add.graphics().setDepth(12.6).setVisible(false);
-    st.thunderNextRebuildAt = 0;
-    st.thunderArcs = [];
+    st.thunderNextSpawnAt = 0;
+    st.thunderBolts = [];
     st.thunderSparks = [];
+    st.thunderLastTime = 0;
+
 
     st.boostAuraGfx = scene.add.graphics().setDepth(11).setVisible(false);
     st.hitAuraGfx = scene.add.graphics().setDepth(14).setVisible(false);
@@ -227,14 +228,12 @@ registerLevel({
         scene.events.once('shutdown', () => {
       if (scene.cameras && scene.cameras.main) scene.cameras.main.setZoom(1);
       destroyL4BossBar(scene);
-      if (st.thunderBackGfx) {
-        st.thunderBackGfx.destroy();
-        st.thunderBackGfx = null;
-      }
       if (st.thunderGfx) {
         st.thunderGfx.destroy();
         st.thunderGfx = null;
       }
+      st.thunderBolts = [];
+      st.thunderSparks = [];
       stopLevel4SkyMusic();
     });
     scene.events.once('destroy', () => stopLevel4SkyMusic());
@@ -516,32 +515,99 @@ function updateBoostAuraEffect(scene, time, isBoosted, boostStrength = isBoosted
 // =========================================================
 // EFFETS D'ÉCLAIRS SUR LES MONTURES (THUNDERBOLTS)
 // =========================================================
-function buildThunderBoltPoints(x1, y1, x2, y2, segments = 5, jitter = 8) {
-  const pts = [{ x: x1, y: y1 }];
-  const dx = x2 - x1;
-  const dy = y2 - y1;
-  const len = Math.hypot(dx, dy) || 1;
-  const nx = -dy / len;
-  const ny = dx / len;
+function buildJaggedBoltPoints(x1, y1, x2, y2, depth = 3, displace = 9) {
+  let pts = [{ x: x1, y: y1 }, { x: x2, y: y2 }];
+  let disp = displace;
 
-  for (let i = 1; i < segments; i++) {
-    const t = i / segments;
-    const taper = 0.4 + 0.6 * Math.sin(t * Math.PI);
-    const off = Phaser.Math.FloatBetween(-jitter, jitter) * taper;
-    pts.push({
-      x: x1 + dx * t + nx * off,
-      y: y1 + dy * t + ny * off
-    });
+  for (let d = 0; d < depth; d++) {
+    const next = [pts[0]];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len;
+      const ny = dx / len;
+      const offset = Phaser.Math.FloatBetween(-disp, disp);
+      next.push({
+        x: (a.x + b.x) * 0.5 + nx * offset,
+        y: (a.y + b.y) * 0.5 + ny * offset
+      });
+      next.push(b);
+    }
+    pts = next;
+    disp *= 0.55;
   }
-  pts.push({ x: x2, y: y2 });
   return pts;
+}
+
+function spawnMountThunderBolt(st, halfSpan, boostLevel) {
+  // Repères calés uniquement sur l'envergure des ailes et la queue (jamais sur le visage)
+  const zones = [
+    { x1: -0.28, y1: 0.04, x2: -0.88, y2: 0.34, w: 1.0 },
+    { x1: -0.20, y1: 0.12, x2: -0.60, y2: 0.42, w: 0.85 },
+    { x1: -0.32, y1: 0.00, x2: -0.82, y2: 0.18, w: 0.80 },
+    { x1: 0.28,  y1: 0.04, x2: 0.88,  y2: 0.34, w: 1.0 },
+    { x1: 0.20,  y1: 0.12, x2: 0.60,  y2: 0.42, w: 0.85 },
+    { x1: 0.32,  y1: 0.00, x2: 0.82,  y2: 0.18, w: 0.80 },
+    { x1: -0.08, y1: 0.30, x2: -0.14, y2: 0.64, w: 0.72 },
+    { x1: 0.08,  y1: 0.30, x2: 0.14,  y2: 0.64, w: 0.72 }
+  ];
+
+  const z = zones[Phaser.Math.Between(0, zones.length - 1)];
+  const jx = Phaser.Math.FloatBetween(-0.06, 0.06) * halfSpan;
+  const jy = Phaser.Math.FloatBetween(-0.06, 0.06) * halfSpan;
+
+  const x1 = z.x1 * halfSpan + jx * 0.5;
+  const y1 = z.y1 * halfSpan + jy * 0.5;
+  const x2 = z.x2 * halfSpan + jx;
+  const y2 = z.y2 * halfSpan + jy;
+  const len = Math.hypot(x2 - x1, y2 - y1) || 1;
+  const main = buildJaggedBoltPoints(x1, y1, x2, y2, 3, Math.min(9.5, len * 0.23));
+
+  const branches = [];
+  const forkCount = boostLevel > 0.35 ? Phaser.Math.Between(1, 2) : (Math.random() < 0.75 ? 1 : 2);
+  const mainAngle = Math.atan2(y2 - y1, x2 - x1);
+
+  for (let f = 0; f < forkCount; f++) {
+    const idx = Phaser.Math.Between(2, main.length - 3);
+    const origin = main[idx];
+    const forkAngle = mainAngle + (Math.random() < 0.5 ? -1 : 1) * Phaser.Math.FloatBetween(0.45, 0.95);
+    const forkLen = len * Phaser.Math.FloatBetween(0.24, 0.42);
+    const fx2 = origin.x + Math.cos(forkAngle) * forkLen;
+    const fy2 = origin.y + Math.sin(forkAngle) * forkLen;
+    branches.push(buildJaggedBoltPoints(origin.x, origin.y, fx2, fy2, 2, Math.min(5, forkLen * 0.25)));
+  }
+
+  const maxLife = boostLevel > 0.35
+    ? Phaser.Math.FloatBetween(0.08, 0.14)
+    : Phaser.Math.FloatBetween(0.10, 0.17);
+
+  st.thunderBolts.push({ main, branches, weight: z.w, life: maxLife, maxLife });
+
+  if (st.thunderSparks.length < 10) {
+    const count = boostLevel > 0.35 ? 2 : 1;
+    for (let s = 0; s < count; s++) {
+      const anchor = main[Phaser.Math.Between(main.length - 3, main.length - 1)];
+      const sLife = Phaser.Math.FloatBetween(0.14, 0.24);
+      st.thunderSparks.push({
+        x: anchor.x,
+        y: anchor.y,
+        vx: Phaser.Math.FloatBetween(-22, 22),
+        vy: Phaser.Math.FloatBetween(8, 36),
+        r: Phaser.Math.FloatBetween(0.85, 1.45),
+        life: sLife,
+        maxLife: sLife
+      });
+    }
+  }
 }
 
 function updateMountThunderEffect(scene, time, boostStrength = 0) {
   const st = scene && scene.levelState;
   const fg = st && st.thunderGfx;
-  const bg = st && st.thunderBackGfx;
-  if (!fg || !bg) return;
+  if (!fg) return;
 
   const show =
     st.riderChosen &&
@@ -552,119 +618,91 @@ function updateMountThunderEffect(scene, time, boostStrength = 0) {
     st.phase !== 'victory';
 
   if (!show) {
-    bg.setVisible(false);
     fg.setVisible(false);
     return;
   }
 
+  const dt = st.thunderLastTime
+    ? Math.min(0.05, Math.max(0.001, (time - st.thunderLastTime) / 1000))
+    : 0.016;
+  st.thunderLastTime = time;
+
   const b = Phaser.Math.Clamp(boostStrength, 0, 1);
   const spr = st.mountSprite;
-  const cx = spr.x;
-  const cy = spr.y;
-  const angle = spr.angle || 0;
-  const dispW = Number.isFinite(spr.displayWidth) && spr.displayWidth > 0 ? spr.displayWidth : 96;
-  const dispH = Number.isFinite(spr.displayHeight) && spr.displayHeight > 0 ? spr.displayHeight : 72;
-  const spanW = Math.max(36, dispW * 0.48);
-  const spanH = Math.max(24, dispH * 0.44);
+  const dispW = Number.isFinite(spr.displayWidth) && spr.displayWidth > 0 ? spr.displayWidth : 150;
+  // On ignore volontairement displayHeight (marges transparentes trop hautes sur les spritesheets)
+  const halfSpan = Phaser.Math.Clamp(dispW * 0.44, 48, 92);
 
-  if (!st.thunderNextRebuildAt || time >= st.thunderNextRebuildAt) {
-    st.thunderNextRebuildAt = time + (b > 0.3 ? 55 : 90);
-    const arcs = [];
+  st.thunderBolts = st.thunderBolts || [];
+  st.thunderSparks = st.thunderSparks || [];
 
-    // Arc aile gauche + embranchement
-    const leftY = Phaser.Math.FloatBetween(-0.35, 0.30) * spanH;
-    const leftMain = buildThunderBoltPoints(-spanW * 0.96, leftY, -spanW * 0.24, -spanH * 0.08, 5, 7 + b * 4);
-    arcs.push(leftMain);
-    if (Math.random() < 0.7) {
-      const m = leftMain[Math.floor(leftMain.length / 2)];
-      arcs.push(buildThunderBoltPoints(m.x, m.y, m.x - 10, m.y + Phaser.Math.FloatBetween(-12, 12), 3, 4));
-    }
-
-    // Arc aile droite + embranchement
-    const rightY = Phaser.Math.FloatBetween(-0.35, 0.30) * spanH;
-    const rightMain = buildThunderBoltPoints(spanW * 0.96, rightY, spanW * 0.24, -spanH * 0.08, 5, 7 + b * 4);
-    arcs.push(rightMain);
-    if (Math.random() < 0.7) {
-      const m = rightMain[Math.floor(rightMain.length / 2)];
-      arcs.push(buildThunderBoltPoints(m.x, m.y, m.x + 10, m.y + Phaser.Math.FloatBetween(-12, 12), 3, 4));
-    }
-
-    // Arc le long du corps / queue
-    if (Math.random() < 0.85 || b > 0.2) {
-      const sx = Phaser.Math.FloatBetween(-0.22, 0.22) * spanW;
-      const ex = Phaser.Math.FloatBetween(-0.28, 0.28) * spanW;
-      arcs.push(buildThunderBoltPoints(sx, -spanH * 0.62, ex, spanH * 0.68, 5, 6 + b * 3));
-    }
-
-    // Grand arc électrique d'une aile à l'autre (surtout pendant un boost)
-    if (b > 0.25 || Math.random() < 0.32) {
-      arcs.push(buildThunderBoltPoints(
-        -spanW * 0.86, Phaser.Math.FloatBetween(-0.42, 0.05) * spanH,
-        spanW * 0.86, Phaser.Math.FloatBetween(-0.42, 0.05) * spanH,
-        7, 9 + b * 5
-      ));
-    }
-
-    st.thunderArcs = arcs;
-
-    const sparks = [];
-    const sparkCount = b > 0.3 ? 6 : 3;
-    for (let i = 0; i < sparkCount; i++) {
-      sparks.push({
-        x: Phaser.Math.FloatBetween(-spanW * 0.95, spanW * 0.95),
-        y: Phaser.Math.FloatBetween(-spanH * 0.65, spanH * 0.65),
-        r: Phaser.Math.FloatBetween(1.4, 2.7 + b * 1.1)
-      });
-    }
-    st.thunderSparks = sparks;
+  for (let i = st.thunderBolts.length - 1; i >= 0; i--) {
+    st.thunderBolts[i].life -= dt;
+    if (st.thunderBolts[i].life <= 0) st.thunderBolts.splice(i, 1);
   }
 
-  const pulse = 0.5 + 0.5 * Math.sin(time * 0.018);
-  const flicker = 0.72 + 0.28 * Math.sin(time * 0.065);
-  // Pour teinter les éclairs selon le duo, remplace 0x72efdd par (st.selectedRider && st.selectedRider.boltTint) || 0x72efdd
-  const midColor = b > 0.35 ? 0xffe66d : 0x72efdd;
-  const outerColor = 0x0ea5e9;
+  for (let i = st.thunderSparks.length - 1; i >= 0; i--) {
+    const s = st.thunderSparks[i];
+    s.life -= dt;
+    s.x += s.vx * dt;
+    s.y += s.vy * dt;
+    if (s.life <= 0) st.thunderSparks.splice(i, 1);
+  }
 
-  // Halo doux derrière la monture
-  bg.clear();
-  bg.setVisible(true);
-  bg.setPosition(cx, cy);
-  bg.setAngle(angle);
-  bg.fillStyle(outerColor, 0.09 + b * 0.09 + pulse * 0.04);
-  bg.fillEllipse(0, 0, spanW * 2.1, spanH * 1.85);
-  bg.lineStyle(1.6, b > 0.35 ? 0xffe66d : 0x38bdf8, (0.20 + b * 0.26 + pulse * 0.10) * flicker);
-  bg.strokeEllipse(0, 0, spanW * 1.98 + pulse * 6, spanH * 1.65 + pulse * 5);
+  const maxBolts = b > 0.3 ? 4 : 2;
+  if (time >= (st.thunderNextSpawnAt || 0) && st.thunderBolts.length < maxBolts) {
+    spawnMountThunderBolt(st, halfSpan, b);
+    st.thunderNextSpawnAt = time + (b > 0.3 ? Phaser.Math.Between(45, 95) : Phaser.Math.Between(95, 190));
+  }
 
-  // Arcs brisés et étincelles devant la monture
   fg.clear();
   fg.setVisible(true);
-  fg.setPosition(cx, cy);
-  fg.setAngle(angle);
+  fg.setPosition(spr.x, spr.y);
+  fg.setAngle(spr.angle || 0);
 
-  const strokePoly = (pts, width, color, alpha) => {
-    if (!pts || pts.length < 2) return;
-    fg.lineStyle(width, color, alpha);
-    fg.beginPath();
-    fg.moveTo(pts[0].x, pts[0].y);
-    for (let i = 1; i < pts.length; i++) {
-      fg.lineTo(pts[i].x, pts[i].y);
+  const glowColor = b > 0.35 ? 0x0ea5e9 : 0x38bdf8;
+  const midColor = b > 0.35 ? 0xe0f2fe : 0xa5f3fc;
+
+  const strokeTapered = (pts, baseWidth, color, alpha, tipRatio = 0.25) => {
+    if (!pts || pts.length < 2 || alpha <= 0.02) return;
+    const segs = pts.length - 1;
+    for (let i = 0; i < segs; i++) {
+      const t = i / segs;
+      const width = Math.max(0.65, baseWidth * (1 - t * (1 - tipRatio)));
+      fg.lineStyle(width, color, alpha * (1 - t * 0.18));
+      fg.beginPath();
+      fg.moveTo(pts[i].x, pts[i].y);
+      fg.lineTo(pts[i + 1].x, pts[i + 1].y);
+      fg.strokePath();
     }
-    fg.strokePath();
   };
 
-  for (let i = 0; i < st.thunderArcs.length; i++) {
-    const pts = st.thunderArcs[i];
-    strokePoly(pts, 4.8 + b * 1.8, outerColor, (0.32 + b * 0.14) * flicker);
-    strokePoly(pts, 2.2 + b * 0.9, midColor, (0.80 + b * 0.15) * flicker);
-    strokePoly(pts, 1.15, 0xffffff, 0.95 * flicker);
+  for (let i = 0; i < st.thunderBolts.length; i++) {
+    const bolt = st.thunderBolts[i];
+    const ratio = Phaser.Math.Clamp(bolt.life / bolt.maxLife, 0, 1);
+    const flicker = Math.random() < 0.18 ? 0.38 : 1.0;
+    const alpha = Math.pow(ratio, 0.7) * flicker;
+    const w = bolt.weight;
+
+    // Halo électrique très fin collé à l'éclair (aucun cercle/ovale)
+    strokeTapered(bolt.main, (2.6 + b * 0.5) * w, glowColor, (0.24 + b * 0.08) * alpha);
+    strokeTapered(bolt.main, (1.4 + b * 0.2) * w, midColor, 0.80 * alpha);
+    strokeTapered(bolt.main, 0.85 * w, 0xffffff, 0.96 * alpha);
+
+    for (let j = 0; j < bolt.branches.length; j++) {
+      const br = bolt.branches[j];
+      strokeTapered(br, 1.6 * w, glowColor, 0.16 * alpha, 0.2);
+      strokeTapered(br, 0.8 * w, 0xdff8ff, 0.78 * alpha, 0.2);
+    }
   }
 
   for (let i = 0; i < st.thunderSparks.length; i++) {
     const s = st.thunderSparks[i];
-    fg.fillStyle(outerColor, 0.45 * flicker);
-    fg.fillCircle(s.x, s.y, s.r * 1.9);
-    fg.fillStyle(0xffffff, 0.95 * flicker);
-    fg.fillCircle(s.x, s.y, s.r * 0.75);
+    const a = Phaser.Math.Clamp(s.life / s.maxLife, 0, 1);
+    fg.fillStyle(glowColor, 0.35 * a);
+    fg.fillCircle(s.x, s.y, s.r * 1.65);
+    fg.fillStyle(0xffffff, 0.92 * a);
+    fg.fillCircle(s.x, s.y, s.r * 0.65);
   }
 }
 
@@ -1352,6 +1390,79 @@ function destroyL4BossBar(scene) {
   }
 }
 
+function getL4SheetTopPadRatio(scene, target) {
+  const st = scene && scene.levelState;
+  const tex = target && target.texture;
+  if (!st || !tex || tex.key === '__MISSING') return null;
+
+  st.bossTopPadCache = st.bossTopPadCache || {};
+  const cacheKey = tex.key;
+  if (Object.prototype.hasOwnProperty.call(st.bossTopPadCache, cacheKey)) {
+    return st.bossTopPadCache[cacheKey];
+  }
+
+  let bestTopFrac = null;
+  try {
+    const src = typeof tex.getSourceImage === 'function' ? tex.getSourceImage() : null;
+    if (src && src.width > 0 && src.height > 0) {
+      const frameNames = typeof tex.getFrameNames === 'function' ? tex.getFrameNames() : [];
+      const frames = frameNames.length
+        ? frameNames.map((n) => tex.get(n)).filter(Boolean)
+        : [target.frame].filter(Boolean);
+
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+
+      if (ctx) {
+        frames.forEach((fr) => {
+          const sx = typeof fr.cutX === 'number' ? fr.cutX : (fr.x || 0);
+          const sy = typeof fr.cutY === 'number' ? fr.cutY : (fr.y || 0);
+          const sw = typeof fr.cutWidth === 'number' ? fr.cutWidth : (fr.width || src.width);
+          const sh = typeof fr.cutHeight === 'number' ? fr.cutHeight : (fr.height || src.height);
+          if (sw <= 0 || sh <= 0) return;
+
+          const maxScan = 128;
+          const scale = Math.min(1, maxScan / Math.max(sw, sh));
+          const cw = Math.max(1, Math.round(sw * scale));
+          const ch = Math.max(1, Math.round(sh * scale));
+          canvas.width = cw;
+          canvas.height = ch;
+          ctx.clearRect(0, 0, cw, ch);
+          ctx.drawImage(src, sx, sy, sw, sh, 0, 0, cw, ch);
+
+          const data = ctx.getImageData(0, 0, cw, ch).data;
+          let foundY = ch;
+          for (let y = 0; y < ch; y++) {
+            let opaqueCount = 0;
+            const rowOff = y * cw * 4;
+            for (let x = 0; x < cw; x++) {
+              if (data[rowOff + x * 4 + 3] > 40) {
+                opaqueCount += 1;
+                if (opaqueCount >= 2) {
+                  foundY = y;
+                  break;
+                }
+              }
+            }
+            if (foundY < ch) break;
+          }
+          if (foundY < ch) {
+            const frac = foundY / ch;
+            if (bestTopFrac === null || frac < bestTopFrac) {
+              bestTopFrac = frac;
+            }
+          }
+        });
+      }
+    }
+  } catch (e) {
+    bestTopFrac = null;
+  }
+
+  st.bossTopPadCache[cacheKey] = bestTopFrac;
+  return bestTopFrac;
+}
+
 function positionL4BossBar(scene) {
   const st = scene && scene.levelState;
   const bar = st && st.bossBar;
@@ -1374,10 +1485,14 @@ function positionL4BossBar(scene) {
   const originY = typeof target.originY === 'number' ? target.originY : 0.5;
 
   const centerX = target.x + (0.5 - originX) * dispW;
-  const topY = target.y - originY * dispH;
+  const rawTopDist = originY * dispH;
+  const topPadFrac = getL4SheetTopPadRatio(scene, target);
+  const topY = topPadFrac !== null
+    ? target.y - rawTopDist + topPadFrac * dispH
+    : target.y - Math.min(rawTopDist, 44);
 
   const clampedX = Math.round(Math.max(halfW, Math.min(w - halfW, centerX)));
-  const clampedY = Math.round(Math.max(62, topY - bar.offsetY));
+  const clampedY = Math.round(Math.max(78, topY - bar.offsetY));
   bar.container.setPosition(clampedX, clampedY);
 }
 

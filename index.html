@@ -2,8 +2,9 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="mobile-web-app-capable" content="yes" />
   <link rel="manifest" href="./manifest.json" />
   <meta name="theme-color" content="#5a189a" />
@@ -13,7 +14,6 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Nunito:wght@600;700;800&display=swap" rel="stylesheet" />
   <script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js"></script>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <style>
     * {
       box-sizing: border-box;
@@ -24,26 +24,34 @@
       -webkit-touch-callout: none;
       touch-action: none;
     }
-    html, body {
-  background-color: #06050c;
-  color: #fff;
-  font-family: 'Nunito', 'Segoe UI', Roboto, sans-serif;
-  overflow: hidden;
-  width: 100%;
-  height: 100%;
-  height: 100dvh;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-}
-
-    #game-container, canvas {
+        html, body {
+      background-color: #06050c;
+      color: #fff;
+      font-family: 'Nunito', 'Segoe UI', Roboto, sans-serif;
+      overflow: hidden;
+      margin: 0;
+      padding: 0;
       width: 100%;
       height: 100%;
+      position: fixed;
+      top: 0;
+      left: 0;
+    }
+    #game-container {
+      position: absolute;
+      top: env(safe-area-inset-top, 0px);
+      right: env(safe-area-inset-right, 0px);
+      bottom: env(safe-area-inset-bottom, 0px);
+      left: env(safe-area-inset-left, 0px);
+      display: block;
+      overflow: hidden;
       touch-action: none;
     }
+    canvas {
+      display: block;
+      touch-action: none;
+    }
+
     #rotate-warning {
       display: none;
       position: fixed;
@@ -130,20 +138,55 @@
     ]
   };
 
-  let gameInstance = null;
-  const startGame = () => {
-    if (gameInstance) return;
-    window.__gameStarted = true;
-    gameInstance = new Phaser.Game(config);
-  };
+     let gameInstance = null;
 
-  // Sécurité iOS : on lance même si document.fonts.ready traîne
-  setTimeout(startGame, 800);
-  if (document.fonts && document.fonts.ready) {
-    document.fonts.ready.then(startGame).catch(startGame);
-  } else {
-    startGame();
-  }
+    const syncGameViewport = () => {
+      window.scrollTo(0, 0);
+      const vv = window.visualViewport;
+      const w = Math.round(vv ? vv.width : window.innerWidth);
+      const h = Math.round(vv ? vv.height : window.innerHeight);
+      if (w > 0 && h > 0) {
+        document.documentElement.style.width = w + 'px';
+        document.documentElement.style.height = h + 'px';
+        document.body.style.width = w + 'px';
+        document.body.style.height = h + 'px';
+      }
+      if (gameInstance && gameInstance.scale) {
+        gameInstance.scale.refresh();
+      }
+    };
+
+    const scheduleViewportSync = () => {
+      syncGameViewport();
+      setTimeout(syncGameViewport, 120);
+      setTimeout(syncGameViewport, 400);
+    };
+
+    const startGame = () => {
+      if (gameInstance) return;
+      window.__gameStarted = true;
+      syncGameViewport();
+      gameInstance = new Phaser.Game(config);
+      scheduleViewportSync();
+    };
+
+    window.addEventListener('resize', scheduleViewportSync);
+    window.addEventListener('orientationchange', scheduleViewportSync);
+    window.addEventListener('pageshow', scheduleViewportSync);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) scheduleViewportSync();
+    });
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', scheduleViewportSync);
+    }
+
+    // Sécurité iOS : on lance même si document.fonts.ready traîne
+    setTimeout(startGame, 800);
+    if (document.fonts && document.fonts.ready) {
+      document.fonts.ready.then(startGame).catch(startGame);
+    } else {
+      startGame();
+    }
 </script>
   <script>
     if ('serviceWorker' in navigator) {

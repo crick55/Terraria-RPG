@@ -2582,8 +2582,16 @@ class CutsceneScene extends Phaser.Scene {
     return null;
   }
 
-    applyPortrait(line) {
+     applyPortrait(line) {
     if (!this.dPortrait) return;
+
+    if (line.noPortrait) {
+      this.dPortrait.setVisible(false);
+      if (this.pBg) this.pBg.setVisible(false);
+      return;
+    }
+
+    if (this.pBg) this.pBg.setVisible(true);
     const s = String(line.speaker || '').trim().toLowerCase();
     const resolvedKey = this.resolveNamedPortraitKey(line.speaker, line.portraitKey);
     if (resolvedKey) {
@@ -2607,13 +2615,10 @@ class CutsceneScene extends Phaser.Scene {
       this.dPortrait.setTexture('portraits', line.portraitFrame);
       fitSpriteHeight(this.dPortrait, 48);
     } else {
-      this.dPortrait.setVisible(true);
-      this.dPortrait.setTexture('sparkle');
-      this.dPortrait.setDisplaySize(30, 30);
+      this.dPortrait.setVisible(false);
+      if (this.pBg) this.pBg.setVisible(false);
     }
   }
-
-
 
   loadSlide(index, instant = false) {
     const slide = this.slides[index];
@@ -2673,15 +2678,21 @@ class CutsceneScene extends Phaser.Scene {
     }
   }
 
-    layoutDialogueBox(line) {
+      layoutDialogueBox(line) {
     if (!this.dialogueBox || !this.dBg || !this.dText) return;
 
     const boxW = this.dBoxWidth || 826;
-    const pSize = this.dPortraitBoxSize || 68;
+    const hasPortrait = !line.noPortrait && this.dPortrait && this.dPortrait.visible;
+    const pSize = hasPortrait ? (this.dPortraitBoxSize || 68) : 0;
+    const padX = 18;
     const padTop = 8;
     const padBottom = 8;
     const gapSpeakerText = 2;
     const gapTextHint = 4;
+
+    const textLeft = hasPortrait ? (-boxW / 2 + 15 + pSize + 12) : (-boxW / 2 + padX);
+    const textMaxW = boxW - (hasPortrait ? (15 + pSize + 12 + 15) : (padX * 2));
+    this.dText.setWordWrapWidth(textMaxW, true);
 
     const hasSpeaker = !!(line.speaker && String(line.speaker).trim());
     const hasText = !!(line.text && String(line.text).trim());
@@ -2717,10 +2728,16 @@ class CutsceneScene extends Phaser.Scene {
     this.dialogueBox.setPosition(GAME_WIDTH / 2, this.dBoxBottomY - boxH / 2);
 
     const topLocalY = -boxH / 2;
-    const textLeft = -boxW / 2 + 15 + pSize + 12;
 
-    this.pBg.setPosition(-boxW / 2 + 15 + pSize / 2, 0);
-    this.dPortrait.setPosition(-boxW / 2 + 15 + pSize / 2, 0);
+    if (this.pBg) {
+      this.pBg.setVisible(hasPortrait);
+      if (hasPortrait) {
+        this.pBg.setPosition(-boxW / 2 + 15 + pSize / 2, 0);
+      }
+    }
+    if (hasPortrait) {
+      this.dPortrait.setPosition(-boxW / 2 + 15 + pSize / 2, 0);
+    }
 
     this.dSpeaker.setPosition(textLeft, topLocalY + padTop);
     this.dText.setPosition(textLeft, topLocalY + padTop + speakerH);

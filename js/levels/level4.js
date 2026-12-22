@@ -1953,64 +1953,6 @@ function spawnFloatingHeart(scene, fixedNormX = null) {
   });
 }
 
-function playLevel4HeartSound(scene) {
-  try {
-    const ctx =
-      (typeof sfx !== 'undefined' && sfx && sfx.ctx) ||
-      (scene && scene.sound && scene.sound.context) ||
-      null;
-    if (ctx && ctx.state !== 'closed') {
-      if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
-        try { ctx.resume(); } catch (e) {}
-      }
-      const now = ctx.currentTime;
-      // Arpège ascendant type bonus / cœur (Mi5 -> Sol#5 -> Si5 -> Mi6)
-      const notes = [659.25, 830.61, 987.77, 1318.51];
-      notes.forEach((freq, idx) => {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        const t0 = now + idx * 0.065;
-        const dur = idx === notes.length - 1 ? 0.34 : 0.19;
-
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(freq, t0);
-
-        gain.gain.setValueAtTime(0.0001, t0);
-        gain.gain.linearRampToValueAtTime(0.11, t0 + 0.018);
-        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(t0);
-        osc.stop(t0 + dur + 0.02);
-      });
-
-      // Petit scintillement harmonique sur la note finale
-      const shimmer = ctx.createOscillator();
-      const sGain = ctx.createGain();
-      const ts = now + 0.195;
-      shimmer.type = 'triangle';
-      shimmer.frequency.setValueAtTime(2637.02, ts);
-      sGain.gain.setValueAtTime(0.0001, ts);
-      sGain.gain.linearRampToValueAtTime(0.04, ts + 0.02);
-      sGain.gain.exponentialRampToValueAtTime(0.0001, ts + 0.28);
-      shimmer.connect(sGain);
-      sGain.connect(ctx.destination);
-      shimmer.start(ts);
-      shimmer.stop(ts + 0.30);
-      return;
-    }
-  } catch (e) {}
-
-  if (typeof sfx !== 'undefined') {
-    if (typeof sfx.playTone === 'function') {
-      sfx.playTone(659.25, 1318.51, 0.24, 'sine', 0.09);
-    } else if (typeof sfx.switchOn === 'function') {
-      sfx.switchOn();
-    }
-  }
-}
-
 function updateHeartsPerspective(scene, dt, speedFactor) {
   const st = scene.levelState;
   for (let i = st.hearts.length - 1; i >= 0; i--) {
@@ -2026,7 +1968,7 @@ function updateHeartsPerspective(scene, dt, speedFactor) {
       const dx = Math.abs(p.x - st.riderX);
       const dy = Math.abs(p.y - st.riderY);
       if (dx <= 86 && dy <= 68) {
-        playLevel4HeartSound(scene);
+      sfx.heart();
         if (scene.lives < (scene.maxLives || 3)) {
           scene.lives += 1;
           if (typeof scene.hp === 'number') scene.hp = scene.lives;

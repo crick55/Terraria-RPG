@@ -1812,7 +1812,6 @@ function updateEscapePhase(scene, time, delta) {
         if (typeof sfx !== 'undefined' && typeof sfx.heart === 'function') {
         sfx.heart();
        }
-        }
         const healFx = scene.add.circle(h.sprite.x, h.sprite.y, 16, 0xff758f, 0.75).setDepth(12);
         scene.tweens.add({
           targets: healFx,

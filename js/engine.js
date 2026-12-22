@@ -1155,9 +1155,57 @@ class RetroSFX {
   swim() { this.playTone(140, 260, 0.12, 'sine', 0.08); }
   splash() { this.playTone(220, 75, 0.25, 'triangle', 0.12); }
   climb() { this.playTone(280, 360, 0.07, 'triangle', 0.05); }
-  switchOn() {
+    switchOn() {
     this.playTone(390, 520, 0.11, 'triangle', 0.08);
     setTimeout(() => this.playTone(580, 780, 0.18, 'triangle', 0.08), 100);
+  }
+  heart() {
+    if (!this.ctx) this.init();
+    if (!this.ctx || this.ctx.state === 'closed') return;
+    try {
+      if (this.ctx.state === 'suspended') {
+        const res = this.ctx.resume();
+        if (res && typeof res.catch === 'function') res.catch(() => {});
+      }
+
+      const out = this.masterGain || this.ctx.destination;
+      const now = this.ctx.currentTime;
+      // Arpège ascendant type bonus / cœur (Mi5 -> Sol#5 -> Si5 -> Mi6)
+      const notes = [659.25, 830.61, 987.77, 1318.51];
+
+      notes.forEach((freq, idx) => {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        const t0 = now + idx * 0.065;
+        const dur = idx === notes.length - 1 ? 0.34 : 0.19;
+
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, t0);
+
+        gain.gain.setValueAtTime(0.0001, t0);
+        gain.gain.linearRampToValueAtTime(0.11, t0 + 0.018);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+        osc.connect(gain);
+        gain.connect(out);
+        osc.start(t0);
+        osc.stop(t0 + dur + 0.02);
+      });
+
+      // Scintillement harmonique synchronisé avec la note finale
+      const shimmer = this.ctx.createOscillator();
+      const sGain = this.ctx.createGain();
+      const ts = now + 0.195;
+      shimmer.type = 'triangle';
+      shimmer.frequency.setValueAtTime(2637.02, ts);
+      sGain.gain.setValueAtTime(0.0001, ts);
+      sGain.gain.linearRampToValueAtTime(0.04, ts + 0.02);
+      sGain.gain.exponentialRampToValueAtTime(0.0001, ts + 0.28);
+      shimmer.connect(sGain);
+      sGain.connect(out);
+      shimmer.start(ts);
+      shimmer.stop(ts + 0.30);
+    } catch (e) {}
   }
   throwShoe() { this.playTone(520, 240, 0.15, 'triangle', 0.07); }
   flash() { this.playTone(880, 1450, 0.22, 'sine', 0.09); }

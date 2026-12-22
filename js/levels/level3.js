@@ -35,6 +35,7 @@ registerLevel({
       lines: [
         {
           speaker: '',
+          noPortrait: true,
           color: '#d8cbff',
           text:
             "Attirés à Terraria par la carte ancienne, les héros apprennent qu'Icy, reine d'Omega, a brisé le Cristal d'Obsidienne en 4 Codex — sans eux, impossible de relancer le dôme magique ni de rentrer sur Terre.\n\n" +
@@ -48,9 +49,10 @@ registerLevel({
       lines: [
         {
           speaker: '',
+          noPortrait: true,
           color: '#d8cbff',
           text:
-            "Griffin, Iseult et Catalina confient à chacun un objet magique et une arme :\n\n" +
+            "Griffin, Iseult et Catalina confient à chacun un objet magique et une arme :\n" +
             "• Célès (Iseult) : le Bracelet de l'Esprit et la dague.\n" +
             "• Galathéa (Griffin) : le Collier pour comprendre la faune et l'arbalète.\n" +
             "• Timio (Catalina) : la Pierre de l'Esprit (voir et contrôler ce qui l'entoure), qui fusionne en lui, et les chaînes à pointes serties de rubis."

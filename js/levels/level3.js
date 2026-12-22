@@ -948,11 +948,13 @@ function spawnBonusHeartOnPlatform(scene) {
       return;
     }
 
-    const gainedIndex = scene.lives;
+       const gainedIndex = scene.lives;
     scene.lives = Math.min(scene.maxLives, scene.lives + 1);
     scene.updateHeartsUI(gainedIndex);
 
-    sfx.switchOn();
+    if (typeof sfx !== 'undefined' && typeof sfx.heart === 'function') {
+      sfx.heart();
+    }
     scene.objectiveText.setText(`Cœur récupéré ! (${scene.lives}/${scene.maxLives} vies)`);
     heart.destroy();
     st.bonusHearts = st.bonusHearts.filter((h) => h && h.active);

@@ -11,7 +11,10 @@ const PORTRAIT_TARGET_H = 62;
 const HUD_PORTRAIT_TARGET_H = 34;
 
 const FLOOR_Y = 356;
-const TEXT_RES = Math.max(window.devicePixelRatio || 1, 2);
+const TEXT_RES = /iPhone|iPad|iPod/i.test(navigator.userAgent || '')
+  ? 1
+  : Math.min(window.devicePixelRatio || 1, 2);
+
 
 const UI_FONT = "'Nunito', 'Segoe UI', Roboto, sans-serif";
 const TITLE_FONT = "'Cinzel', Georgia, serif";
@@ -487,13 +490,16 @@ function cleanHorizontalStripCanvas(source, expectedCols, preserveHeight = true,
       const cols = Math.max(1, Math.round(img.width / frameW));
       const rows = Math.max(1, Math.round(img.height / frameH));
 
-      if (rows === 1 && cols > 1) {
+            if (rows === 1 && cols > 1) {
         const cleaned = cleanHorizontalStripCanvas(img, cols, true);
         if (cleaned) {
           this.scene.textures.addSpriteSheet(key, cleaned.canvas, {
             frameWidth: cleaned.frameWidth,
             frameHeight: cleaned.frameHeight
           });
+          if (this.scene.textures.exists(rawKey)) {
+            this.scene.textures.remove(rawKey);
+          }
           return;
         }
       }
@@ -1181,6 +1187,126 @@ const sfx = new RetroSFX();
 // =========================================================
 // SCÈNE 1 : PRÉCHARGEMENT & TEXTURES COMMUNES
 // =========================================================
+
+// =========================================================
+// CHARGEMENT À LA DEMANDE PAR NIVEAU (LAZY LOADING)
+// =========================================================
+const LOADED_LEVEL_ASSETS = new Set();
+
+function buildOctaviusPortrait(scene) {
+  if (!scene || !scene.textures || scene.textures.exists('octavius_portrait')) return;
+  if (!scene.textures.exists('octavius_portrait_raw')) return;
+  const octTex = scene.textures.get('octavius_portrait_raw');
+  const octSrc = octTex ? octTex.getSourceImage() : null;
+  if (octSrc && octSrc.width > 0 && octSrc.height > 0 && octTex.key !== '__MISSING') {
+    const c = document.createElement('canvas');
+    c.width = 128;
+    c.height = 128;
+    const ctx = c.getContext('2d');
+    const cropSize = Math.floor(octSrc.width * 0.56);
+    const sx = Math.floor((octSrc.width - cropSize) * 0.54);
+    const sy = Math.floor(octSrc.height * 0.14);
+    ctx.drawImage(octSrc, sx, sy, cropSize, cropSize, 0, 0, 128, 128);
+    scene.textures.addCanvas('octavius_portrait', c);
+  }
+  scene.textures.remove('octavius_portrait_raw');
+}
+
+function ensureLevelAssetsLoaded(scene, levelId) {
+  if (!scene || !scene.load || !levelId) return;
+  if (LOADED_LEVEL_ASSETS.has(levelId)) return;
+
+  const lvl = getLevelConfig(levelId);
+  const beforeCount = scene.load.list ? scene.load.list.size : 0;
+
+  if (levelId === 'level2') {
+    if (!scene.textures.exists('terraria_bg')) {
+      scene.load.image('terraria_bg', './images/jeu/level2/fond_niveau2.jpg');
+    }
+    if (!scene.textures.exists('timio_coccinelle_raw')) {
+      scene.load.image('timio_coccinelle_raw', './images/jeu/level2/timio_coccinelle_sheet.png');
+    }
+    if (!scene.textures.exists('wild_ladybugs_sheet')) {
+      scene.load.image('wild_ladybugs_sheet', './images/jeu/level2/wild_ladybugs_sheet.png');
+    }
+    if (!scene.textures.exists('octavius_portrait') && !scene.textures.exists('octavius_portrait_raw')) {
+      scene.load.image('octavius_portrait_raw', './images/jeu/level2/octavius_portrait.jpg');
+    }
+  } else if (levelId === 'level3') {
+    if (!scene.textures.exists('cine_grand_maitre')) {
+      scene.load.image('cine_grand_maitre', './images/jeu/level3/cinematique_grand_maitre.jpeg');
+    }
+    if (!scene.textures.exists('cine_armes')) {
+      scene.load.image('cine_armes', './images/jeu/level3/cinematique_armes.jpeg');
+    }
+    if (!scene.textures.exists('arene_bg')) {
+      scene.load.image('arene_bg', './images/jeu/level3/arene_entrainement.jpeg');
+    }
+  } else if (levelId === 'level4') {
+    if (typeof loadLevel4Assets === 'function') {
+      loadLevel4Assets(scene);
+    }
+  } else if (levelId === 'level5') {
+    if (typeof loadLevel5Assets === 'function') {
+      loadLevel5Assets(scene);
+    }
+  }
+
+  if (lvl && typeof lvl.preload === 'function') {
+    lvl.preload(scene);
+  }
+
+  const afterCount = scene.load.list ? scene.load.list.size : 0;
+  LOADED_LEVEL_ASSETS.add(levelId);
+
+  if (afterCount <= beforeCount) return;
+
+  const cx = GAME_WIDTH / 2;
+  const cy = GAME_HEIGHT / 2;
+  const loadBg = scene.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x06040f, 1).setDepth(999);
+  const loadTitle = makeSharpText(scene, cx, cy - 26, `Chargement de ${lvl ? lvl.menuLabel : levelId}...`, {
+    fontSize: '18px',
+    fontStyle: 'bold',
+    color: '#c4b0ff'
+  }).setOrigin(0.5).setDepth(1000);
+  const barW = 360;
+  const barH = 14;
+  const barBg = scene.add.rectangle(cx, cy + 16, barW, barH, 0x1e143b, 1)
+    .setStrokeStyle(2, 0x9d4edd).setDepth(1000);
+  const barFill = scene.add.rectangle(cx - barW / 2 + 2, cy + 16, 4, barH - 4, 0x72efdd, 1)
+    .setOrigin(0, 0.5).setDepth(1001);
+  const loadPct = makeSharpText(scene, cx, cy + 44, '0%', {
+    fontSize: '13px',
+    fontStyle: 'bold',
+    color: '#72efdd'
+  }).setOrigin(0.5).setDepth(1000);
+
+  const onProgress = (value) => {
+    const p = Phaser.Math.Clamp(value || 0, 0, 1);
+    barFill.width = Math.max(4, (barW - 4) * p);
+    loadPct.setText(`${Math.round(p * 100)}%`);
+  };
+
+  scene.load.on('progress', onProgress);
+  scene.events.once('shutdown', () => scene.load.off('progress', onProgress));
+  scene.load.once('complete', () => {
+    scene.load.off('progress', onProgress);
+    if (levelId === 'level2') {
+      buildOctaviusPortrait(scene);
+      ['timio_coccinelle_raw', 'wild_ladybugs_sheet'].forEach((k) => {
+        if (scene.textures.exists(k)) scene.textures.get(k).setFilter(Phaser.Textures.FilterMode.NEAREST);
+      });
+    } else if (levelId === 'level3') {
+      ['cine_grand_maitre', 'cine_armes', 'arene_bg'].forEach((k) => {
+        if (scene.textures.exists(k)) scene.textures.get(k).setFilter(Phaser.Textures.FilterMode.NEAREST);
+      });
+    }
+    [loadBg, loadTitle, barBg, barFill, loadPct].forEach((el) => {
+      if (el && el.destroy) el.destroy();
+    });
+  });
+}
+
 class BootScene extends Phaser.Scene {
   constructor() { super('BootScene'); }
 
@@ -1214,22 +1340,8 @@ class BootScene extends Phaser.Scene {
     this.load.image('galathea_def_raw', './images/jeu/persodef/galatheav2.png');
     this.load.image('soldats_raw', './images/jeu/persodef/soldats.png');
 
-    this.load.image('terraria_bg', './images/jeu/level2/fond_niveau2.jpg');
+       // Conservé ici car il sert de fond au menu principal et à l'écran d'intro
     this.load.image('menu_terraria_bg', './images/jeu/level2/fond2.jpeg');
-    this.load.image('timio_coccinelle_raw', './images/jeu/level2/timio_coccinelle_sheet.png');
-    this.load.image('wild_ladybugs_sheet', './images/jeu/level2/wild_ladybugs_sheet.png');
-    this.load.image('octavius_portrait_raw', './images/jeu/level2/octavius_portrait.jpg');
-
-    this.load.image('cine_grand_maitre', './images/jeu/level3/cinematique_grand_maitre.jpeg');
-    this.load.image('cine_armes', './images/jeu/level3/cinematique_armes.jpeg');
-    this.load.image('arene_bg', './images/jeu/level3/arene_entrainement.jpeg');
-
-    if (typeof loadLevel4Assets === 'function') {
-      loadLevel4Assets(this);
-    }
-    if (typeof loadLevel5Assets === 'function') {
-      loadLevel5Assets(this);
-    }
   }
 
   create() {
@@ -1262,21 +1374,26 @@ class BootScene extends Phaser.Scene {
     this.sliceGridRow('soldats_raw', 'heavy_guard', 2, 4, 6, 0);
     this.sliceGridRow('soldats_raw', 'royal_guard', 3, 4, 6, 0);
 
-    if (this.textures.exists('octavius_portrait_raw')) {
-      const octTex = this.textures.get('octavius_portrait_raw');
-      const octSrc = octTex ? octTex.getSourceImage() : null;
-      if (octSrc && octSrc.width > 0 && octSrc.height > 0 && octTex.key !== '__MISSING') {
-        const c = document.createElement('canvas');
-        c.width = 128;
-        c.height = 128;
-        const ctx = c.getContext('2d');
-        const cropSize = Math.floor(octSrc.width * 0.56);
-        const sx = Math.floor((octSrc.width - cropSize) * 0.54);
-        const sy = Math.floor(octSrc.height * 0.14);
-        ctx.drawImage(octSrc, sx, sy, cropSize, cropSize, 0, 0, 128, 128);
-        this.textures.addCanvas('octavius_portrait', c);
+        // Libère les planches brutes déjà découpées dans des canvas séparés (on garde portraits_raw qui est partagé)
+    const isDistinctSource = (rawK, targetK) =>
+      this.textures.exists(rawK) &&
+      this.textures.exists(targetK) &&
+      this.textures.get(rawK).getSourceImage() !== this.textures.get(targetK).getSourceImage();
+
+    [
+      ['timio_raw', 'timio'],
+      ['galathea_raw', 'galathea'],
+      ['celes_raw', 'celes'],
+      ['brutus_raw', 'brutus'],
+      ['timio_def_raw', 'timio_def'],
+      ['celes_def_raw', 'celes_def'],
+      ['galathea_def_raw', 'galathea_def'],
+      ['soldats_raw', 'recrue']
+    ].forEach(([rawK, targetK]) => {
+      if (isDistinctSource(rawK, targetK)) {
+        this.textures.remove(rawK);
       }
-    }
+    });
 
     loadUnlockedLevels();
     this.buildProceduralDetails();
@@ -2158,11 +2275,8 @@ class CutsceneScene extends Phaser.Scene {
     this.levelId = (data && data.levelId) || 'level3';
   }
 
-  preload() {
-    const lvl = getLevelConfig(this.levelId);
-    if (lvl && typeof lvl.preload === 'function') {
-      lvl.preload(this);
-    }
+    preload() {
+    ensureLevelAssetsLoaded(this, this.levelId);
   }
 
   create() {
@@ -2585,11 +2699,10 @@ class LevelPlayScene extends Phaser.Scene {
     this.selectedHeroId = (data && data.selectedHeroId) || (this.levelConfig && this.levelConfig.initialHero) || 'timio';
   }
 
-  preload() {
-    if (this.levelConfig && typeof this.levelConfig.preload === 'function') {
-      this.levelConfig.preload(this);
-    }
+    preload() {
+    ensureLevelAssetsLoaded(this, this.levelId);
   }
+
 
   create() {
     try {

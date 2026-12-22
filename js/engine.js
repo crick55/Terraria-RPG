@@ -20,7 +20,7 @@ const UI_FONT = "'Nunito', 'Segoe UI', Roboto, sans-serif";
 const TITLE_FONT = "'Cinzel', Georgia, serif";
 
 // Passe à true pendant tes tests si tu veux débloquer tous les niveaux d'un coup
-const DEV_UNLOCK_ALL = false;
+const DEV_UNLOCK_ALL = true;
 const SAVE_STORAGE_KEY = 'terraria_rpg_unlocked_levels_v1';
 
 const TERRARIA_LEVELS = {};

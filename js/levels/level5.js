@@ -3506,7 +3506,6 @@ function spawnL5GargoyleRescueSequence(scene, onComplete) {
 
 function enterLevel5Phase5Duel(scene) {
   const s = LEVEL5_FINALE_CFG.p5CharScale || 1;
-  clearL5ThunderFX(f);
   const f = ensureL5FinaleState(scene);
   f.step = 'p5';
   f.checkpointStep = 'p5';
@@ -4122,13 +4121,13 @@ if (f.p4ShotTimer <= 0) {
       triggerL5Phase5Shield(scene);
     }
 
-    // Déplacement gauche/droite limité à la moitié gauche + saut
-    if (f.playerSpr.texture.key !== targetKey) {
-        if (f.playerSpr.anims && f.playerSpr.anims.isPlaying) f.playerSpr.anims.stop();
-        f.playerSpr.setTexture(targetKey, 0);
-        f.playerSpr.setOrigin(0.5, 1);
-        if (typeof fitSpriteHeight === 'function') fitSpriteHeight(f.playerSpr, Math.round(86 * s));
-      }
+       // Déplacement gauche/droite limité à la moitié gauche + saut
+    f.playerX = Phaser.Math.Clamp(f.playerX + input.vx * 290 * dt, 64, Math.round(w * 0.56));
+    if (input.jumpPressed && f.p5OnGround) {
+      f.p5Vy = -560;
+      f.p5OnGround = false;
+      if (typeof sfx !== 'undefined' && typeof sfx.jump === 'function') sfx.jump();
+    }
 
     f.p5Vy += 1180 * dt;
     f.playerY += f.p5Vy * dt;
@@ -4147,12 +4146,13 @@ if (f.p4ShotTimer <= 0) {
         ? LEVEL5_FINALE_TEXTURE_KEYS.timioShield
         : f.p5TimioBaseKey;
 
-      if (f.playerSpr.texture.key !== targetKey) {
+        if (f.playerSpr.texture.key !== targetKey) {
         if (f.playerSpr.anims && f.playerSpr.anims.isPlaying) f.playerSpr.anims.stop();
         f.playerSpr.setTexture(targetKey, 0);
         f.playerSpr.setOrigin(0.5, 1);
-        if (typeof fitSpriteHeight === 'function') fitSpriteHeight(f.playerSpr, 86);
+        if (typeof fitSpriteHeight === 'function') fitSpriteHeight(f.playerSpr, Math.round(86 * s));
       }
+
 
       if (shieldOn && hasShieldSheet) {
         const prog = Phaser.Math.Clamp(1 - (f.shieldUntil - time) / LEVEL5_FINALE_CFG.p5ShieldActiveMs, 0, 1);
@@ -4191,24 +4191,13 @@ if (f.p4ShotTimer <= 0) {
       f.shieldBarGfx.clear();
     }
 
-       // Tirs de la sorcière : plus rapides, plus vicieux et progression marquée sur 20 coups
-    const sx = f.witchSpr ? f.witchSpr.x - Math.round(32 * s) : w * 0.74;
-      const heightChoices = [
-        f.p5FloorY - Math.round(30 * s),
-        f.p5FloorY - Math.round(64 * s),
-        f.p5FloorY - Math.round(108 * s)
-      ];
-      const sy = heightChoices[Phaser.Math.Between(0, heightChoices.length - 1)];
+           // Tirs de la sorcière : plus rapides, plus vicieux et progression marquée sur 20 coups
+    f.p5ShotTimer -= dt;
+    if (f.p5ShotTimer <= 0) {
+      const prog = Phaser.Math.Clamp(f.p5Reflects / LEVEL5_FINALE_CFG.p5ReflectsToWin, 0, 1);
+      f.p5ShotCount += 1;
 
-      const speed = -(460 + prog * 300 + Phaser.Math.Between(0, 85));
-      const vy = Math.random() < (0.35 + prog * 0.3) ? Phaser.Math.Between(-65, 65) : 0;
-      spawnL5Spell(scene, f, sx, sy, speed, vy, false, Math.round(26 * s));
-
-      if (prog > 0.35 && Math.random() < (0.18 + prog * 0.25)) {
-        const altHeights = heightChoices.filter((hh) => hh !== sy);
-        const sy2 = altHeights[Phaser.Math.Between(0, altHeights.length - 1)];
-        spawnL5Spell(scene, f, sx, sy2, speed * 0.88, 0, false, Math.round(26 * s));
-      }
+      if (!f._p5BurstLeft) {
         // Rafales plus fréquentes : 30% au début -> 70% à la fin (parfois 3 coups)
         const burstChance = 0.3 + prog * 0.4;
         f._p5BurstLeft = Math.random() < burstChance
@@ -4230,20 +4219,24 @@ if (f.p4ShotTimer <= 0) {
         }
       }
 
-      const sx = f.witchSpr ? f.witchSpr.x - 32 : w * 0.74;
-      const heightChoices = [f.p5FloorY - 30, f.p5FloorY - 64, f.p5FloorY - 108];
+      const sx = f.witchSpr ? f.witchSpr.x - Math.round(32 * s) : w * 0.74;
+      const heightChoices = [
+        f.p5FloorY - Math.round(30 * s),
+        f.p5FloorY - Math.round(64 * s),
+        f.p5FloorY - Math.round(108 * s)
+      ];
       const sy = heightChoices[Phaser.Math.Between(0, heightChoices.length - 1)];
 
       // Vitesse : vive dès le début (~460) -> très rapide en fin de duel (~780+)
       const speed = -(460 + prog * 300 + Phaser.Math.Between(0, 85));
       const vy = Math.random() < (0.35 + prog * 0.3) ? Phaser.Math.Between(-65, 65) : 0;
-      spawnL5Spell(scene, f, sx, sy, speed, vy, false);
+      spawnL5Spell(scene, f, sx, sy, speed, vy, false, Math.round(26 * s));
 
       // À partir de 35% du combat, parfois une 2e boule décalée en hauteur (feinte)
       if (prog > 0.35 && Math.random() < (0.18 + prog * 0.25)) {
         const altHeights = heightChoices.filter((hh) => hh !== sy);
         const sy2 = altHeights[Phaser.Math.Between(0, altHeights.length - 1)];
-        spawnL5Spell(scene, f, sx, sy2, speed * 0.88, 0, false);
+        spawnL5Spell(scene, f, sx, sy2, speed * 0.88, 0, false, Math.round(26 * s));
       }
 
       f.witchCastUntil = time + 220;
@@ -4265,15 +4258,15 @@ if (f.p4ShotTimer <= 0) {
       if (p.fromWitch && !p.reflected) {
         const hitShield =
           shieldOn &&
-          Math.abs(p.spr.x - shieldCenterX) < 42 &&
-          Math.abs(p.spr.y - shieldCenterY) < 52;
+          Math.abs(p.spr.x - shieldCenterX) < Math.round(42 * s) &&
+          Math.abs(p.spr.y - shieldCenterY) < Math.round(52 * s);
 
         if (hitShield) {
           p.reflected = true;
           p.vx = 540;
           p.vy = 0;
           p.spr.setTexture(reflectTex, 0);
-          if (typeof fitSpriteHeight === 'function') fitSpriteHeight(p.spr, 32);
+          if (typeof fitSpriteHeight === 'function') fitSpriteHeight(p.spr, Math.round(32 * s));
           f.shieldCooldownUntil = time + 260;
           playSoftL5EyesOpen(scene, 1, false);
           if (scene.cameras && scene.cameras.main) {
@@ -4283,8 +4276,9 @@ if (f.p4ShotTimer <= 0) {
         }
 
         const hitTimio =
-          Math.abs(p.spr.x - f.playerX) < 26 &&
-          Math.abs(p.spr.y - (f.playerY - 42)) < 38;
+          Math.abs(p.spr.x - f.playerX) < Math.round(26 * s) &&
+          Math.abs(p.spr.y - (f.playerY - Math.round(42 * s))) < Math.round(38 * s);
+
 
         if (hitTimio && time > f.p5HitCooldown) {
           p.spr.destroy();
@@ -4308,9 +4302,10 @@ if (f.p4ShotTimer <= 0) {
           continue;
         }
       } else if (p.reflected && f.witchSpr) {
-        const hitWitch =
-          Math.abs(p.spr.x - f.witchSpr.x) < 42 &&
-          Math.abs(p.spr.y - (f.witchSpr.y - 44)) < 58;
+         const hitWitch =
+          Math.abs(p.spr.x - f.witchSpr.x) < Math.round(42 * s) &&
+          Math.abs(p.spr.y - (f.witchSpr.y - Math.round(44 * s))) < Math.round(58 * s);
+
 
           if (hitWitch) {
           p.spr.destroy();

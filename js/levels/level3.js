@@ -27,64 +27,18 @@ registerLevel({
     enterLabel: '▶ REJOINDRE L\'ARÈNE'
   },
 
-  cutscenes: [
+    cutscenes: [
     {
       title: 'LA BIBLIOTHÈQUE — LE GRAND MAÎTRE',
       imageKey: 'cine_grand_maitre',
       imagePath: './images/jeu/level3/cinematique_grand_maitre.jpeg',
       lines: [
         {
-          speaker: 'LE GRAND MAÎTRE',
-          portraitKey: 'grand_maitre',
-          color: '#ffd166',
-          text: "Enfin vous voilà, mes enfants... Bienvenue dans la cité de Terraria. Vous venez de la Terre, n'est-ce pas ?"
-        },
-        {
-          speaker: 'TIMIO',
-          portraitFrame: 0,
-          color: '#72efdd',
-          text: "Vous... Comment vous savez ?! Et euh... On n'a jamais voulu vous envahir, on veut juste rentrer chez nous !"
-        },
-        {
-          speaker: 'LE GRAND MAÎTRE',
-          portraitKey: 'grand_maitre',
-          color: '#ffd166',
-          text: "Je sais que c'est la carte ancienne qui vous a menés ici. Mais malheureusement vous ne pouvez repartir. Icy, la reine d'Omega, nous a dérobé le Cristal d'Obsidienne et l'a séparé en 4 morceaux, 4 codex..."
-        },
-        {
-          speaker: 'LE GRAND MAÎTRE',
-          portraitKey: 'grand_maitre',
-          color: '#ffd166',
-          text: "Sans eux, nous ne pouvons relancer à pleine puissance les moteurs de notre cité et permettre de contrôler le dôme magique qui nous y retient prisonniers. En retrouvant les 4 fragments de Codex, vous pourrez nous aider et rentrer chez vous."
-        },
-        {
-          speaker: 'LE GRAND MAÎTRE',
-          portraitKey: 'grand_maitre',
-          color: '#ffd166',
-          text: "Je vous présente Griffin ! Experte en magie et en survie, elle connaît presque tous les secrets de Terraria. Je vous laisse entre ses mains. Une fois que vous vous serez familiarisés avec vos armes, vous pourrez partir en quête des codex. À très vite !"
-        },
-        {
           speaker: '',
           color: '#d8cbff',
-          text: "Émerveillés par tous les objets posés dans la pièce, Galathéa touche un livre, qui lui souffle de la suie au visage. Ses amis se retiennent de rire."
-        },
-        {
-          speaker: 'GALATHÉA',
-          portraitFrame: 2,
-          color: '#ff9ebb',
-          text: "Ça commence bien !"
-        },
-        {
-          speaker: 'GRIFFIN',
-          portraitKey: 'griffin_portrait',
-          color: '#ffd166',
-          text: "Bonjour étrangers de la Terre. On va vous proposer de choisir un objet magique et une arme, mais choisissez bien, vous ne pourrez en avoir qu'un chacun !"
-        },
-        {
-          speaker: 'GALATHÉA',
-          portraitFrame: 2,
-          color: '#ff9ebb',
-          text: "Bon les amis, je vous propose qu'on prenne quelques minutes pour y réfléchir !"
+          text:
+            "Attirés à Terraria par la carte ancienne, les héros apprennent qu'Icy, reine d'Omega, a brisé le Cristal d'Obsidienne en 4 Codex — sans eux, impossible de relancer le dôme magique ni de rentrer sur Terre.\n\n" +
+            "Le Grand Maître les confie alors à Griffin, Iseult et Catalina pour s'équiper avant la quête…"
         }
       ]
     },
@@ -95,78 +49,11 @@ registerLevel({
         {
           speaker: '',
           color: '#d8cbff',
-          text: "Conduits dans une salle encore plus belle par Griffin, ils rejoignent deux autres jeunes femmes. Griffin s'avance vers Galathéa, Iseult vers Célès et Catalina rejoint Timio."
-        },
-        {
-          speaker: 'ISEULT',
-          portraitKey: 'iseult_portrait',
-          color: '#e0aaff',
-          text: "Spécialiste de l'âme et de l'esprit, je te propose ceci : la dague de vérité, le bracelet de l'esprit, ou le diadème de raison."
-        },
-        {
-          speaker: 'CÉLÈS',
-          portraitFrame: 1,
-          color: '#e0aaff',
-          text: "Le choix n'est pas simple du tout... Mais... Je choisis le bracelet."
-        },
-        {
-          speaker: 'GRIFFIN',
-          portraitKey: 'griffin_portrait',
-          color: '#ffd166',
-          text: "Tu as le choix entre un collier qui te permet de comprendre le langage de la faune, un talisman pour devenir invisible ou des graines de lumière pour vaincre des monstres de l'ombre."
-        },
-        {
-          speaker: 'GALATHÉA',
-          portraitFrame: 2,
-          color: '#ff9ebb',
-          text: "Je choisis le collier qui permet de comprendre la faune ! J'adore les animaux, surtout les cerfs !"
-        },
-        {
-          speaker: 'TIMIO',
-          portraitFrame: 0,
-          color: '#72efdd',
-          text: "Catalina s'approche de moi avec un seul objet ? Mais pourquoi qu'un seul ? C'est de la triche !"
-        },
-        {
-          speaker: 'CATALINA',
-          portraitKey: 'catalina_portrait',
-          color: '#72efdd',
-          text: "La Pierre de l'Esprit : voir et contrôler ce qui nous entoure. Elle vaut plus que votre vie, prenez-en soin !"
-        },
-        {
-          speaker: 'TIMIO',
-          portraitFrame: 0,
-          color: '#72efdd',
-          text: "Ah d'accord, ça me va du coup... vu que j'ai pas trop le choix... mais ça a l'air sympa cette petite pierre blanche."
-        },
-        {
-          speaker: '',
-          color: '#d8cbff',
-          text: "Catalina pose la pierre sur le front de Timio : une lumière bleue et blanche envahit la pièce, puis la pierre disparaît de sa main."
-        },
-        {
-          speaker: 'TIMIO',
-          portraitFrame: 0,
-          color: '#72efdd',
-          text: "Euuuh, elle est où la pierre ?... Elle est... en moi ? Coooooooool, comme ça je la perdrais pas."
-        },
-        {
-          speaker: 'GALATHÉA',
-          portraitFrame: 2,
-          color: '#ff9ebb',
-          text: "Wahou, cette arbalète est superbe ! Je suis la future Robin des bois !"
-        },
-        {
-          speaker: 'CÉLÈS',
-          portraitFrame: 1,
-          color: '#e0aaff',
-          text: "Je prends la dague. Mes ennemis n'auront qu'à bien se tenir !"
-        },
-        {
-          speaker: 'TIMIO',
-          portraitFrame: 0,
-          color: '#72efdd',
-          text: "Je prends les chaînes aux pointes serties de rubis ! Je vais pouvoir les attaquer ou me balancer à la Spider-Man !"
+          text:
+            "Griffin, Iseult et Catalina confient à chacun un objet magique et une arme :\n\n" +
+            "• Célès (Iseult) : le Bracelet de l'Esprit et la dague.\n" +
+            "• Galathéa (Griffin) : le Collier pour comprendre la faune et l'arbalète.\n" +
+            "• Timio (Catalina) : la Pierre de l'Esprit (voir et contrôler ce qui l'entoure), qui fusionne en lui, et les chaînes à pointes serties de rubis."
         }
       ]
     }

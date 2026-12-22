@@ -38,7 +38,7 @@ registerLevel({
           noPortrait: true,
           color: '#d8cbff',
           text:
-            "Attirés à Terraria par la carte ancienne, les héros apprennent qu'Icy, reine d'Omega, a brisé le Cristal d'Obsidienne en 4 Codex — sans eux, impossible de relancer le dôme magique ni de rentrer sur Terre.\n\n" +
+            "Attirés à Terraria par la carte ancienne, les héros apprennent qu'Icy, reine d'Omega, a brisé le Cristal d'Obsidienne en 4 Codex — sans eux, impossible de relancer le dôme magique ni de rentrer sur Terre.\n" +
             "Le Grand Maître les confie alors à Griffin, Iseult et Catalina pour s'équiper avant la quête…"
         }
       ]

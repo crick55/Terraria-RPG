@@ -62,7 +62,8 @@ const LEVEL5_FINALE_CFG = {
   p4Scroll: 540,
   p5ReflectsToWin: 20,
   p5ShieldActiveMs: 560,
-  p5ShieldCooldownMs: 820
+  p5ShieldCooldownMs: 820,
+  p5CharScale: 1.55 // grossissement exclusif au combat final (Phase 5)
 };
 
 // RÉGLAGE MANUEL DES ÉLÉMENTS DU COULOIR (PHASE 1 ~5900PX) :
@@ -3504,6 +3505,8 @@ function spawnL5GargoyleRescueSequence(scene, onComplete) {
 
 
 function enterLevel5Phase5Duel(scene) {
+  const s = LEVEL5_FINALE_CFG.p5CharScale || 1;
+  clearL5ThunderFX(f);
   const f = ensureL5FinaleState(scene);
   f.step = 'p5';
   f.checkpointStep = 'p5';
@@ -3585,8 +3588,7 @@ function enterLevel5Phase5Duel(scene) {
     f.playerSpr.setFlipX(false);
     f.playerSpr.setAngle(0);
     f.playerSpr.setAlpha(1);
-    if (typeof fitSpriteHeight === 'function') fitSpriteHeight(f.playerSpr, 86);
-  }
+    if (typeof fitSpriteHeight === 'function') fitSpriteHeight(f.playerSpr, Math.round(86 * s));  }
 
   const witchKey = pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.witchAttack, 'l5_fb_witch_broom');
   if (f.witchSpr) {
@@ -3596,7 +3598,7 @@ function enterLevel5Phase5Duel(scene) {
     f.witchSpr.setFlipX(false);
     f.witchSpr.setAngle(0);
     f.witchSpr.setAlpha(1);
-    if (typeof fitSpriteHeight === 'function') fitSpriteHeight(f.witchSpr, 98);
+  if (typeof fitSpriteHeight === 'function') fitSpriteHeight(f.witchSpr, Math.round(98 * s));
   }
 
   if (f.shieldGfx) f.shieldGfx.destroy();
@@ -3678,13 +3680,13 @@ function triggerL5Phase5Shield(scene) {
   playSoftL5EyesOpen(scene, 0.9, false);
 }
 
-function spawnL5Spell(scene, f, x, y, vx, vy, forced = false) {
+function spawnL5Spell(scene, f, x, y, vx, vy, forced = false, sizeOverride = null) {
   const spellKey = pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.spellGreen, 'l5_fb_spell_green');
   const spr = scene.add.sprite(x, y, spellKey, 0)
     .setScrollFactor(0)
     .setDepth(25);
   if (typeof fitSpriteHeight === 'function') {
-    fitSpriteHeight(spr, forced ? 34 : 26);
+    fitSpriteHeight(spr, sizeOverride || (forced ? 34 : 26));
   }
   if (forced) {
     spr.setTint(0xb7e4c7);
@@ -3700,6 +3702,7 @@ function spawnL5Spell(scene, f, x, y, vx, vy, forced = false) {
 }
 
 function triggerL5WitchToCatVictory(scene, f) {
+  const s = LEVEL5_FINALE_CFG.p5CharScale || 1;
   f.step = 'done';
   clearL5FinaleProjectiles(f);
   if (f.shieldGfx) f.shieldGfx.setVisible(false);
@@ -3713,7 +3716,10 @@ function triggerL5WitchToCatVictory(scene, f) {
     scene.cameras.main.flash(420, 255, 240, 200, false, null, 0.65);
     scene.cameras.main.shake(220, 0.008);
   }
-  const puff = scene.add.circle(wx, wy - 36, 22, 0xffe66d, 0.9).setScrollFactor(0).setDepth(27);
+  const puff = scene.add
+    .circle(wx, wy - Math.round(36 * s), Math.round(22 * s), 0xffe66d, 0.9)
+    .setScrollFactor(0)
+    .setDepth(27);
   f.tempFx.push(puff);
   scene.tweens.add({
     targets: puff,
@@ -3742,7 +3748,7 @@ function triggerL5WitchToCatVictory(scene, f) {
     });
   }
 
-  const meowTxt = makeSharpText(scene, wx, f.p5FloorY - 76, '« Miaou ! »', {
+  const meowTxt = makeSharpText(scene, wx, f.p5FloorY - Math.round(76 * s), '« Miaou ! »', {
     fontSize: '16px',
     fontStyle: 'bold',
     color: '#ffe66d',
@@ -4110,17 +4116,19 @@ if (f.p4ShotTimer <= 0) {
   }
 
   // ---------------- PHASE 5 : DUEL FINAL (TIMIO + BOUCLIER) ----------------
-  if (f.step === 'p5') {
+ if (f.step === 'p5') {
+    const s = LEVEL5_FINALE_CFG.p5CharScale || 1;
     if (input.shieldPressed) {
       triggerL5Phase5Shield(scene);
     }
 
     // Déplacement gauche/droite limité à la moitié gauche + saut
-    f.playerX = Phaser.Math.Clamp(f.playerX + input.vx * 240 * dt, 70, w * 0.44);
-    if (input.jumpPressed && f.p5OnGround) {
-      f.p5Vy = -460;
-      f.p5OnGround = false;
-    }
+    if (f.playerSpr.texture.key !== targetKey) {
+        if (f.playerSpr.anims && f.playerSpr.anims.isPlaying) f.playerSpr.anims.stop();
+        f.playerSpr.setTexture(targetKey, 0);
+        f.playerSpr.setOrigin(0.5, 1);
+        if (typeof fitSpriteHeight === 'function') fitSpriteHeight(f.playerSpr, Math.round(86 * s));
+      }
 
     f.p5Vy += 1180 * dt;
     f.playerY += f.p5Vy * dt;
@@ -4171,8 +4179,8 @@ if (f.p4ShotTimer <= 0) {
       positionL5BossBar(scene, f);
     }
 
-    const shieldCenterX = f.playerX + 42;
-    const shieldCenterY = f.playerY - 40;
+    const shieldCenterX = f.playerX + Math.round(42 * s);
+    const shieldCenterY = f.playerY - Math.round(40 * s);
     if (f.shieldGfx) {
       f.shieldGfx.setVisible(shieldOn && !hasShieldSheet);
       f.shieldGfx.clear();
@@ -4184,13 +4192,23 @@ if (f.p4ShotTimer <= 0) {
     }
 
        // Tirs de la sorcière : plus rapides, plus vicieux et progression marquée sur 20 coups
-    f.p5ShotTimer -= dt;
-    if (f.p5ShotTimer <= 0) {
-      f.p5ShotCount += 1;
+    const sx = f.witchSpr ? f.witchSpr.x - Math.round(32 * s) : w * 0.74;
+      const heightChoices = [
+        f.p5FloorY - Math.round(30 * s),
+        f.p5FloorY - Math.round(64 * s),
+        f.p5FloorY - Math.round(108 * s)
+      ];
+      const sy = heightChoices[Phaser.Math.Between(0, heightChoices.length - 1)];
 
-      const prog = Phaser.Math.Clamp(f.p5Reflects / LEVEL5_FINALE_CFG.p5ReflectsToWin, 0, 1);
+      const speed = -(460 + prog * 300 + Phaser.Math.Between(0, 85));
+      const vy = Math.random() < (0.35 + prog * 0.3) ? Phaser.Math.Between(-65, 65) : 0;
+      spawnL5Spell(scene, f, sx, sy, speed, vy, false, Math.round(26 * s));
 
-      if (!f._p5BurstLeft) {
+      if (prog > 0.35 && Math.random() < (0.18 + prog * 0.25)) {
+        const altHeights = heightChoices.filter((hh) => hh !== sy);
+        const sy2 = altHeights[Phaser.Math.Between(0, altHeights.length - 1)];
+        spawnL5Spell(scene, f, sx, sy2, speed * 0.88, 0, false, Math.round(26 * s));
+      }
         // Rafales plus fréquentes : 30% au début -> 70% à la fin (parfois 3 coups)
         const burstChance = 0.3 + prog * 0.4;
         f._p5BurstLeft = Math.random() < burstChance

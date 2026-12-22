@@ -1192,6 +1192,93 @@ const sfx = new RetroSFX();
 // CHARGEMENT À LA DEMANDE PAR NIVEAU (LAZY LOADING)
 // =========================================================
 const LOADED_LEVEL_ASSETS = new Set();
+const CORE_TEXTURE_KEYS = new Set();
+const CORE_TEXTURE_SOURCES = new Set();
+const CORE_ANIM_KEYS = new Set();
+const PROTECTED_TEXTURE_PREFIXES = [
+  '__',
+  'hd_panel_',
+  'dlg_panel_',
+  'dlg_pbg_',
+  'cutscene_dlg_',
+  'cutscene_pbg_',
+  'controls_hint_'
+];
+let ACTIVE_LOADED_LEVEL_ID = null;
+let CORE_ASSETS_CAPTURED = false;
+
+function captureCoreAssets(scene) {
+  if (CORE_ASSETS_CAPTURED || !scene) return;
+  CORE_ASSETS_CAPTURED = true;
+
+  if (scene.textures) {
+    scene.textures.getTextureKeys().forEach((key) => {
+      CORE_TEXTURE_KEYS.add(key);
+      const tex = scene.textures.get(key);
+      if (tex && Array.isArray(tex.source)) {
+        tex.source.forEach((src) => {
+          if (src && src.image) CORE_TEXTURE_SOURCES.add(src.image);
+        });
+      }
+    });
+  }
+
+  if (scene.anims && scene.anims.anims && scene.anims.anims.entries) {
+    Object.keys(scene.anims.anims.entries).forEach((animKey) => {
+      CORE_ANIM_KEYS.add(animKey);
+    });
+  }
+}
+
+function unloadPreviousLevelAssets(scene, nextLevelId) {
+  if (!scene || !CORE_ASSETS_CAPTURED) return;
+
+  let removedAnims = 0;
+  if (scene.anims && scene.anims.anims && scene.anims.anims.entries) {
+    Object.keys(scene.anims.anims.entries).forEach((animKey) => {
+      if (!CORE_ANIM_KEYS.has(animKey)) {
+        scene.anims.remove(animKey);
+        removedAnims++;
+      }
+    });
+  }
+
+  let removedTextures = 0;
+  if (scene.textures) {
+    const keys = scene.textures.getTextureKeys().slice();
+    keys.forEach((key) => {
+      if (CORE_TEXTURE_KEYS.has(key)) return;
+      if (PROTECTED_TEXTURE_PREFIXES.some((prefix) => key.startsWith(prefix))) return;
+
+      const canvasesToClear = [];
+      const tex = scene.textures.get(key);
+      if (tex && Array.isArray(tex.source)) {
+        tex.source.forEach((src) => {
+          if (
+            src &&
+            src.image instanceof HTMLCanvasElement &&
+            !CORE_TEXTURE_SOURCES.has(src.image)
+          ) {
+            canvasesToClear.push(src.image);
+          }
+        });
+      }
+
+      scene.textures.remove(key);
+      // Force la libération mémoire des canvas temporaires sur Safari iOS
+      canvasesToClear.forEach((c) => {
+        c.width = 0;
+        c.height = 0;
+      });
+      removedTextures++;
+    });
+  }
+
+  LOADED_LEVEL_ASSETS.clear();
+  if (removedTextures > 0 || removedAnims > 0) {
+    console.info(`[Mémoire] ${removedTextures} textures et ${removedAnims} animations libérées avant ${nextLevelId}.`);
+  }
+}
 
 function buildOctaviusPortrait(scene) {
   if (!scene || !scene.textures || scene.textures.exists('octavius_portrait')) return;
@@ -1214,7 +1301,16 @@ function buildOctaviusPortrait(scene) {
 
 function ensureLevelAssetsLoaded(scene, levelId) {
   if (!scene || !scene.load || !levelId) return;
-  if (LOADED_LEVEL_ASSETS.has(levelId)) return;
+
+  if (ACTIVE_LOADED_LEVEL_ID && ACTIVE_LOADED_LEVEL_ID !== levelId) {
+    unloadPreviousLevelAssets(scene, levelId);
+    ACTIVE_LOADED_LEVEL_ID = null;
+  }
+
+  if (ACTIVE_LOADED_LEVEL_ID === levelId && LOADED_LEVEL_ASSETS.has(levelId)) {
+    return;
+  }
+  ACTIVE_LOADED_LEVEL_ID = levelId;
 
   const lvl = getLevelConfig(levelId);
   const beforeCount = scene.load.list ? scene.load.list.size : 0;
@@ -1399,6 +1495,7 @@ class BootScene extends Phaser.Scene {
     this.buildProceduralDetails();
     this.applyPixelArtFilter();
     this.createAnimations();
+    captureCoreAssets(this);
     this.time.delayedCall(10, () => this.scene.start('TitleScene'));
   }
 

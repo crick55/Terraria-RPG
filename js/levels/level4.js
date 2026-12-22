@@ -171,6 +171,7 @@ registerLevel({
     st.finalApproachDuration = 8;
 
     st.boostUntil = 0;
+    st.boostStrength = 0;
     st.lastHurtAt = -99999;
     st.dialogueEndedAt = -99999;
     st.dialogueOpenedAt = 0;
@@ -184,7 +185,12 @@ registerLevel({
 
     st.shadowEllipse = scene.add.ellipse(st.riderX, 438, 84, 18, 0x09131c, 0).setDepth(6).setVisible(false);
     const initialMountKey = scene.textures.exists('duo_timio_sheet') ? 'duo_timio_sheet' : 'sky_player_bolt';
+    st.thunderBackGfx = scene.add.graphics().setDepth(11.8).setVisible(false);
     st.mountSprite = scene.add.sprite(st.riderX, st.riderY, initialMountKey, 0).setDepth(12);
+    st.thunderGfx = scene.add.graphics().setDepth(12.6).setVisible(false);
+    st.thunderNextRebuildAt = 0;
+    st.thunderArcs = [];
+    st.thunderSparks = [];
 
     st.boostAuraGfx = scene.add.graphics().setDepth(11).setVisible(false);
     st.hitAuraGfx = scene.add.graphics().setDepth(14).setVisible(false);
@@ -218,9 +224,17 @@ registerLevel({
 
     buildLevel4ProgressIcons(scene);
 
-    scene.events.once('shutdown', () => {
+        scene.events.once('shutdown', () => {
       if (scene.cameras && scene.cameras.main) scene.cameras.main.setZoom(1);
       destroyL4BossBar(scene);
+      if (st.thunderBackGfx) {
+        st.thunderBackGfx.destroy();
+        st.thunderBackGfx = null;
+      }
+      if (st.thunderGfx) {
+        st.thunderGfx.destroy();
+        st.thunderGfx = null;
+      }
       stopLevel4SkyMusic();
     });
     scene.events.once('destroy', () => stopLevel4SkyMusic());
@@ -263,31 +277,45 @@ registerLevel({
       scene.heroNameText.setText(st.selectedRider.shortName);
     }
 
-    const isBoosted = now < st.boostUntil;
+        const isBoosted = now < st.boostUntil;
+    const targetBoost = isBoosted ? 1 : 0;
+    const boostLerp = targetBoost > (st.boostStrength || 0) ? 6.5 : 2.2;
+    st.boostStrength = Phaser.Math.Clamp(
+      (st.boostStrength || 0) + (targetBoost - (st.boostStrength || 0)) * Math.min(1, dt * boostLerp),
+      0,
+      1
+    );
+    if (st.boostStrength < 0.005 && targetBoost === 0) st.boostStrength = 0;
+
     const speedFactor =
       st.phase === 'select'
         ? 0.45
         : st.phase === 'final_approach'
           ? 1.75
-          : isBoosted
-            ? 2.15
-            : 1.0;
+          : 1.0 + 1.15 * st.boostStrength;
 
     if (scene.cameras && scene.cameras.main && scene.cameras.main.zoom !== 1) {
       scene.cameras.main.setZoom(1);
     }
 
     renderFixedSkyAndTower(scene, now);
-    updateSpeedLinesEffect(scene, dt, speedFactor, isBoosted);
-    updateBoostAuraEffect(scene, now, isBoosted);
+    updateSpeedLinesEffect(scene, dt, speedFactor, isBoosted, st.boostStrength);
+    updateBoostAuraEffect(scene, now, isBoosted, st.boostStrength);
     updateHitAuraEffect(scene, now);
 
-    if (isDialogue || !st.riderChosen || st.phase === 'victory') return;
+
+        if (isDialogue || !st.riderChosen || st.phase === 'victory') {
+      updateMountThunderEffect(scene, now, st.boostStrength || 0);
+      return;
+    }
 
     updateRiderControls(scene, now, dt, isBoosted);
+    updateMountThunderEffect(scene, now, st.boostStrength || 0);
 
     if (st.phase === 'cruise') {
-      st.flightTimeSec += dt * (isBoosted ? 1.55 : 1.0);
+            // Gain progressif (~4 s au total par cercle) au lieu d'un saut brutal de 3,5 s
+      st.flightTimeSec += dt * (1.0 + 1.45 * st.boostStrength);
+
 
       if (!st.heart30Spawned && st.flightTimeSec >= 36) {
         st.heart30Spawned = true;
@@ -409,7 +437,7 @@ function createSpeedLineParticle(randomProgress = false) {
   };
 }
 
-function updateSpeedLinesEffect(scene, dt, speedFactor, isBoosted) {
+function updateSpeedLinesEffect(scene, dt, speedFactor, isBoosted, boostStrength = isBoosted ? 1 : 0) {
   const st = scene.levelState;
   if (!st.speedLinesGfx || !st.speedLines) return;
 
@@ -418,11 +446,12 @@ function updateSpeedLinesEffect(scene, dt, speedFactor, isBoosted) {
   const cx = w / 2;
   const cy = 186;
   const maxRadius = Math.hypot(w * 0.58, h * 0.68);
+  const b = Phaser.Math.Clamp(boostStrength, 0, 1);
 
   const g = st.speedLinesGfx;
   g.clear();
 
-  const advanceRate = (isBoosted ? 2.35 : 0.78) * Math.max(0.45, speedFactor * 0.78);
+  const advanceRate = Phaser.Math.Linear(0.78, 2.35, b) * Math.max(0.45, speedFactor * 0.78);
 
   for (let i = 0; i < st.speedLines.length; i++) {
     const line = st.speedLines[i];
@@ -433,7 +462,7 @@ function updateSpeedLinesEffect(scene, dt, speedFactor, isBoosted) {
     }
 
     const pHead = line.progress;
-    const streakLen = (isBoosted ? 0.30 : 0.11) * (0.35 + pHead * 0.95);
+    const streakLen = Phaser.Math.Linear(0.11, 0.30, b) * (0.35 + pHead * 0.95);
     const pTail = Math.max(0.03, pHead - streakLen);
 
     const r1 = pTail * maxRadius;
@@ -448,10 +477,10 @@ function updateSpeedLinesEffect(scene, dt, speedFactor, isBoosted) {
     const y2 = cy + sinA * r2;
 
     const fadeIn = Math.min(1, pHead * 3.2);
-    const alpha = Math.min(0.85, line.alphaBase * fadeIn * (isBoosted ? 2.0 : 1.0));
-    const width = line.widthBase * (0.6 + pHead * 0.9) * (isBoosted ? 1.55 : 1.0);
+    const alpha = Math.min(0.85, line.alphaBase * fadeIn * Phaser.Math.Linear(1.0, 2.0, b));
+    const width = line.widthBase * (0.6 + pHead * 0.9) * Phaser.Math.Linear(1.0, 1.55, b);
 
-    g.lineStyle(width, isBoosted ? 0xfff3b0 : 0xffffff, alpha);
+    g.lineStyle(width, b > 0.35 ? 0xfff3b0 : 0xffffff, alpha);
     g.beginPath();
     g.moveTo(x1, y1);
     g.lineTo(x2, y2);
@@ -459,27 +488,184 @@ function updateSpeedLinesEffect(scene, dt, speedFactor, isBoosted) {
   }
 }
 
-function updateBoostAuraEffect(scene, time, isBoosted) {
+function updateBoostAuraEffect(scene, time, isBoosted, boostStrength = isBoosted ? 1 : 0) {
   const st = scene.levelState;
   if (!st.boostAuraGfx) return;
 
-  if (!isBoosted || !st.riderChosen) {
+  const b = Phaser.Math.Clamp(boostStrength, 0, 1);
+  if (b <= 0.02 || !st.riderChosen) {
     st.boostAuraGfx.setVisible(false);
     return;
   }
 
   const pulse = 0.5 + 0.5 * Math.sin(time * 0.025);
+  const ay = st.mountSprite && st.mountSprite.active ? st.mountSprite.y : st.riderY;
   const g = st.boostAuraGfx;
   g.setVisible(true);
   g.clear();
 
-  g.lineStyle(2.5, 0x72efdd, 0.35 + pulse * 0.30);
-  g.strokeEllipse(st.riderX, st.riderY, 108 + pulse * 14, 72 + pulse * 10);
+  g.lineStyle(2.5, 0x72efdd, (0.35 + pulse * 0.30) * b);
+  g.strokeEllipse(st.riderX, ay, 108 + pulse * 14, 72 + pulse * 10);
 
-  g.lineStyle(2, 0xffbe0b, 0.45 + pulse * 0.35);
+  g.lineStyle(2, 0xffbe0b, (0.45 + pulse * 0.35) * b);
   g.beginPath();
-  g.arc(st.riderX, st.riderY + 6, 62 + pulse * 8, Math.PI * 1.12, Math.PI * 1.88);
+  g.arc(st.riderX, ay + 6, 62 + pulse * 8, Math.PI * 1.12, Math.PI * 1.88);
   g.strokePath();
+}
+
+// =========================================================
+// EFFETS D'ÉCLAIRS SUR LES MONTURES (THUNDERBOLTS)
+// =========================================================
+function buildThunderBoltPoints(x1, y1, x2, y2, segments = 5, jitter = 8) {
+  const pts = [{ x: x1, y: y1 }];
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len;
+  const ny = dx / len;
+
+  for (let i = 1; i < segments; i++) {
+    const t = i / segments;
+    const taper = 0.4 + 0.6 * Math.sin(t * Math.PI);
+    const off = Phaser.Math.FloatBetween(-jitter, jitter) * taper;
+    pts.push({
+      x: x1 + dx * t + nx * off,
+      y: y1 + dy * t + ny * off
+    });
+  }
+  pts.push({ x: x2, y: y2 });
+  return pts;
+}
+
+function updateMountThunderEffect(scene, time, boostStrength = 0) {
+  const st = scene && scene.levelState;
+  const fg = st && st.thunderGfx;
+  const bg = st && st.thunderBackGfx;
+  if (!fg || !bg) return;
+
+  const show =
+    st.riderChosen &&
+    st.mountSprite &&
+    st.mountSprite.active &&
+    st.mountSprite.visible &&
+    st.phase !== 'select' &&
+    st.phase !== 'victory';
+
+  if (!show) {
+    bg.setVisible(false);
+    fg.setVisible(false);
+    return;
+  }
+
+  const b = Phaser.Math.Clamp(boostStrength, 0, 1);
+  const spr = st.mountSprite;
+  const cx = spr.x;
+  const cy = spr.y;
+  const angle = spr.angle || 0;
+  const dispW = Number.isFinite(spr.displayWidth) && spr.displayWidth > 0 ? spr.displayWidth : 96;
+  const dispH = Number.isFinite(spr.displayHeight) && spr.displayHeight > 0 ? spr.displayHeight : 72;
+  const spanW = Math.max(36, dispW * 0.48);
+  const spanH = Math.max(24, dispH * 0.44);
+
+  if (!st.thunderNextRebuildAt || time >= st.thunderNextRebuildAt) {
+    st.thunderNextRebuildAt = time + (b > 0.3 ? 55 : 90);
+    const arcs = [];
+
+    // Arc aile gauche + embranchement
+    const leftY = Phaser.Math.FloatBetween(-0.35, 0.30) * spanH;
+    const leftMain = buildThunderBoltPoints(-spanW * 0.96, leftY, -spanW * 0.24, -spanH * 0.08, 5, 7 + b * 4);
+    arcs.push(leftMain);
+    if (Math.random() < 0.7) {
+      const m = leftMain[Math.floor(leftMain.length / 2)];
+      arcs.push(buildThunderBoltPoints(m.x, m.y, m.x - 10, m.y + Phaser.Math.FloatBetween(-12, 12), 3, 4));
+    }
+
+    // Arc aile droite + embranchement
+    const rightY = Phaser.Math.FloatBetween(-0.35, 0.30) * spanH;
+    const rightMain = buildThunderBoltPoints(spanW * 0.96, rightY, spanW * 0.24, -spanH * 0.08, 5, 7 + b * 4);
+    arcs.push(rightMain);
+    if (Math.random() < 0.7) {
+      const m = rightMain[Math.floor(rightMain.length / 2)];
+      arcs.push(buildThunderBoltPoints(m.x, m.y, m.x + 10, m.y + Phaser.Math.FloatBetween(-12, 12), 3, 4));
+    }
+
+    // Arc le long du corps / queue
+    if (Math.random() < 0.85 || b > 0.2) {
+      const sx = Phaser.Math.FloatBetween(-0.22, 0.22) * spanW;
+      const ex = Phaser.Math.FloatBetween(-0.28, 0.28) * spanW;
+      arcs.push(buildThunderBoltPoints(sx, -spanH * 0.62, ex, spanH * 0.68, 5, 6 + b * 3));
+    }
+
+    // Grand arc électrique d'une aile à l'autre (surtout pendant un boost)
+    if (b > 0.25 || Math.random() < 0.32) {
+      arcs.push(buildThunderBoltPoints(
+        -spanW * 0.86, Phaser.Math.FloatBetween(-0.42, 0.05) * spanH,
+        spanW * 0.86, Phaser.Math.FloatBetween(-0.42, 0.05) * spanH,
+        7, 9 + b * 5
+      ));
+    }
+
+    st.thunderArcs = arcs;
+
+    const sparks = [];
+    const sparkCount = b > 0.3 ? 6 : 3;
+    for (let i = 0; i < sparkCount; i++) {
+      sparks.push({
+        x: Phaser.Math.FloatBetween(-spanW * 0.95, spanW * 0.95),
+        y: Phaser.Math.FloatBetween(-spanH * 0.65, spanH * 0.65),
+        r: Phaser.Math.FloatBetween(1.4, 2.7 + b * 1.1)
+      });
+    }
+    st.thunderSparks = sparks;
+  }
+
+  const pulse = 0.5 + 0.5 * Math.sin(time * 0.018);
+  const flicker = 0.72 + 0.28 * Math.sin(time * 0.065);
+  // Pour teinter les éclairs selon le duo, remplace 0x72efdd par (st.selectedRider && st.selectedRider.boltTint) || 0x72efdd
+  const midColor = b > 0.35 ? 0xffe66d : 0x72efdd;
+  const outerColor = 0x0ea5e9;
+
+  // Halo doux derrière la monture
+  bg.clear();
+  bg.setVisible(true);
+  bg.setPosition(cx, cy);
+  bg.setAngle(angle);
+  bg.fillStyle(outerColor, 0.09 + b * 0.09 + pulse * 0.04);
+  bg.fillEllipse(0, 0, spanW * 2.1, spanH * 1.85);
+  bg.lineStyle(1.6, b > 0.35 ? 0xffe66d : 0x38bdf8, (0.20 + b * 0.26 + pulse * 0.10) * flicker);
+  bg.strokeEllipse(0, 0, spanW * 1.98 + pulse * 6, spanH * 1.65 + pulse * 5);
+
+  // Arcs brisés et étincelles devant la monture
+  fg.clear();
+  fg.setVisible(true);
+  fg.setPosition(cx, cy);
+  fg.setAngle(angle);
+
+  const strokePoly = (pts, width, color, alpha) => {
+    if (!pts || pts.length < 2) return;
+    fg.lineStyle(width, color, alpha);
+    fg.beginPath();
+    fg.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length; i++) {
+      fg.lineTo(pts[i].x, pts[i].y);
+    }
+    fg.strokePath();
+  };
+
+  for (let i = 0; i < st.thunderArcs.length; i++) {
+    const pts = st.thunderArcs[i];
+    strokePoly(pts, 4.8 + b * 1.8, outerColor, (0.32 + b * 0.14) * flicker);
+    strokePoly(pts, 2.2 + b * 0.9, midColor, (0.80 + b * 0.15) * flicker);
+    strokePoly(pts, 1.15, 0xffffff, 0.95 * flicker);
+  }
+
+  for (let i = 0; i < st.thunderSparks.length; i++) {
+    const s = st.thunderSparks[i];
+    fg.fillStyle(outerColor, 0.45 * flicker);
+    fg.fillCircle(s.x, s.y, s.r * 1.9);
+    fg.fillStyle(0xffffff, 0.95 * flicker);
+    fg.fillCircle(s.x, s.y, s.r * 0.75);
+  }
 }
 
 // =========================================================
@@ -1176,11 +1362,14 @@ function positionL4BossBar(scene) {
     return;
   }
   bar.container.setVisible(true);
+  bar.container.setAlpha(1);
 
-  const w = (scene && scene.worldWidth) || 854;
+  const w = (scene && scene.scale && scene.scale.width) || (scene && scene.worldWidth) || 854;
   const halfW = bar.barW / 2 + 4;
-  const dispW = target.displayWidth || 0;
-  const dispH = target.displayHeight || 80;
+  const rawW = Number(target.displayWidth);
+  const rawH = Number(target.displayHeight);
+  const dispW = Number.isFinite(rawW) && rawW > 0 ? rawW : 0;
+  const dispH = Number.isFinite(rawH) && rawH > 0 ? rawH : 80;
   const originX = typeof target.originX === 'number' ? target.originX : 0.5;
   const originY = typeof target.originY === 'number' ? target.originY : 0.5;
 
@@ -1188,26 +1377,26 @@ function positionL4BossBar(scene) {
   const topY = target.y - originY * dispH;
 
   const clampedX = Math.round(Math.max(halfW, Math.min(w - halfW, centerX)));
-  const clampedY = Math.round(Math.max(10, topY - bar.offsetY));
+  const clampedY = Math.round(Math.max(62, topY - bar.offsetY));
   bar.container.setPosition(clampedX, clampedY);
 }
 
-function createL4BossBar(scene, name, maxHp, targetSprite, offsetY = 10) {
+function createL4BossBar(scene, name, maxHp, targetSprite, offsetY = 12) {
   const st = scene && scene.levelState;
   if (!st) return;
   destroyL4BossBar(scene);
 
-  const barW = 68;
+  const barW = 70;
   const barH = 6;
   const left = -barW / 2;
   const top = -barH / 2;
 
-  const container = scene.add.container(0, 0).setScrollFactor(0).setDepth(50);
+  const container = scene.add.container(0, 0).setScrollFactor(0).setDepth(65);
 
   const frameGfx = scene.add.graphics();
-  frameGfx.fillStyle(0x0b0719, 0.8);
+  frameGfx.fillStyle(0x0b0719, 0.92);
   frameGfx.fillRoundedRect(left - 2, top - 2, barW + 4, barH + 4, 4);
-  frameGfx.lineStyle(1, 0xffd166, 0.7);
+  frameGfx.lineStyle(1.4, 0xffd166, 0.95);
   frameGfx.strokeRoundedRect(left - 2, top - 2, barW + 4, barH + 4, 4);
 
   const fillGfx = scene.add.graphics();
@@ -1239,8 +1428,9 @@ function updateL4BossBar(scene, currentHp, maxHp) {
   const ratio = hp / max;
   const fillW = Math.round(bar.barW * ratio);
 
-  const color = ratio > 0.5 ? 0xd63384 : ratio > 0.25 ? 0xff758f : 0xff2a55;
-  const shineColor = ratio > 0.5 ? 0xffb3c6 : 0xffe66d;
+  // Même palette haute lisibilité que la sorcière (Niveau 5)
+  const color = ratio > 0.5 ? 0x70e000 : ratio > 0.25 ? 0xffbe0b : 0xff2a55;
+  const shineColor = ratio > 0.5 ? 0xd8f3dc : 0xfff3b0;
 
   bar.fillGfx.clear();
   if (fillW > 0) {
@@ -1277,15 +1467,17 @@ function spawnNyxaraBossEntity(scene) {
     level4CheckpointState.selectedRiderKey = st.selectedRider.key;
   }
 
-  const hasFace = scene.textures.exists('nyxara_face_sheet');
+   const hasFace = scene.textures.exists('nyxara_face_sheet');
+  const startPos = projectToScreen(scene, st.harpieX, st.harpieY, st.harpieZ);
   st.harpie = scene.add
-    .sprite(scene.worldWidth / 2, 220, hasFace ? 'nyxara_face_sheet' : 'harpie_wave', hasFace ? 0 : undefined)
+    .sprite(startPos.x, startPos.y, hasFace ? 'nyxara_face_sheet' : 'harpie_wave', hasFace ? 0 : undefined)
     .setDepth(10.5);
+  st.harpie.setScale(hasFace ? startPos.scale * 0.34 : startPos.scale * 1.45);
 
-    if (scene.objectiveText) {
+  if (scene.objectiveText) {
     scene.objectiveText.setText("Nyxara te barre la route ! Tire lui dessus quand elle te tourne le dos !");
   }
-  createL4BossBar(scene, 'NYXARA', L4_NYXARA_MAX_HP, st.harpie, 16);
+  createL4BossBar(scene, 'NYXARA', L4_NYXARA_MAX_HP, st.harpie, 12);
 }
 
 function resumeAtNyxaraCheckpoint(scene) {
@@ -1584,16 +1776,7 @@ function updateRingsPerspective(scene, time, dt, speedFactor) {
       if (dist <= 62) {
         sfx.switchOn();
         sfx.playTone(587.33, 180, 0.18, 'triangle', 0.06);
-        st.boostUntil = scene.time.now + 2600;
-
-        if (st.phase === 'cruise') {
-          st.flightTimeSec = Math.min(L4_FLIGHT_DURATION_SEC - 0.5, st.flightTimeSec + 3.5);
-        }
-        if (st.speedLines) {
-          for (let k = 0; k < st.speedLines.length; k++) {
-            st.speedLines[k].progress = Math.min(0.85, st.speedLines[k].progress + 0.18);
-          }
-        }
+                st.boostUntil = scene.time.now + 2600;
 
         if (st.mountSprite && st.mountSprite.active) {
           st.mountSprite.setTint(0xfff3b0);
@@ -2060,14 +2243,19 @@ function updateHarpieEncounter(scene, time, dt) {
   st.harpie.setPosition(p.x, p.y);
   st.harpie.setScale(scene.textures.exists(activeSheet) ? p.scale * 0.34 : p.scale * 1.45);
 
-    if (time < st.harpieHitFlashUntil) {
+     if (time < st.harpieHitFlashUntil) {
     st.harpie.setTint(0xffe66d);
   } else {
     st.harpie.clearTint();
   }
-  positionL4BossBar(scene);
+  if (!st.bossBar || !st.bossBar.container || !st.bossBar.container.active) {
+    createL4BossBar(scene, 'NYXARA', st.harpieMaxHp || L4_NYXARA_MAX_HP, st.harpie, 12);
+    updateL4BossBar(scene, st.harpieHp, st.harpieMaxHp || L4_NYXARA_MAX_HP);
+  } else {
+    st.bossBar.target = st.harpie;
+    positionL4BossBar(scene);
+  }
 }
-
 
 function spawnHarpieAttack(scene) {
   const st = scene.levelState;

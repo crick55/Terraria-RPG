@@ -343,9 +343,9 @@ function cleanupLevel5Finale(scene) {
   destroyObj(f.hudText);
   destroyObj(f.p4HeartSpr);
   destroyObj(f.hudBg);
+  destroyObj(f.lightningGfx);
+  f.lightningGfx = null;
   destroyL5BossBar(f);
-
-
 
   if (Array.isArray(f.gargoyles)) {
     f.gargoyles.forEach(destroyObj);
@@ -2494,6 +2494,8 @@ function ensureL5FinaleState(scene) {
       projectiles: [],
       tempFx: [],
       witchCastUntil: 0,
+      lightningGfx: null,
+      _noLivesModalOpen: false,
       p5TimioBaseKey: 'timio'
     };
 
@@ -3698,6 +3700,176 @@ function triggerL5WitchToCatVictory(scene, f) {
   });
 }
 
+function updateL5LightningAura(scene, f, time, targetSpr, radiusX = 56, radiusY = 38) {
+  if (!scene || !f) return;
+  if (!f.lightningGfx) {
+    f.lightningGfx = scene.add.graphics().setScrollFactor(0).setDepth(26);
+  }
+  const g = f.lightningGfx;
+  g.clear();
+  if (!targetSpr || !targetSpr.active || !targetSpr.visible) return;
+
+  const cx = targetSpr.x;
+  const cy = targetSpr.y;
+  const boltCount = 3;
+
+  for (let b = 0; b < boltCount; b++) {
+    const baseAngle = (time * 0.0045) + (b * Math.PI * 2) / boltCount;
+    let px = cx + Math.cos(baseAngle) * radiusX;
+    let py = cy + Math.sin(baseAngle) * radiusY;
+
+    g.lineStyle(3.2, 0x48bfe3, 0.35);
+    g.beginPath();
+    g.moveTo(px, py);
+
+    const segs = 5;
+    for (let s = 1; s <= segs; s++) {
+      const t = s / segs;
+      const ang = baseAngle + t * 1.15;
+      const jitterR = (Math.sin(time * 0.04 + b * 7 + s * 3.1) * 0.35 + 0.85);
+      const nx = cx + Math.cos(ang) * radiusX * jitterR + Math.sin(time * 0.07 + s * 5) * 6;
+      const ny = cy + Math.sin(ang) * radiusY * jitterR + Math.cos(time * 0.06 + b * 4) * 5;
+      g.lineTo(nx, ny);
+      px = nx;
+      py = ny;
+    }
+    g.strokePath();
+
+    g.lineStyle(1.4, 0xd8f3ff, 0.92);
+    g.stroke();
+
+    g.fillStyle(0xffffff, 0.85);
+    g.fillCircle(px, py, 2.2);
+  }
+}
+
+function showL5NoLivesCheckpointModal(scene, f) {
+  if (!scene || !f || f._noLivesModalOpen) return;
+  f._noLivesModalOpen = true;
+  clearL5FinaleProjectiles(f);
+  if (f.lightningGfx) f.lightningGfx.clear();
+
+  const resumeAtCheckpoint = () => {
+    if (!f._noLivesModalOpen) return;
+    f._noLivesModalOpen = false;
+    if (!isLevel5Active(scene) || !f.active) return;
+    enterLevel5Phase4Fall(scene, true);
+  };
+
+  // Réutilise la modale/méthode globale du jeu si elle existe déjà (cohérence d'affichage)
+  const customModalFn =
+    (typeof window !== 'undefined' && (window.showNoLivesModal || window.openCheckpointModal)) ||
+    (typeof scene.showNoLivesModal === 'function' && scene.showNoLivesModal.bind(scene)) ||
+    (typeof scene.triggerLevelGameOver === 'function' && scene.triggerLevelGameOver.bind(scene));
+
+  if (typeof customModalFn === 'function' && customModalFn !== scene.triggerLevelGameOver) {
+    try {
+      customModalFn(scene, {
+        title: 'PLUS DE VIE',
+        checkpointLabel: 'Reprendre au checkpoint',
+        onCheckpoint: resumeAtCheckpoint
+      });
+      return;
+    } catch (e) {}
+  }
+
+  const w = scene.scale.width;
+  const h = scene.scale.height;
+
+  const backdrop = scene.add.rectangle(w / 2, h / 2, w, h, 0x070412, 0.78)
+    .setScrollFactor(0)
+    .setDepth(60)
+    .setInteractive();
+
+  const panelW = 410;
+  const panelH = 188;
+  const panel = scene.add.graphics().setScrollFactor(0).setDepth(61);
+  panel.fillStyle(0x191138, 0.96);
+  panel.fillRoundedRect(w / 2 - panelW / 2, h / 2 - panelH / 2, panelW, panelH, 13);
+  panel.lineStyle(2, 0xffbe0b, 0.92);
+  panel.strokeRoundedRect(w / 2 - panelW / 2, h / 2 - panelH / 2, panelW, panelH, 13);
+
+  const title = makeSharpText(scene, w / 2, h / 2 - 54, 'PLUS DE VIE', {
+    fontSize: '21px',
+    fontStyle: 'bold',
+    color: '#ffe66d',
+    stroke: '#0b0719',
+    strokeThickness: 4
+  }).setOrigin(0.5).setScrollFactor(0).setDepth(62);
+
+  const sub = makeSharpText(scene, w / 2, h / 2 - 16, 'Tu as perdu tes 3 cœurs pendant la chute.', {
+    fontSize: '13px',
+    color: '#e2e8f0',
+    stroke: '#0b0719',
+    strokeThickness: 3
+  }).setOrigin(0.5).setScrollFactor(0).setDepth(62);
+
+  const btnW = 256;
+  const btnH = 42;
+  const btnY = h / 2 + 42;
+  const btnBg = scene.add.graphics().setScrollFactor(0).setDepth(62);
+  btnBg.fillStyle(0x0b0719, 0.92);
+  btnBg.fillRoundedRect(w / 2 - btnW / 2, btnY - btnH / 2, btnW, btnH, 10);
+  btnBg.lineStyle(2, 0x72efdd, 0.95);
+  btnBg.strokeRoundedRect(w / 2 - btnW / 2, btnY - btnH / 2, btnW, btnH, 10);
+
+  const btnLabel = makeSharpText(scene, w / 2, btnY, '↺ Reprendre au checkpoint', {
+    fontSize: '14px',
+    fontStyle: 'bold',
+    color: '#72efdd',
+    stroke: '#0b0719',
+    strokeThickness: 3
+  }).setOrigin(0.5).setScrollFactor(0).setDepth(63);
+
+  const hitZone = scene.add.rectangle(w / 2, btnY, btnW, btnH, 0xffffff, 0)
+    .setScrollFactor(0)
+    .setDepth(64)
+    .setInteractive({ useHandCursor: true });
+
+  let pollTimer = null;
+  const closeAndResume = () => {
+    window.removeEventListener('keydown', onKey, true);
+    if (pollTimer && pollTimer.remove) pollTimer.remove(false);
+    [backdrop, panel, title, sub, btnBg, btnLabel, hitZone].forEach((o) => {
+      try { if (o && o.destroy) o.destroy(); } catch (e) {}
+    });
+    resumeAtCheckpoint();
+  };
+
+  const onKey = (e) => {
+    if (e.repeat) return;
+    if (e.code === 'Space' || e.code === 'Enter' || e.code === 'KeyX') {
+      e.preventDefault();
+      e.stopPropagation();
+      closeAndResume();
+    }
+  };
+
+  hitZone.on('pointerdown', closeAndResume);
+  window.addEventListener('keydown', onKey, true);
+
+  const openedAt = performance.now();
+  pollTimer = scene.time.addEvent({
+    delay: 40,
+    loop: true,
+    callback: () => {
+      if (!f._noLivesModalOpen) return;
+      if (performance.now() - openedAt < 260) return;
+      const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+      for (let i = 0; i < pads.length; i++) {
+        const pad = pads[i];
+        if (pad && pad.connected && pad.buttons && (
+          (pad.buttons[0] && pad.buttons[0].pressed) ||
+          (pad.buttons[2] && pad.buttons[2].pressed)
+        )) {
+          closeAndResume();
+          return;
+        }
+      }
+    }
+  });
+}
+
 function updateLevel5Finale(scene, time, delta, isDialogue) {
   const f = scene.levelState && scene.levelState.finale;
   if (!f || !f.active) return;
@@ -3713,7 +3885,7 @@ function updateLevel5Finale(scene, time, delta, isDialogue) {
     }
     return;
   }
-  if (scene.isGameOver) return;
+  if (scene.isGameOver || f._noLivesModalOpen) return;
 
 
   const dt = Math.min(0.05, (delta || 16) / 1000);
@@ -3747,6 +3919,7 @@ function updateLevel5Finale(scene, time, delta, isDialogue) {
       f.playerSpr.setPosition(f.playerX, f.playerY + bob);
       f.playerSpr.setAngle(input.vy * 10);
       safeSetL5Frame(f.playerSpr, Math.floor(time / 115) % 4);
+      updateL5LightningAura(scene, f, time, f.playerSpr, 62, 42);
     }
 
     // La sorcière suit doucement la hauteur du joueur pour tenter de le toucher
@@ -3854,6 +4027,7 @@ function updateLevel5Finale(scene, time, delta, isDialogue) {
       f.playerSpr.setPosition(f.playerX, f.playerY);
       f.playerSpr.setAngle(input.vx * 14);
       safeSetL5Frame(f.playerSpr, Math.floor(time / 115) % 4);
+      updateL5LightningAura(scene, f, time, f.playerSpr, 52, 44);
     }
 
       // Célès seule à gauche/plus haut, figée à la frame 0 + léger balancement gauche-droite
@@ -3912,52 +4086,45 @@ if (typeof sfx !== 'undefined' && typeof sfx.heart === 'function') sfx.heart();
 }
 
 
-    // Tirs de la sorcière plus aléatoires : rafales rapides, pauses longues, 1 à 3 boules
-f.p4ShotTimer -= dt;
-if (f.p4ShotTimer <= 0) {
-  f.p4ShotCount += 1;
+     // Tirs de la sorcière : vitesse conservée, mais moins de rafales et de triples
+  f.p4ShotTimer -= dt;
+  if (f.p4ShotTimer <= 0) {
+    f.p4ShotCount += 1;
 
-  if (!f._p4BurstLeft) {
-    // Choisit un rythme : rafale rapide (2-3 coups) ou tir espacé (1-2 coups)
-    f._p4IsFastBurst = Math.random() < 0.52;
-    f._p4BurstLeft = f._p4IsFastBurst
-      ? Phaser.Math.Between(2, 3)
-      : Phaser.Math.Between(1, 2);
+    if (!f._p4BurstLeft) {
+      f._p4IsFastBurst = Math.random() < 0.28;
+      f._p4BurstLeft = f._p4IsFastBurst ? 2 : 1;
+    }
+
+    f._p4BurstLeft -= 1;
+    if (f._p4BurstLeft > 0) {
+      f.p4ShotTimer = Phaser.Math.FloatBetween(0.38, 0.56);
+    } else {
+      f.p4ShotTimer = Phaser.Math.FloatBetween(1.05, 1.75);
+    }
+
+    const sx = f.witchSpr ? f.witchSpr.x : w * 0.5;
+    const sy = h * 0.78;
+    const isSniper = Math.random() < 0.28;
+    const targetX = isSniper
+      ? f.playerX
+      : Phaser.Math.Clamp(f.playerX + Phaser.Math.Between(-45, 45), 40, w - 40);
+    const dx = targetX - sx;
+    const dy = f.playerY - sy;
+    const baseAngle = Math.atan2(dy, dx);
+    const speed = (360 + f.timer * 5.2 + Phaser.Math.Between(0, 65)) * (isSniper ? 1.15 : 1);
+
+    const roll = Math.random();
+    const ballCount = roll < 0.62 ? 1 : (roll < 0.89 ? 2 : 3);
+    const offsets = ballCount === 1
+      ? [0]
+      : (ballCount === 2 ? [-0.15, 0.15] : [-0.23, 0, 0.23]);
+
+    offsets.forEach((off) => {
+      const ang = baseAngle + off;
+      spawnL5Spell(scene, f, sx, sy, Math.cos(ang) * speed, Math.sin(ang) * speed, false);
+    });
   }
-
-  f._p4BurstLeft -= 1;
-  if (f._p4BurstLeft > 0) {
-    f.p4ShotTimer = f._p4IsFastBurst
-      ? Phaser.Math.FloatBetween(0.24, 0.38)
-      : Phaser.Math.FloatBetween(0.85, 1.3);
-  } else {
-    f.p4ShotTimer = Phaser.Math.FloatBetween(0.55, 1.25);
-  }
-
-  const sx = f.witchSpr ? f.witchSpr.x : w * 0.5;
-  const sy = h * 0.78;
-  const isSniper = Math.random() < 0.35;
-  const targetX = isSniper
-    ? f.playerX
-    : Phaser.Math.Clamp(f.playerX + Phaser.Math.Between(-34, 34), 40, w - 40);
-  const dx = targetX - sx;
-  const dy = f.playerY - sy;
-  const baseAngle = Math.atan2(dy, dx);
-  const speed = (360 + f.timer * 5.2 + Phaser.Math.Between(0, 65)) * (isSniper ? 1.15 : 1);
-
-  // Nombre de boules vertes : 1 (souvent), 2 ou 3
-  const roll = Math.random();
-  const ballCount = roll < 0.42 ? 1 : (roll < 0.78 ? 2 : 3);
-  const offsets = ballCount === 1
-    ? [0]
-    : (ballCount === 2 ? [-0.14, 0.14] : [-0.22, 0, 0.22]);
-
-  offsets.forEach((off) => {
-    const ang = baseAngle + off;
-    spawnL5Spell(scene, f, sx, sy, Math.cos(ang) * speed, Math.sin(ang) * speed, false);
-  });
-}
-
 
     for (let i = f.projectiles.length - 1; i >= 0; i--) {
       const p = f.projectiles[i];
@@ -3991,9 +4158,8 @@ if (f.p4ShotTimer <= 0) {
             scene.updateHeartsUI(scene.lives);
           }
           if (scene.lives <= 0) {
-          clearL5FinaleProjectiles(f);
           stopL5Phase4Music(scene);
-          enterLevel5Phase4Fall(scene, true);
+          showL5NoLivesCheckpointModal(scene, f);
           return;
           }
         }
@@ -4011,9 +4177,11 @@ if (f.p4ShotTimer <= 0) {
     }
     return;
   }
+  if (f.lightningGfx) f.lightningGfx.clear();
 
   // ---------------- PHASE 5 : DUEL FINAL (TIMIO + BOUCLIER) ----------------
- if (f.step === 'p5') {
+  if (f.step === 'p5') {
+
     const s = LEVEL5_FINALE_CFG.p5CharScale || 1;
     if (input.shieldPressed) {
       triggerL5Phase5Shield(scene);

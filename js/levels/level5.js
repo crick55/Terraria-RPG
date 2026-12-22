@@ -2625,7 +2625,7 @@ function positionL5BossBar(scene, f) {
   bar.container.setVisible(true);
 
   const w = (scene && scene.scale && scene.scale.width) || 854;
-  const halfW = bar.barW / 2 + 8;
+  const halfW = bar.barW / 2 + 4;
   const dispW = target.displayWidth || 0;
   const dispH = target.displayHeight || 96;
   const originX = typeof target.originX === 'number' ? target.originX : 0.5;
@@ -2635,53 +2635,33 @@ function positionL5BossBar(scene, f) {
   const topY = target.y - originY * dispH;
 
   const clampedX = Math.round(Math.max(halfW, Math.min(w - halfW, centerX)));
-  const clampedY = Math.round(Math.max(24, topY - bar.offsetY));
+  const clampedY = Math.round(Math.max(10, topY - bar.offsetY));
   bar.container.setPosition(clampedX, clampedY);
 }
 
-function createL5BossBar(scene, f, name, maxHp, targetSprite, offsetY = 16) {
+function createL5BossBar(scene, f, name, maxHp, targetSprite, offsetY = 10) {
   if (!scene || !f) return;
   destroyL5BossBar(f);
 
-  const barW = 124;
-  const barH = 8;
+  const barW = 68;
+  const barH = 6;
   const left = -barW / 2;
   const top = -barH / 2;
 
-  const container = scene.add.container(0, 0).setScrollFactor(0).setDepth(28);
+  const container = scene.add.container(0, 0).setScrollFactor(0).setDepth(45);
 
   const frameGfx = scene.add.graphics();
-  frameGfx.fillStyle(0x0b0719, 0.82);
-  frameGfx.fillRoundedRect(left - 5, top - 18, barW + 10, barH + 22, 6);
-  frameGfx.lineStyle(1.3, 0xffd166, 0.9);
-  frameGfx.strokeRoundedRect(left - 5, top - 18, barW + 10, barH + 22, 6);
-  frameGfx.fillStyle(0x1f1433, 1);
-  frameGfx.fillRoundedRect(left, top, barW, barH, 4);
+  frameGfx.fillStyle(0x0b0719, 0.8);
+  frameGfx.fillRoundedRect(left - 2, top - 2, barW + 4, barH + 4, 4);
+  frameGfx.lineStyle(1, 0xffd166, 0.7);
+  frameGfx.strokeRoundedRect(left - 2, top - 2, barW + 4, barH + 4, 4);
 
   const fillGfx = scene.add.graphics();
-
-  const nameTxt = makeSharpText(scene, left, top - 9, name, {
-    fontSize: '10px',
-    fontStyle: 'bold',
-    color: '#80ed99',
-    stroke: '#0b0719',
-    strokeThickness: 2.5
-  }).setOrigin(0, 0.5);
-
-  const hpTxt = makeSharpText(scene, left + barW, top - 9, `${maxHp} / ${maxHp}`, {
-    fontSize: '10px',
-    fontStyle: 'bold',
-    color: '#ffe66d',
-    stroke: '#0b0719',
-    strokeThickness: 2.5
-  }).setOrigin(1, 0.5);
-
-  container.add([frameGfx, fillGfx, nameTxt, hpTxt]);
+  container.add([frameGfx, fillGfx]);
 
   f.bossBar = {
     container,
     fillGfx,
-    hpTxt,
     target: targetSprite,
     offsetY,
     left,
@@ -2710,20 +2690,17 @@ function updateL5BossBar(f, currentHp, maxHp) {
   bar.fillGfx.clear();
   if (fillW > 0) {
     bar.fillGfx.fillStyle(color, 1);
-    if (fillW >= 6) {
-      bar.fillGfx.fillRoundedRect(bar.left, bar.top, fillW, bar.barH, Math.min(4, fillW / 2));
-      bar.fillGfx.fillStyle(shineColor, 0.32);
-      bar.fillGfx.fillRect(bar.left + 2, bar.top + 1, fillW - 4, 2);
+    if (fillW >= 4) {
+      bar.fillGfx.fillRoundedRect(bar.left, bar.top, fillW, bar.barH, Math.min(3, fillW / 2));
+      if (fillW > 6) {
+        bar.fillGfx.fillStyle(shineColor, 0.3);
+        bar.fillGfx.fillRect(bar.left + 1, bar.top + 1, fillW - 2, 2);
+      }
     } else {
       bar.fillGfx.fillRect(bar.left, bar.top, fillW, bar.barH);
     }
   }
-
-  if (bar.hpTxt && bar.hpTxt.active) {
-    bar.hpTxt.setText(`${hp} / ${max}`);
-  }
 }
-
 function clearL5FinaleProjectiles(f) {
   if (!f || !Array.isArray(f.projectiles)) return;
   f.projectiles.forEach((p) => {

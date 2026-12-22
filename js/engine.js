@@ -11,7 +11,7 @@ const PORTRAIT_TARGET_H = 62;
 const HUD_PORTRAIT_TARGET_H = 34;
 
 const FLOOR_Y = 356;
-const TEXT_RES = Math.max(window.devicePixelRatio || 2, 3);
+const TEXT_RES = Math.max(window.devicePixelRatio || 1, 2);
 
 const UI_FONT = "'Nunito', 'Segoe UI', Roboto, sans-serif";
 const TITLE_FONT = "'Cinzel', Georgia, serif";

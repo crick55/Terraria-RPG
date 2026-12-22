@@ -2518,11 +2518,11 @@ class CutsceneScene extends Phaser.Scene {
     });
 
     const nextHint = this.isMobile ? '[Touchez ▶]' : '[Clic / ESPACE / × ▶]';
-    this.dNext = makeSharpText(this, 398, 54, nextHint, {
-      fontSize: '11.5px',
-      fontStyle: 'bold',
-      color: '#72efdd'
-    }).setOrigin(1, 1);
+      this.dNext = makeSharpText(this, 398, 54, nextHint, {
+    fontSize: '11.5px',
+    fontStyle: 'bold',
+    color: '#72efdd'
+  }).setOrigin(1, 1).setVisible(false);
 
     this.dialogueBox.add([this.dBg, this.pBg, this.dPortrait, this.dSpeaker, this.dText, this.dNext]);
 
@@ -2677,7 +2677,7 @@ class CutsceneScene extends Phaser.Scene {
     }
   }
 
-     layoutDialogueBox(line) {
+    layoutDialogueBox(line) {
   if (!this.dialogueBox || !this.dBg || !this.dText) return;
 
   const boxW = this.dBoxWidth || 826;
@@ -2685,9 +2685,8 @@ class CutsceneScene extends Phaser.Scene {
   const pSize = hasPortrait ? (this.dPortraitBoxSize || 68) : 0;
   const padX = 18;
   const padTop = 8;
-  const padBottom = 8;
+  const padBottom = 6;
   const gapSpeakerText = 2;
-  const gapTextHint = 4;
 
   const textLeft = hasPortrait ? (-boxW / 2 + 15 + pSize + 12) : (-boxW / 2 + padX);
   const textMaxW = boxW - (hasPortrait ? (15 + pSize + 12 + 15) : (padX * 2));
@@ -2700,11 +2699,9 @@ class CutsceneScene extends Phaser.Scene {
 
   const speakerH = hasSpeaker ? Math.ceil(this.dSpeaker.displayHeight) + gapSpeakerText : 0;
   const textH = hasText ? Math.ceil(this.dText.displayHeight) : 0;
-  const hintH = this.dNext.visible ? Math.ceil(this.dNext.displayHeight) : 0;
 
-  const textBlockH = speakerH + textH + gapTextHint + hintH;
+  const textBlockH = speakerH + textH;
   const rawH = padTop + Math.max(textBlockH, pSize) + padBottom;
-  // Arrondi au pair pour garder un rendu net sans demi-pixel
   const boxH = Math.ceil(rawH / 2) * 2;
 
   const panelKey = `cutscene_dlg_${boxW}x${boxH}`;
@@ -2723,8 +2720,7 @@ class CutsceneScene extends Phaser.Scene {
     this.dBg.input.hitArea.setTo(0, 0, boxW, boxH);
   }
 
-  // Garde le bord bas fixe : la boîte s'adapte par le haut
-  this.dialogueBox.setPosition(GAME_WIDTH / 2, this.dBoxBottomY - boxH / 2);
+  this.dialogueBox.setPosition(GAME_WIDTH / 2, (GAME_HEIGHT - 4) - boxH / 2);
 
   const topLocalY = -boxH / 2;
 
@@ -2740,8 +2736,8 @@ class CutsceneScene extends Phaser.Scene {
 
   this.dSpeaker.setPosition(textLeft, topLocalY + padTop);
   this.dText.setPosition(textLeft, topLocalY + padTop + speakerH);
-  this.dNext.setPosition(boxW / 2 - 15, boxH / 2 - padBottom);
 }
+
 
   renderCurrentLine() {
     const slide = this.slides[this.slideIdx];
@@ -2755,13 +2751,7 @@ class CutsceneScene extends Phaser.Scene {
     const isLastSlide = this.slideIdx >= this.slides.length - 1;
     const isLastLine = this.lineIdx >= lines.length - 1;
 
-    if (isLastSlide && isLastLine) {
-      this.dNext.setText(this.isMobile ? '[Touchez pour jouer ▶]' : '[ESPACE / × : Jouer ▶]');
-      this.dNext.setColor('#ffe66d');
-    } else {
-      this.dNext.setText(this.isMobile ? '[Touchez ▶]' : '[Clic / ESPACE / × ▶]');
-      this.dNext.setColor('#72efdd');
-    }
+     if (this.dNext) this.dNext.setVisible(false);
 
     this.layoutDialogueBox(line);
   }

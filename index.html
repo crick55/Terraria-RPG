@@ -13,6 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Nunito:wght@600;700;800&display=swap" rel="stylesheet" />
   <script src="https://cdn.jsdelivr.net/npm/phaser@3.80.1/dist/phaser.min.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <style>
     * {
       box-sizing: border-box;
@@ -24,18 +25,20 @@
       touch-action: none;
     }
     html, body {
-      background-color: #06050c;
-      color: #fff;
-      font-family: 'Nunito', 'Segoe UI', Roboto, sans-serif;
-      overflow: hidden;
-      width: 100vw;
-      height: 100vh;
-      position: fixed;
-      inset: 0;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-    }
+  background-color: #06050c;
+  color: #fff;
+  font-family: 'Nunito', 'Segoe UI', Roboto, sans-serif;
+  overflow: hidden;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
     #game-container, canvas {
       width: 100%;
       height: 100%;
@@ -83,54 +86,65 @@
   <script src="./js/levels/level3.js"></script>
   <script src="./js/levels/level4.js"></script>
   <script src="./js/levels/level5.js"></script>
-  <script>
-    const config = {
-      type: Phaser.AUTO,
-      parent: 'game-container',
-      width: GAME_WIDTH,
-      height: GAME_HEIGHT,
-      backgroundColor: '#06050c',
-      pixelArt: false,
-      antialias: true,
-      roundPixels: true,
-      input: {
-        activePointers: 4,
-        gamepad: false
-      },
-      physics: {
-        default: 'arcade',
-        arcade: {
-          gravity: { y: 900 },
-          debug: false
-        }
-      },
-      scale: {
-        mode: Phaser.Scale.FIT,
-        autoCenter: Phaser.Scale.CENTER_BOTH
-      },
-      scene: [
-        BootScene,
-        TitleScene,
-        MenuScene,
-        IntroScene,
-        CutsceneScene,
-        LevelPlayScene,
-        VictoryScene
-      ]
-    };
-
-    let gameInstance = null;
-    const startGame = () => {
-      if (gameInstance) return;
-      gameInstance = new Phaser.Game(config);
-    };
-
-    if (document.fonts && document.fonts.ready) {
-      document.fonts.ready.then(startGame).catch(startGame);
-    } else {
-      startGame();
+<script>
+  // Affiche une erreur lisible directement à l'écran sur iPhone/Android si besoin
+  window.addEventListener('error', (e) => {
+    const box = document.getElementById('game-container');
+    if (box && !window.__gameStarted) {
+      box.innerHTML = '<div style="padding:20px;color:#ff8585;font-size:14px;word-break:break-word;">Erreur JS : ' + (e.message || e) + '</div>';
     }
-  </script>
+  });
+
+  const config = {
+    type: Phaser.AUTO,
+    parent: 'game-container',
+    width: GAME_WIDTH,
+    height: GAME_HEIGHT,
+    backgroundColor: '#06050c',
+    pixelArt: false,
+    antialias: true,
+    roundPixels: true,
+    input: {
+      activePointers: 4,
+      gamepad: false
+    },
+    physics: {
+      default: 'arcade',
+      arcade: {
+        gravity: { y: 900 },
+        debug: false
+      }
+    },
+    scale: {
+      mode: Phaser.Scale.FIT,
+      autoCenter: Phaser.Scale.CENTER_BOTH
+    },
+    scene: [
+      BootScene,
+      TitleScene,
+      MenuScene,
+      IntroScene,
+      CutsceneScene,
+      LevelPlayScene,
+      VictoryScene
+    ]
+  };
+
+  let gameInstance = null;
+  const startGame = () => {
+    if (gameInstance) return;
+    window.__gameStarted = true;
+    gameInstance = new Phaser.Game(config);
+  };
+
+  // Sécurité iOS : on lance même si document.fonts.ready traîne
+  setTimeout(startGame, 800);
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(startGame).catch(startGame);
+  } else {
+    startGame();
+  }
+</script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

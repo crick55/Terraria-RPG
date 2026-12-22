@@ -1808,9 +1808,25 @@ function updateEscapePhase(scene, time, delta) {
       sp.sprite.y = floorY - 2 - Math.abs(Math.sin(time * 0.012 + sp.bobOffset)) * 5;
     }
        if (Math.abs(dx) < 38 && Math.abs(scene.player.y - sp.sprite.y) < 58 && time > st.spiderHitCooldown) {
-      if (typeof scene.lives === 'number' && scene.lives <= 1) {
-        restartEscapePhaseFromCheckpoint(scene);
-        return;
+          if (typeof scene.lives === 'number' && scene.lives <= 1) {
+      scene.lives = 0;
+      if (typeof scene.updateHeartsUI === 'function') {
+        scene.updateHeartsUI(0);
+      }
+      if (scene.player && scene.player.body) {
+        scene.player.setVelocity(0, 0);
+      }
+      const f = ensureL5FinaleState(scene);
+      f.active = true;
+      showL5NoLivesCheckpointModal(scene, f, {
+        subtitle: 'Tu as perdu tes 3 cœurs pendant la fuite.',
+        onResume: () => {
+          f.active = false;
+          restartEscapePhaseFromCheckpoint(scene);
+        }
+      });
+      return;
+    }
       }
       st.spiderHitCooldown = time + 1500;
       scene.respawnAtCheckpoint("Une araignée vous a attaqués !");
@@ -3700,7 +3716,7 @@ function triggerL5WitchToCatVictory(scene, f) {
   });
 }
 
-function updateL5LightningAura(scene, f, time, targetSpr, radiusX = 56, radiusY = 38) {
+function updateL5LightningAura(scene, f, time, targetSpr, radiusX = 34, radiusY = 24) {
   if (!scene || !f) return;
   if (!f.lightningGfx) {
     f.lightningGfx = scene.add.graphics().setScrollFactor(0).setDepth(26);
@@ -3710,68 +3726,56 @@ function updateL5LightningAura(scene, f, time, targetSpr, radiusX = 56, radiusY 
   if (!targetSpr || !targetSpr.active || !targetSpr.visible) return;
 
   const cx = targetSpr.x;
-  const cy = targetSpr.y;
-  const boltCount = 3;
+  const cy = targetSpr.y - (targetSpr.originY === 1 ? (targetSpr.displayHeight || 80) * 0.48 : 0);
+  const sparkCount = 4;
 
-  for (let b = 0; b < boltCount; b++) {
-    const baseAngle = (time * 0.0045) + (b * Math.PI * 2) / boltCount;
-    let px = cx + Math.cos(baseAngle) * radiusX;
-    let py = cy + Math.sin(baseAngle) * radiusY;
+  for (let i = 0; i < sparkCount; i++) {
+    // Scintillement intermittent pour éviter l'effet "cage/anneau" continu
+    const slot = Math.floor(time / 95) + i * 3;
+    const hash = Math.sin(slot * 12.9898 + i * 78.233) * 43758.5453;
+    const rnd = hash - Math.floor(hash);
+    if (rnd < 0.35) continue;
 
-    g.lineStyle(3.2, 0x48bfe3, 0.35);
+    const ang = (i * Math.PI * 0.55) + Math.sin(time * 0.012 + i * 2.1) * 0.45;
+    const sx = cx + Math.cos(ang) * radiusX * (0.45 + rnd * 0.55);
+    const sy = cy + Math.sin(ang) * radiusY * (0.45 + rnd * 0.55);
+
+    const len = 10 + rnd * 10;
+    const dir = ang + (rnd > 0.5 ? 0.6 : -0.6);
+    const x1 = sx + Math.cos(dir) * (len * 0.5) + (rnd - 0.5) * 6;
+    const y1 = sy + Math.sin(dir) * (len * 0.5) - 3;
+    const x2 = sx + Math.cos(dir + 0.45) * len;
+    const y2 = sy + Math.sin(dir + 0.45) * len + 2;
+
+    g.lineStyle(3.2, 0x48bfe3, 0.45);
     g.beginPath();
-    g.moveTo(px, py);
-
-    const segs = 5;
-    for (let s = 1; s <= segs; s++) {
-      const t = s / segs;
-      const ang = baseAngle + t * 1.15;
-      const jitterR = (Math.sin(time * 0.04 + b * 7 + s * 3.1) * 0.35 + 0.85);
-      const nx = cx + Math.cos(ang) * radiusX * jitterR + Math.sin(time * 0.07 + s * 5) * 6;
-      const ny = cy + Math.sin(ang) * radiusY * jitterR + Math.cos(time * 0.06 + b * 4) * 5;
-      g.lineTo(nx, ny);
-      px = nx;
-      py = ny;
-    }
+    g.moveTo(sx, sy);
+    g.lineTo(x1, y1);
+    g.lineTo(x2, y2);
     g.strokePath();
 
-    g.lineStyle(1.4, 0xd8f3ff, 0.92);
-    g.stroke();
+    g.lineStyle(1.4, 0xe0fbfc, 0.96);
+    g.beginPath();
+    g.moveTo(sx, sy);
+    g.lineTo(x1, y1);
+    g.lineTo(x2, y2);
+    g.strokePath();
 
-    g.fillStyle(0xffffff, 0.85);
-    g.fillCircle(px, py, 2.2);
+    g.fillStyle(0xffffff, 0.95);
+    g.fillCircle(x2, y2, 1.8);
   }
 }
 
-function showL5NoLivesCheckpointModal(scene, f) {
+function showL5NoLivesCheckpointModal(scene, f, options = {}) {
   if (!scene || !f || f._noLivesModalOpen) return;
   f._noLivesModalOpen = true;
   clearL5FinaleProjectiles(f);
   if (f.lightningGfx) f.lightningGfx.clear();
 
-  const resumeAtCheckpoint = () => {
-    if (!f._noLivesModalOpen) return;
-    f._noLivesModalOpen = false;
-    if (!isLevel5Active(scene) || !f.active) return;
-    enterLevel5Phase4Fall(scene, true);
-  };
-
-  // Réutilise la modale/méthode globale du jeu si elle existe déjà (cohérence d'affichage)
-  const customModalFn =
-    (typeof window !== 'undefined' && (window.showNoLivesModal || window.openCheckpointModal)) ||
-    (typeof scene.showNoLivesModal === 'function' && scene.showNoLivesModal.bind(scene)) ||
-    (typeof scene.triggerLevelGameOver === 'function' && scene.triggerLevelGameOver.bind(scene));
-
-  if (typeof customModalFn === 'function' && customModalFn !== scene.triggerLevelGameOver) {
-    try {
-      customModalFn(scene, {
-        title: 'PLUS DE VIE',
-        checkpointLabel: 'Reprendre au checkpoint',
-        onCheckpoint: resumeAtCheckpoint
-      });
-      return;
-    } catch (e) {}
-  }
+  const subtitle = options.subtitle || 'Tu as perdu tes 3 cœurs pendant la chute.';
+  const onResume = typeof options.onResume === 'function'
+    ? options.onResume
+    : () => enterLevel5Phase4Fall(scene, true);
 
   const w = scene.scale.width;
   const h = scene.scale.height;
@@ -3797,14 +3801,14 @@ function showL5NoLivesCheckpointModal(scene, f) {
     strokeThickness: 4
   }).setOrigin(0.5).setScrollFactor(0).setDepth(62);
 
-  const sub = makeSharpText(scene, w / 2, h / 2 - 16, 'Tu as perdu tes 3 cœurs pendant la chute.', {
+  const sub = makeSharpText(scene, w / 2, h / 2 - 16, subtitle, {
     fontSize: '13px',
     color: '#e2e8f0',
     stroke: '#0b0719',
     strokeThickness: 3
   }).setOrigin(0.5).setScrollFactor(0).setDepth(62);
 
-  const btnW = 256;
+  const btnW = 264;
   const btnH = 42;
   const btnY = h / 2 + 42;
   const btnBg = scene.add.graphics().setScrollFactor(0).setDepth(62);
@@ -3828,12 +3832,15 @@ function showL5NoLivesCheckpointModal(scene, f) {
 
   let pollTimer = null;
   const closeAndResume = () => {
+    if (!f._noLivesModalOpen) return;
+    f._noLivesModalOpen = false;
     window.removeEventListener('keydown', onKey, true);
     if (pollTimer && pollTimer.remove) pollTimer.remove(false);
     [backdrop, panel, title, sub, btnBg, btnLabel, hitZone].forEach((o) => {
       try { if (o && o.destroy) o.destroy(); } catch (e) {}
     });
-    resumeAtCheckpoint();
+    if (!isLevel5Active(scene)) return;
+    onResume();
   };
 
   const onKey = (e) => {
@@ -3869,6 +3876,7 @@ function showL5NoLivesCheckpointModal(scene, f) {
     }
   });
 }
+
 
 function updateLevel5Finale(scene, time, delta, isDialogue) {
   const f = scene.levelState && scene.levelState.finale;
@@ -3919,7 +3927,7 @@ function updateLevel5Finale(scene, time, delta, isDialogue) {
       f.playerSpr.setPosition(f.playerX, f.playerY + bob);
       f.playerSpr.setAngle(input.vy * 10);
       safeSetL5Frame(f.playerSpr, Math.floor(time / 115) % 4);
-      updateL5LightningAura(scene, f, time, f.playerSpr, 62, 42);
+      updateL5LightningAura(scene, f, time, f.playerSpr, 38, 22);
     }
 
     // La sorcière suit doucement la hauteur du joueur pour tenter de le toucher
@@ -4027,7 +4035,7 @@ function updateLevel5Finale(scene, time, delta, isDialogue) {
       f.playerSpr.setPosition(f.playerX, f.playerY);
       f.playerSpr.setAngle(input.vx * 14);
       safeSetL5Frame(f.playerSpr, Math.floor(time / 115) % 4);
-      updateL5LightningAura(scene, f, time, f.playerSpr, 52, 44);
+      updateL5LightningAura(scene, f, time, f.playerSpr, 30, 26);
     }
 
       // Célès seule à gauche/plus haut, figée à la frame 0 + léger balancement gauche-droite
@@ -4159,7 +4167,10 @@ if (typeof sfx !== 'undefined' && typeof sfx.heart === 'function') sfx.heart();
           }
           if (scene.lives <= 0) {
           stopL5Phase4Music(scene);
-          showL5NoLivesCheckpointModal(scene, f);
+          showL5NoLivesCheckpointModal(scene, f, {
+          subtitle: 'Tu as perdu tes 3 cœurs pendant la chute.',
+          onResume: () => enterLevel5Phase4Fall(scene, true)
+        });
           return;
           }
         }

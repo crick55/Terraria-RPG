@@ -887,58 +887,18 @@ registerLevel({
     enterLabel: '▶ ENTRER DANS LA TOUR'
   },
 
-  cutscenes: [
+    cutscenes: [
     {
       title: 'LA TERRASSE DES QUATRE VENTS',
       imageKey: 'cine_terrasse_vent',
       imagePath: './images/jeu/level5/terrasse_vent.jpeg',
       lines: [
         {
-          speaker: 'GALATHÉA',
-          portraitFrame: 1,
-          color: '#ff9ebb',
-          text: "Nous y voilà, le sommet de la Tour Nuage ! Restons sur nos gardes."
-        },
-        {
-          speaker: 'TIMIO',
-          portraitFrame: 0,
-          color: '#72efdd',
-          text: "Célès, tu peux projeter ton esprit pour faire du repérage à travers les murs pendant qu'on monte la garde autour de ton corps ?\nJ'ouvre un canal par télépathie en permanence pour que l'on puisse se parler."
-        },
-        {
-          speaker: 'CÉLÈS',
-          portraitFrame: 2,
-          color: '#e0aaff',
-          text: "Entendu. Je vais fouiller les étages... (Seule en fouillant) : Punaise ! Il y a beaucoup de portes... Tiens, au 3ᵉ étage il y a un laboratoire, et une plume qui bouge toute seule devant le portrait d'une sorcière sinistre. Je vais aller voir."
-        },
-        {
           speaker: '',
           color: '#d8cbff',
-          text: "Pendant ce temps, Timio et Galathéa furent surpris par une sorcière sur son balai, qui venait à la Tour Nuage."
-        },
-        {
-          speaker: 'TIMIO',
-          portraitFrame: 0,
-          color: '#72efdd',
-          text: "Galathéa, on a de la visite... Une sorcière sur un balai fonce droit sur nous ! Impossible d'entrer dans son esprit, quelque chose me bloque !"
-        },
-        {
-          speaker: 'SORCIÈRE SUR SON BALAI',
-          portraitKey: 'sorcierebalai',
-          color: '#ff758f',
-          text: "Que venez-vous faire ici, étrangers ?! Vous n'avez pas à être ici, les vents sont puissants sur cette terrasse, vous pourriez en tomber !"
-        },
-        {
-          speaker: 'GALATHÉA',
-          portraitFrame: 1,
-          color: '#ff9ebb',
-          text: "Notre amie a fait un malaise à cause de l'altitude ! Elle a déjà le vertige en haut d'un escabeau, aidez-nous s'il vous plaît !"
-        },
-        {
-          speaker: 'SORCIÈRE SUR SON BALAI',
-          portraitKey: 'sorcierebalai',
-          color: '#ff758f',
-          text: "Très bien, venez avec moi !"
+          text:
+            "Arrivés au sommet de la Tour Nuage, Timio et Galathéa montent la garde pendant que Célès projette son esprit pour repérer les lieux. Au 3ᵉ étage, elle trouve un laboratoire et une plume écrivant seule devant le portrait d'une sorcière.\n\n" +
+            "Soudain, une sorcière sur son balai surprend Timio et Galathéa. Son esprit est impénétrable. Galathéa prétexte un malaise dû au vertige de Célès pour entrer sans éveiller les soupçons."
         }
       ]
     },
@@ -950,73 +910,9 @@ registerLevel({
         {
           speaker: '',
           color: '#d8cbff',
-          text: "Pendant qu'elle fouillait les étages, Célès fut surprise par une voix inattendue."
-        },
-        {
-          speaker: 'VOIX MYSTÉRIEUSE',
-          color: '#ffd166',
-          text: "« Célès, tes amis courent un danger, regarde attentivement le tableau et rejoins-les... »"
-        },
-        {
-          speaker: '',
-          color: '#d8cbff',
-          text: "Célès venait d'entendre une voix qu'elle reconnaîtrait parmi tant d'autres. Mais quelque chose clochait."
-        },
-        {
-          speaker: 'CÉLÈS',
-          portraitFrame: 2,
-          color: '#e0aaff',
-          text: "Grand-mère ? C'est toi ? C'est... impossible, tu es... morte il y a deux ans."
-        },
-        {
-          speaker: '',
-          color: '#d8cbff',
-          text: "Célès observa le tableau et y découvrit une sorcière qui s'appelait Morla, gardienne de la Tour Nuage. Elle rompit le sort pour reprendre place dans son corps."
-        },
-        {
-          speaker: '',
-          color: '#d8cbff',
-          text: "Célès revint à elle et reconnut la sorcière qui avait accueilli le trio... Elle eut un mauvais pressentiment."
-        },
-        {
-          speaker: 'CÉLÈS',
-          portraitFrame: 2,
-          color: '#e0aaff',
-          text: "(Par télépathie) Timio, Galathéa, méfiez-vous ! La vraie Morla sur le portrait est une vieille sorcière aux cheveux blancs, elle ne lui ressemble pas ! Celle-ci est une impostrice ! Je sais où est le codex, mais avec cette sorcière sur le dos, on ne va pas pouvoir l'atteindre."
-        },
-        {
-          speaker: 'TIMIO',
-          portraitFrame: 0,
-          color: '#72efdd',
-          text: "(Par télépathie) Je demande à nos griffons de saccager les vitraux tout en haut pour faire diversion. Dès qu'elle monte voir, on file !"
-        },
-        {
-          speaker: '',
-          color: '#d8cbff',
-          text: "Un fracas de vitres brisées retentit au sommet. Furieuse, la sorcière s'élance hors de la salle. Quelques instants après, au moment où le trio allait s'enfuir, un corbeau noir qui les observait croassa bruyamment et s'envola pour prévenir la sorcière de leur fuite."
-        },
-        {
-          speaker: 'CÉLÈS',
-          portraitFrame: 2,
-          color: '#e0aaff',
-          text: "Sale piaf des enfers, il va la prévenir ! Vite, fuyons par le couloir de droite !"
-        },
-        {
-          speaker: '',
-          color: '#d8cbff',
-          text: "Le trio s'engagea dans les tréfonds de la Tour Nuage et choisit de passer par une porte qui menait à un couloir rempli de portraits."
-        },
-        {
-          speaker: 'TIMIO',
-          portraitFrame: 0,
-          color: '#72efdd',
-          text: "Mais qu'est-ce que c'est que ce bazar ?! Plus on avance vers la porte au fond de ce couloir, plus le couloir s'allonge... Et tous ces portraits nous fixent en chuchotant ! Et... la porte qu'on vient de passer a disparu ! On ne peut plus faire demi-tour."
-        },
-        {
-          speaker: 'TIMIO',
-          portraitFrame: 0,
-          color: '#72efdd',
-          text: "Les filles, j'ai compris ! Il ne faut pas bouger si on est dans leur champ de vision ! On doit avancer quand ils ferment leurs yeux !"
+          text:
+            "Guidée par la voix de sa grand-mère disparue, Célès découvre le portrait de la vraie gardienne, Morla, et comprend que la sorcière qui les a accueillis est une impostrice.\n\n" +
+            "Timio fait diversion avec les Thunderbirds qui brisent les vitraux, mais un corbeau noir file prévenir la sorcière. Le trio s'enfuit alors dans un couloir sans retour rempli de portraits qui les laissent passer que quand ils ferment les yeux !"
         }
       ]
     }
@@ -3177,7 +3073,7 @@ function triggerLevel5Phase4Intro(scene) {
       portraitFrame: null,
       noPortrait: true,
       color: '#d8cbff',
-      text: "Déséquilibré par la violence du choc, Condor est blessé et dérive dans les cieux étourdit, pendant que Timio chute et tombe dans le vide à son tour !"
+      text: "Déséquilibré par la violence du choc, Condor est blessé et dérive dans les cieux étourdi, pendant que Timio chute et tombe dans le vide à son tour !"
     }
   ];
 
@@ -3346,7 +3242,7 @@ function triggerLevel5GargoylesAndPhase5(scene) {
       speaker: 'CÉLÈS',
       portraitFrame: 2,
       color: '#e0aaff',
-      text: "« Expergiscimini custodes et obediunt mihi ! »"
+      text: "« Expergiscimini custodes et obedite mihi ! »"
     }
   ];
 

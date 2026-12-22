@@ -2583,7 +2583,17 @@ class CutsceneScene extends Phaser.Scene {
   }
 
      applyPortrait(line) {
-    if (!this.dPortrait) return;
+  if (!this.dPortrait) return;
+
+  if (line.noPortrait) {
+    this.dPortrait.setVisible(false);
+    if (this.pBg) this.pBg.setVisible(false);
+    return;
+  }
+
+  if (this.pBg) this.pBg.setVisible(true);
+  const s = String(line.speaker || '').trim().toLowerCase();
+
 
     if (line.noPortrait) {
       this.dPortrait.setVisible(false);
@@ -2678,71 +2688,71 @@ class CutsceneScene extends Phaser.Scene {
     }
   }
 
-      layoutDialogueBox(line) {
-    if (!this.dialogueBox || !this.dBg || !this.dText) return;
+     layoutDialogueBox(line) {
+  if (!this.dialogueBox || !this.dBg || !this.dText) return;
 
-    const boxW = this.dBoxWidth || 826;
-    const hasPortrait = !line.noPortrait && this.dPortrait && this.dPortrait.visible;
-    const pSize = hasPortrait ? (this.dPortraitBoxSize || 68) : 0;
-    const padX = 18;
-    const padTop = 8;
-    const padBottom = 8;
-    const gapSpeakerText = 2;
-    const gapTextHint = 4;
+  const boxW = this.dBoxWidth || 826;
+  const hasPortrait = !line.noPortrait && this.dPortrait && this.dPortrait.visible;
+  const pSize = hasPortrait ? (this.dPortraitBoxSize || 68) : 0;
+  const padX = 18;
+  const padTop = 8;
+  const padBottom = 8;
+  const gapSpeakerText = 2;
+  const gapTextHint = 4;
 
-    const textLeft = hasPortrait ? (-boxW / 2 + 15 + pSize + 12) : (-boxW / 2 + padX);
-    const textMaxW = boxW - (hasPortrait ? (15 + pSize + 12 + 15) : (padX * 2));
-    this.dText.setWordWrapWidth(textMaxW, true);
+  const textLeft = hasPortrait ? (-boxW / 2 + 15 + pSize + 12) : (-boxW / 2 + padX);
+  const textMaxW = boxW - (hasPortrait ? (15 + pSize + 12 + 15) : (padX * 2));
+  this.dText.setWordWrapWidth(textMaxW, true);
 
-    const hasSpeaker = !!(line.speaker && String(line.speaker).trim());
-    const hasText = !!(line.text && String(line.text).trim());
+  const hasSpeaker = !!(line.speaker && String(line.speaker).trim());
+  const hasText = !!(line.text && String(line.text).trim());
 
-    this.dSpeaker.setVisible(hasSpeaker);
+  this.dSpeaker.setVisible(hasSpeaker);
 
-    const speakerH = hasSpeaker ? Math.ceil(this.dSpeaker.displayHeight) + gapSpeakerText : 0;
-    const textH = hasText ? Math.ceil(this.dText.displayHeight) : 0;
-    const hintH = this.dNext.visible ? Math.ceil(this.dNext.displayHeight) : 0;
+  const speakerH = hasSpeaker ? Math.ceil(this.dSpeaker.displayHeight) + gapSpeakerText : 0;
+  const textH = hasText ? Math.ceil(this.dText.displayHeight) : 0;
+  const hintH = this.dNext.visible ? Math.ceil(this.dNext.displayHeight) : 0;
 
-    const textBlockH = speakerH + textH + gapTextHint + hintH;
-    const rawH = padTop + Math.max(textBlockH, pSize) + padBottom;
-    // Arrondi au pair pour garder un rendu net sans demi-pixel
-    const boxH = Math.ceil(rawH / 2) * 2;
+  const textBlockH = speakerH + textH + gapTextHint + hintH;
+  const rawH = padTop + Math.max(textBlockH, pSize) + padBottom;
+  // Arrondi au pair pour garder un rendu net sans demi-pixel
+  const boxH = Math.ceil(rawH / 2) * 2;
 
-    const panelKey = `cutscene_dlg_${boxW}x${boxH}`;
-    createHDPanelTexture(this, panelKey, boxW, boxH, {
-      topColor: '#191138',
-      bottomColor: '#0b071a',
-      borderColor: '#ffbe0b',
-      borderWidth: 2,
-      radius: 13,
-      alpha: 0.84
-    });
+  const panelKey = `cutscene_dlg_${boxW}x${boxH}`;
+  createHDPanelTexture(this, panelKey, boxW, boxH, {
+    topColor: '#191138',
+    bottomColor: '#0b071a',
+    borderColor: '#ffbe0b',
+    borderWidth: 2,
+    radius: 13,
+    alpha: 0.84
+  });
 
-    this.dBg.setTexture(panelKey);
-    this.dBg.setSize(boxW, boxH);
-    if (this.dBg.input && this.dBg.input.hitArea) {
-      this.dBg.input.hitArea.setTo(0, 0, boxW, boxH);
-    }
-
-    // Garde le bord bas fixe : la boîte s'adapte par le haut
-    this.dialogueBox.setPosition(GAME_WIDTH / 2, this.dBoxBottomY - boxH / 2);
-
-    const topLocalY = -boxH / 2;
-
-    if (this.pBg) {
-      this.pBg.setVisible(hasPortrait);
-      if (hasPortrait) {
-        this.pBg.setPosition(-boxW / 2 + 15 + pSize / 2, 0);
-      }
-    }
-    if (hasPortrait) {
-      this.dPortrait.setPosition(-boxW / 2 + 15 + pSize / 2, 0);
-    }
-
-    this.dSpeaker.setPosition(textLeft, topLocalY + padTop);
-    this.dText.setPosition(textLeft, topLocalY + padTop + speakerH);
-    this.dNext.setPosition(boxW / 2 - 15, boxH / 2 - padBottom);
+  this.dBg.setTexture(panelKey);
+  this.dBg.setSize(boxW, boxH);
+  if (this.dBg.input && this.dBg.input.hitArea) {
+    this.dBg.input.hitArea.setTo(0, 0, boxW, boxH);
   }
+
+  // Garde le bord bas fixe : la boîte s'adapte par le haut
+  this.dialogueBox.setPosition(GAME_WIDTH / 2, this.dBoxBottomY - boxH / 2);
+
+  const topLocalY = -boxH / 2;
+
+  if (this.pBg) {
+    this.pBg.setVisible(hasPortrait);
+    if (hasPortrait) {
+      this.pBg.setPosition(-boxW / 2 + 15 + pSize / 2, 0);
+    }
+  }
+  if (hasPortrait) {
+    this.dPortrait.setPosition(-boxW / 2 + 15 + pSize / 2, 0);
+  }
+
+  this.dSpeaker.setPosition(textLeft, topLocalY + padTop);
+  this.dText.setPosition(textLeft, topLocalY + padTop + speakerH);
+  this.dNext.setPosition(boxW / 2 - 15, boxH / 2 - padBottom);
+}
 
   renderCurrentLine() {
     const slide = this.slides[this.slideIdx];

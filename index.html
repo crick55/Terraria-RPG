@@ -143,20 +143,40 @@
      let gameInstance = null;
 
     const syncGameViewport = () => {
-      window.scrollTo(0, 0);
-      const vv = window.visualViewport;
-      const w = Math.round(vv ? vv.width : window.innerWidth);
-      const h = Math.round(vv ? vv.height : window.innerHeight);
-      if (w > 0 && h > 0) {
-        document.documentElement.style.width = w + 'px';
-        document.documentElement.style.height = h + 'px';
-        document.body.style.width = w + 'px';
-        document.body.style.height = h + 'px';
-      }
-      if (gameInstance && gameInstance.scale) {
-        gameInstance.scale.refresh();
-      }
-    };
+   window.scrollTo(0, 0);
+   const vv = window.visualViewport;
+   let w = Math.round(Math.max(vv ? vv.width : 0, window.innerWidth));
+   let h = Math.round(Math.max(vv ? vv.height : 0, window.innerHeight));
+
+   // Correctif iPhone en mode appli : force la vraie taille d'écran sans
+   // retrancher la zone de la barre d'accueil en bas
+   const isIPhoneStandalone =
+     /iPhone|iPod/i.test(navigator.userAgent || '') &&
+     (window.navigator.standalone === true ||
+       (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches));
+
+   if (isIPhoneStandalone && window.screen) {
+     const isLandscape = window.matchMedia
+       ? window.matchMedia('(orientation: landscape)').matches
+       : w >= h;
+     w = isLandscape
+       ? Math.max(window.screen.width, window.screen.height)
+       : Math.min(window.screen.width, window.screen.height);
+     h = isLandscape
+       ? Math.min(window.screen.width, window.screen.height)
+       : Math.max(window.screen.width, window.screen.height);
+   }
+
+   if (w > 0 && h > 0) {
+     document.documentElement.style.width = w + 'px';
+     document.documentElement.style.height = h + 'px';
+     document.body.style.width = w + 'px';
+     document.body.style.height = h + 'px';
+   }
+   if (gameInstance && gameInstance.scale) {
+     gameInstance.scale.refresh();
+   }
+ };
 
     const scheduleViewportSync = () => {
       syncGameViewport();

@@ -543,16 +543,22 @@ function buildJaggedBoltPoints(x1, y1, x2, y2, depth = 3, displace = 9) {
 }
 
 function spawnMountThunderBolt(st, halfSpan, boostLevel) {
-  // Repères calés uniquement sur l'envergure des ailes et la queue (jamais sur le visage)
+  // Repères calés sur l'envergure réelle des ailes, le bout des plumes et la queue (visage dégagé)
   const zones = [
-    { x1: -0.28, y1: 0.04, x2: -0.88, y2: 0.34, w: 1.0 },
-    { x1: -0.20, y1: 0.12, x2: -0.60, y2: 0.42, w: 0.85 },
-    { x1: -0.32, y1: 0.00, x2: -0.82, y2: 0.18, w: 0.80 },
-    { x1: 0.28,  y1: 0.04, x2: 0.88,  y2: 0.34, w: 1.0 },
-    { x1: 0.20,  y1: 0.12, x2: 0.60,  y2: 0.42, w: 0.85 },
-    { x1: 0.32,  y1: 0.00, x2: 0.82,  y2: 0.18, w: 0.80 },
-    { x1: -0.08, y1: 0.30, x2: -0.14, y2: 0.64, w: 0.72 },
-    { x1: 0.08,  y1: 0.30, x2: 0.14,  y2: 0.64, w: 0.72 }
+    // Aile gauche
+    { x1: -0.26, y1: -0.06, x2: -0.96, y2: 0.16, w: 1.0 },
+    { x1: -0.34, y1: -0.16, x2: -0.88, y2: 0.04, w: 0.95 },
+    { x1: -0.24, y1: 0.10,  x2: -0.80, y2: 0.32, w: 0.90 },
+    { x1: -0.58, y1: -0.12, x2: -1.04, y2: 0.24, w: 0.88 },
+    // Aile droite
+    { x1: 0.26,  y1: -0.06, x2: 0.96,  y2: 0.16, w: 1.0 },
+    { x1: 0.34,  y1: -0.16, x2: 0.88,  y2: 0.04, w: 0.95 },
+    { x1: 0.24,  y1: 0.10,  x2: 0.80,  y2: 0.32, w: 0.90 },
+    { x1: 0.58,  y1: -0.12, x2: 1.04,  y2: 0.24, w: 0.88 },
+    // Flancs & queue
+    { x1: -0.20, y1: 0.16,  x2: -0.14, y2: 0.58, w: 0.84 },
+    { x1: 0.20,  y1: 0.16,  x2: 0.14,  y2: 0.58, w: 0.84 },
+    { x1: -0.08, y1: 0.32,  x2: 0.08,  y2: 0.66, w: 0.80 }
   ];
 
   const z = zones[Phaser.Math.Between(0, zones.length - 1)];
@@ -564,39 +570,39 @@ function spawnMountThunderBolt(st, halfSpan, boostLevel) {
   const x2 = z.x2 * halfSpan + jx;
   const y2 = z.y2 * halfSpan + jy;
   const len = Math.hypot(x2 - x1, y2 - y1) || 1;
-  const main = buildJaggedBoltPoints(x1, y1, x2, y2, 3, Math.min(9.5, len * 0.23));
+  const main = buildJaggedBoltPoints(x1, y1, x2, y2, 3, Math.min(11, len * 0.26));
 
   const branches = [];
-  const forkCount = boostLevel > 0.35 ? Phaser.Math.Between(1, 2) : (Math.random() < 0.75 ? 1 : 2);
+  const forkCount = boostLevel > 0.35 ? 2 : (Math.random() < 0.85 ? 1 : 2);
   const mainAngle = Math.atan2(y2 - y1, x2 - x1);
 
   for (let f = 0; f < forkCount; f++) {
     const idx = Phaser.Math.Between(2, main.length - 3);
     const origin = main[idx];
     const forkAngle = mainAngle + (Math.random() < 0.5 ? -1 : 1) * Phaser.Math.FloatBetween(0.45, 0.95);
-    const forkLen = len * Phaser.Math.FloatBetween(0.24, 0.42);
+    const forkLen = len * Phaser.Math.FloatBetween(0.26, 0.46);
     const fx2 = origin.x + Math.cos(forkAngle) * forkLen;
     const fy2 = origin.y + Math.sin(forkAngle) * forkLen;
-    branches.push(buildJaggedBoltPoints(origin.x, origin.y, fx2, fy2, 2, Math.min(5, forkLen * 0.25)));
+    branches.push(buildJaggedBoltPoints(origin.x, origin.y, fx2, fy2, 2, Math.min(6, forkLen * 0.28)));
   }
 
   const maxLife = boostLevel > 0.35
-    ? Phaser.Math.FloatBetween(0.08, 0.14)
-    : Phaser.Math.FloatBetween(0.10, 0.17);
+    ? Phaser.Math.FloatBetween(0.14, 0.22)
+    : Phaser.Math.FloatBetween(0.16, 0.25);
 
   st.thunderBolts.push({ main, branches, weight: z.w, life: maxLife, maxLife });
 
-  if (st.thunderSparks.length < 10) {
-    const count = boostLevel > 0.35 ? 2 : 1;
+  if (st.thunderSparks.length < 14) {
+    const count = boostLevel > 0.35 ? 3 : 2;
     for (let s = 0; s < count; s++) {
       const anchor = main[Phaser.Math.Between(main.length - 3, main.length - 1)];
-      const sLife = Phaser.Math.FloatBetween(0.14, 0.24);
+      const sLife = Phaser.Math.FloatBetween(0.16, 0.28);
       st.thunderSparks.push({
         x: anchor.x,
         y: anchor.y,
-        vx: Phaser.Math.FloatBetween(-22, 22),
-        vy: Phaser.Math.FloatBetween(8, 36),
-        r: Phaser.Math.FloatBetween(0.85, 1.45),
+        vx: Phaser.Math.FloatBetween(-28, 28),
+        vy: Phaser.Math.FloatBetween(6, 34),
+        r: Phaser.Math.FloatBetween(1.4, 2.3),
         life: sLife,
         maxLife: sLife
       });
@@ -629,9 +635,8 @@ function updateMountThunderEffect(scene, time, boostStrength = 0) {
 
   const b = Phaser.Math.Clamp(boostStrength, 0, 1);
   const spr = st.mountSprite;
-  const dispW = Number.isFinite(spr.displayWidth) && spr.displayWidth > 0 ? spr.displayWidth : 150;
-  // On ignore volontairement displayHeight (marges transparentes trop hautes sur les spritesheets)
-  const halfSpan = Phaser.Math.Clamp(dispW * 0.44, 48, 92);
+  const dispW = Number.isFinite(spr.displayWidth) && spr.displayWidth > 0 ? spr.displayWidth : 185;
+  const halfSpan = Phaser.Math.Clamp(dispW * 0.45, 56, 98);
 
   st.thunderBolts = st.thunderBolts || [];
   st.thunderSparks = st.thunderSparks || [];
@@ -649,10 +654,17 @@ function updateMountThunderEffect(scene, time, boostStrength = 0) {
     if (s.life <= 0) st.thunderSparks.splice(i, 1);
   }
 
-  const maxBolts = b > 0.3 ? 4 : 2;
+  const minBolts = b > 0.3 ? 4 : 2;
+  const maxBolts = b > 0.3 ? 6 : 4;
+
+  // Garantit qu'il y a toujours des éclairs visibles sans trou
+  while (st.thunderBolts.length < minBolts) {
+    spawnMountThunderBolt(st, halfSpan, b);
+  }
+
   if (time >= (st.thunderNextSpawnAt || 0) && st.thunderBolts.length < maxBolts) {
     spawnMountThunderBolt(st, halfSpan, b);
-    st.thunderNextSpawnAt = time + (b > 0.3 ? Phaser.Math.Between(45, 95) : Phaser.Math.Between(95, 190));
+    st.thunderNextSpawnAt = time + (b > 0.3 ? Phaser.Math.Between(25, 50) : Phaser.Math.Between(45, 85));
   }
 
   fg.clear();
@@ -660,19 +672,31 @@ function updateMountThunderEffect(scene, time, boostStrength = 0) {
   fg.setPosition(spr.x, spr.y);
   fg.setAngle(spr.angle || 0);
 
-  const glowColor = b > 0.35 ? 0x0ea5e9 : 0x38bdf8;
-  const midColor = b > 0.35 ? 0xe0f2fe : 0xa5f3fc;
+  // Contour sombre contrasté (bleu cobalt / indigo) pour ressortir net sur les nuages blancs
+  const rimColor = b > 0.35 ? 0x312e81 : 0x1e3a8a;
+  const midColor = b > 0.35 ? 0xffe66d : 0x22d3ee;
 
-  const strokeTapered = (pts, baseWidth, color, alpha, tipRatio = 0.25) => {
+  // Double passage continu : zéro cassure entre segments + effet effilé de la base vers la pointe
+  const strokeBoltPass = (pts, baseWidth, color, alpha, tipRatio = 0.55) => {
     if (!pts || pts.length < 2 || alpha <= 0.02) return;
-    const segs = pts.length - 1;
-    for (let i = 0; i < segs; i++) {
-      const t = i / segs;
-      const width = Math.max(0.65, baseWidth * (1 - t * (1 - tipRatio)));
-      fg.lineStyle(width, color, alpha * (1 - t * 0.18));
+    const tipW = Math.max(0.8, baseWidth * tipRatio);
+    const splitIdx = Math.max(1, Math.floor(pts.length * 0.62));
+
+    fg.lineStyle(tipW, color, alpha);
+    fg.beginPath();
+    fg.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length; i++) {
+      fg.lineTo(pts[i].x, pts[i].y);
+    }
+    fg.strokePath();
+
+    if (baseWidth > tipW + 0.15) {
+      fg.lineStyle(baseWidth, color, alpha);
       fg.beginPath();
-      fg.moveTo(pts[i].x, pts[i].y);
-      fg.lineTo(pts[i + 1].x, pts[i + 1].y);
+      fg.moveTo(pts[0].x, pts[0].y);
+      for (let i = 1; i <= splitIdx; i++) {
+        fg.lineTo(pts[i].x, pts[i].y);
+      }
       fg.strokePath();
     }
   };
@@ -680,28 +704,30 @@ function updateMountThunderEffect(scene, time, boostStrength = 0) {
   for (let i = 0; i < st.thunderBolts.length; i++) {
     const bolt = st.thunderBolts[i];
     const ratio = Phaser.Math.Clamp(bolt.life / bolt.maxLife, 0, 1);
-    const flicker = Math.random() < 0.18 ? 0.38 : 1.0;
-    const alpha = Math.pow(ratio, 0.7) * flicker;
+    const flicker = Math.random() < 0.14 ? 0.68 : 1.0;
+    const alpha = Phaser.Math.Clamp(ratio * 1.45, 0, 1) * flicker;
     const w = bolt.weight;
 
-    // Halo électrique très fin collé à l'éclair (aucun cercle/ovale)
-    strokeTapered(bolt.main, (2.6 + b * 0.5) * w, glowColor, (0.24 + b * 0.08) * alpha);
-    strokeTapered(bolt.main, (1.4 + b * 0.2) * w, midColor, 0.80 * alpha);
-    strokeTapered(bolt.main, 0.85 * w, 0xffffff, 0.96 * alpha);
+    strokeBoltPass(bolt.main, (4.6 + b * 0.9) * w, rimColor, (0.62 + b * 0.12) * alpha, 0.55);
+    strokeBoltPass(bolt.main, (2.6 + b * 0.5) * w, midColor, 0.95 * alpha, 0.52);
+    strokeBoltPass(bolt.main, (1.15 + b * 0.25) * w, 0xffffff, 1.0 * alpha, 0.55);
 
     for (let j = 0; j < bolt.branches.length; j++) {
       const br = bolt.branches[j];
-      strokeTapered(br, 1.6 * w, glowColor, 0.16 * alpha, 0.2);
-      strokeTapered(br, 0.8 * w, 0xdff8ff, 0.78 * alpha, 0.2);
+      strokeBoltPass(br, (3.0 + b * 0.5) * w, rimColor, 0.55 * alpha, 0.5);
+      strokeBoltPass(br, (1.6 + b * 0.3) * w, midColor, 0.92 * alpha, 0.45);
+      strokeBoltPass(br, 0.85 * w, 0xffffff, 0.95 * alpha, 0.5);
     }
   }
 
   for (let i = 0; i < st.thunderSparks.length; i++) {
     const s = st.thunderSparks[i];
     const a = Phaser.Math.Clamp(s.life / s.maxLife, 0, 1);
-    fg.fillStyle(glowColor, 0.35 * a);
-    fg.fillCircle(s.x, s.y, s.r * 1.65);
-    fg.fillStyle(0xffffff, 0.92 * a);
+    fg.fillStyle(rimColor, 0.55 * a);
+    fg.fillCircle(s.x, s.y, s.r * 1.75);
+    fg.fillStyle(midColor, 0.90 * a);
+    fg.fillCircle(s.x, s.y, s.r * 1.15);
+    fg.fillStyle(0xffffff, 0.98 * a);
     fg.fillCircle(s.x, s.y, s.r * 0.65);
   }
 }
@@ -1927,6 +1953,64 @@ function spawnFloatingHeart(scene, fixedNormX = null) {
   });
 }
 
+function playLevel4HeartSound(scene) {
+  try {
+    const ctx =
+      (typeof sfx !== 'undefined' && sfx && sfx.ctx) ||
+      (scene && scene.sound && scene.sound.context) ||
+      null;
+    if (ctx && ctx.state !== 'closed') {
+      if (ctx.state === 'suspended' && typeof ctx.resume === 'function') {
+        try { ctx.resume(); } catch (e) {}
+      }
+      const now = ctx.currentTime;
+      // Arpège ascendant type bonus / cœur (Mi5 -> Sol#5 -> Si5 -> Mi6)
+      const notes = [659.25, 830.61, 987.77, 1318.51];
+      notes.forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        const t0 = now + idx * 0.065;
+        const dur = idx === notes.length - 1 ? 0.34 : 0.19;
+
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, t0);
+
+        gain.gain.setValueAtTime(0.0001, t0);
+        gain.gain.linearRampToValueAtTime(0.11, t0 + 0.018);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(t0);
+        osc.stop(t0 + dur + 0.02);
+      });
+
+      // Petit scintillement harmonique sur la note finale
+      const shimmer = ctx.createOscillator();
+      const sGain = ctx.createGain();
+      const ts = now + 0.195;
+      shimmer.type = 'triangle';
+      shimmer.frequency.setValueAtTime(2637.02, ts);
+      sGain.gain.setValueAtTime(0.0001, ts);
+      sGain.gain.linearRampToValueAtTime(0.04, ts + 0.02);
+      sGain.gain.exponentialRampToValueAtTime(0.0001, ts + 0.28);
+      shimmer.connect(sGain);
+      sGain.connect(ctx.destination);
+      shimmer.start(ts);
+      shimmer.stop(ts + 0.30);
+      return;
+    }
+  } catch (e) {}
+
+  if (typeof sfx !== 'undefined') {
+    if (typeof sfx.playTone === 'function') {
+      sfx.playTone(659.25, 1318.51, 0.24, 'sine', 0.09);
+    } else if (typeof sfx.switchOn === 'function') {
+      sfx.switchOn();
+    }
+  }
+}
+
 function updateHeartsPerspective(scene, dt, speedFactor) {
   const st = scene.levelState;
   for (let i = st.hearts.length - 1; i >= 0; i--) {
@@ -1942,7 +2026,7 @@ function updateHeartsPerspective(scene, dt, speedFactor) {
       const dx = Math.abs(p.x - st.riderX);
       const dy = Math.abs(p.y - st.riderY);
       if (dx <= 86 && dy <= 68) {
-        sfx.switchOn();
+        playLevel4HeartSound(scene);
         if (scene.lives < (scene.maxLives || 3)) {
           scene.lives += 1;
           if (typeof scene.hp === 'number') scene.hp = scene.lives;

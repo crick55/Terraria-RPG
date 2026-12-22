@@ -1809,8 +1809,9 @@ function updateEscapePhase(scene, time, delta) {
         if (typeof scene.updateHeartsUI === 'function') {
           scene.updateHeartsUI(scene.lives - 1);
         }
-        if (typeof sfx !== 'undefined' && typeof sfx.switchOn === 'function') {
-          sfx.switchOn();
+        if (typeof sfx !== 'undefined' && typeof sfx.heart === 'function') {
+        sfx.heart();
+       }
         }
         const healFx = scene.add.circle(h.sprite.x, h.sprite.y, 16, 0xff758f, 0.75).setDepth(12);
         scene.tweens.add({
@@ -4004,7 +4005,7 @@ if (f.p4HeartSpr && f.p4HeartSpr.active && !f.p4HeartCollected) {
         scene.updateHeartsUI(scene.lives - 1);
       }
     }
-    if (typeof sfx !== 'undefined' && typeof sfx.switchOn === 'function') sfx.switchOn();
+if (typeof sfx !== 'undefined' && typeof sfx.heart === 'function') sfx.heart();
     f.p4HeartSpr.destroy();
     f.p4HeartSpr = null;
   } else if (f.p4HeartSpr.y < -40) {

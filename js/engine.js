@@ -2590,17 +2590,6 @@ class CutsceneScene extends Phaser.Scene {
     if (this.pBg) this.pBg.setVisible(false);
     return;
   }
-
-  if (this.pBg) this.pBg.setVisible(true);
-  const s = String(line.speaker || '').trim().toLowerCase();
-
-
-    if (line.noPortrait) {
-      this.dPortrait.setVisible(false);
-      if (this.pBg) this.pBg.setVisible(false);
-      return;
-    }
-
     if (this.pBg) this.pBg.setVisible(true);
     const s = String(line.speaker || '').trim().toLowerCase();
     const resolvedKey = this.resolveNamedPortraitKey(line.speaker, line.portraitKey);

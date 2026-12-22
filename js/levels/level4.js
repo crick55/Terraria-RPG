@@ -2248,7 +2248,6 @@ function updatePlayerBolts(scene, time, dt) {
           consumed = true;
           spawnBoltImpactSpark(scene, targetX, targetY, curScale, boltTint);
           if (st.harpieBackExposed) {
-                      if (st.harpieBackExposed) {
             st.harpieHp = Math.max(0, st.harpieHp - 1);
             updateL4BossBar(scene, st.harpieHp, st.harpieMaxHp);
             st.harpieHitFlashUntil = time + 180;

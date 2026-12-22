@@ -895,6 +895,7 @@ registerLevel({
       lines: [
         {
           speaker: '',
+          noPortrait: true,
           color: '#d8cbff',
           text:
             "Arrivés au sommet de la Tour Nuage, Timio et Galathéa montent la garde pendant que Célès projette son esprit pour repérer les lieux. Au 3ᵉ étage, elle trouve un laboratoire et une plume écrivant seule devant le portrait d'une sorcière.\n\n" +
@@ -909,6 +910,7 @@ registerLevel({
       lines: [
         {
           speaker: '',
+          noPortrait: true,
           color: '#d8cbff',
           text:
             "Guidée par la voix de sa grand-mère disparue, Célès découvre le portrait de la vraie gardienne, Morla, et comprend que la sorcière qui les a accueillis est une impostrice.\n\n" +

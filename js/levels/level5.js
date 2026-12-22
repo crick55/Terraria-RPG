@@ -1687,7 +1687,6 @@ function damageLevel5Spider(scene, target, dmg = 1) {
     target.destroy();
     st.spiders = st.spiders.filter((item) => item.alive);
   }
-}
 
 function updateEscapePhase(scene, time, delta) {
   const st = scene && scene.levelState;

@@ -220,6 +220,7 @@ registerLevel({
 
     scene.events.once('shutdown', () => {
       if (scene.cameras && scene.cameras.main) scene.cameras.main.setZoom(1);
+      destroyL4BossBar(scene);
       stopLevel4SkyMusic();
     });
     scene.events.once('destroy', () => stopLevel4SkyMusic());
@@ -1153,6 +1154,132 @@ function startAerialFlightWithDuo(scene, choice) {
 }
 
 // =========================================================
+// BARRE DE VIE DE BOSS FLOTTANTE (NYXARA)
+// =========================================================
+function destroyL4BossBar(scene) {
+  const st = scene && scene.levelState;
+  if (!st || !st.bossBar) return;
+  const bar = st.bossBar;
+  st.bossBar = null;
+  if (bar.container && bar.container.destroy) {
+    try { bar.container.destroy(true); } catch (e) {}
+  }
+}
+
+function positionL4BossBar(scene) {
+  const st = scene && scene.levelState;
+  const bar = st && st.bossBar;
+  const target = bar && bar.target;
+  if (!bar || !bar.container || !bar.container.active) return;
+  if (!target || !target.active || !target.visible) {
+    bar.container.setVisible(false);
+    return;
+  }
+  bar.container.setVisible(true);
+
+  const w = (scene && scene.worldWidth) || 854;
+  const halfW = bar.barW / 2 + 8;
+  const dispW = target.displayWidth || 0;
+  const dispH = target.displayHeight || 80;
+  const originX = typeof target.originX === 'number' ? target.originX : 0.5;
+  const originY = typeof target.originY === 'number' ? target.originY : 0.5;
+
+  const centerX = target.x + (0.5 - originX) * dispW;
+  const topY = target.y - originY * dispH;
+
+  const clampedX = Math.round(Math.max(halfW, Math.min(w - halfW, centerX)));
+  const clampedY = Math.round(Math.max(24, topY - bar.offsetY));
+  bar.container.setPosition(clampedX, clampedY);
+}
+
+function createL4BossBar(scene, name, maxHp, targetSprite, offsetY = 16) {
+  const st = scene && scene.levelState;
+  if (!st) return;
+  destroyL4BossBar(scene);
+
+  const barW = 124;
+  const barH = 8;
+  const left = -barW / 2;
+  const top = -barH / 2;
+
+  const container = scene.add.container(0, 0).setScrollFactor(0).setDepth(25);
+
+  const frameGfx = scene.add.graphics();
+  frameGfx.fillStyle(0x0b0719, 0.82);
+  frameGfx.fillRoundedRect(left - 5, top - 18, barW + 10, barH + 22, 6);
+  frameGfx.lineStyle(1.3, 0xffd166, 0.9);
+  frameGfx.strokeRoundedRect(left - 5, top - 18, barW + 10, barH + 22, 6);
+  frameGfx.fillStyle(0x1f1433, 1);
+  frameGfx.fillRoundedRect(left, top, barW, barH, 4);
+
+  const fillGfx = scene.add.graphics();
+
+  const nameTxt = makeSharpText(scene, left, top - 9, name, {
+    fontSize: '10px',
+    fontStyle: 'bold',
+    color: '#ff9ebb',
+    stroke: '#0b0719',
+    strokeThickness: 2.5
+  }).setOrigin(0, 0.5);
+
+  const hpTxt = makeSharpText(scene, left + barW, top - 9, `${maxHp} / ${maxHp}`, {
+    fontSize: '10px',
+    fontStyle: 'bold',
+    color: '#ffe66d',
+    stroke: '#0b0719',
+    strokeThickness: 2.5
+  }).setOrigin(1, 0.5);
+
+  container.add([frameGfx, fillGfx, nameTxt, hpTxt]);
+
+  st.bossBar = {
+    container,
+    fillGfx,
+    hpTxt,
+    target: targetSprite,
+    offsetY,
+    left,
+    top,
+    barW,
+    barH,
+    maxHp: Math.max(1, maxHp)
+  };
+
+  updateL4BossBar(scene, maxHp, maxHp);
+  positionL4BossBar(scene);
+}
+
+function updateL4BossBar(scene, currentHp, maxHp) {
+  const st = scene && scene.levelState;
+  const bar = st && st.bossBar;
+  if (!bar || !bar.fillGfx || !bar.fillGfx.active) return;
+
+  const max = Math.max(1, maxHp || bar.maxHp);
+  const hp = Math.max(0, Math.min(max, currentHp));
+  const ratio = hp / max;
+  const fillW = Math.round(bar.barW * ratio);
+
+  const color = ratio > 0.5 ? 0xd63384 : ratio > 0.25 ? 0xff758f : 0xff2a55;
+  const shineColor = ratio > 0.5 ? 0xffb3c6 : 0xffe66d;
+
+  bar.fillGfx.clear();
+  if (fillW > 0) {
+    bar.fillGfx.fillStyle(color, 1);
+    if (fillW >= 6) {
+      bar.fillGfx.fillRoundedRect(bar.left, bar.top, fillW, bar.barH, Math.min(4, fillW / 2));
+      bar.fillGfx.fillStyle(shineColor, 0.32);
+      bar.fillGfx.fillRect(bar.left + 2, bar.top + 1, fillW - 4, 2);
+    } else {
+      bar.fillGfx.fillRect(bar.left, bar.top, fillW, bar.barH);
+    }
+  }
+
+  if (bar.hpTxt && bar.hpTxt.active) {
+    bar.hpTxt.setText(`${hp} / ${max}`);
+  }
+}
+
+// =========================================================
 // REPRISE DIRECTE AU CHECKPOINT DE NYXARA
 // =========================================================
 function spawnNyxaraBossEntity(scene) {
@@ -1177,9 +1304,10 @@ function spawnNyxaraBossEntity(scene) {
     .sprite(scene.worldWidth / 2, 220, hasFace ? 'nyxara_face_sheet' : 'harpie_wave', hasFace ? 0 : undefined)
     .setDepth(10.5);
 
-  if (scene.objectiveText) {
-    scene.objectiveText.setText("Nyxara te barre la route ! Tire quand elle tourne le dos !");
+    if (scene.objectiveText) {
+    scene.objectiveText.setText("Nyxara te barre la route ! Tire lui dessus quand elle te tourne le dos !");
   }
+  createL4BossBar(scene, 'NYXARA', L4_NYXARA_MAX_HP, st.harpie, 16);
 }
 
 function resumeAtNyxaraCheckpoint(scene) {
@@ -1724,6 +1852,7 @@ function damageAerialRider(scene) {
 
     if (level4CheckpointState.reachedHarpie && st.phase === 'harpie_fight') {
       st.phase = 'gameover_checkpoint';
+      destroyL4BossBar(scene);
       openNyxaraCheckpointGameOverModal(scene);
       return;
     }
@@ -1953,12 +2082,14 @@ function updateHarpieEncounter(scene, time, dt) {
   st.harpie.setPosition(p.x, p.y);
   st.harpie.setScale(scene.textures.exists(activeSheet) ? p.scale * 0.34 : p.scale * 1.45);
 
-  if (time < st.harpieHitFlashUntil) {
+    if (time < st.harpieHitFlashUntil) {
     st.harpie.setTint(0xffe66d);
   } else {
     st.harpie.clearTint();
   }
+  positionL4BossBar(scene);
 }
+
 
 function spawnHarpieAttack(scene) {
   const st = scene.levelState;
@@ -2139,7 +2270,9 @@ function updatePlayerBolts(scene, time, dt) {
           consumed = true;
           spawnBoltImpactSpark(scene, targetX, targetY, curScale, boltTint);
           if (st.harpieBackExposed) {
+                      if (st.harpieBackExposed) {
             st.harpieHp = Math.max(0, st.harpieHp - 1);
+            updateL4BossBar(scene, st.harpieHp, st.harpieMaxHp);
             st.harpieHitFlashUntil = time + 180;
             sfx.switchOn();
 
@@ -2166,6 +2299,7 @@ function beginFinalTowerApproach(scene) {
   st.phase = 'final_approach';
   st.finalApproachElapsed = 0;
   updateFlightProgressHUD(scene);
+  destroyL4BossBar(scene);
 
   resetLevel4Checkpoint();
 

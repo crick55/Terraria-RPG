@@ -60,7 +60,7 @@ const LEVEL5_FINALE_CFG = {
   p3PlayerXRatio: 0.25,
   p4DurationSec: 30,
   p4Scroll: 540,
-  p5ReflectsToWin: 40,
+  p5ReflectsToWin: 20,
   p5ShieldActiveMs: 560,
   p5ShieldCooldownMs: 820
 };
@@ -342,6 +342,8 @@ function cleanupLevel5Finale(scene) {
   destroyObj(f.hudText);
   destroyObj(f.p4HeartSpr);
   destroyObj(f.hudBg);
+  destroyL5BossBar(f);
+
 
 
   if (Array.isArray(f.gargoyles)) {
@@ -2600,6 +2602,101 @@ function ensureL5FinaleState(scene) {
   return st.finale;
 }
 
+// =========================================================
+// BARRE DE VIE DE BOSS (PHASE 5 - SORCIÈRE)
+// =========================================================
+function destroyL5BossBar(f) {
+  if (!f || !f.bossBar) return;
+  const bar = f.bossBar;
+  f.bossBar = null;
+  if (bar.container && bar.container.destroy) {
+    try { bar.container.destroy(true); } catch (e) {}
+  }
+}
+
+function createL5BossBar(scene, f, name, maxHp, barY = 29) {
+  if (!scene || !f) return;
+  destroyL5BossBar(f);
+
+  const w = (scene.scale && scene.scale.width) || 854;
+  const cx = Math.round(w / 2);
+  const barW = 280;
+  const barH = 11;
+  const left = Math.round(cx - barW / 2);
+
+  const container = scene.add.container(0, 0).setScrollFactor(0).setDepth(29);
+
+  const frameGfx = scene.add.graphics();
+  frameGfx.fillStyle(0x0b0719, 0.84);
+  frameGfx.fillRoundedRect(left - 6, barY - 21, barW + 12, barH + 28, 8);
+  frameGfx.lineStyle(1.5, 0xffd166, 0.9);
+  frameGfx.strokeRoundedRect(left - 6, barY - 21, barW + 12, barH + 28, 8);
+  frameGfx.fillStyle(0x1f1433, 1);
+  frameGfx.fillRoundedRect(left, barY, barW, barH, 5);
+
+  const fillGfx = scene.add.graphics();
+
+  const nameTxt = makeSharpText(scene, left, barY - 12, name, {
+    fontSize: '11.5px',
+    fontStyle: 'bold',
+    color: '#80ed99',
+    stroke: '#0b0719',
+    strokeThickness: 3
+  }).setOrigin(0, 0.5);
+
+  const hpTxt = makeSharpText(scene, left + barW, barY - 12, `${maxHp} / ${maxHp}`, {
+    fontSize: '11.5px',
+    fontStyle: 'bold',
+    color: '#ffe66d',
+    stroke: '#0b0719',
+    strokeThickness: 3
+  }).setOrigin(1, 0.5);
+
+  container.add([frameGfx, fillGfx, nameTxt, hpTxt]);
+
+  f.bossBar = {
+    container,
+    fillGfx,
+    hpTxt,
+    left,
+    barY,
+    barW,
+    barH,
+    maxHp: Math.max(1, maxHp)
+  };
+
+  updateL5BossBar(f, maxHp, maxHp);
+}
+
+function updateL5BossBar(f, currentHp, maxHp) {
+  const bar = f && f.bossBar;
+  if (!bar || !bar.fillGfx || !bar.fillGfx.active) return;
+
+  const max = Math.max(1, maxHp || bar.maxHp);
+  const hp = Math.max(0, Math.min(max, currentHp));
+  const ratio = hp / max;
+  const fillW = Math.round(bar.barW * ratio);
+
+  const color = ratio > 0.5 ? 0x70e000 : ratio > 0.25 ? 0xffbe0b : 0xff2a55;
+  const shineColor = ratio > 0.5 ? 0xd8f3dc : 0xfff3b0;
+
+  bar.fillGfx.clear();
+  if (fillW > 0) {
+    bar.fillGfx.fillStyle(color, 1);
+    if (fillW >= 6) {
+      bar.fillGfx.fillRoundedRect(bar.left, bar.barY, fillW, bar.barH, Math.min(5, fillW / 2));
+      bar.fillGfx.fillStyle(shineColor, 0.32);
+      bar.fillGfx.fillRect(bar.left + 2, bar.barY + 1, fillW - 4, Math.max(2, Math.floor(bar.barH * 0.38)));
+    } else {
+      bar.fillGfx.fillRect(bar.left, bar.barY, fillW, bar.barH);
+    }
+  }
+
+  if (bar.hpTxt && bar.hpTxt.active) {
+    bar.hpTxt.setText(`${hp} / ${max}`);
+  }
+}
+
 function clearL5FinaleProjectiles(f) {
   if (!f || !Array.isArray(f.projectiles)) return;
   f.projectiles.forEach((p) => {
@@ -3506,8 +3603,10 @@ function enterLevel5Phase5Duel(scene) {
     f.shieldBarGfx = null;
   }
 
-  setL5ObjectiveBannerVisible(scene, false);
+   setL5ObjectiveBannerVisible(scene, false);
   updateL5FinaleHud(scene, f, '');
+  createL5BossBar(scene, f, 'SORCIÈRE', LEVEL5_FINALE_CFG.p5ReflectsToWin, 29);
+
 
   // Infobulle sobre sur l'attaque spéciale débloquée (sans spoiler la mécanique)
   if (f.p5TipBg) {
@@ -3522,7 +3621,7 @@ function enterLevel5Phase5Duel(scene) {
   }
 
   const tipMsg = "Attaque spéciale de Timio débloquée !\nTouche Rond (O) pour lancer le bouclier";
-  const tipText = makeSharpText(scene, Math.round(w * 0.5), 62, tipMsg, {
+  const tipText = makeSharpText(scene, Math.round(w * 0.5), 82, tipMsg, {
     fontSize: '13px',
     fontStyle: 'bold',
     color: '#ffe66d',
@@ -3537,7 +3636,7 @@ function enterLevel5Phase5Duel(scene) {
   const bw = Math.ceil(tipText.displayWidth || tipText.width) + padX * 2;
   const bh = Math.ceil(tipText.displayHeight || tipText.height) + padY * 2;
   const bx = Math.round(w * 0.5 - bw / 2);
-  const by = Math.round(62 - bh / 2);
+  const by = Math.round(82 - bh / 2);
 
   const tipBg = scene.add.graphics().setScrollFactor(0).setDepth(29);
   tipBg.fillStyle(0x0b0719, 0.78);
@@ -3648,6 +3747,7 @@ function triggerL5WitchToCatVictory(scene, f) {
   }).setOrigin(0.5).setScrollFactor(0).setDepth(28);
   f.tempFx.push(meowTxt);
 
+  destroyL5BossBar(f);
   updateL5FinaleHud(scene, f, 'VICTOIRE !');
   if (scene.objectiveText) {
     scene.objectiveText.setText("La sorcière est transformée en petit chat ! Niveau 5 terminé !");
@@ -4189,10 +4289,13 @@ if (f.p4ShotTimer <= 0) {
           Math.abs(p.spr.x - f.witchSpr.x) < 42 &&
           Math.abs(p.spr.y - (f.witchSpr.y - 44)) < 58;
 
-        if (hitWitch) {
+          if (hitWitch) {
           p.spr.destroy();
           f.projectiles.splice(i, 1);
           f.p5Reflects += 1;
+          const hpLeft = Math.max(0, LEVEL5_FINALE_CFG.p5ReflectsToWin - f.p5Reflects);
+          updateL5BossBar(f, hpLeft, LEVEL5_FINALE_CFG.p5ReflectsToWin);
+
 
           if (typeof sfx !== 'undefined' && typeof sfx.switchOn === 'function') sfx.switchOn();
           if (scene.cameras && scene.cameras.main) {

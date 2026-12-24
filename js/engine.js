@@ -3227,8 +3227,8 @@ class LevelPlayScene extends Phaser.Scene {
         .setOrigin(0, 0)
         .setScrollFactor(0)
         .setDepth(25)
+        .setDisplaySize(GAME_WIDTH, GAME_HEIGHT)
         .setVisible(false);
-
 
 
       this.createHUD();
@@ -4947,7 +4947,7 @@ class LevelPlayScene extends Phaser.Scene {
     }
   }
 
-       updateDarknessMask() {
+         updateDarknessMask() {
     if (!this.caveDarkOverlay || !this.caveDarkCtx || !this.caveDarkTex) return;
 
     const useDarkness = typeof this.levelConfig.hasDarkness === 'function'
@@ -4960,55 +4960,67 @@ class LevelPlayScene extends Phaser.Scene {
     }
 
     const cam = this.cameras.main;
-    const zoom = cam.zoom || 1;
-    const px = (this.player.x - cam.scrollX - cam.width * 0.5) * zoom + cam.width * 0.5;
-    const py = (this.player.y - cam.scrollY - cam.height * 0.5) * zoom + cam.height * 0.5;
+    const view = cam.worldView;
+    const viewW = (view && view.width > 0) ? view.width : GAME_WIDTH;
+    const viewH = (view && view.height > 0) ? view.height : GAME_HEIGHT;
+    const viewX = (view && Number.isFinite(view.x)) ? view.x : cam.scrollX;
+    const viewY = (view && Number.isFinite(view.y)) ? view.y : cam.scrollY;
+
+    // Position de Timio ramenée dans le repère 854x480 du canvas de masque
+    const px = ((this.player.x - viewX) / viewW) * GAME_WIDTH;
+    const py = ((this.player.y - viewY) / viewH) * GAME_HEIGHT;
     const dir = this.player.flipX ? -1 : 1;
 
     const ctx = this.caveDarkCtx;
     ctx.globalCompositeOperation = 'source-over';
     ctx.clearRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
-    ctx.fillStyle = 'rgba(5, 4, 13, 0.86)';
+    ctx.fillStyle = 'rgba(5, 4, 13, 0.88)';
     ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
 
-    // Découpe directe par dégradés centrés sur Timio (aucun canvas miroir ni offset)
     ctx.globalCompositeOperation = 'destination-out';
 
-    const eraseSoftCircle = (cx, cy, radius, strength) => {
-      const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
-      grad.addColorStop(0, `rgba(0, 0, 0, ${strength})`);
-      grad.addColorStop(0.4, `rgba(0, 0, 0, ${strength * 0.75})`);
-      grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx.fillStyle = grad;
-      ctx.beginPath();
-      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-      ctx.fill();
-    };
+    // 1) Halo radial centré directement sur Timio
+    const haloR = 115;
+    const haloGrad = ctx.createRadialGradient(px, py - 6, 12, px, py - 6, haloR);
+    haloGrad.addColorStop(0, 'rgba(0, 0, 0, 0.98)');
+    haloGrad.addColorStop(0.55, 'rgba(0, 0, 0, 0.72)');
+    haloGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = haloGrad;
+    ctx.beginPath();
+    ctx.arc(px, py - 6, haloR, 0, Math.PI * 2);
+    ctx.fill();
 
-    // 1) Halo doux autour de Timio
-    eraseSoftCircle(px, py - 4 * zoom, 118 * zoom, 0.96);
-
-    // 2) Faisceau du flash devant la main du téléphone
-    const handX = px + dir * 10 * zoom;
-    const handY = py - 8 * zoom;
-    const pulse = 1 + Math.sin((this.time ? this.time.now : 0) * 0.0045) * 0.025;
-    const s = zoom * pulse;
-
-    const beamStops = [
-      { d: 20, r: 42, a: 0.88 },
-      { d: 65, r: 62, a: 0.82 },
-      { d: 120, r: 84, a: 0.72 },
-      { d: 180, r: 104, a: 0.58 },
-      { d: 240, r: 122, a: 0.40 },
-      { d: 295, r: 136, a: 0.22 }
+        // 2) Faisceau doux (pas de bords coupés au scalpel)
+    const originX = px + dir * 14;
+    const originY = py - 10;
+    const beamSteps = [
+      { d: 22,  r: 36,  a: 0.55 },
+      { d: 62,  r: 58,  a: 0.52 },
+      { d: 108, r: 82,  a: 0.45 },
+      { d: 158, r: 108, a: 0.36 },
+      { d: 212, r: 136, a: 0.25 },
+      { d: 268, r: 165, a: 0.14 }
     ];
 
-    for (let i = 0; i < beamStops.length; i++) {
-      const st = beamStops[i];
-      eraseSoftCircle(handX + dir * st.d * s, handY, st.r * s, st.a);
+    for (let i = 0; i < beamSteps.length; i++) {
+      const st = beamSteps[i];
+      const bx = originX + dir * st.d;
+      const g = ctx.createRadialGradient(bx, originY, st.r * 0.12, bx, originY, st.r);
+      g.addColorStop(0, `rgba(0, 0, 0, ${st.a})`);
+      g.addColorStop(0.55, `rgba(0, 0, 0, ${st.a * 0.5})`);
+      g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(bx, originY, st.r, 0, Math.PI * 2);
+      ctx.fill();
     }
 
     ctx.globalCompositeOperation = 'source-over';
+    ctx.save();
+    ctx.filter = 'blur(8px)';
+    ctx.drawImage(this.caveDarkCanvas, 0, 0);
+    ctx.restore();
+
     this.caveDarkTex.refresh();
     this.caveDarkOverlay.setVisible(true);
   }

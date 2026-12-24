@@ -4660,22 +4660,41 @@ if (typeof sfx !== 'undefined' && typeof sfx.heart === 'function') sfx.heart();
         }
 
                 // Cycle : 1 éclair -> sorts verts (5-6 / 6-8 / 8-10) -> 1 sort chargé violet
-        if (f.p5Sub3Step === 'lightning') {
-          const c = Math.min(2, f.p5Sub3Cycle);
-          const warnMs = c === 0 ? 1050 : (c === 1 ? 980 : 920);
-          spawnL5GroundLightning(scene, f, f.playerX, warnMs);
-          f.p5Sub3Timer = warnMs / 1000 + 0.55;
-          f.p5Sub3Step = 'lightning_wait';
-        } else if (f.p5Sub3Step === 'lightning_wait') {
-          f.p5Sub3Timer -= dt;
-          if (f.p5Sub3Timer <= 0) {
-            const c = Math.min(2, f.p5Sub3Cycle);
-            f.p5Sub3GreenLeft = c === 0
-              ? Phaser.Math.Between(5, 6)
-              : (c === 1 ? Phaser.Math.Between(6, 8) : Phaser.Math.Between(8, 10));
-            f.p5Sub3Step = 'green';
-            f.p5Sub3Timer = 0.28;
-          }
+         if (f.p5Sub3Step === 'lightning') {
+         const c = Math.min(2, f.p5Sub3Cycle);
+         const warnMs = c === 0 ? 1020 : (c === 1 ? 940 : 880);
+         f.p5Sub3BoltsLeft = c === 0 ? 3 : (c === 1 ? 4 : 5);
+         spawnL5GroundLightning(scene, f, f.playerX, warnMs);
+         if (c >= 2) {
+           const sideOffset = (f.playerX < w * 0.5 ? 1 : -1) * Phaser.Math.Between(145, 225);
+           spawnL5GroundLightning(scene, f, f.playerX + sideOffset, warnMs);
+         }
+         f.p5Sub3BoltsLeft -= 1;
+         f.p5Sub3Timer = c === 0 ? 0.58 : (c === 1 ? 0.52 : 0.48);
+         f.p5Sub3Step = 'lightning_wait';
+       } else if (f.p5Sub3Step === 'lightning_wait') {
+         f.p5Sub3Timer -= dt;
+         if (f.p5Sub3Timer <= 0) {
+           const c = Math.min(2, f.p5Sub3Cycle);
+           if ((f.p5Sub3BoltsLeft || 0) > 0) {
+             const warnMs = c === 0 ? 1020 : (c === 1 ? 940 : 880);
+             spawnL5GroundLightning(scene, f, f.playerX, warnMs);
+             if (c >= 1 && f.p5Sub3BoltsLeft === 2) {
+               const sideOffset = (f.playerX < w * 0.5 ? 1 : -1) * Phaser.Math.Between(145, 225);
+               spawnL5GroundLightning(scene, f, f.playerX + sideOffset, warnMs);
+             }
+             f.p5Sub3BoltsLeft -= 1;
+             f.p5Sub3Timer = f.p5Sub3BoltsLeft > 0
+               ? (c === 0 ? 0.58 : (c === 1 ? 0.52 : 0.48))
+               : (warnMs / 1000 + 0.5);
+           } else {
+             f.p5Sub3GreenLeft = c === 0
+               ? Phaser.Math.Between(5, 6)
+               : (c === 1 ? Phaser.Math.Between(6, 8) : Phaser.Math.Between(8, 10));
+             f.p5Sub3Step = 'green';
+             f.p5Sub3Timer = 0.28;
+           }
+         }
         } else if (f.p5Sub3Step === 'green') {
           f.p5Sub3Timer -= dt;
           if (f.p5Sub3Timer <= 0 && f.p5Sub3GreenLeft > 0) {
@@ -4863,15 +4882,22 @@ if (typeof sfx !== 'undefined' && typeof sfx.heart === 'function') sfx.heart();
               f.p5Teleporting = true;
               f.p5TeleCount += 1;
               f.p5TeleportUntil = time + 850;
-              const witchWasRight = f.witchSpr.x >= f.playerX;
-              let targetX = witchWasRight
-                ? Math.min(Math.round(w * 0.16), f.playerX - 240)
-                : Math.max(Math.round(w * 0.84), f.playerX + 240);
-              targetX = Phaser.Math.Clamp(targetX, 96, w - 96);
-              if (Math.abs(targetX - f.playerX) < 220) {
-                targetX = witchWasRight ? w - 110 : 110;
-              }
-              f.p5TeleportTargetX = targetX;
+                           const minWall = 64;
+             const maxWall = w - 64;
+             const witchWasRight = f.witchSpr.x >= f.playerX;
+             const spaceBehind = witchWasRight ? (f.playerX - minWall) : (maxWall - f.playerX);
+             let targetX;
+             if (spaceBehind >= 95) {
+               targetX = witchWasRight
+                 ? Phaser.Math.Clamp(f.playerX - 250, minWall, f.playerX - 95)
+                 : Phaser.Math.Clamp(f.playerX + 250, f.playerX + 95, maxWall);
+             } else {
+               // Cas rare : si Timio est collé au mur, la sorcière surgit tout près devant lui
+               targetX = witchWasRight
+                 ? Phaser.Math.Clamp(f.playerX + 260, minWall, maxWall)
+                 : Phaser.Math.Clamp(f.playerX - 260, minWall, maxWall);
+             }
+             f.p5TeleportTargetX = targetX;
               spawnL5WitchSmoke(scene, f, f.witchSpr.x, f.witchSpr.y - Math.round(44 * s), 0xc77dff);
               f.witchSpr.setVisible(false);
               playGentleL5Whisper(scene, 0.9, false);

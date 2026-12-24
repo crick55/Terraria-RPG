@@ -4377,10 +4377,7 @@ if (typeof sfx !== 'undefined' && typeof sfx.heart === 'function') sfx.heart();
            onResume: () => enterLevel5Phase5Duel(scene)
          });
          return;
-       }
-              enterLevel5Phase5Duel(scene);
-              return;
-            }
+           }
           }
           continue;
         }

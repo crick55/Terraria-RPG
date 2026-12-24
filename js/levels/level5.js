@@ -3633,10 +3633,9 @@ function spawnL5P5SkyHeart(scene, f) {
     glow,
     baseX: hx,
     y: -28,
+    vy: 160,
     landY,
     state: 'falling',
-    ageMs: 0,
-    maxLifeMs: 16000,
     collected: false
   });
 }
@@ -3651,32 +3650,35 @@ function updateL5P5SkyHearts(scene, f, dt, time) {
       continue;
     }
 
-    hObj.ageMs += dt * 1000;
-
     if (hObj.state === 'falling') {
-      hObj.y += 170 * dt;
-      const swayX = hObj.baseX + Math.sin(time * 0.006 + i) * 18;
-      hObj.sprite.setPosition(swayX, hObj.y);
-      if (hObj.glow && hObj.glow.active) {
-        hObj.glow.setPosition(swayX, hObj.y);
-      }
+      hObj.vy += 2100 * dt;
+      hObj.y += hObj.vy * dt;
+
       if (hObj.y >= hObj.landY) {
         hObj.y = hObj.landY;
-        hObj.state = 'ground';
+        // Rebond à chaque impact tant que la vitesse est suffisante
+        if (hObj.vy > 320) {
+          hObj.vy = -hObj.vy * 0.38;
+        } else {
+          hObj.vy = 0;
+          hObj.state = 'ground';
+        }
+      }
+
+      hObj.sprite.setPosition(hObj.baseX, hObj.y);
+      if (hObj.glow && hObj.glow.active) {
+        hObj.glow.setPosition(hObj.baseX, hObj.y);
       }
     } else {
-      const bobY = hObj.landY - Math.abs(Math.sin(time * 0.005 + i)) * 8;
-      hObj.sprite.y = bobY;
+      hObj.sprite.setPosition(hObj.baseX, hObj.landY);
+      hObj.sprite.setAlpha(1);
       if (hObj.glow && hObj.glow.active) {
-        hObj.glow.setPosition(hObj.sprite.x, bobY);
+        hObj.glow.setPosition(hObj.baseX, hObj.landY);
         hObj.glow.setAlpha(0.25 + Math.sin(time * 0.008) * 0.12);
-      }
-      if (hObj.maxLifeMs - hObj.ageMs < 3000) {
-        hObj.sprite.setAlpha(Math.floor(time / 120) % 2 === 0 ? 1 : 0.35);
       }
     }
 
-    // Ramassable uniquement s'il manque au moins 1 cœur
+    // Ramassable uniquement s'il manque au moins 1 cœur (sinon reste en place)
     if (typeof scene.lives === 'number' && scene.lives < scene.maxLives) {
       const dxH = Math.abs(f.playerX - hObj.sprite.x);
       const dyH = Math.abs((f.playerY - 46) - hObj.sprite.y);
@@ -3703,14 +3705,7 @@ function updateL5P5SkyHearts(scene, f, dt, time) {
         try { if (hObj.glow) hObj.glow.destroy(); } catch (e) {}
         try { hObj.sprite.destroy(); } catch (e) {}
         f.p5SkyHearts.splice(i, 1);
-        continue;
       }
-    }
-
-    if (hObj.ageMs >= hObj.maxLifeMs) {
-      try { if (hObj.glow) hObj.glow.destroy(); } catch (e) {}
-      try { hObj.sprite.destroy(); } catch (e) {}
-      f.p5SkyHearts.splice(i, 1);
     }
   }
 }

@@ -652,8 +652,9 @@ function showL5TransitionBg(scene, f, texKey) {
     f.transitionBg = null;
   }
   if (!texKey || !hasValidL5Texture(scene, texKey)) return;
-  const w = scene.scale.width;
-  const h = scene.scale.height;
+   const scale = typeof RENDER_SCALE === 'number' ? RENDER_SCALE : 1;
+  const w = scene.scale.width / scale;
+  const h = scene.scale.height / scale;
   f.transitionBg = scene.add.image(w / 2, h / 2, texKey)
     .setDisplaySize(w, h)
     .setScrollFactor(0)
@@ -2569,7 +2570,8 @@ function positionL5BossBar(scene, f) {
   }
   bar.container.setVisible(true);
 
-  const w = (scene && scene.scale && scene.scale.width) || 854;
+  const scale = typeof RENDER_SCALE === 'number' ? RENDER_SCALE : 1;
+  const w = ((scene && scene.scale && scene.scale.width) || 854) / scale;
   const halfW = bar.barW / 2 + 4;
   const dispW = target.displayWidth || 0;
   const dispH = target.displayHeight || 96;
@@ -2725,7 +2727,8 @@ function readL5FinaleInput(scene, f) {
 }
 
 function updateL5FinaleHud(scene, f, label) {
-  const w = scene.scale.width;
+  const scale = typeof RENDER_SCALE === 'number' ? RENDER_SCALE : 1;
+  const w = scene.scale.width / scale;
   if (f.hudBg) {
     f.hudBg.clear();
     f.hudBg.destroy();
@@ -2746,8 +2749,9 @@ function updateL5FinaleHud(scene, f, label) {
 }
 
 function ensureL5SkyTileBackground(scene, f, preferredKey = LEVEL5_FINALE_TEXTURE_KEYS.skyBg) {
-  const w = scene.scale.width;
-  const h = scene.scale.height;
+  const rScale = typeof RENDER_SCALE === 'number' ? RENDER_SCALE : 1;
+  const w = scene.scale.width / rScale;
+  const h = scene.scale.height / rScale;
   const bgKey = pickL5Texture(scene, preferredKey, 'l5_fb_sky_clouds');
 
   if (f.bgTile) {
@@ -2788,8 +2792,9 @@ function startLevel5Phase3TerraceIntro(scene) {
   f.step = 'terrace';
   f.checkpointStep = 'p3';
 
-  const w = scene.scale.width;
-  const h = scene.scale.height;
+  const rScale = typeof RENDER_SCALE === 'number' ? RENDER_SCALE : 1;
+  const w = scene.scale.width / rScale;
+  const h = scene.scale.height / rScale;
   const cam = scene.cameras && scene.cameras.main;
   if (cam) {
     cam.stopFollow();
@@ -2859,8 +2864,9 @@ function enterLevel5Phase3Chase(scene) {
   clearL5FinaleProjectiles(f);
   restoreL5FullLives(scene);
 
-  const w = scene.scale.width;
-  const h = scene.scale.height;
+  const rScale = typeof RENDER_SCALE === 'number' ? RENDER_SCALE : 1;
+  const w = scene.scale.width / rScale;
+  const h = scene.scale.height / rScale;
 
   if (f.terraceBg) {
     f.terraceBg.destroy();
@@ -2912,7 +2918,8 @@ function waitForL5SlideInput(scene, f, onReveal, expectedStep = 'p4_intro') {
     f.slideWaitCleanup = null;
   }
 
-  const h = scene.scale.height;
+  const rScale = typeof RENDER_SCALE === 'number' ? RENDER_SCALE : 1;
+  const h = scene.scale.height / rScale;
   const label = '× / ESPACE / Clic · Afficher le texte';
   const hintText = makeSharpText(scene, 24, h - 20, label, {
     fontSize: '11px',
@@ -3181,10 +3188,12 @@ function enterLevel5Phase4Fall(scene, fromCheckpoint = false) {
     if (scene.player.body) scene.player.body.enable = false;
   }
 
-  const w = scene.scale.width;
-  const h = scene.scale.height;
+  const rScale = typeof RENDER_SCALE === 'number' ? RENDER_SCALE : 1;
+  const w = scene.scale.width / rScale;
+  const h = scene.scale.height / rScale;
 
   ensureL5SkyTileBackground(scene, f, LEVEL5_FINALE_TEXTURE_KEYS.skyFallBg);
+
 
   // 1) Galathéa tout en haut (contrôlée Gauche / Droite)
   f.playerX = Math.round(w * 0.5);
@@ -3311,8 +3320,9 @@ function triggerLevel5GargoylesAndPhase5(scene) {
 
 function spawnL5GargoyleRescueSequence(scene, onComplete) {
   const f = ensureL5FinaleState(scene);
-  const w = scene.scale.width;
-  const h = scene.scale.height;
+  const rScale = typeof RENDER_SCALE === 'number' ? RENDER_SCALE : 1;
+  const w = scene.scale.width / rScale;
+  const h = scene.scale.height / rScale;
 
   const celesX = f.celesFallSpr ? f.celesFallSpr.x : w * 0.22;
   const celesY = f.celesFallSpr ? f.celesFallSpr.y : h * 0.36;
@@ -3527,7 +3537,8 @@ function spawnL5WitchSmoke(scene, f, x, y, color = 0xc77dff) {
 }
 
 function showL5Phase5Banner(scene, f, tipMsg, durationMs = 5200, borderColor = 0xffd166) {
-  const w = scene.scale.width;
+  const rScale = typeof RENDER_SCALE === 'number' ? RENDER_SCALE : 1;
+  const w = scene.scale.width / rScale;
   if (f.p5TipBg) {
     try { scene.tweens.killTweensOf(f.p5TipBg); } catch (e) {}
     try { f.p5TipBg.destroy(); } catch (e) {}
@@ -3611,7 +3622,8 @@ function clearL5P5SkyHearts(scene, f) {
 function spawnL5P5SkyHeart(scene, f) {
   if (!scene || !f) return;
   if (!Array.isArray(f.p5SkyHearts)) f.p5SkyHearts = [];
-  const w = scene.scale.width;
+  const rScale = typeof RENDER_SCALE === 'number' ? RENDER_SCALE : 1;
+  const w = scene.scale.width / rScale;
   const texKey = hasValidL5Texture(scene, 'heart_full') ? 'heart_full' : 'sparkle';
   const hx = Phaser.Math.Clamp(
     Math.round(f.playerX + Phaser.Math.Between(-110, 110)),
@@ -3711,7 +3723,8 @@ function updateL5P5SkyHearts(scene, f, dt, time) {
 }
 
 function spawnL5GroundLightning(scene, f, targetX, warnMs = 1050) {
-  const w = scene.scale.width;
+  const rScale = typeof RENDER_SCALE === 'number' ? RENDER_SCALE : 1;
+  const w = scene.scale.width / rScale;
   const clampedX = Phaser.Math.Clamp(Math.round(targetX), 58, w - 58);
   if (!Array.isArray(f.p5Strikes)) f.p5Strikes = [];
   f.p5Strikes.push({
@@ -3816,8 +3829,9 @@ function enterLevel5Phase5Duel(scene, startSubPhase = 1) {
     if (scene.player.body) scene.player.body.enable = false;
   }
 
-  const w = scene.scale.width;
-  const h = scene.scale.height;
+  const rScale = typeof RENDER_SCALE === 'number' ? RENDER_SCALE : 1;
+  const w = scene.scale.width / rScale;
+  const h = scene.scale.height / rScale;
   f.p5FloorY = h - 54;
 
   if (f.fallingDuo) { f.fallingDuo.destroy(); f.fallingDuo = null; }
@@ -4100,10 +4114,12 @@ function showL5NoLivesCheckpointModal(scene, f, options = {}) {
     ? options.onResume
     : () => enterLevel5Phase4Fall(scene, true);
 
-  const w = scene.scale.width;
-  const h = scene.scale.height;
+  const rScale = typeof RENDER_SCALE === 'number' ? RENDER_SCALE : 1;
+  const w = scene.scale.width / rScale;
+  const h = scene.scale.height / rScale;
 
   const backdrop = scene.add.rectangle(w / 2, h / 2, w, h, 0x070412, 0.78)
+
     .setScrollFactor(0)
     .setDepth(60)
     .setInteractive();
@@ -4220,8 +4236,9 @@ function updateLevel5Finale(scene, time, delta, isDialogue) {
 
 
   const dt = Math.min(0.05, (delta || 16) / 1000);
-  const w = scene.scale.width;
-  const h = scene.scale.height;
+  const rScale = typeof RENDER_SCALE === 'number' ? RENDER_SCALE : 1;
+  const w = scene.scale.width / rScale;
+  const h = scene.scale.height / rScale;
   const input = readL5FinaleInput(scene, f);
 
   if (f.step === 'p4_gargoyles') {

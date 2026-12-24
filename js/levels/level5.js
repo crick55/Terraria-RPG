@@ -1827,7 +1827,6 @@ function updateEscapePhase(scene, time, delta) {
       });
       return;
     }
-      }
       st.spiderHitCooldown = time + 1500;
       scene.respawnAtCheckpoint("Une araignée vous a attaqués !");
       sp.sprite.x = Phaser.Math.Clamp(
@@ -4165,14 +4164,14 @@ if (typeof sfx !== 'undefined' && typeof sfx.heart === 'function') sfx.heart();
           if (typeof scene.updateHeartsUI === 'function') {
             scene.updateHeartsUI(scene.lives);
           }
-              if (scene.lives <= 0) {
-              stopL5Phase5Music(scene);
-              showL5NoLivesCheckpointModal(scene, f, {
-                subtitle: 'Tu as perdu tes 3 cœurs pendant le duel final.',
-                onResume: () => enterLevel5Phase5Duel(scene)
-              });
-              return;
-            }
+          if (scene.lives <= 0) {
+           showL5NoLivesCheckpointModal(scene, f, {
+             subtitle: 'Tu as perdu tes 3 cœurs pendant la chute.',
+             onResume: () => enterLevel5Phase4Fall(scene, true)
+           });
+           return;
+         }
+
         }
       } else if (p.spr.y < -50 || p.spr.x < -50 || p.spr.x > w + 50) {
         p.spr.destroy();
@@ -4371,7 +4370,14 @@ if (typeof sfx !== 'undefined' && typeof sfx.heart === 'function') sfx.heart();
             if (typeof scene.updateHeartsUI === 'function') {
               scene.updateHeartsUI(scene.lives);
             }
-            if (scene.lives <= 0) {
+           if (scene.lives <= 0) {
+         stopL5Phase5Music(scene);
+         showL5NoLivesCheckpointModal(scene, f, {
+           subtitle: 'Tu as perdu tes 3 cœurs pendant le duel final.',
+           onResume: () => enterLevel5Phase5Duel(scene)
+         });
+         return;
+       }
               enterLevel5Phase5Duel(scene);
               return;
             }

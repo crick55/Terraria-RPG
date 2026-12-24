@@ -236,6 +236,148 @@ function registerSpriteBodyMetrics(scene, texKey, frameIndex = 0) {
   return metrics;
 }
 
+function sharpenCanvasAlphaSafe(canvas, amount = 0.42) {
+  const w = canvas.width;
+  const h = canvas.height;
+  if (w < 3 || h < 3 || amount <= 0) return;
+
+  const ctx = canvas.getContext('2d');
+  let imgData;
+  try {
+    imgData = ctx.getImageData(0, 0, w, h);
+  } catch (e) {
+    return;
+  }
+
+  const src = imgData.data;
+  const out = new Uint8ClampedArray(src);
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const idx = (y * w + x) * 4;
+      if (src[idx + 3] < 24) continue;
+
+      let sumR = 0, sumG = 0, sumB = 0, wSum = 0;
+
+      if (x > 0) {
+        const n = idx - 4;
+        const na = src[n + 3];
+        if (na > 24) { sumR += src[n] * na; sumG += src[n + 1] * na; sumB += src[n + 2] * na; wSum += na; }
+      }
+      if (x + 1 < w) {
+        const n = idx + 4;
+        const na = src[n + 3];
+        if (na > 24) { sumR += src[n] * na; sumG += src[n + 1] * na; sumB += src[n + 2] * na; wSum += na; }
+      }
+      if (y > 0) {
+        const n = idx - w * 4;
+        const na = src[n + 3];
+        if (na > 24) { sumR += src[n] * na; sumG += src[n + 1] * na; sumB += src[n + 2] * na; wSum += na; }
+      }
+      if (y + 1 < h) {
+        const n = idx + w * 4;
+        const na = src[n + 3];
+        if (na > 24) { sumR += src[n] * na; sumG += src[n + 1] * na; sumB += src[n + 2] * na; wSum += na; }
+      }
+
+      if (wSum > 0) {
+        const avgR = sumR / wSum;
+        const avgG = sumG / wSum;
+        const avgB = sumB / wSum;
+        out[idx]     = src[idx]     + (src[idx]     - avgR) * amount;
+        out[idx + 1] = src[idx + 1] + (src[idx + 1] - avgG) * amount;
+        out[idx + 2] = src[idx + 2] + (src[idx + 2] - avgB) * amount;
+      }
+    }
+  }
+
+  imgData.data.set(out);
+  ctx.putImageData(imgData, 0, 0);
+}
+
+function refineDefHeroTexture(scene, texKey, targetBodyH = 132, sharpenAmount = 0.42) {
+  if (!scene || !scene.textures || !scene.textures.exists(texKey)) return;
+  const tex = scene.textures.get(texKey);
+  const f0 = tex.get(0);
+  const src = f0 && f0.source ? f0.source.image : null;
+  if (!src || !f0.cutWidth || !f0.cutHeight) return;
+
+  const m = registerSpriteBodyMetrics(scene, texKey, 0);
+  const srcBodyH = (m && m.bodyH > 0) ? m.bodyH : f0.cutHeight;
+  const srcFW = f0.cutWidth;
+  const srcFH = f0.cutHeight;
+  const cols = Math.max(1, Math.round(src.width / srcFW));
+
+  const ratio = Math.min(1, targetBodyH / srcBodyH);
+  const dstFW = Math.max(1, Math.round(srcFW * ratio));
+  const dstFH = Math.max(1, Math.round(srcFH * ratio));
+
+  const finalCanvas = document.createElement('canvas');
+  finalCanvas.width = dstFW * cols;
+  finalCanvas.height = dstFH;
+  const finalCtx = finalCanvas.getContext('2d');
+  finalCtx.imageSmoothingEnabled = false;
+
+  for (let i = 0; i < cols; i++) {
+    const frame = tex.get(i);
+    if (!frame || !frame.source || !frame.source.image) continue;
+
+    let cur = document.createElement('canvas');
+    cur.width = frame.cutWidth;
+    cur.height = frame.cutHeight;
+    cur.getContext('2d').drawImage(
+      frame.source.image,
+      frame.cutX, frame.cutY, frame.cutWidth, frame.cutHeight,
+      0, 0, frame.cutWidth, frame.cutHeight
+    );
+
+    let curW = frame.cutWidth;
+    let curH = frame.cutHeight;
+    while (curH * 0.5 > dstFH) {
+      const nextW = Math.max(dstFW, Math.round(curW * 0.5));
+      const nextH = Math.max(dstFH, Math.round(curH * 0.5));
+      const nextCanvas = document.createElement('canvas');
+      nextCanvas.width = nextW;
+      nextCanvas.height = nextH;
+      const nCtx = nextCanvas.getContext('2d');
+      nCtx.imageSmoothingEnabled = true;
+      nCtx.imageSmoothingQuality = 'high';
+      nCtx.drawImage(cur, 0, 0, curW, curH, 0, 0, nextW, nextH);
+      cur.width = 0;
+      cur.height = 0;
+      cur = nextCanvas;
+      curW = nextW;
+      curH = nextH;
+    }
+
+    const outFrame = document.createElement('canvas');
+    outFrame.width = dstFW;
+    outFrame.height = dstFH;
+    const oCtx = outFrame.getContext('2d');
+    oCtx.imageSmoothingEnabled = true;
+    oCtx.imageSmoothingQuality = 'high';
+    oCtx.drawImage(cur, 0, 0, curW, curH, 0, 0, dstFW, dstFH);
+    cur.width = 0;
+    cur.height = 0;
+
+    if (sharpenAmount > 0) {
+      sharpenCanvasAlphaSafe(outFrame, sharpenAmount);
+    }
+
+    finalCtx.drawImage(outFrame, i * dstFW, 0);
+    outFrame.width = 0;
+    outFrame.height = 0;
+  }
+
+  scene.textures.remove(texKey);
+  scene.textures.addSpriteSheet(texKey, finalCanvas, {
+    frameWidth: dstFW,
+    frameHeight: dstFH,
+    margin: 0,
+    spacing: 0
+  });
+}
+
 function fitSpriteHeight(sprite, targetHeight) {
   if (!sprite || sprite.height <= 0) return sprite;
   const texKey = sprite.texture ? sprite.texture.key : null;
@@ -1508,9 +1650,11 @@ class BootScene extends Phaser.Scene {
       cutCols: [544]
     });
 
-    ['timio_def', 'celes_def', 'galathea_def'].forEach((k) => {
-      registerSpriteBodyMetrics(this, k, 0);
-    });
+  ['timio_def', 'celes_def', 'galathea_def'].forEach((k) => {
+  refineDefHeroTexture(this, k, 132, 0.42);
+  registerSpriteBodyMetrics(this, k, 0);
+});
+
 
 
     this.sliceGridRow('soldats_raw', 'recrue', 0, 4, 6, 0);
@@ -2955,12 +3099,13 @@ class LevelPlayScene extends Phaser.Scene {
       this.cameras.main.setBounds(0, 0, this.worldWidth, this.worldHeight);
       const camZoom = cfg.cameraZoom || 1;
       this.cameras.main.setZoom(camZoom);
-      if (!cfg.noCameraFollow) {
       this.cameras.main.setRoundPixels(true);
+      if (!cfg.noCameraFollow) {
       this.cameras.main.startFollow(this.player, true, 1, 1);
       } else {
-        this.cameras.main.centerOn(GAME_WIDTH / 2, this.worldHeight / 2);
+      this.cameras.main.centerOn(GAME_WIDTH / 2, this.worldHeight / 2);
       }
+
 
       this.darknessRT = this.add.renderTexture(0, 0, GAME_WIDTH, GAME_HEIGHT)
         .setOrigin(0, 0).setScrollFactor(0).setDepth(25);

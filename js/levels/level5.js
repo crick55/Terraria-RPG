@@ -350,6 +350,13 @@ function cleanupLevel5Finale(scene) {
   f.lightningGfx = null;
   destroyObj(f.p5StrikeGfx);
   f.p5StrikeGfx = null;
+  if (Array.isArray(f.p5SkyHearts)) {
+  f.p5SkyHearts.forEach((h) => {
+  destroyObj(h && h.glow);
+  destroyObj(h && h.sprite);
+    });
+  }
+  f.p5SkyHearts = [];
   destroyL5BossBar(f);
 
   if (Array.isArray(f.gargoyles)) {
@@ -2531,7 +2538,9 @@ function ensureL5FinaleState(scene) {
       p5Sub3Cycle: 0,
       p5Sub3Timer: 0,
       p5ChargeUntil: 0,
-      _p5BurstLeft: 0
+      _p5BurstLeft: 0,
+      p5SkyHearts: [],
+      p5Sub1HeartDropped: false
     };
 
   }
@@ -3589,20 +3598,121 @@ function showL5FloatingLabel(scene, f, x, y, text, color = '#e0aaff') {
   });
 }
 
-function giveL5SubPhaseHeart(scene, f) {
-  if (!scene || typeof scene.lives !== 'number' || typeof scene.maxLives !== 'number') return;
-  const healed = scene.lives < scene.maxLives;
-  if (healed) {
-    scene.lives = Math.min(scene.maxLives, scene.lives + 1);
-    if (typeof scene.updateHeartsUI === 'function') {
-      scene.updateHeartsUI(scene.lives - 1);
+function clearL5P5SkyHearts(scene, f) {
+  if (!f || !Array.isArray(f.p5SkyHearts)) return;
+  f.p5SkyHearts.forEach((h) => {
+    if (!h) return;
+    try { if (h.glow) { scene.tweens.killTweensOf(h.glow); h.glow.destroy(); } } catch (e) {}
+    try { if (h.sprite) { scene.tweens.killTweensOf(h.sprite); h.sprite.destroy(); } } catch (e) {}
+  });
+  f.p5SkyHearts = [];
+}
+
+function spawnL5P5SkyHeart(scene, f) {
+  if (!scene || !f) return;
+  if (!Array.isArray(f.p5SkyHearts)) f.p5SkyHearts = [];
+  const w = scene.scale.width;
+  const texKey = hasValidL5Texture(scene, 'heart_full') ? 'heart_full' : 'sparkle';
+  const hx = Phaser.Math.Clamp(
+    Math.round(f.playerX + Phaser.Math.Between(-110, 110)),
+    85,
+    w - 85
+  );
+  const landY = f.p5FloorY - 26;
+
+  const glow = scene.add.circle(hx, -28, 22, 0xff758f, 0.35)
+    .setScrollFactor(0)
+    .setDepth(27);
+  const spr = scene.add.image(hx, -28, texKey)
+    .setScrollFactor(0)
+    .setDepth(28)
+    .setScale(texKey === 'heart_full' ? 0.56 : 2.3);
+
+  f.p5SkyHearts.push({
+    sprite: spr,
+    glow,
+    baseX: hx,
+    y: -28,
+    landY,
+    state: 'falling',
+    ageMs: 0,
+    maxLifeMs: 16000,
+    collected: false
+  });
+}
+
+function updateL5P5SkyHearts(scene, f, dt, time) {
+  if (!f || !Array.isArray(f.p5SkyHearts) || f.p5SkyHearts.length === 0) return;
+
+  for (let i = f.p5SkyHearts.length - 1; i >= 0; i--) {
+    const hObj = f.p5SkyHearts[i];
+    if (!hObj || hObj.collected || !hObj.sprite || !hObj.sprite.active) {
+      f.p5SkyHearts.splice(i, 1);
+      continue;
     }
-    if (typeof sfx !== 'undefined' && typeof sfx.heart === 'function') {
-      sfx.heart();
+
+    hObj.ageMs += dt * 1000;
+
+    if (hObj.state === 'falling') {
+      hObj.y += 170 * dt;
+      const swayX = hObj.baseX + Math.sin(time * 0.006 + i) * 18;
+      hObj.sprite.setPosition(swayX, hObj.y);
+      if (hObj.glow && hObj.glow.active) {
+        hObj.glow.setPosition(swayX, hObj.y);
+      }
+      if (hObj.y >= hObj.landY) {
+        hObj.y = hObj.landY;
+        hObj.state = 'ground';
+      }
+    } else {
+      const bobY = hObj.landY - Math.abs(Math.sin(time * 0.005 + i)) * 8;
+      hObj.sprite.y = bobY;
+      if (hObj.glow && hObj.glow.active) {
+        hObj.glow.setPosition(hObj.sprite.x, bobY);
+        hObj.glow.setAlpha(0.25 + Math.sin(time * 0.008) * 0.12);
+      }
+      if (hObj.maxLifeMs - hObj.ageMs < 3000) {
+        hObj.sprite.setAlpha(Math.floor(time / 120) % 2 === 0 ? 1 : 0.35);
+      }
+    }
+
+    // Ramassable uniquement s'il manque au moins 1 cœur
+    if (typeof scene.lives === 'number' && scene.lives < scene.maxLives) {
+      const dxH = Math.abs(f.playerX - hObj.sprite.x);
+      const dyH = Math.abs((f.playerY - 46) - hObj.sprite.y);
+      if (dxH < 44 && dyH < 72) {
+        hObj.collected = true;
+        scene.lives = Math.min(scene.maxLives, scene.lives + 1);
+        if (typeof scene.updateHeartsUI === 'function') {
+          scene.updateHeartsUI(scene.lives - 1);
+        }
+        if (typeof sfx !== 'undefined' && typeof sfx.heart === 'function') {
+          sfx.heart();
+        }
+        const burst = scene.add.circle(hObj.sprite.x, hObj.sprite.y, 18, 0xff758f, 0.78)
+          .setScrollFactor(0)
+          .setDepth(29);
+        if (Array.isArray(f.tempFx)) f.tempFx.push(burst);
+        scene.tweens.add({
+          targets: burst,
+          scale: 2.3,
+          alpha: 0,
+          duration: 280,
+          onComplete: () => { try { burst.destroy(); } catch (e) {} }
+        });
+        try { if (hObj.glow) hObj.glow.destroy(); } catch (e) {}
+        try { hObj.sprite.destroy(); } catch (e) {}
+        f.p5SkyHearts.splice(i, 1);
+        continue;
+      }
+    }
+
+    if (hObj.ageMs >= hObj.maxLifeMs) {
+      try { if (hObj.glow) hObj.glow.destroy(); } catch (e) {}
+      try { hObj.sprite.destroy(); } catch (e) {}
+      f.p5SkyHearts.splice(i, 1);
     }
   }
-  const tx = f && f.playerSpr ? f.playerSpr.x : scene.scale.width * 0.25;
-  const ty = f && f.playerSpr ? f.playerSpr.y - 110 : scene.scale.height * 0.55;
 }
 
 function spawnL5GroundLightning(scene, f, targetX, warnMs = 1050) {
@@ -3641,7 +3751,7 @@ function triggerL5SubPhaseTransition(scene, f, nextSub) {
     scene.cameras.main.flash(320, 200, 120, 255, false, null, 0.45);
     scene.cameras.main.shake(300, 0.013);
   }
-  giveL5SubPhaseHeart(scene, f);
+    spawnL5P5SkyHeart(scene, f);
 
   scene.time.delayedCall(1900, () => {
     if (!isLevel5Active(scene) || !f.active || f.step !== 'p5') return;
@@ -3660,15 +3770,6 @@ function triggerL5SubPhaseTransition(scene, f, nextSub) {
     if (nextSub === 2) {
       createL5BossBar(scene, f, 'SORCIÈRE', LEVEL5_FINALE_CFG.p5Sub2Reflects, f.witchSpr, 16);
     } else {
-      if (f.witchSpr) {
-        spawnL5WitchSmoke(scene, f, f.witchSpr.x, f.witchSpr.y - Math.round(44 * s), 0xc77dff);
-        f.witchSpr.setPosition(Math.round(w * 0.78), f.p5FloorY);
-        spawnL5WitchSmoke(scene, f, f.witchSpr.x, f.witchSpr.y - Math.round(44 * s), 0xc77dff);
-      }
-      if (f.playerX > w * 0.56) {
-        f.playerX = Math.round(w * 0.24);
-        if (f.playerSpr) f.playerSpr.x = f.playerX;
-      }
       f.p5Sub3Cycle = 0;
       f.p5Sub3Step = 'lightning';
       f.p5Sub3GreenLeft = 0;
@@ -3690,6 +3791,8 @@ function enterLevel5Phase5Duel(scene, startSubPhase = 1) {
   f.p5Teleporting = false;
   f.p5TeleportUntil = 0;
   f.p5TeleportTargetX = 0;
+  f.p5Sub1HeartDropped = false;
+  clearL5P5SkyHearts(scene, f);
   f.p5Strikes = [];
   f.p5Sub3Step = 'lightning';
   f.p5Sub3GreenLeft = 0;
@@ -3846,7 +3949,8 @@ function triggerL5WitchToCatVictory(scene, f) {
   if (f.shieldBarGfx) f.shieldBarGfx.clear();
   if (f.p5StrikeGfx) f.p5StrikeGfx.clear();
   f.p5Strikes = [];
-
+  
+  clearL5P5SkyHearts(scene, f);
   const wx = f.witchSpr ? f.witchSpr.x : scene.scale.width * 0.78;
   const wy = f.witchSpr ? f.witchSpr.y : f.p5FloorY - 24;
 
@@ -4532,6 +4636,8 @@ if (typeof sfx !== 'undefined' && typeof sfx.heart === 'function') sfx.heart();
       f.shieldBarGfx.clear();
     }
 
+    updateL5P5SkyHearts(scene, f, dt, time);
+
     // Attaques selon la mini-phase en cours (suspendues pendant la transition)
     if (!f.p5SubTransition) {
       if (f.p5SubPhase === 1 || f.p5SubPhase === 2) {
@@ -4743,7 +4849,8 @@ if (typeof sfx !== 'undefined' && typeof sfx.heart === 'function') sfx.heart();
             const c = Math.min(2, f.p5Sub3Cycle);
             const sx = f.witchSpr ? f.witchSpr.x + witchDir * Math.round(32 * s) : w * 0.74;
             const sy = f.p5FloorY - Math.round(48 * s);
-            const vSpeed = witchDir * (500 + c * 45);
+            // 1.5x plus rapide que la moyenne des sorts verts (remplace 1.5 par 2 si tu veux 2x)
+            const vSpeed = witchDir * Math.round((525 + c * 55) * 1.5);
             spawnL5Spell(scene, f, sx, sy, vSpeed, 0, false, Math.round(46 * s), 'violet');
             f.witchCastUntil = time + 260;
             f.p5Sub3Step = 'wait_violet';
@@ -4781,7 +4888,7 @@ if (typeof sfx !== 'undefined' && typeof sfx.heart === 'function') sfx.heart();
         if (hitShield) {
           p.reflected = true;
           const dirToWitch = (f.witchSpr && f.witchSpr.x < p.spr.x) ? -1 : 1;
-          p.vx = dirToWitch * (p.kind === 'violet' ? 620 : 560);
+          p.vx = dirToWitch * (p.kind === 'violet' ? 920 : 560);
           p.vy = 0;
           if (p.kind !== 'violet') {
             p.spr.setTexture(reflectTex, 0);
@@ -4867,6 +4974,11 @@ if (typeof sfx !== 'undefined' && typeof sfx.heart === 'function') sfx.heart();
           scene.time.delayedCall(220, () => {
             if (f.witchSpr && f.witchSpr.active && f.step === 'p5') f.witchSpr.clearTint();
           });
+
+          if (f.p5SubPhase === 1 && !f.p5Sub1HeartDropped && f.p5Reflects >= 7) {
+            f.p5Sub1HeartDropped = true;
+            spawnL5P5SkyHeart(scene, f);
+          }
 
           if (f.p5SubPhase === 1 && f.p5Reflects >= LEVEL5_FINALE_CFG.p5Sub1Reflects) {
             triggerL5SubPhaseTransition(scene, f, 2);

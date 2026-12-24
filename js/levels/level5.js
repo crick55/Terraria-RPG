@@ -60,7 +60,10 @@ const LEVEL5_FINALE_CFG = {
   p3PlayerXRatio: 0.25,
   p4DurationSec: 30,
   p4Scroll: 540,
-  p5ReflectsToWin: 20,
+  p5ReflectsToWin: 15,
+  p5Sub1Reflects: 15,
+  p5Sub2Reflects: 15,
+  p5Sub3Reflects: 3,
   p5ShieldActiveMs: 560,
   p5ShieldCooldownMs: 820,
   p5CharScale: 1.55 // grossissement exclusif au combat final (Phase 5)
@@ -345,6 +348,8 @@ function cleanupLevel5Finale(scene) {
   destroyObj(f.hudBg);
   destroyObj(f.lightningGfx);
   f.lightningGfx = null;
+  destroyObj(f.p5StrikeGfx);
+  f.p5StrikeGfx = null;
   destroyL5BossBar(f);
 
   if (Array.isArray(f.gargoyles)) {
@@ -2511,7 +2516,22 @@ function ensureL5FinaleState(scene) {
       witchCastUntil: 0,
       lightningGfx: null,
       _noLivesModalOpen: false,
-      p5TimioBaseKey: 'timio'
+      p5TimioBaseKey: 'timio',
+      p5SubPhase: 1,
+      p5SubTransition: false,
+      p5Facing: 1,
+      p5TeleCount: 0,
+      p5Teleporting: false,
+      p5TeleportUntil: 0,
+      p5TeleportTargetX: 0,
+      p5StrikeGfx: null,
+      p5Strikes: [],
+      p5Sub3Step: 'lightning',
+      p5Sub3GreenLeft: 0,
+      p5Sub3Cycle: 0,
+      p5Sub3Timer: 0,
+      p5ChargeUntil: 0,
+      _p5BurstLeft: 0
     };
 
   }
@@ -3419,128 +3439,97 @@ function spawnL5GargoyleRescueSequence(scene, onComplete) {
 }
 
 
-function enterLevel5Phase5Duel(scene) {
-  const s = LEVEL5_FINALE_CFG.p5CharScale || 1;
-  const f = ensureL5FinaleState(scene);
-  f.step = 'p5';
-  f.checkpointStep = 'p5';
-  f.p5Reflects = 0;
-  f.p5ShotTimer = 0.95;
-  f.p5ShotCount = 0;
-  f.p5HitCooldown = 0;
-  f.p5Vy = 0;
-  f.p5OnGround = true;
-  f.shieldUntil = 0;
-  f.shieldCooldownUntil = 0;
-  clearL5FinaleProjectiles(f);
-  stopL5Phase4Music(scene);
-  playL5Phase5Music(scene, false);
-  restoreL5FullLives(scene);
-  f._prevPadJump = getL5PadJumpPressed();
+function ensureL5VioletSpellTexture(scene) {
+  if (scene.textures.exists('l5_fb_spell_violet')) return 'l5_fb_spell_violet';
+  const c = document.createElement('canvas');
+  c.width = 56;
+  c.height = 56;
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(28, 28, 4, 28, 28, 26);
+  g.addColorStop(0, '#ffffff');
+  g.addColorStop(0.28, '#f3d5ff');
+  g.addColorStop(0.55, '#c77dff');
+  g.addColorStop(0.82, 'rgba(123, 44, 191, 0.72)');
+  g.addColorStop(1, 'rgba(123, 44, 191, 0)');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(28, 28, 26, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#ff9ebb';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(28, 28, 17, 0, Math.PI * 2);
+  ctx.stroke();
+  scene.textures.addCanvas('l5_fb_spell_violet', c);
+  return 'l5_fb_spell_violet';
+}
 
-  // Retour du HUD sur Timio pour le duel final
-  if (typeof HeroCombat !== 'undefined' && typeof HeroCombat.applyHero === 'function') {
-    HeroCombat.applyHero(scene, 'timio');
-  }
-  if (scene.player) {
-    scene.player.setVisible(false);
-    if (scene.player.body) scene.player.body.enable = false;
-  }
+function playL5ThunderSound(scene) {
+  try {
+    const ctx = getL5AudioCtx(scene);
+    if (!ctx) {
+      if (typeof sfx !== 'undefined' && typeof sfx.hurt === 'function') sfx.hurt();
+      return;
+    }
+    const now = ctx.currentTime;
+    const dur = 0.42;
+    const len = Math.max(1, Math.floor(ctx.sampleRate * dur));
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 1.4);
+    }
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(1400, now);
+    filter.frequency.exponentialRampToValueAtTime(110, now + dur);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.32, now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    src.start(now);
+    src.stop(now + dur + 0.03);
+  } catch (e) {}
+}
 
+function spawnL5WitchSmoke(scene, f, x, y, color = 0xc77dff) {
+  for (let i = 0; i < 6; i++) {
+    const ang = (Math.PI * 2 * i) / 6;
+    const puff = scene.add.circle(x, y, Phaser.Math.Between(12, 22), color, 0.72)
+      .setScrollFactor(0)
+      .setDepth(27);
+    if (f && Array.isArray(f.tempFx)) f.tempFx.push(puff);
+    scene.tweens.add({
+      targets: puff,
+      x: x + Math.cos(ang) * Phaser.Math.Between(24, 52),
+      y: y + Math.sin(ang) * Phaser.Math.Between(18, 42),
+      scale: 1.85,
+      alpha: 0,
+      duration: 460,
+      ease: 'Cubic.easeOut',
+      onComplete: () => { try { puff.destroy(); } catch (e) {} }
+    });
+  }
+}
+
+function showL5Phase5Banner(scene, f, tipMsg, durationMs = 5200, borderColor = 0xffd166) {
   const w = scene.scale.width;
-  const h = scene.scale.height;
-  f.p5FloorY = h - 54;
-
-  if (f.fallingDuo) {
-    f.fallingDuo.destroy();
-    f.fallingDuo = null;
-  }
-  if (f.celesFallSpr) {
-    f.celesFallSpr.destroy();
-    f.celesFallSpr = null;
-  }
-  if (f.timioFallSpr) {
-    f.timioFallSpr.destroy();
-    f.timioFallSpr = null;
-  }
-
-  if (f.bgTile) {
-    f.bgTile.destroy();
-    f.bgTile = null;
-  }
-
-  // Décor de la Phase 5 (utilisera automatiquement l5_p5_bg dès que tu l'auras ajouté)
-  const duelBgKey = pickL5Texture(
-    scene,
-    LEVEL5_FINALE_TEXTURE_KEYS.p5Bg,
-    pickL5Texture(scene, 'cine_terrasse_vent', 'l5_fb_sky_clouds')
-  );
-  if (f.p5Backdrop) f.p5Backdrop.destroy();
-  f.p5Backdrop = scene.add.image(w / 2, h / 2 - 28, duelBgKey)
-    .setDisplaySize(w * 1.45, h * 1.45)
-    .setScrollFactor(0)
-    .setDepth(18);
-
-  if (f.p5FloorGfx) {
-    f.p5FloorGfx.destroy();
-    f.p5FloorGfx = null;
-  }
-
-
-  // Timio (frames habituelles hero_combat) à gauche
-  f.playerX = Math.round(w * 0.22);
-  f.playerY = f.p5FloorY;
-  const timioKey = typeof scene.resolveSpriteKey === 'function' ? scene.resolveSpriteKey('timio') : 'timio';
-
-  f.witchCastUntil = 0;
-  f.p5TimioBaseKey = hasValidL5Texture(scene, timioKey) ? timioKey : 'l5_fb_timio_panic';
-
-  if (f.playerSpr) {
-    f.playerSpr.setTexture(f.p5TimioBaseKey, 0);
-    f.playerSpr.setOrigin(0.5, 1);
-    f.playerSpr.setPosition(f.playerX, f.playerY);
-    f.playerSpr.setFlipX(false);
-    f.playerSpr.setAngle(0);
-    f.playerSpr.setAlpha(1);
-    if (typeof fitSpriteHeight === 'function') fitSpriteHeight(f.playerSpr, Math.round(86 * s));  }
-
-  const witchKey = pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.witchAttack, 'l5_fb_witch_broom');
-  if (f.witchSpr) {
-    f.witchSpr.setTexture(witchKey, 0);
-    f.witchSpr.setOrigin(0.5, 1);
-    f.witchSpr.setPosition(w * 0.78, f.p5FloorY);
-    f.witchSpr.setFlipX(false);
-    f.witchSpr.setAngle(0);
-    f.witchSpr.setAlpha(1);
-  if (typeof fitSpriteHeight === 'function') fitSpriteHeight(f.witchSpr, Math.round(98 * s));
-  }
-
-  if (f.shieldGfx) f.shieldGfx.destroy();
-  f.shieldGfx = scene.add.graphics().setScrollFactor(0).setDepth(26).setVisible(false);
-
-   if (f.shieldBarGfx) {
-    f.shieldBarGfx.destroy();
-    f.shieldBarGfx = null;
-  }
-
-   setL5ObjectiveBannerVisible(scene, false);
-  updateL5FinaleHud(scene, f, '');
-  createL5BossBar(scene, f, 'SORCIÈRE', LEVEL5_FINALE_CFG.p5ReflectsToWin, f.witchSpr, 16);
-
-
-  // Infobulle sobre sur l'attaque spéciale débloquée (sans spoiler la mécanique)
   if (f.p5TipBg) {
     try { scene.tweens.killTweensOf(f.p5TipBg); } catch (e) {}
-    f.p5TipBg.destroy();
+    try { f.p5TipBg.destroy(); } catch (e) {}
     f.p5TipBg = null;
   }
   if (f.p5TipText) {
     try { scene.tweens.killTweensOf(f.p5TipText); } catch (e) {}
-    f.p5TipText.destroy();
+    try { f.p5TipText.destroy(); } catch (e) {}
     f.p5TipText = null;
   }
 
-  const tipMsg = "Attaque spéciale de Timio débloquée !\nTouche Rond (O) pour lancer le bouclier";
   const tipText = makeSharpText(scene, Math.round(w * 0.5), 62, tipMsg, {
     fontSize: '13px',
     fontStyle: 'bold',
@@ -3559,9 +3548,9 @@ function enterLevel5Phase5Duel(scene) {
   const by = Math.round(62 - bh / 2);
 
   const tipBg = scene.add.graphics().setScrollFactor(0).setDepth(29);
-  tipBg.fillStyle(0x0b0719, 0.78);
+  tipBg.fillStyle(0x0b0719, 0.8);
   tipBg.fillRoundedRect(bx, by, bw, bh, 9);
-  tipBg.lineStyle(1.5, 0xffd166, 0.85);
+  tipBg.lineStyle(1.5, borderColor, 0.9);
   tipBg.strokeRoundedRect(bx, by, bw, bh, 9);
 
   f.p5TipBg = tipBg;
@@ -3570,8 +3559,8 @@ function enterLevel5Phase5Duel(scene) {
   scene.tweens.add({
     targets: [tipBg, tipText],
     alpha: 0,
-    delay: 5500,
-    duration: 700,
+    delay: durationMs,
+    duration: 650,
     onComplete: () => {
       if (f.p5TipBg === tipBg) f.p5TipBg = null;
       if (f.p5TipText === tipText) f.p5TipText = null;
@@ -3579,6 +3568,234 @@ function enterLevel5Phase5Duel(scene) {
       try { tipText.destroy(); } catch (e) {}
     }
   });
+}
+
+function showL5FloatingLabel(scene, f, x, y, text, color = '#e0aaff') {
+  const lbl = makeSharpText(scene, x, y, text, {
+    fontSize: '15px',
+    fontStyle: 'bold',
+    color,
+    stroke: '#0b0719',
+    strokeThickness: 4
+  }).setOrigin(0.5).setScrollFactor(0).setDepth(34);
+  if (f && Array.isArray(f.tempFx)) f.tempFx.push(lbl);
+  scene.tweens.add({
+    targets: lbl,
+    y: y - 34,
+    alpha: 0,
+    delay: 150,
+    duration: 650,
+    onComplete: () => { try { lbl.destroy(); } catch (e) {} }
+  });
+}
+
+function giveL5SubPhaseHeart(scene, f) {
+  if (!scene || typeof scene.lives !== 'number' || typeof scene.maxLives !== 'number') return;
+  const healed = scene.lives < scene.maxLives;
+  if (healed) {
+    scene.lives = Math.min(scene.maxLives, scene.lives + 1);
+    if (typeof scene.updateHeartsUI === 'function') {
+      scene.updateHeartsUI(scene.lives - 1);
+    }
+    if (typeof sfx !== 'undefined' && typeof sfx.heart === 'function') {
+      sfx.heart();
+    }
+  }
+  const tx = f && f.playerSpr ? f.playerSpr.x : scene.scale.width * 0.25;
+  const ty = f && f.playerSpr ? f.playerSpr.y - 110 : scene.scale.height * 0.55;
+}
+
+function spawnL5GroundLightning(scene, f, targetX, warnMs = 1050) {
+  const w = scene.scale.width;
+  const clampedX = Phaser.Math.Clamp(Math.round(targetX), 58, w - 58);
+  if (!Array.isArray(f.p5Strikes)) f.p5Strikes = [];
+  f.p5Strikes.push({
+    x: clampedX,
+    halfW: 36,
+    warnMs,
+    strikeMs: 300,
+    elapsed: 0,
+    struck: false,
+    didHit: false
+  });
+}
+
+function triggerL5SubPhaseTransition(scene, f, nextSub) {
+  if (!f || f.p5SubTransition) return;
+  f.p5SubTransition = true;
+  f.p5Teleporting = false;
+  f.p5Strikes = [];
+  f._p5BurstLeft = 0;
+  clearL5FinaleProjectiles(f);
+  if (f.p5StrikeGfx) f.p5StrikeGfx.clear();
+
+  const s = LEVEL5_FINALE_CFG.p5CharScale || 1;
+  const w = scene.scale.width;
+
+  if (f.witchSpr) {
+    f.witchSpr.setVisible(true);
+    f.witchSpr.setTint(0xff758f);
+    spawnL5WitchSmoke(scene, f, f.witchSpr.x, f.witchSpr.y - Math.round(44 * s), 0xff758f);
+  }
+  if (scene.cameras && scene.cameras.main) {
+    scene.cameras.main.flash(320, 200, 120, 255, false, null, 0.45);
+    scene.cameras.main.shake(300, 0.013);
+  }
+  giveL5SubPhaseHeart(scene, f);
+
+  scene.time.delayedCall(1900, () => {
+    if (!isLevel5Active(scene) || !f.active || f.step !== 'p5') return;
+    f.p5SubTransition = false;
+    f.p5SubPhase = nextSub;
+    f.p5Reflects = 0;
+    f.p5TeleCount = 0;
+    f.p5ShotTimer = 1.05;
+    f._p5BurstLeft = 0;
+
+    if (f.witchSpr) {
+      f.witchSpr.clearTint();
+      f.witchSpr.setVisible(true);
+    }
+
+    if (nextSub === 2) {
+      createL5BossBar(scene, f, 'SORCIÈRE', LEVEL5_FINALE_CFG.p5Sub2Reflects, f.witchSpr, 16);
+    } else {
+      if (f.witchSpr) {
+        spawnL5WitchSmoke(scene, f, f.witchSpr.x, f.witchSpr.y - Math.round(44 * s), 0xc77dff);
+        f.witchSpr.setPosition(Math.round(w * 0.78), f.p5FloorY);
+        spawnL5WitchSmoke(scene, f, f.witchSpr.x, f.witchSpr.y - Math.round(44 * s), 0xc77dff);
+      }
+      if (f.playerX > w * 0.56) {
+        f.playerX = Math.round(w * 0.24);
+        if (f.playerSpr) f.playerSpr.x = f.playerX;
+      }
+      f.p5Sub3Cycle = 0;
+      f.p5Sub3Step = 'lightning';
+      f.p5Sub3GreenLeft = 0;
+      f.p5Sub3Timer = 0.7;
+      createL5BossBar(scene, f, 'SORCIÈRE', LEVEL5_FINALE_CFG.p5Sub3Reflects, f.witchSpr, 16);
+    }
+  });
+}
+
+function enterLevel5Phase5Duel(scene, startSubPhase = 1) {
+  const s = LEVEL5_FINALE_CFG.p5CharScale || 1;
+  const f = ensureL5FinaleState(scene);
+  f.step = 'p5';
+  f.checkpointStep = 'p5';
+  f.p5SubPhase = startSubPhase;
+  f.p5SubTransition = false;
+  f.p5Facing = 1;
+  f.p5TeleCount = 0;
+  f.p5Teleporting = false;
+  f.p5TeleportUntil = 0;
+  f.p5TeleportTargetX = 0;
+  f.p5Strikes = [];
+  f.p5Sub3Step = 'lightning';
+  f.p5Sub3GreenLeft = 0;
+  f.p5Sub3Cycle = 0;
+  f.p5Sub3Timer = 0.85;
+  f._p5BurstLeft = 0;
+  f.p5Reflects = 0;
+  f.p5ShotTimer = 0.95;
+  f.p5ShotCount = 0;
+  f.p5HitCooldown = 0;
+  f.p5Vy = 0;
+  f.p5OnGround = true;
+  f.shieldUntil = 0;
+  f.shieldCooldownUntil = 0;
+  clearL5FinaleProjectiles(f);
+  stopL5Phase4Music(scene);
+  playL5Phase5Music(scene, false);
+  restoreL5FullLives(scene);
+  f._prevPadJump = getL5PadJumpPressed();
+
+  if (typeof HeroCombat !== 'undefined' && typeof HeroCombat.applyHero === 'function') {
+    HeroCombat.applyHero(scene, 'timio');
+  }
+  if (scene.player) {
+    scene.player.setVisible(false);
+    if (scene.player.body) scene.player.body.enable = false;
+  }
+
+  const w = scene.scale.width;
+  const h = scene.scale.height;
+  f.p5FloorY = h - 54;
+
+  if (f.fallingDuo) { f.fallingDuo.destroy(); f.fallingDuo = null; }
+  if (f.celesFallSpr) { f.celesFallSpr.destroy(); f.celesFallSpr = null; }
+  if (f.timioFallSpr) { f.timioFallSpr.destroy(); f.timioFallSpr = null; }
+  if (f.bgTile) { f.bgTile.destroy(); f.bgTile = null; }
+
+  const duelBgKey = pickL5Texture(
+    scene,
+    LEVEL5_FINALE_TEXTURE_KEYS.p5Bg,
+    pickL5Texture(scene, 'cine_terrasse_vent', 'l5_fb_sky_clouds')
+  );
+  if (f.p5Backdrop) f.p5Backdrop.destroy();
+  f.p5Backdrop = scene.add.image(w / 2, h / 2 - 28, duelBgKey)
+    .setDisplaySize(w * 1.45, h * 1.45)
+    .setScrollFactor(0)
+    .setDepth(18);
+
+  if (f.p5FloorGfx) {
+    f.p5FloorGfx.destroy();
+    f.p5FloorGfx = null;
+  }
+
+  f.playerX = Math.round(w * 0.22);
+  f.playerY = f.p5FloorY;
+  const timioKey = typeof scene.resolveSpriteKey === 'function' ? scene.resolveSpriteKey('timio') : 'timio';
+
+  f.witchCastUntil = 0;
+  f.p5TimioBaseKey = hasValidL5Texture(scene, timioKey) ? timioKey : 'l5_fb_timio_panic';
+
+  if (f.playerSpr) {
+    f.playerSpr.setTexture(f.p5TimioBaseKey, 0);
+    f.playerSpr.setOrigin(0.5, 1);
+    f.playerSpr.setPosition(f.playerX, f.playerY);
+    f.playerSpr.setFlipX(false);
+    f.playerSpr.setAngle(0);
+    f.playerSpr.setAlpha(1);
+    f.playerSpr.setVisible(true);
+    if (typeof fitSpriteHeight === 'function') fitSpriteHeight(f.playerSpr, Math.round(86 * s));
+  }
+
+  const witchKey = pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.witchAttack, 'l5_fb_witch_broom');
+  if (f.witchSpr) {
+    f.witchSpr.setTexture(witchKey, 0);
+    f.witchSpr.setOrigin(0.5, 1);
+    f.witchSpr.setPosition(Math.round(w * 0.78), f.p5FloorY);
+    f.witchSpr.setFlipX(false);
+    f.witchSpr.setAngle(0);
+    f.witchSpr.setAlpha(1);
+    f.witchSpr.setVisible(true);
+    f.witchSpr.clearTint();
+    if (typeof fitSpriteHeight === 'function') fitSpriteHeight(f.witchSpr, Math.round(98 * s));
+  }
+
+  if (f.shieldGfx) f.shieldGfx.destroy();
+  f.shieldGfx = scene.add.graphics().setScrollFactor(0).setDepth(26).setVisible(false);
+
+  if (f.p5StrikeGfx) f.p5StrikeGfx.clear();
+  else f.p5StrikeGfx = scene.add.graphics().setScrollFactor(0).setDepth(27);
+
+  if (f.shieldBarGfx) {
+    f.shieldBarGfx.destroy();
+    f.shieldBarGfx = null;
+  }
+
+  setL5ObjectiveBannerVisible(scene, false);
+  updateL5FinaleHud(scene, f, '');
+
+  const maxHp = startSubPhase === 3
+    ? LEVEL5_FINALE_CFG.p5Sub3Reflects
+    : (startSubPhase === 2 ? LEVEL5_FINALE_CFG.p5Sub2Reflects : LEVEL5_FINALE_CFG.p5Sub1Reflects);
+  createL5BossBar(scene, f, 'SORCIÈRE', maxHp, f.witchSpr, 16);
+
+  if (startSubPhase === 1) {
+    showL5Phase5Banner(scene, f, "Attaque spéciale de Timio débloquée !\nTouche Rond (O) pour lancer le bouclier", 5500, 0xffd166);
+ }
 }
 
 function triggerL5Phase5Shield(scene) {
@@ -3594,15 +3811,20 @@ function triggerL5Phase5Shield(scene) {
   playSoftL5EyesOpen(scene, 0.9, false);
 }
 
-function spawnL5Spell(scene, f, x, y, vx, vy, forced = false, sizeOverride = null) {
-  const spellKey = pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.spellGreen, 'l5_fb_spell_green');
+function spawnL5Spell(scene, f, x, y, vx, vy, forced = false, sizeOverride = null, kind = 'green') {
+  const isViolet = kind === 'violet';
+  const spellKey = isViolet
+    ? ensureL5VioletSpellTexture(scene)
+    : pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.spellGreen, 'l5_fb_spell_green');
+
   const spr = scene.add.sprite(x, y, spellKey, 0)
     .setScrollFactor(0)
-    .setDepth(25);
+    .setDepth(isViolet ? 26 : 25);
+
   if (typeof fitSpriteHeight === 'function') {
-    fitSpriteHeight(spr, sizeOverride || (forced ? 34 : 26));
+    fitSpriteHeight(spr, sizeOverride || (isViolet ? 46 : (forced ? 34 : 26)));
   }
-  if (forced) {
+  if (!isViolet && forced) {
     spr.setTint(0xb7e4c7);
   }
   f.projectiles.push({
@@ -3611,7 +3833,8 @@ function spawnL5Spell(scene, f, x, y, vx, vy, forced = false, sizeOverride = nul
     vy,
     fromWitch: true,
     reflected: false,
-    forced
+    forced,
+    kind
   });
 }
 
@@ -3621,6 +3844,8 @@ function triggerL5WitchToCatVictory(scene, f) {
   clearL5FinaleProjectiles(f);
   if (f.shieldGfx) f.shieldGfx.setVisible(false);
   if (f.shieldBarGfx) f.shieldBarGfx.clear();
+  if (f.p5StrikeGfx) f.p5StrikeGfx.clear();
+  f.p5Strikes = [];
 
   const wx = f.witchSpr ? f.witchSpr.x : scene.scale.width * 0.78;
   const wy = f.witchSpr ? f.witchSpr.y : f.p5FloorY - 24;
@@ -4189,16 +4414,15 @@ if (typeof sfx !== 'undefined' && typeof sfx.heart === 'function') sfx.heart();
   }
   if (f.lightningGfx) f.lightningGfx.clear();
 
-  // ---------------- PHASE 5 : DUEL FINAL (TIMIO + BOUCLIER) ----------------
+    // ---------------- PHASE 5 : DUEL FINAL EN 3 MINI-PHASES ----------------
   if (f.step === 'p5') {
-
     const s = LEVEL5_FINALE_CFG.p5CharScale || 1;
-    if (input.shieldPressed) {
+    if (input.shieldPressed && !f.p5SubTransition) {
       triggerL5Phase5Shield(scene);
     }
 
-       // Déplacement gauche/droite limité à la moitié gauche + saut
-    f.playerX = Phaser.Math.Clamp(f.playerX + input.vx * 290 * dt, 64, Math.round(w * 0.56));
+    // Déplacement libre sur toute la largeur de l'arène + saut
+    f.playerX = Phaser.Math.Clamp(f.playerX + input.vx * 290 * dt, 64, w - 64);
     if (input.jumpPressed && f.p5OnGround) {
       f.p5Vy = -560;
       f.p5OnGround = false;
@@ -4216,19 +4440,28 @@ if (typeof sfx !== 'undefined' && typeof sfx.heart === 'function') sfx.heart();
     const shieldOn = time < f.shieldUntil;
     const hasShieldSheet = hasValidL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.timioShield);
 
+    // Orientation de Timio (suit le mouvement, ou se tourne face à la sorcière au bouclier / à l'arrêt)
+    if (shieldOn && !f.p5Teleporting && f.witchSpr) {
+      f.p5Facing = f.witchSpr.x >= f.playerX ? 1 : -1;
+    } else if (Math.abs(input.vx) > 0.1) {
+      f.p5Facing = input.vx > 0 ? 1 : -1;
+    } else if (!f.p5Teleporting && f.witchSpr) {
+      f.p5Facing = f.witchSpr.x >= f.playerX ? 1 : -1;
+    }
+
     if (f.playerSpr) {
       f.playerSpr.setPosition(Math.round(f.playerX), Math.round(f.playerY));
+      f.playerSpr.setFlipX(f.p5Facing < 0);
       const targetKey = (shieldOn && hasShieldSheet)
         ? LEVEL5_FINALE_TEXTURE_KEYS.timioShield
         : f.p5TimioBaseKey;
 
-        if (f.playerSpr.texture.key !== targetKey) {
+      if (f.playerSpr.texture.key !== targetKey) {
         if (f.playerSpr.anims && f.playerSpr.anims.isPlaying) f.playerSpr.anims.stop();
         f.playerSpr.setTexture(targetKey, 0);
         f.playerSpr.setOrigin(0.5, 1);
         if (typeof fitSpriteHeight === 'function') fitSpriteHeight(f.playerSpr, Math.round(86 * s));
       }
-
 
       if (shieldOn && hasShieldSheet) {
         const prog = Phaser.Math.Clamp(1 - (f.shieldUntil - time) / LEVEL5_FINALE_CFG.p5ShieldActiveMs, 0, 1);
@@ -4246,77 +4479,262 @@ if (typeof sfx !== 'undefined' && typeof sfx.heart === 'function') sfx.heart();
       }
     }
 
+    // Mise à jour de la téléportation (Mini-phase 2)
+    if (f.p5Teleporting) {
+      if (f.p5StrikeGfx) {
+        f.p5StrikeGfx.clear();
+        const pulse = 0.3 + Math.abs(Math.sin(time * 0.02)) * 0.45;
+        f.p5StrikeGfx.fillStyle(0xc77dff, pulse * 0.45);
+        f.p5StrikeGfx.fillEllipse(f.p5TeleportTargetX, f.p5FloorY - 4, 78, 22);
+        f.p5StrikeGfx.lineStyle(2.5, 0xe0aaff, pulse);
+        f.p5StrikeGfx.strokeEllipse(f.p5TeleportTargetX, f.p5FloorY - 4, 78, 22);
+      }
+      if (time >= f.p5TeleportUntil) {
+        f.p5Teleporting = false;
+        if (f.p5StrikeGfx) f.p5StrikeGfx.clear();
         if (f.witchSpr) {
-      f.witchSpr.y = f.p5FloorY;
-      const wFrame = time < f.witchCastUntil
-        ? (f.witchCastUntil - time > 160 ? 2 : 3)
-        : (f.p5ShotTimer < 0.35 ? 1 : 0);
-      safeSetL5Frame(f.witchSpr, wFrame);
+          f.witchSpr.setPosition(f.p5TeleportTargetX, f.p5FloorY);
+          f.witchSpr.setVisible(true);
+          spawnL5WitchSmoke(scene, f, f.p5TeleportTargetX, f.p5FloorY - Math.round(44 * s), 0xc77dff);
+        }
+        playGentleL5Whisper(scene, 0.9, false);
+        f._p5BurstLeft = 0;
+        f.p5ShotTimer = 0.95; // Laisse le temps au joueur de se retourner / bouger !
+      }
+    }
+
+    const witchLookRight = !!(f.witchSpr && f.playerX > f.witchSpr.x);
+    const witchDir = witchLookRight ? 1 : -1;
+
+    if (f.witchSpr) {
+      if (!f.p5Teleporting) {
+        f.witchSpr.setFlipX(witchLookRight);
+        if (f.p5SubPhase === 3 && f.p5Sub3Step === 'charge_violet') {
+          f.witchSpr.y = f.p5FloorY - 14 - Math.sin(time * 0.022) * 5;
+        } else {
+          f.witchSpr.y = f.p5FloorY;
+        }
+        const wFrame = time < f.witchCastUntil
+          ? (f.witchCastUntil - time > 160 ? 2 : 3)
+          : (f.p5ShotTimer < 0.35 ? 1 : 0);
+        safeSetL5Frame(f.witchSpr, wFrame);
+      }
       positionL5BossBar(scene, f);
     }
 
-    const shieldCenterX = f.playerX + Math.round(42 * s);
+    const shieldCenterX = f.playerX + f.p5Facing * Math.round(42 * s);
     const shieldCenterY = f.playerY - Math.round(40 * s);
     if (f.shieldGfx) {
       f.shieldGfx.setVisible(shieldOn && !hasShieldSheet);
       f.shieldGfx.clear();
     }
-
-        // Plus de jauge affichée sous Timio : le délai interne (shieldCooldownUntil) reste actif
     if (f.shieldBarGfx) {
       f.shieldBarGfx.clear();
     }
 
-           // Tirs de la sorcière : plus rapides, plus vicieux et progression marquée sur 20 coups
-    f.p5ShotTimer -= dt;
-    if (f.p5ShotTimer <= 0) {
-      const prog = Phaser.Math.Clamp(f.p5Reflects / LEVEL5_FINALE_CFG.p5ReflectsToWin, 0, 1);
-      f.p5ShotCount += 1;
+    // Attaques selon la mini-phase en cours (suspendues pendant la transition)
+    if (!f.p5SubTransition) {
+      if (f.p5SubPhase === 1 || f.p5SubPhase === 2) {
+        if (!f.p5Teleporting) {
+          const subMax = f.p5SubPhase === 1
+            ? LEVEL5_FINALE_CFG.p5Sub1Reflects
+            : LEVEL5_FINALE_CFG.p5Sub2Reflects;
+          const prog = Phaser.Math.Clamp(f.p5Reflects / subMax, 0, 1);
 
-      if (!f._p5BurstLeft) {
-        // Rafales plus fréquentes : 30% au début -> 70% à la fin (parfois 3 coups)
-        const burstChance = 0.3 + prog * 0.4;
-        f._p5BurstLeft = Math.random() < burstChance
-          ? (prog > 0.45 && Math.random() < 0.4 ? 3 : 2)
-          : 1;
-      }
-      f._p5BurstLeft -= 1;
+          f.p5ShotTimer -= dt;
+          if (f.p5ShotTimer <= 0) {
+            f.p5ShotCount += 1;
+            if (!f._p5BurstLeft) {
+              const burstChance = f.p5SubPhase === 1 ? 0.25 + prog * 0.28 : 0.32 + prog * 0.35;
+              f._p5BurstLeft = Math.random() < burstChance ? 2 : 1;
+            }
+            f._p5BurstLeft -= 1;
 
-      if (f._p5BurstLeft > 0) {
-        f.p5ShotTimer = Phaser.Math.FloatBetween(0.24, 0.42 - prog * 0.08);
-      } else {
-        const surpriseFast = Math.random() < (0.28 + prog * 0.35);
-        if (surpriseFast) {
-          f.p5ShotTimer = Phaser.Math.FloatBetween(0.32, 0.56);
-        } else {
-          const minDelay = 0.95 - prog * 0.4;  // 0.95s -> 0.55s
-          const maxDelay = 1.45 - prog * 0.55; // 1.45s -> 0.90s
-          f.p5ShotTimer = Phaser.Math.FloatBetween(minDelay, maxDelay);
+            if (f._p5BurstLeft > 0) {
+              f.p5ShotTimer = Phaser.Math.FloatBetween(0.32, 0.48);
+            } else {
+              const minDelay = (f.p5SubPhase === 1 ? 1.05 : 0.92) - prog * 0.28;
+              const maxDelay = (f.p5SubPhase === 1 ? 1.55 : 1.35) - prog * 0.35;
+              f.p5ShotTimer = Phaser.Math.FloatBetween(minDelay, maxDelay);
+            }
+
+            const sx = f.witchSpr ? f.witchSpr.x + witchDir * Math.round(32 * s) : w * 0.74;
+            const heightChoices = [
+              f.p5FloorY - Math.round(30 * s),
+              f.p5FloorY - Math.round(64 * s),
+              f.p5FloorY - Math.round(108 * s)
+            ];
+            const sy = heightChoices[Phaser.Math.Between(0, heightChoices.length - 1)];
+            const speed = witchDir * (450 + prog * 190 + (f.p5SubPhase === 2 ? 40 : 0) + Phaser.Math.Between(0, 75));
+            const vy = Math.random() < (0.28 + prog * 0.22) ? Phaser.Math.Between(-50, 50) : 0;
+            spawnL5Spell(scene, f, sx, sy, speed, vy, false, Math.round(26 * s), 'green');
+            f.witchCastUntil = time + 220;
+          }
         }
-      }
+      } else if (f.p5SubPhase === 3) {
+        if (f.p5StrikeGfx) f.p5StrikeGfx.clear();
 
-      const sx = f.witchSpr ? f.witchSpr.x - Math.round(32 * s) : w * 0.74;
-      const heightChoices = [
-        f.p5FloorY - Math.round(30 * s),
-        f.p5FloorY - Math.round(64 * s),
-        f.p5FloorY - Math.round(108 * s)
-      ];
-      const sy = heightChoices[Phaser.Math.Between(0, heightChoices.length - 1)];
+        // Dessin et collision des éclairs au sol (imparables au bouclier !)
+        for (let i = f.p5Strikes.length - 1; i >= 0; i--) {
+          const stObj = f.p5Strikes[i];
+          stObj.elapsed += dt * 1000;
 
-      // Vitesse : vive dès le début (~460) -> très rapide en fin de duel (~780+)
-      const speed = -(460 + prog * 300 + Phaser.Math.Between(0, 85));
-      const vy = Math.random() < (0.35 + prog * 0.3) ? Phaser.Math.Between(-65, 65) : 0;
-      spawnL5Spell(scene, f, sx, sy, speed, vy, false, Math.round(26 * s));
+          if (!stObj.struck) {
+            const pr = Phaser.Math.Clamp(stObj.elapsed / stObj.warnMs, 0, 1);
+            if (f.p5StrikeGfx) {
+              const alpha = 0.22 + pr * 0.55;
+              const col = pr > 0.7 ? 0xff2a55 : 0xffe66d;
+              // Faisceau fin d'annonce depuis le ciel
+              f.p5StrikeGfx.fillStyle(col, 0.08 + pr * 0.16);
+              f.p5StrikeGfx.fillRect(stObj.x - stObj.halfW * (1 - pr * 0.45), 0, stObj.halfW * 2 * (1 - pr * 0.45), f.p5FloorY);
+              // Zone de danger au sol
+              f.p5StrikeGfx.fillStyle(col, alpha * 0.5);
+              f.p5StrikeGfx.fillEllipse(stObj.x, f.p5FloorY - 4, stObj.halfW * 2, 22);
+              f.p5StrikeGfx.lineStyle(2.5, col, Math.min(1, alpha + 0.25));
+              f.p5StrikeGfx.strokeEllipse(stObj.x, f.p5FloorY - 4, stObj.halfW * 2, 22);
+            }
+            if (stObj.elapsed >= stObj.warnMs) {
+              stObj.struck = true;
+              playL5ThunderSound(scene);
+              if (scene.cameras && scene.cameras.main) {
+                scene.cameras.main.shake(190, 0.013);
+                scene.cameras.main.flash(95, 235, 220, 255, false, null, 0.45);
+              }
+            }
+          } else {
+            const boltProg = (stObj.elapsed - stObj.warnMs) / stObj.strikeMs;
+            const boltAlpha = Math.max(0, 1 - boltProg);
+            if (f.p5StrikeGfx && boltAlpha > 0) {
+              const pts = [];
+              const segs = 7;
+              for (let k = 0; k <= segs; k++) {
+                const py = (f.p5FloorY * k) / segs;
+                const jitter = (k === 0 || k === segs) ? 0 : Math.sin(time * 0.08 + k * 4.3 + stObj.x) * 18;
+                pts.push({ x: stObj.x + jitter, y: py });
+              }
+              f.p5StrikeGfx.lineStyle(18, 0x9d4edd, boltAlpha * 0.55);
+              f.p5StrikeGfx.beginPath();
+              f.p5StrikeGfx.moveTo(pts[0].x, pts[0].y);
+              for (let k = 1; k < pts.length; k++) f.p5StrikeGfx.lineTo(pts[k].x, pts[k].y);
+              f.p5StrikeGfx.strokePath();
 
-      // À partir de 35% du combat, parfois une 2e boule décalée en hauteur (feinte)
-      if (prog > 0.35 && Math.random() < (0.18 + prog * 0.25)) {
-        const altHeights = heightChoices.filter((hh) => hh !== sy);
-        const sy2 = altHeights[Phaser.Math.Between(0, altHeights.length - 1)];
-        spawnL5Spell(scene, f, sx, sy2, speed * 0.88, 0, false, Math.round(26 * s));
-      }
+              f.p5StrikeGfx.lineStyle(6, 0xffffff, boltAlpha);
+              f.p5StrikeGfx.beginPath();
+              f.p5StrikeGfx.moveTo(pts[0].x, pts[0].y);
+              for (let k = 1; k < pts.length; k++) f.p5StrikeGfx.lineTo(pts[k].x, pts[k].y);
+              f.p5StrikeGfx.strokePath();
 
-      f.witchCastUntil = time + 220;
-    }
+              f.p5StrikeGfx.fillStyle(0xe0fbfc, boltAlpha * 0.75);
+              f.p5StrikeGfx.fillEllipse(stObj.x, f.p5FloorY - 4, stObj.halfW * 2.3, 24);
+            }
+
+            // Dégât même avec le bouclier levé !
+            if (!stObj.didHit && stObj.elapsed - stObj.warnMs <= 165) {
+              if (Math.abs(f.playerX - stObj.x) < stObj.halfW + Math.round(14 * s) && time > f.p5HitCooldown) {
+                stObj.didHit = true;
+                f.p5HitCooldown = time + 1100;
+                if (typeof sfx !== 'undefined' && typeof sfx.hurt === 'function') sfx.hurt();
+                if (scene.cameras && scene.cameras.main) {
+                  scene.cameras.main.flash(180, 255, 42, 85, false, null, 0.4);
+                  scene.cameras.main.shake(180, 0.011);
+                }
+                if (typeof scene.lives === 'number') {
+                  scene.lives = Math.max(0, scene.lives - 1);
+                  if (typeof scene.updateHeartsUI === 'function') scene.updateHeartsUI(scene.lives);
+                  if (scene.lives <= 0) {
+                    stopL5Phase5Music(scene);
+                    showL5NoLivesCheckpointModal(scene, f, {
+                      subtitle: 'Tu as perdu tes 3 cœurs pendant la phase finale.',
+                      onResume: () => enterLevel5Phase5Duel(scene, f.p5SubPhase)
+                    });
+                    return;
+                  }
+                }
+              }
+            }
+
+            if (stObj.elapsed >= stObj.warnMs + stObj.strikeMs) {
+              f.p5Strikes.splice(i, 1);
+            }
+          }
+        }
+
+                // Cycle : 1 éclair -> sorts verts (5-6 / 6-8 / 8-10) -> 1 sort chargé violet
+        if (f.p5Sub3Step === 'lightning') {
+          const c = Math.min(2, f.p5Sub3Cycle);
+          const warnMs = c === 0 ? 1050 : (c === 1 ? 980 : 920);
+          spawnL5GroundLightning(scene, f, f.playerX, warnMs);
+          f.p5Sub3Timer = warnMs / 1000 + 0.55;
+          f.p5Sub3Step = 'lightning_wait';
+        } else if (f.p5Sub3Step === 'lightning_wait') {
+          f.p5Sub3Timer -= dt;
+          if (f.p5Sub3Timer <= 0) {
+            const c = Math.min(2, f.p5Sub3Cycle);
+            f.p5Sub3GreenLeft = c === 0
+              ? Phaser.Math.Between(5, 6)
+              : (c === 1 ? Phaser.Math.Between(6, 8) : Phaser.Math.Between(8, 10));
+            f.p5Sub3Step = 'green';
+            f.p5Sub3Timer = 0.28;
+          }
+        } else if (f.p5Sub3Step === 'green') {
+          f.p5Sub3Timer -= dt;
+          if (f.p5Sub3Timer <= 0 && f.p5Sub3GreenLeft > 0) {
+            const c = Math.min(2, f.p5Sub3Cycle);
+            const heightChoices = [
+              f.p5FloorY - Math.round(30 * s),
+              f.p5FloorY - Math.round(64 * s),
+              f.p5FloorY - Math.round(108 * s)
+            ];
+            const sy = heightChoices[Phaser.Math.Between(0, heightChoices.length - 1)];
+            const sx = f.witchSpr ? f.witchSpr.x + witchDir * Math.round(32 * s) : w * 0.74;
+            const speed = witchDir * (490 + c * 55 + Phaser.Math.Between(0, 70));
+            spawnL5Spell(scene, f, sx, sy, speed, 0, false, Math.round(26 * s), 'green');
+            f.witchCastUntil = time + 180;
+            f.p5Sub3GreenLeft -= 1;
+            if (f.p5Sub3GreenLeft <= 0) {
+              f.p5Sub3Step = 'green_wait';
+              f.p5Sub3Timer = 0.9;
+            } else {
+              f.p5Sub3Timer = Phaser.Math.FloatBetween(0.46, Math.max(0.56, 0.74 - c * 0.06));
+            }
+          }
+        } else if (f.p5Sub3Step === 'green_wait') {
+          f.p5Sub3Timer -= dt;
+          if (f.p5Sub3Timer <= 0) {
+            f.p5Sub3Step = 'charge_violet';
+            f.p5Sub3Timer = 1.3;
+            playGentleL5Whisper(scene, 1.0, true);
+          }
+        } else if (f.p5Sub3Step === 'charge_violet') {
+          f.p5Sub3Timer -= dt;
+          const chargeProg = Phaser.Math.Clamp(1 - f.p5Sub3Timer / 1.3, 0, 1);
+          if (f.witchSpr) {
+            f.witchSpr.setTint(chargeProg > 0.5 ? 0xe0aaff : 0xc77dff);
+            if (f.p5StrikeGfx) {
+              const orbX = f.witchSpr.x + witchDir * Math.round(32 * s);
+              const orbY = f.witchSpr.y - Math.round(48 * s);
+              f.p5StrikeGfx.fillStyle(0xc77dff, 0.4 + chargeProg * 0.4);
+              f.p5StrikeGfx.fillCircle(orbX, orbY, 12 + chargeProg * 28);
+              f.p5StrikeGfx.lineStyle(3, 0xffffff, 0.75);
+              f.p5StrikeGfx.strokeCircle(orbX, orbY, 10 + chargeProg * 24);
+            }
+          }
+          if (f.p5Sub3Timer <= 0) {
+            if (f.witchSpr) f.witchSpr.clearTint();
+            const c = Math.min(2, f.p5Sub3Cycle);
+            const sx = f.witchSpr ? f.witchSpr.x + witchDir * Math.round(32 * s) : w * 0.74;
+            const sy = f.p5FloorY - Math.round(48 * s);
+            const vSpeed = witchDir * (500 + c * 45);
+            spawnL5Spell(scene, f, sx, sy, vSpeed, 0, false, Math.round(46 * s), 'violet');
+            f.witchCastUntil = time + 260;
+            f.p5Sub3Step = 'wait_violet';
+          }
+        } else if (f.p5Sub3Step === 'pause') {
+          f.p5Sub3Timer -= dt;
+          if (f.p5Sub3Timer <= 0) {
+            f.p5Sub3Step = 'lightning';
+          }
+        }
 
     const reflectTex = pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.spellReflected, 'l5_fb_spell_reflect');
 
@@ -4332,33 +4750,44 @@ if (typeof sfx !== 'undefined' && typeof sfx.heart === 'function') sfx.heart();
       p.spr.angle += (p.reflected ? -380 : 240) * dt;
 
       if (p.fromWitch && !p.reflected) {
+        const shieldRangeX = p.kind === 'violet' ? Math.round(48 * s) : Math.round(42 * s);
+        const shieldRangeY = p.kind === 'violet' ? Math.round(58 * s) : Math.round(52 * s);
         const hitShield =
           shieldOn &&
-          Math.abs(p.spr.x - shieldCenterX) < Math.round(42 * s) &&
-          Math.abs(p.spr.y - shieldCenterY) < Math.round(52 * s);
+          Math.abs(p.spr.x - shieldCenterX) < shieldRangeX &&
+          Math.abs(p.spr.y - shieldCenterY) < shieldRangeY;
 
         if (hitShield) {
           p.reflected = true;
-          p.vx = 540;
+          const dirToWitch = (f.witchSpr && f.witchSpr.x < p.spr.x) ? -1 : 1;
+          p.vx = dirToWitch * (p.kind === 'violet' ? 620 : 560);
           p.vy = 0;
-          p.spr.setTexture(reflectTex, 0);
-          if (typeof fitSpriteHeight === 'function') fitSpriteHeight(p.spr, Math.round(32 * s));
+          if (p.kind !== 'violet') {
+            p.spr.setTexture(reflectTex, 0);
+            if (typeof fitSpriteHeight === 'function') fitSpriteHeight(p.spr, Math.round(32 * s));
+          } else {
+            if (typeof fitSpriteHeight === 'function') fitSpriteHeight(p.spr, Math.round(52 * s));
+          }
           f.shieldCooldownUntil = time + 260;
-          playSoftL5EyesOpen(scene, 1, false);
+          playSoftL5EyesOpen(scene, 1, p.kind === 'violet');
           if (scene.cameras && scene.cameras.main) {
-            scene.cameras.main.shake(90, 0.005);
+            scene.cameras.main.shake(p.kind === 'violet' ? 140 : 90, p.kind === 'violet' ? 0.008 : 0.005);
           }
           continue;
         }
 
+        const hitRangeX = p.kind === 'violet' ? Math.round(30 * s) : Math.round(26 * s);
         const hitTimio =
-          Math.abs(p.spr.x - f.playerX) < Math.round(26 * s) &&
+          Math.abs(p.spr.x - f.playerX) < hitRangeX &&
           Math.abs(p.spr.y - (f.playerY - Math.round(42 * s))) < Math.round(38 * s);
-
 
         if (hitTimio && time > f.p5HitCooldown) {
           p.spr.destroy();
           f.projectiles.splice(i, 1);
+          if (p.kind === 'violet' && f.p5SubPhase === 3 && f.p5Sub3Step === 'wait_violet') {
+            f.p5Sub3Step = 'pause';
+            f.p5Sub3Timer = 1.0;
+          }
           f.p5HitCooldown = time + 1100;
           if (typeof sfx !== 'undefined' && typeof sfx.hurt === 'function') sfx.hurt();
           if (scene.cameras && scene.cameras.main) {
@@ -4370,50 +4799,100 @@ if (typeof sfx !== 'undefined' && typeof sfx.heart === 'function') sfx.heart();
             if (typeof scene.updateHeartsUI === 'function') {
               scene.updateHeartsUI(scene.lives);
             }
-           if (scene.lives <= 0) {
-         stopL5Phase5Music(scene);
-         showL5NoLivesCheckpointModal(scene, f, {
-           subtitle: 'Tu as perdu tes 3 cœurs pendant le duel final.',
-           onResume: () => enterLevel5Phase5Duel(scene)
-         });
-         return;
-           }
+            if (scene.lives <= 0) {
+              stopL5Phase5Music(scene);
+              showL5NoLivesCheckpointModal(scene, f, {
+                subtitle: 'Tu as perdu tes 3 cœurs pendant le duel final.',
+                onResume: () => enterLevel5Phase5Duel(scene, f.p5SubPhase)
+              });
+              return;
+            }
           }
           continue;
         }
-      } else if (p.reflected && f.witchSpr) {
-         const hitWitch =
+      } else if (p.reflected && f.witchSpr && !f.p5Teleporting) {
+        const hitWitch =
           Math.abs(p.spr.x - f.witchSpr.x) < Math.round(42 * s) &&
           Math.abs(p.spr.y - (f.witchSpr.y - Math.round(44 * s))) < Math.round(58 * s);
 
-
-          if (hitWitch) {
+        if (hitWitch) {
           p.spr.destroy();
           f.projectiles.splice(i, 1);
-          f.p5Reflects += 1;
-          const hpLeft = Math.max(0, LEVEL5_FINALE_CFG.p5ReflectsToWin - f.p5Reflects);
-          updateL5BossBar(f, hpLeft, LEVEL5_FINALE_CFG.p5ReflectsToWin);
 
+          // En mini-phase 3, les sorts verts renvoyés sont bloqués sans blesser la sorcière
+          if (f.p5SubPhase === 3 && p.kind !== 'violet') {
+            f.witchSpr.setTint(0xb7e4c7);
+            scene.time.delayedCall(120, () => {
+              if (f.witchSpr && f.witchSpr.active && f.step === 'p5') f.witchSpr.clearTint();
+            });
+            continue;
+          }
+
+          f.p5Reflects += 1;
+          const maxHp = f.p5SubPhase === 3
+            ? LEVEL5_FINALE_CFG.p5Sub3Reflects
+            : (f.p5SubPhase === 2 ? LEVEL5_FINALE_CFG.p5Sub2Reflects : LEVEL5_FINALE_CFG.p5Sub1Reflects);
+          const hpLeft = Math.max(0, maxHp - f.p5Reflects);
+          updateL5BossBar(f, hpLeft, maxHp);
 
           if (typeof sfx !== 'undefined' && typeof sfx.switchOn === 'function') sfx.switchOn();
           if (scene.cameras && scene.cameras.main) {
-            scene.cameras.main.shake(170, 0.01);
+            scene.cameras.main.shake(p.kind === 'violet' ? 280 : 170, p.kind === 'violet' ? 0.016 : 0.01);
+            if (p.kind === 'violet') {
+              scene.cameras.main.flash(240, 210, 140, 255, false, null, 0.5);
+            }
           }
-          f.witchSpr.setTint(0x72efdd);
-          scene.time.delayedCall(200, () => {
+          f.witchSpr.setTint(p.kind === 'violet' ? 0xe0aaff : 0x72efdd);
+          scene.time.delayedCall(220, () => {
             if (f.witchSpr && f.witchSpr.active && f.step === 'p5') f.witchSpr.clearTint();
           });
 
-            if (f.p5Reflects >= LEVEL5_FINALE_CFG.p5ReflectsToWin) {
-
-           triggerL5WitchToCatVictory(scene, f);
+          if (f.p5SubPhase === 1 && f.p5Reflects >= LEVEL5_FINALE_CFG.p5Sub1Reflects) {
+            triggerL5SubPhaseTransition(scene, f, 2);
             return;
+          }
+          if (f.p5SubPhase === 2) {
+            if (f.p5Reflects >= LEVEL5_FINALE_CFG.p5Sub2Reflects) {
+              triggerL5SubPhaseTransition(scene, f, 3);
+              return;
+            }
+            const tpThresholds = [4, 9, 13];
+            if (f.p5TeleCount < tpThresholds.length && f.p5Reflects >= tpThresholds[f.p5TeleCount] && !f.p5Teleporting) {
+              f.p5Teleporting = true;
+              f.p5TeleCount += 1;
+              f.p5TeleportUntil = time + 850;
+              const witchWasRight = f.witchSpr.x >= f.playerX;
+              let targetX = witchWasRight
+                ? Math.min(Math.round(w * 0.16), f.playerX - 240)
+                : Math.max(Math.round(w * 0.84), f.playerX + 240);
+              targetX = Phaser.Math.Clamp(targetX, 96, w - 96);
+              if (Math.abs(targetX - f.playerX) < 220) {
+                targetX = witchWasRight ? w - 110 : 110;
+              }
+              f.p5TeleportTargetX = targetX;
+              spawnL5WitchSmoke(scene, f, f.witchSpr.x, f.witchSpr.y - Math.round(44 * s), 0xc77dff);
+              f.witchSpr.setVisible(false);
+              playGentleL5Whisper(scene, 0.9, false);
+            }
+          }
+          if (f.p5SubPhase === 3 && p.kind === 'violet') {
+            if (f.p5Reflects >= LEVEL5_FINALE_CFG.p5Sub3Reflects) {
+              triggerL5WitchToCatVictory(scene, f);
+              return;
+            }
+            f.p5Sub3Cycle += 1;
+            f.p5Sub3Step = 'pause';
+            f.p5Sub3Timer = 1.15;
           }
           continue;
         }
       }
 
-      if (p.spr.x < -60 || p.spr.x > w + 60) {
+      if (p.spr.x < -80 || p.spr.x > w + 80) {
+        if (p.kind === 'violet' && f.p5SubPhase === 3 && f.p5Sub3Step === 'wait_violet') {
+          f.p5Sub3Step = 'pause';
+          f.p5Sub3Timer = 0.9;
+        }
         p.spr.destroy();
         f.projectiles.splice(i, 1);
       }

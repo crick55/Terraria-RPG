@@ -4299,7 +4299,15 @@ class LevelPlayScene extends Phaser.Scene {
     });
 
     this.actionBtn = this.actionButtons.find(b => b.id === 'action');
-    this.setActionButtonVisible(!!this.levelConfig.showActionOnStart);
+    this.touchControlsHidden = false;
+    this.actionBtnDesiredVisible = !!this.levelConfig.showActionOnStart;
+    this.setActionButtonVisible(this.actionBtnDesiredVisible);
+
+    const initialPad = this.getActiveNativeGamepad();
+    this.lastGamepadConnected = !!initialPad;
+    if (initialPad) {
+      this.setTouchControlsHidden(true);
+    }
 
     this.input.on('pointerdown', (pointer) => {
       if (this.isPaused || this.isGameOver) return;
@@ -4318,7 +4326,7 @@ class LevelPlayScene extends Phaser.Scene {
         }
       }
 
-      if (this.joystickPointerId === null && px < GAME_WIDTH * 0.48) {
+      if (!this.touchControlsHidden && this.joystickPointerId === null && pointer.x < GAME_WIDTH * 0.48) {
         const distJoy = Phaser.Math.Distance.Between(px, py, this.joystickBase.x, this.joystickBase.y);
         if (distJoy <= this.joystickHitRadius) {
           this.joystickPointerId = pointer.id;
@@ -4374,20 +4382,48 @@ class LevelPlayScene extends Phaser.Scene {
     controls.down = dy > deadzone;
   }
 
-  setActionButtonVisible(visible) {
+    setActionButtonVisible(visible) {
+    this.actionBtnDesiredVisible = !!visible;
     if (!this.actionBtn) return;
-    this.actionBtn.circle.setVisible(visible);
-    this.actionBtn.txt.setVisible(visible);
+    const shouldShow = this.actionBtnDesiredVisible && !this.touchControlsHidden;
+    this.actionBtn.circle.setVisible(shouldShow);
+    this.actionBtn.txt.setVisible(shouldShow);
   }
 
-  pollHeldTouchButtons() {
-    if (!this.isMobile) {
+  setTouchControlsHidden(hidden) {
+    this.touchControlsHidden = !!hidden;
+
+    if (this.touchControlsHidden) {
+      this.resetJoystick();
+      controls.left = false;
+      controls.right = false;
+      controls.up = false;
+      controls.down = false;
+    }
+
+    if (this.joystickBase) this.joystickBase.setVisible(!this.touchControlsHidden);
+    if (this.joystickThumb) this.joystickThumb.setVisible(!this.touchControlsHidden);
+
+    if (Array.isArray(this.actionButtons)) {
+      this.actionButtons.forEach(btn => {
+        const show = !this.touchControlsHidden && (btn.id === 'action' ? !!this.actionBtnDesiredVisible : true);
+        if (btn.circle) btn.circle.setVisible(show);
+        if (btn.txt) btn.txt.setVisible(show);
+      });
+    }
+  }
+
+
+    pollHeldTouchButtons() {
+    if (!this.isMobile || this.touchControlsHidden) {
+      if (this.joystickPointerId !== null) this.resetJoystick();
       controls.left = false;
       controls.right = false;
       controls.up = false;
       controls.down = false;
       return;
     }
+
     if (this.isPaused || this.isGameOver) {
       this.resetJoystick();
       controls.left = false;
@@ -4462,14 +4498,18 @@ class LevelPlayScene extends Phaser.Scene {
     const pad = this.getActiveNativeGamepad();
     const isConnected = !!pad;
 
-    if (isConnected !== this.lastGamepadConnected) {
+      if (isConnected !== this.lastGamepadConnected) {
       this.lastGamepadConnected = isConnected;
+      if (this.isMobile) {
+        this.setTouchControlsHidden(isConnected);
+      }
       if (this.controlsHintText) {
         const status = isConnected ? '🎮 DualSense OK' : '🎮 Appuie sur PS / ×';
-        this.controlsHintText.setText(`◀ ▶ / Stick | X Saut | ▢ Action | △ Ultime | ${status}`);
+        this.controlsHintText.setText(`◀ ▶ / Stick | × Saut | □/○ Action | △ Ultime | ${status}`);
         this.layoutControlsHintBar();
       }
     }
+
 
     if (!pad) {
       this.prevPadA = false;
@@ -5058,7 +5098,7 @@ class LevelPlayScene extends Phaser.Scene {
         .setVisible(true);
     }
   }
-
+}
 
 // =========================================================
 // SCÈNE DE FIN DE NIVEAU (FOND DU NIVEAU + POSE VICTOIRE)

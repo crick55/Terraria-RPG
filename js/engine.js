@@ -3,6 +3,101 @@
 // =========================================================
 const GAME_WIDTH = 854;
 const GAME_HEIGHT = 480;
+const RENDER_SCALE = 2; // 1 = normal (854x480), 2 = HD (1708x960)
+
+function applyHDCamera(scene, baseZoom = 1) {
+  if (!scene || !scene.cameras || !scene.cameras.main) return;
+  const cam = scene.cameras.main;
+
+  if (RENDER_SCALE <= 1) {
+    if (baseZoom !== 1) cam.setZoom(baseZoom);
+    return;
+  }
+
+  if (!cam.__hdPatched) {
+    cam.__hdPatched = true;
+
+    const origSetZoom = cam.setZoom.bind(cam);
+    cam.setZoom = (z = 1) => origSetZoom(z * RENDER_SCALE);
+
+    const getViewSize = () => ({
+      w: cam.width / (cam.zoomX || 1),
+      h: cam.height / (cam.zoomY || 1)
+    });
+
+    cam.clampX = function (x) {
+      if (!this.useBounds) return x;
+      const { w } = getViewSize();
+      const b = this._bounds;
+      if (b.width <= w) return b.x + (b.width - w) * 0.5;
+      return Phaser.Math.Clamp(x, b.x, b.x + b.width - w);
+    };
+
+    cam.clampY = function (y) {
+      if (!this.useBounds) return y;
+      const { h } = getViewSize();
+      const b = this._bounds;
+      if (b.height <= h) return b.y + (b.height - h) * 0.5;
+      return Phaser.Math.Clamp(y, b.y, b.y + b.height - h);
+    };
+
+    cam.centerOnX = function (x) {
+      const { w } = getViewSize();
+      this.scrollX = this.clampX(x - w * 0.5);
+      return this;
+    };
+
+    cam.centerOnY = function (y) {
+      const { h } = getViewSize();
+      this.scrollY = this.clampY(y - h * 0.5);
+      return this;
+    };
+
+    cam.centerOn = function (x, y) {
+      this.centerOnX(x);
+      this.centerOnY(y);
+      return this;
+    };
+
+    cam.startFollow = function (target, roundPixels = false, lerpX = 1, lerpY = 1, offsetX = 0, offsetY = 0) {
+      if (roundPixels) this.setRoundPixels(true);
+      this._follow = null;
+      this.setFollowOffset(offsetX, offsetY);
+      this._hdFollow = target ? { target, lerpX, lerpY } : null;
+      if (target) {
+        const { w, h } = getViewSize();
+        this.scrollX = this.clampX(target.x - this.followOffset.x - w * 0.5);
+        this.scrollY = this.clampY(target.y - this.followOffset.y - h * 0.5);
+      }
+      return this;
+    };
+
+    const origStopFollow = cam.stopFollow.bind(cam);
+    cam.stopFollow = function () {
+      this._hdFollow = null;
+      return origStopFollow();
+    };
+
+    const origPreRender = cam.preRender.bind(cam);
+    cam.preRender = function () {
+      if (this._hdFollow && this._hdFollow.target) {
+        const f = this._hdFollow;
+        const { w, h } = getViewSize();
+        const tx = this.clampX(f.target.x - this.followOffset.x - w * 0.5);
+        const ty = this.clampY(f.target.y - this.followOffset.y - h * 0.5);
+        this.scrollX = Phaser.Math.Linear(this.scrollX, tx, f.lerpX);
+        this.scrollY = Phaser.Math.Linear(this.scrollY, ty, f.lerpY);
+      }
+      const res = origPreRender();
+      const { w, h } = getViewSize();
+      this.worldView.setTo(this.scrollX, this.scrollY, w, h);
+      return res;
+    };
+  }
+
+  cam.setOrigin(0, 0);
+  cam.setZoom(baseZoom);
+}
 
 const HERO_TARGET_H = 66;
 const BRUTUS_TARGET_H = 92;
@@ -1549,6 +1644,7 @@ function ensureLevelAssetsLoaded(scene, levelId) {
 
   const cx = GAME_WIDTH / 2;
   const cy = GAME_HEIGHT / 2;
+  applyHDCamera(scene);
   const loadBg = scene.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x06040f, 1).setDepth(999);
   const loadTitle = makeSharpText(scene, cx, cy - 26, `Chargement de ${lvl ? lvl.menuLabel : levelId}...`, {
     fontSize: '18px',
@@ -1597,6 +1693,7 @@ class BootScene extends Phaser.Scene {
   constructor() { super('BootScene'); }
 
   preload() {
+    applyHDCamera(this);
     const cx = GAME_WIDTH / 2;
     const cy = GAME_HEIGHT / 2;
     makeSharpText(this, cx, cy - 24, 'Chargement des Chroniques de Terraria...', {
@@ -1651,7 +1748,7 @@ class BootScene extends Phaser.Scene {
     });
 
   ['timio_def', 'celes_def', 'galathea_def'].forEach((k) => {
-  refineDefHeroTexture(this, k, 132, 0.42);
+    // refineDefHeroTexture retiré : inutile grâce au rendu 2x HD
   registerSpriteBodyMetrics(this, k, 0);
 });
 
@@ -2039,6 +2136,7 @@ class TitleScene extends Phaser.Scene {
   constructor() { super('TitleScene'); }
 
   create() {
+    applyHDCamera(this);
     this.input.addPointer(2);
     this.isNavigating = false;
 
@@ -2126,6 +2224,7 @@ class MenuScene extends Phaser.Scene {
   constructor() { super('MenuScene'); }
 
   create() {
+    applyHDCamera(this);
     this.input.addPointer(2);
     this.isLaunching = false;
     this.cursors = this.input.keyboard.createCursorKeys();
@@ -2302,16 +2401,18 @@ class MenuScene extends Phaser.Scene {
     let isDraggingList = false;
     let lastDragY = 0;
 
-    this.input.on('pointerdown', (pointer) => {
+      this.input.on('pointerdown', (pointer) => {
       if (this.maxScrollOffset <= 0 || this.isLaunching) return;
       isDraggingList = true;
-      lastDragY = pointer.y;
+      lastDragY = pointer.y / RENDER_SCALE;
     });
 
     this.input.on('pointermove', (pointer) => {
       if (!isDraggingList || !pointer.isDown || this.maxScrollOffset <= 0 || this.isLaunching) return;
-      const dy = lastDragY - pointer.y;
-      lastDragY = pointer.y;
+      const py = pointer.y / RENDER_SCALE;
+      const dy = lastDragY - py;
+      lastDragY = py;
+
       if (Math.abs(dy) > 1) {
         this.targetScrollOffset = Phaser.Math.Clamp(
           this.targetScrollOffset + dy,
@@ -2431,6 +2532,7 @@ class IntroScene extends Phaser.Scene {
   }
 
   create() {
+    applyHDCamera(this);
     this.input.addPointer(2);
     this.isEnteringLevel = false;
     this.cursors = this.input.keyboard.createCursorKeys();
@@ -2568,7 +2670,8 @@ class CutsceneScene extends Phaser.Scene {
     ensureLevelAssetsLoaded(this, this.levelId);
   }
 
-  create() {
+    create() {
+    applyHDCamera(this);
     this.input.addPointer(2);
     this.isTransitioning = false;
     this.isFinishing = false;
@@ -2694,7 +2797,7 @@ class CutsceneScene extends Phaser.Scene {
        skipBtn.on('pointerup', skipAll);
 
     this.input.on('pointerup', (pointer) => {
-      if (pointer.y > 50) {
+      if (pointer.y / RENDER_SCALE > 50) {
         advance();
       }
     });
@@ -3001,6 +3104,7 @@ class LevelPlayScene extends Phaser.Scene {
 
   create() {
     try {
+      applyHDCamera(this);
       this.input.addPointer(3);
       this.isMobile = detectMobileDevice(this);
 
@@ -4193,9 +4297,12 @@ class LevelPlayScene extends Phaser.Scene {
       if (this.isPaused || this.isGameOver) return;
       sfx.init();
 
+      const px = pointer.x / RENDER_SCALE;
+      const py = pointer.y / RENDER_SCALE;
+
       if (this.dialogueActive) {
-        const hitAction = this.actionButtons.some(b => b.circle.visible && Phaser.Math.Distance.Between(pointer.x, pointer.y, b.x, b.y) <= b.hitR);
-        const hitBox = Math.abs(pointer.x - GAME_WIDTH / 2) < 400 && Math.abs(pointer.y - this.dialogueBox.y) < 70;
+        const hitAction = this.actionButtons.some(b => b.circle.visible && Phaser.Math.Distance.Between(px, py, b.x, b.y) <= b.hitR);
+        const hitBox = Math.abs(px - GAME_WIDTH / 2) < 400 && Math.abs(py - this.dialogueBox.y) < 70;
         if (hitAction || hitBox) {
           sfx.blip();
           this.advanceDialogue();
@@ -4203,8 +4310,8 @@ class LevelPlayScene extends Phaser.Scene {
         }
       }
 
-      if (this.joystickPointerId === null && pointer.x < GAME_WIDTH * 0.48) {
-        const distJoy = Phaser.Math.Distance.Between(pointer.x, pointer.y, this.joystickBase.x, this.joystickBase.y);
+      if (this.joystickPointerId === null && px < GAME_WIDTH * 0.48) {
+        const distJoy = Phaser.Math.Distance.Between(px, py, this.joystickBase.x, this.joystickBase.y);
         if (distJoy <= this.joystickHitRadius) {
           this.joystickPointerId = pointer.id;
           this.updateJoystickFromPointer(pointer);
@@ -4213,7 +4320,7 @@ class LevelPlayScene extends Phaser.Scene {
 
       this.actionButtons.forEach(btn => {
         if (btn.circle.visible) {
-          const dist = Phaser.Math.Distance.Between(pointer.x, pointer.y, btn.x, btn.y);
+          const dist = Phaser.Math.Distance.Between(px, py, btn.x, btn.y);
           if (dist <= btn.hitR) {
             btn.circle.setAlpha(0.95);
             this.time.delayedCall(120, () => btn.circle.setAlpha(this.idleBtnAlpha));
@@ -4235,9 +4342,9 @@ class LevelPlayScene extends Phaser.Scene {
     });
   }
 
-  updateJoystickFromPointer(pointer) {
-    const dx = pointer.x - this.joystickBase.x;
-    const dy = pointer.y - this.joystickBase.y;
+    updateJoystickFromPointer(pointer) {
+    const dx = (pointer.x / RENDER_SCALE) - this.joystickBase.x;
+    const dy = (pointer.y / RENDER_SCALE) - this.joystickBase.y;
     const dist = Math.hypot(dx, dy);
     const maxDist = this.joystickRadius - 8;
 
@@ -4797,7 +4904,7 @@ class LevelPlayScene extends Phaser.Scene {
     this.darknessRT.fill(0x05040d, 0.86);
 
     const cam = this.cameras.main;
-    const zoom = cam.zoom || 1;
+    const zoom = (cam.zoom || 1) / RENDER_SCALE;
     const screenX = (this.player.x - cam.worldView.x) * zoom;
     const screenY = (this.player.y - cam.worldView.y) * zoom;
     const dir = this.player.flipX ? -1 : 1;
@@ -4857,7 +4964,8 @@ class VictoryScene extends Phaser.Scene {
     this.add.rectangle(cx, cy, GAME_WIDTH, GAME_HEIGHT, 0x070412, 0.34);
   }
 
-  create() {
+    create() {
+    applyHDCamera(this);
     this.input.addPointer(2);
     this.isNavigating = false;
     this.cursors = this.input.keyboard.createCursorKeys();

@@ -805,24 +805,27 @@ registerLevel({
 
         const timioOldX = scene.player.x;
         const timioOldY = scene.player.y;
-        const targetX = scene.levelState.celesNPC.x;
+        const celesNpc = scene.levelState.celesNPC;
+        const targetX = celesNpc ? celesNpc.x : 3090;
+        const fallbackY = celesNpc ? celesNpc.y : (scene.floorY - 33);
 
-        scene.levelState.celesNPC.setVisible(false);
+        if (celesNpc) celesNpc.setVisible(false);
         scene.applyHeroScaleAndHitbox('celes');
-        const targetY = getHeroGroundY(scene.player, scene.floorY);
+        const targetY = typeof getHeroGroundY === 'function'
+          ? getHeroGroundY(scene.player, scene.floorY)
+          : fallbackY;
         scene.player.setPosition(targetX, targetY);
         scene.player.setVelocity(0, 0);
         scene.checkpoint = { x: targetX, y: targetY };
 
         addFollower('timio', timioOldX, timioOldY);
 
-
         scene.levelState.act2Fireflies.forEach(item => {
           item.bug.setVisible(true);
           item.driftTween.resume();
           item.blinkTween.resume();
         });
-
+        
         scene.setActionButtonVisible(true);
         scene.heroPortrait.setFrame(2);
         scene.heroNameText.setText('CÉLÈS').setColor('#ff9ebb');
@@ -846,17 +849,21 @@ registerLevel({
         });
       }
 
-           // --- TRANSITION ACTE 3 : LE DUO REJOINT GALATHEA ---
+        // --- TRANSITION ACTE 3 : LE DUO REJOINT GALATHEA ---
       if (scene.currentAct === 2 && scene.player.x >= 6010) {
         scene.currentAct = 3;
 
         const celesOldX = scene.player.x;
         const celesOldY = scene.player.y;
-        const targetX = scene.levelState.galatheaNPC.x;
+        const galatheaNpc = scene.levelState.galatheaNPC;
+        const targetX = galatheaNpc ? galatheaNpc.x : 6090;
+        const fallbackY = galatheaNpc ? galatheaNpc.y : (scene.floorY - 33);
 
-        scene.levelState.galatheaNPC.setVisible(false);
+        if (galatheaNpc) galatheaNpc.setVisible(false);
         scene.applyHeroScaleAndHitbox('galathea');
-        const targetY = getHeroGroundY(scene.player, scene.floorY);
+        const targetY = typeof getHeroGroundY === 'function'
+          ? getHeroGroundY(scene.player, scene.floorY)
+          : fallbackY;
         scene.player.setPosition(targetX, targetY);
         scene.player.setVelocity(0, 0);
         scene.checkpoint = { x: targetX, y: targetY };
@@ -868,7 +875,6 @@ registerLevel({
         scene.heroPortrait.setFrame(1);
         scene.heroNameText.setText('GALATHEA').setColor('#72efdd');
         scene.objectiveText.setText(`Grimpe sur les hauteurs et actionne les leviers des ponts (${actionKeyLabel}) !`);
-
         const brutus = scene.levelState.brutus;
         brutus.setPosition(6880, scene.floorY - 50);
         brutus.setFlipX(true);

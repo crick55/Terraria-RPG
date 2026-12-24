@@ -3216,7 +3216,14 @@ class LevelPlayScene extends Phaser.Scene {
 
       this.darknessRT = this.add.renderTexture(0, 0, GAME_WIDTH, GAME_HEIGHT)
         .setOrigin(0, 0).setScrollFactor(0).setDepth(25);
-      this.lightBrush = this.make.graphics({ x: 0, y: 0, add: false });
+      this.ensurePhoneLightTextures();
+      this.lightBrush = this.make.image({ key: 'phone_light_mask_right', add: false });
+      this.phoneBeamGlow = this.add.image(0, 0, 'phone_light_glow_right')
+        .setScrollFactor(0)
+        .setDepth(26)
+        .setBlendMode(Phaser.BlendModes.ADD)
+        .setAlpha(0.09)
+        .setVisible(false);
 
       this.createHUD();
       this.createPauseButtonAndModal();
@@ -4894,35 +4901,164 @@ class LevelPlayScene extends Phaser.Scene {
     }
   }
 
+    ensurePhoneLightTextures() {
+    const W = 520;
+    const H = 380;
+    const ox = 120;
+    const oy = 190;
+    this.phoneLightCfg = { W, H, ox, oy };
+
+    if (
+      this.textures.exists('phone_light_mask_right') &&
+      this.textures.exists('phone_light_mask_left') &&
+      this.textures.exists('phone_light_glow_right') &&
+      this.textures.exists('phone_light_glow_left')
+    ) {
+      return;
+    }
+
+    const smoothstep = (edge0, edge1, x) => {
+      const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+      return t * t * (3 - 2 * t);
+    };
+
+    const maskR = document.createElement('canvas');
+    maskR.width = W;
+    maskR.height = H;
+    const mCtx = maskR.getContext('2d');
+    const maskData = mCtx.createImageData(W, H);
+
+    const glowR = document.createElement('canvas');
+    glowR.width = W;
+    glowR.height = H;
+    const gCtx = glowR.getContext('2d');
+    const glowData = gCtx.createImageData(W, H);
+
+    const maxDist = 390; // Portée du flash vers l'avant (px)
+    const innerAng = 0.28; // Cœur éclairé du faisceau (~16°)
+    const outerAng = 0.72; // Bord externe très fondu (~41°)
+
+    for (let y = 0; y < H; y++) {
+      for (let x = 0; x < W; x++) {
+        const dx = x - ox;
+        const dy = y - oy;
+
+        // 1) Halo doux autour de Timio (reflet de l'écran / proche)
+        const rHalo = Math.hypot(dx, dy);
+        const tHalo = Math.max(0, Math.min(1, (rHalo - 34) / (132 - 34)));
+        const haloA = rHalo <= 34
+          ? 0.96
+          : Math.pow(1 - smoothstep(0, 1, tHalo), 1.15) * 0.96;
+
+        // 2) Faisceau directionnel du flash (part légèrement devant la main)
+        const cdx = dx - 8;
+        const cdy = dy + 6;
+        const cdist = Math.hypot(cdx, cdy);
+        const cang = Math.abs(Math.atan2(cdy, cdx));
+
+        const angFalloff = Math.pow(1 - smoothstep(innerAng, outerAng, cang), 1.15);
+        const distNorm = Math.max(0, Math.min(1, cdist / maxDist));
+        const distFalloff = Math.pow(1 - smoothstep(0.18, 1, distNorm), 1.15);
+        const startFade = smoothstep(-16, 18, cdx);
+        const coneCore = angFalloff * distFalloff * startFade * 0.96;
+
+        // Diffusion périphérique plus large et très douce
+        const spillAng = 1 - smoothstep(0.36, 0.96, cang);
+        const spillDist = Math.pow(1 - smoothstep(0, 0.95, cdist / maxDist), 1.4);
+        const coneSpill = spillAng * spillDist * startFade * 0.48;
+
+        const coneA = 1 - (1 - coneCore) * (1 - coneSpill);
+
+        // Sécurité bordure canvas pour éviter toute coupure rectangulaire
+        const marginX = Math.min(x, W - 1 - x);
+        const marginY = Math.min(y, H - 1 - y);
+        const edgeFade = smoothstep(0, 22, marginX) * smoothstep(0, 22, marginY);
+
+        const totalErase = (1 - (1 - haloA) * (1 - coneA)) * edgeFade;
+        const glowA = Math.pow(totalErase, 1.55);
+
+        const idx = (y * W + x) * 4;
+        maskData.data[idx] = 255;
+        maskData.data[idx + 1] = 255;
+        maskData.data[idx + 2] = 255;
+        maskData.data[idx + 3] = Math.round(totalErase * 255);
+
+        glowData.data[idx] = 255;
+        glowData.data[idx + 1] = 246;
+        glowData.data[idx + 2] = 226;
+        glowData.data[idx + 3] = Math.round(glowA * 255);
+      }
+    }
+
+    mCtx.putImageData(maskData, 0, 0);
+    gCtx.putImageData(glowData, 0, 0);
+
+    const makeMirror = (src) => {
+      const c = document.createElement('canvas');
+      c.width = W;
+      c.height = H;
+      const ctx = c.getContext('2d');
+      ctx.translate(W, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(src, 0, 0);
+      return c;
+    };
+
+    const registerTex = (key, canvas) => {
+      if (!this.textures.exists(key)) {
+        this.textures.addCanvas(key, canvas);
+        this.textures.get(key).setFilter(Phaser.Textures.FilterMode.LINEAR);
+      }
+    };
+
+    registerTex('phone_light_mask_right', maskR);
+    registerTex('phone_light_mask_left', makeMirror(maskR));
+    registerTex('phone_light_glow_right', glowR);
+    registerTex('phone_light_glow_left', makeMirror(glowR));
+  }
+
   updateDarknessMask() {
     if (!this.darknessRT || !this.lightBrush) return;
     this.darknessRT.clear();
     const useDarkness = typeof this.levelConfig.hasDarkness === 'function'
       ? this.levelConfig.hasDarkness(this)
       : !!this.levelConfig.hasDarkness;
-    if (!useDarkness) return;
+
+    if (!useDarkness || !this.player) {
+      if (this.phoneBeamGlow) this.phoneBeamGlow.setVisible(false);
+      return;
+    }
 
     this.darknessRT.fill(0x05040d, 0.86);
 
     const cam = this.cameras.main;
-    const zoom = (cam.zoom || 1) / RENDER_SCALE;
+    const zoom = cam.zoom || 1;
     const screenX = (this.player.x - cam.worldView.x) * zoom;
     const screenY = (this.player.y - cam.worldView.y) * zoom;
-    const dir = this.player.flipX ? -1 : 1;
+    const isLeft = !!this.player.flipX;
 
-    this.lightBrush.clear();
-    this.lightBrush.fillStyle(0xffffff, 1);
-    this.lightBrush.fillCircle(screenX, screenY, 54 * zoom);
+    const { W, H, ox, oy } = this.phoneLightCfg || { W: 520, H: 380, ox: 120, oy: 190 };
+    const originXRatio = isLeft ? (W - ox) / W : ox / W;
+    const originYRatio = oy / H;
+    const pulse = 1 + Math.sin((this.time ? this.time.now : 0) * 0.0045) * 0.025;
+    const scale = zoom * pulse;
 
-    this.lightBrush.fillTriangle(
-      screenX + dir * 10 * zoom, screenY - 4 * zoom,
-      screenX + dir * 265 * zoom, screenY - 92 * zoom,
-      screenX + dir * 265 * zoom, screenY + 92 * zoom
-    );
+    this.lightBrush
+      .setTexture(isLeft ? 'phone_light_mask_left' : 'phone_light_mask_right')
+      .setOrigin(originXRatio, originYRatio)
+      .setScale(scale);
+    this.darknessRT.erase(this.lightBrush, screenX, screenY);
 
-    this.darknessRT.erase(this.lightBrush, 0, 0);
+    if (this.phoneBeamGlow) {
+      this.phoneBeamGlow
+        .setTexture(isLeft ? 'phone_light_glow_left' : 'phone_light_glow_right')
+        .setOrigin(originXRatio, originYRatio)
+        .setPosition(screenX, screenY)
+        .setScale(scale)
+        .setVisible(true);
+    }
   }
-}
+
 
 // =========================================================
 // SCÈNE DE FIN DE NIVEAU (FOND DU NIVEAU + POSE VICTOIRE)

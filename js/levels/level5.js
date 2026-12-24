@@ -2916,8 +2916,9 @@ function sampleL5TopSkyColor(scene, bgKey) {
 }
 
 function ensureL5SkyTileBackground(scene, f, preferredKey = LEVEL5_FINALE_TEXTURE_KEYS.skyBg) {
-  const w = scene.scale.width;
-  const h = scene.scale.height;
+  const rScale = typeof RENDER_SCALE === 'number' ? RENDER_SCALE : 1;
+  const w = scene.scale.width / rScale;
+  const h = scene.scale.height / rScale;
   const rawBgKey = pickL5Texture(scene, preferredKey, 'l5_fb_sky_clouds');
   const seamlessAxis = preferredKey === LEVEL5_FINALE_TEXTURE_KEYS.skyFallBg ? 'y' : 'x';
 
@@ -2939,7 +2940,7 @@ function ensureL5SkyTileBackground(scene, f, preferredKey = LEVEL5_FINALE_TEXTUR
   // Phase 3 : affiche toute la hauteur (et si déjà large type 16:9, dézoome encore à 0.65)
   // Phase 4 : affiche toute la largeur sans recadrer les côtés
   const isPhase3Horiz = seamlessAxis === 'x' && rawBgKey !== 'l5_fb_sky_clouds';
-  const dezoomFactor = isPhase3Horiz && imgRatio > 1.25 ? 0.65 : 1; // ajuste entre 0.55 et 0.85 si besoin
+  const dezoomFactor = 1;
   const fadeTopRatio = dezoomFactor < 1 ? 0.18 : 0;
 
   const bgKey = buildL5SeamlessSkyKey(scene, rawBgKey, seamlessAxis, fadeTopRatio);
@@ -3453,25 +3454,7 @@ function enterLevel5Phase4Fall(scene, fromCheckpoint = false) {
       scene.cameras.main.flash(240, 255, 65, 85, false, null, 0.38);
       scene.cameras.main.shake(220, 0.01);
     }
-    const cpMsg = makeSharpText(scene, Math.round(w * 0.5), Math.round(h * 0.28), "0 cœur ! Retour au début de la chute...", {
-      fontSize: '15px',
-      fontStyle: 'bold',
-      color: '#ffe66d',
-      stroke: '#0b0719',
-      strokeThickness: 4
-    }).setOrigin(0.5).setScrollFactor(0).setDepth(30);
-    f.tempFx.push(cpMsg);
-    scene.tweens.add({
-      targets: cpMsg,
-      alpha: 0,
-      y: cpMsg.y - 16,
-      delay: 950,
-      duration: 600,
-      onComplete: () => {
-        try { cpMsg.destroy(); } catch (e) {}
-      }
-    });
-  }
+   }
 }
 
 
@@ -3956,10 +3939,10 @@ function triggerL5SubPhaseTransition(scene, f, nextSub) {
     f.witchSpr.setTint(0xff758f);
     spawnL5WitchSmoke(scene, f, f.witchSpr.x, f.witchSpr.y - Math.round(44 * s), 0xff758f);
   }
-  if (scene.cameras && scene.cameras.main) {
+    if (scene.cameras && scene.cameras.main) {
     scene.cameras.main.flash(320, 200, 120, 255, false, null, 0.45);
-    scene.cameras.main.shake(300, 0.013);
   }
+
     spawnL5P5SkyHeart(scene, f);
 
   scene.time.delayedCall(1900, () => {
@@ -4163,6 +4146,8 @@ function enterLevel5Phase5Duel(scene, startSubPhase = 1) {
   if (f.celesFallSpr) { f.celesFallSpr.destroy(); f.celesFallSpr = null; }
   if (f.timioFallSpr) { f.timioFallSpr.destroy(); f.timioFallSpr = null; }
   if (f.bgTile) { f.bgTile.destroy(); f.bgTile = null; }
+  if (f.bgSkyBackdrop) { f.bgSkyBackdrop.destroy(); f.bgSkyBackdrop = null; }
+
 
   const duelBgKey = pickL5Texture(
     scene,
@@ -4230,19 +4215,10 @@ function enterLevel5Phase5Duel(scene, startSubPhase = 1) {
   const witchFrameH = Math.round(98 * s);
   const witchBounds = measureL5FrameBounds(scene, witchKey, 0);
 
-  // Compense la différence de marge transparente sous les bottes entre Timio et la sorcière
-  const timioPadPx = timioBaseBounds.frameH > 0
-    ? Math.round(f.p5TimioBaseH * (timioBaseBounds.bottomPad / timioBaseBounds.frameH))
-    : 0;
-  const witchPadPx = witchBounds.frameH > 0
-    ? Math.round(witchFrameH * (witchBounds.bottomPad / witchBounds.frameH))
-    : 0;
-  f.p5WitchFloorY = f.p5FloorY + (witchPadPx - timioPadPx);
-
-  if (f.witchSpr) {
+   if (f.witchSpr) {
     f.witchSpr.setTexture(witchKey, 0);
     f.witchSpr.setOrigin(0.5, 1);
-    f.witchSpr.setPosition(Math.round(w * 0.78), f.p5WitchFloorY);
+    f.witchSpr.setPosition(Math.round(w * 0.78), f.p5FloorY);
     f.witchSpr.setFlipX(false);
     f.witchSpr.setAngle(0);
     f.witchSpr.setAlpha(1);
@@ -4250,6 +4226,22 @@ function enterLevel5Phase5Duel(scene, startSubPhase = 1) {
     f.witchSpr.clearTint();
     if (typeof fitSpriteHeight === 'function') fitSpriteHeight(f.witchSpr, witchFrameH);
   }
+
+  // Compense la différence de marge transparente sous les pieds avec les vraies displayHeight
+  const timioDispH = (f.playerSpr && f.playerSpr.displayHeight > 0) ? f.playerSpr.displayHeight : f.p5TimioBaseH;
+  const witchDispH = (f.witchSpr && f.witchSpr.displayHeight > 0) ? f.witchSpr.displayHeight : witchFrameH;
+  const timioPadPx = timioBaseBounds.frameH > 0
+    ? Math.round(timioDispH * (timioBaseBounds.bottomPad / timioBaseBounds.frameH))
+    : 0;
+  const witchPadPx = witchBounds.frameH > 0
+    ? Math.round(witchDispH * (witchBounds.bottomPad / witchBounds.frameH))
+    : 0;
+  const witchFootExtraY = 0; // ajuste en positif (+4, +8...) si ses pieds restent un poil hauts
+  f.p5WitchFloorY = f.p5FloorY + (witchPadPx - timioPadPx) + witchFootExtraY;
+  if (f.witchSpr) {
+    f.witchSpr.y = f.p5WitchFloorY;
+  }
+
 
   if (f.shieldGfx) f.shieldGfx.destroy();
   f.shieldGfx = scene.add.graphics().setScrollFactor(0).setDepth(26).setVisible(false);
@@ -4329,9 +4321,8 @@ function triggerL5WitchToCatVictory(scene, f) {
   const wy = f.witchSpr ? f.witchSpr.y : f.p5FloorY - 24;
 
   // Boum magique + transformation en petit chat tout mignon
-  if (scene.cameras && scene.cameras.main) {
+   if (scene.cameras && scene.cameras.main) {
     scene.cameras.main.flash(420, 255, 240, 200, false, null, 0.65);
-    scene.cameras.main.shake(220, 0.008);
   }
   const puff = scene.add
     .circle(wx, wy - Math.round(36 * s), Math.round(22 * s), 0xffe66d, 0.9)
@@ -5139,9 +5130,10 @@ if (typeof sfx !== 'undefined' && typeof sfx.heart === 'function') sfx.heart();
         f.p5Teleporting = false;
         if (f.p5StrikeGfx) f.p5StrikeGfx.clear();
         if (f.witchSpr) {
-          f.witchSpr.setPosition(f.p5TeleportTargetX, f.p5FloorY);
+          const witchFloorY = typeof f.p5WitchFloorY === 'number' ? f.p5WitchFloorY : f.p5FloorY;
+          f.witchSpr.setPosition(f.p5TeleportTargetX, witchFloorY);
           f.witchSpr.setVisible(true);
-          spawnL5WitchSmoke(scene, f, f.p5TeleportTargetX, f.p5FloorY - Math.round(44 * s), 0xc77dff);
+          spawnL5WitchSmoke(scene, f, f.p5TeleportTargetX, witchFloorY - Math.round(44 * s), 0xc77dff);
         }
         playGentleL5Whisper(scene, 0.9, false);
         f._p5BurstLeft = 0;
@@ -5154,11 +5146,12 @@ if (typeof sfx !== 'undefined' && typeof sfx.heart === 'function') sfx.heart();
 
     if (f.witchSpr) {
       if (!f.p5Teleporting) {
+        const witchFloorY = typeof f.p5WitchFloorY === 'number' ? f.p5WitchFloorY : f.p5FloorY;
         f.witchSpr.setFlipX(witchLookRight);
         if (f.p5SubPhase === 3 && f.p5Sub3Step === 'charge_violet') {
-          f.witchSpr.y = f.p5FloorY - 14 - Math.sin(time * 0.022) * 5;
+          f.witchSpr.y = witchFloorY - 14 - Math.sin(time * 0.022) * 5;
         } else {
-          f.witchSpr.y = f.p5FloorY;
+          f.witchSpr.y = witchFloorY;
         }
         const wFrame = time < f.witchCastUntil
           ? (f.witchCastUntil - time > 160 ? 2 : 3)
@@ -5244,9 +5237,8 @@ if (typeof sfx !== 'undefined' && typeof sfx.heart === 'function') sfx.heart();
             if (stObj.elapsed >= stObj.warnMs) {
               stObj.struck = true;
               playL5ThunderSound(scene);
-              if (scene.cameras && scene.cameras.main) {
-                scene.cameras.main.shake(190, 0.013);
-                scene.cameras.main.flash(95, 235, 220, 255, false, null, 0.45);
+            if (scene.cameras && scene.cameras.main) {
+              scene.cameras.main.flash(95, 235, 220, 255, false, null, 0.45);
               }
             }
           } else {
@@ -5284,7 +5276,6 @@ if (typeof sfx !== 'undefined' && typeof sfx.heart === 'function') sfx.heart();
                 if (typeof sfx !== 'undefined' && typeof sfx.hurt === 'function') sfx.hurt();
                 if (scene.cameras && scene.cameras.main) {
                   scene.cameras.main.flash(180, 255, 42, 85, false, null, 0.4);
-                  scene.cameras.main.shake(180, 0.011);
                 }
                 if (typeof scene.lives === 'number') {
                   scene.lives = Math.max(0, scene.lives - 1);
@@ -5440,9 +5431,6 @@ if (typeof sfx !== 'undefined' && typeof sfx.heart === 'function') sfx.heart();
           }
           f.shieldCooldownUntil = time + 260;
           playSoftL5EyesOpen(scene, 1, p.kind === 'violet');
-          if (scene.cameras && scene.cameras.main) {
-            scene.cameras.main.shake(p.kind === 'violet' ? 140 : 90, p.kind === 'violet' ? 0.008 : 0.005);
-          }
           continue;
         }
 
@@ -5462,7 +5450,6 @@ if (typeof sfx !== 'undefined' && typeof sfx.heart === 'function') sfx.heart();
           if (typeof sfx !== 'undefined' && typeof sfx.hurt === 'function') sfx.hurt();
           if (scene.cameras && scene.cameras.main) {
             scene.cameras.main.flash(180, 255, 42, 85, false, null, 0.35);
-            scene.cameras.main.shake(180, 0.009);
           }
           if (typeof scene.lives === 'number') {
             scene.lives = Math.max(0, scene.lives - 1);
@@ -5506,11 +5493,8 @@ if (typeof sfx !== 'undefined' && typeof sfx.heart === 'function') sfx.heart();
           updateL5BossBar(f, hpLeft, maxHp);
 
           if (typeof sfx !== 'undefined' && typeof sfx.switchOn === 'function') sfx.switchOn();
-          if (scene.cameras && scene.cameras.main) {
-            scene.cameras.main.shake(p.kind === 'violet' ? 280 : 170, p.kind === 'violet' ? 0.016 : 0.01);
-            if (p.kind === 'violet') {
-              scene.cameras.main.flash(240, 210, 140, 255, false, null, 0.5);
-            }
+          if (scene.cameras && scene.cameras.main && p.kind === 'violet') {
+            scene.cameras.main.flash(240, 210, 140, 255, false, null, 0.5);
           }
           f.witchSpr.setTint(p.kind === 'violet' ? 0xe0aaff : 0x72efdd);
           scene.time.delayedCall(220, () => {

@@ -3795,8 +3795,8 @@ function enterLevel5Phase5Duel(scene, startSubPhase = 1) {
 
   if (startSubPhase === 1) {
     showL5Phase5Banner(scene, f, "Attaque spéciale de Timio débloquée !\nTouche Rond (O) pour lancer le bouclier", 5500, 0xffd166);
+  }
  }
-}
 
 function triggerL5Phase5Shield(scene) {
   const f = scene && scene.levelState && scene.levelState.finale;
@@ -4734,8 +4734,10 @@ if (typeof sfx !== 'undefined' && typeof sfx.heart === 'function') sfx.heart();
           if (f.p5Sub3Timer <= 0) {
             f.p5Sub3Step = 'lightning';
           }
+         }
         }
-
+       }
+    
     const reflectTex = pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.spellReflected, 'l5_fb_spell_reflect');
 
     for (let i = f.projectiles.length - 1; i >= 0; i--) {

@@ -3214,16 +3214,19 @@ class LevelPlayScene extends Phaser.Scene {
       }
 
 
-      this.darknessRT = this.add.renderTexture(0, 0, GAME_WIDTH, GAME_HEIGHT)
-        .setOrigin(0, 0).setScrollFactor(0).setDepth(25);
       this.ensurePhoneLightTextures();
-      this.lightBrush = this.make.image({ key: 'phone_light_mask_right', add: false });
+      this.darknessOverlay = this.add.image(0, 0, 'phone_darkness_overlay')
+        .setOrigin(0, 0)
+        .setScrollFactor(0)
+        .setDepth(25)
+        .setVisible(false);
       this.phoneBeamGlow = this.add.image(0, 0, 'phone_light_glow_right')
         .setScrollFactor(0)
         .setDepth(26)
         .setBlendMode(Phaser.BlendModes.ADD)
-        .setAlpha(0.09)
+        .setAlpha(0.14)
         .setVisible(false);
+
 
       this.createHUD();
       this.createPauseButtonAndModal();
@@ -4941,155 +4944,181 @@ class LevelPlayScene extends Phaser.Scene {
     }
   }
 
-    ensurePhoneLightTextures() {
+      ensurePhoneLightTextures() {
     const W = 520;
     const H = 380;
     const ox = 120;
     const oy = 190;
     this.phoneLightCfg = { W, H, ox, oy };
 
-    if (
-      this.textures.exists('phone_light_mask_right') &&
-      this.textures.exists('phone_light_mask_left') &&
-      this.textures.exists('phone_light_glow_right') &&
-      this.textures.exists('phone_light_glow_left')
-    ) {
-      return;
+    if (!this.textures.exists('phone_darkness_overlay')) {
+      const darkCanvas = document.createElement('canvas');
+      darkCanvas.width = GAME_WIDTH;
+      darkCanvas.height = GAME_HEIGHT;
+      this.textures.addCanvas('phone_darkness_overlay', darkCanvas);
+      this.textures.get('phone_darkness_overlay').setFilter(Phaser.Textures.FilterMode.LINEAR);
     }
 
-    const smoothstep = (edge0, edge1, x) => {
-      const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
-      return t * t * (3 - 2 * t);
-    };
+    const needMasks =
+      !this.textures.exists('phone_light_mask_right') ||
+      !this.textures.exists('phone_light_mask_left') ||
+      !this.textures.exists('phone_light_glow_right') ||
+      !this.textures.exists('phone_light_glow_left');
 
-    const maskR = document.createElement('canvas');
-    maskR.width = W;
-    maskR.height = H;
-    const mCtx = maskR.getContext('2d');
-    const maskData = mCtx.createImageData(W, H);
+    if (needMasks) {
+      const smoothstep = (edge0, edge1, x) => {
+        const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+        return t * t * (3 - 2 * t);
+      };
 
-    const glowR = document.createElement('canvas');
-    glowR.width = W;
-    glowR.height = H;
-    const gCtx = glowR.getContext('2d');
-    const glowData = gCtx.createImageData(W, H);
+      const maskR = document.createElement('canvas');
+      maskR.width = W;
+      maskR.height = H;
+      const mCtx = maskR.getContext('2d');
+      const maskData = mCtx.createImageData(W, H);
 
-    const maxDist = 390; // Portée du flash vers l'avant (px)
-    const innerAng = 0.28; // Cœur éclairé du faisceau (~16°)
-    const outerAng = 0.72; // Bord externe très fondu (~41°)
+      const glowR = document.createElement('canvas');
+      glowR.width = W;
+      glowR.height = H;
+      const gCtx = glowR.getContext('2d');
+      const glowData = gCtx.createImageData(W, H);
 
-    for (let y = 0; y < H; y++) {
-      for (let x = 0; x < W; x++) {
-        const dx = x - ox;
-        const dy = y - oy;
+      const maxDist = 390; // Portée du flash vers l'avant (px)
+      const innerAng = 0.28; // Cœur éclairé du faisceau (~16°)
+      const outerAng = 0.72; // Bord externe très fondu (~41°)
 
-        // 1) Halo doux autour de Timio (reflet de l'écran / proche)
-        const rHalo = Math.hypot(dx, dy);
-        const tHalo = Math.max(0, Math.min(1, (rHalo - 34) / (132 - 34)));
-        const haloA = rHalo <= 34
-          ? 0.96
-          : Math.pow(1 - smoothstep(0, 1, tHalo), 1.15) * 0.96;
+      for (let y = 0; y < H; y++) {
+        for (let x = 0; x < W; x++) {
+          const dx = x - ox;
+          const dy = y - oy;
 
-        // 2) Faisceau directionnel du flash (part légèrement devant la main)
-        const cdx = dx - 8;
-        const cdy = dy + 6;
-        const cdist = Math.hypot(cdx, cdy);
-        const cang = Math.abs(Math.atan2(cdy, cdx));
+          // Halo doux autour de Timio
+          const rHalo = Math.hypot(dx, dy);
+          const tHalo = Math.max(0, Math.min(1, (rHalo - 34) / (132 - 34)));
+          const haloA = rHalo <= 34
+            ? 0.96
+            : Math.pow(1 - smoothstep(0, 1, tHalo), 1.15) * 0.96;
 
-        const angFalloff = Math.pow(1 - smoothstep(innerAng, outerAng, cang), 1.15);
-        const distNorm = Math.max(0, Math.min(1, cdist / maxDist));
-        const distFalloff = Math.pow(1 - smoothstep(0.18, 1, distNorm), 1.15);
-        const startFade = smoothstep(-16, 18, cdx);
-        const coneCore = angFalloff * distFalloff * startFade * 0.96;
+          // Faisceau directionnel du flash (part légèrement devant la main)
+          const cdx = dx - 8;
+          const cdy = dy + 6;
+          const cdist = Math.hypot(cdx, cdy);
+          const cang = Math.abs(Math.atan2(cdy, cdx));
 
-        // Diffusion périphérique plus large et très douce
-        const spillAng = 1 - smoothstep(0.36, 0.96, cang);
-        const spillDist = Math.pow(1 - smoothstep(0, 0.95, cdist / maxDist), 1.4);
-        const coneSpill = spillAng * spillDist * startFade * 0.48;
+          const angFalloff = Math.pow(1 - smoothstep(innerAng, outerAng, cang), 1.15);
+          const distNorm = Math.max(0, Math.min(1, cdist / maxDist));
+          const distFalloff = Math.pow(1 - smoothstep(0.18, 1, distNorm), 1.15);
+          const startFade = smoothstep(-16, 18, cdx);
+          const coneCore = angFalloff * distFalloff * startFade * 0.96;
 
-        const coneA = 1 - (1 - coneCore) * (1 - coneSpill);
+          // Diffusion périphérique douce
+          const spillAng = 1 - smoothstep(0.36, 0.96, cang);
+          const spillDist = Math.pow(1 - smoothstep(0, 0.95, cdist / maxDist), 1.4);
+          const coneSpill = spillAng * spillDist * startFade * 0.48;
 
-        // Sécurité bordure canvas pour éviter toute coupure rectangulaire
-        const marginX = Math.min(x, W - 1 - x);
-        const marginY = Math.min(y, H - 1 - y);
-        const edgeFade = smoothstep(0, 22, marginX) * smoothstep(0, 22, marginY);
+          const coneA = 1 - (1 - coneCore) * (1 - coneSpill);
 
-        const totalErase = (1 - (1 - haloA) * (1 - coneA)) * edgeFade;
-        const glowA = Math.pow(totalErase, 1.55);
+          // Sécurité bordure canvas pour éviter toute coupe rectangulaire
+          const marginX = Math.min(x, W - 1 - x);
+          const marginY = Math.min(y, H - 1 - y);
+          const edgeFade = smoothstep(0, 22, marginX) * smoothstep(0, 22, marginY);
 
-        const idx = (y * W + x) * 4;
-        maskData.data[idx] = 255;
-        maskData.data[idx + 1] = 255;
-        maskData.data[idx + 2] = 255;
-        maskData.data[idx + 3] = Math.round(totalErase * 255);
+          const totalErase = (1 - (1 - haloA) * (1 - coneA)) * edgeFade;
+          const glowA = Math.pow(totalErase, 1.55);
 
-        glowData.data[idx] = 255;
-        glowData.data[idx + 1] = 246;
-        glowData.data[idx + 2] = 226;
-        glowData.data[idx + 3] = Math.round(glowA * 255);
+          const idx = (y * W + x) * 4;
+          maskData.data[idx] = 255;
+          maskData.data[idx + 1] = 255;
+          maskData.data[idx + 2] = 255;
+          maskData.data[idx + 3] = Math.round(totalErase * 255);
+
+          glowData.data[idx] = 255;
+          glowData.data[idx + 1] = 246;
+          glowData.data[idx + 2] = 226;
+          glowData.data[idx + 3] = Math.round(glowA * 255);
+        }
       }
+
+      mCtx.putImageData(maskData, 0, 0);
+      gCtx.putImageData(glowData, 0, 0);
+
+      const makeMirror = (src) => {
+        const c = document.createElement('canvas');
+        c.width = W;
+        c.height = H;
+        const ctx = c.getContext('2d');
+        ctx.translate(W, 0);
+        ctx.scale(-1, 1);
+        ctx.drawImage(src, 0, 0);
+        return c;
+      };
+
+      const registerTex = (key, canvas) => {
+        if (!this.textures.exists(key)) {
+          this.textures.addCanvas(key, canvas);
+          this.textures.get(key).setFilter(Phaser.Textures.FilterMode.LINEAR);
+        }
+      };
+
+      registerTex('phone_light_mask_right', maskR);
+      registerTex('phone_light_mask_left', makeMirror(maskR));
+      registerTex('phone_light_glow_right', glowR);
+      registerTex('phone_light_glow_left', makeMirror(glowR));
     }
 
-    mCtx.putImageData(maskData, 0, 0);
-    gCtx.putImageData(glowData, 0, 0);
-
-    const makeMirror = (src) => {
-      const c = document.createElement('canvas');
-      c.width = W;
-      c.height = H;
-      const ctx = c.getContext('2d');
-      ctx.translate(W, 0);
-      ctx.scale(-1, 1);
-      ctx.drawImage(src, 0, 0);
-      return c;
-    };
-
-    const registerTex = (key, canvas) => {
-      if (!this.textures.exists(key)) {
-        this.textures.addCanvas(key, canvas);
-        this.textures.get(key).setFilter(Phaser.Textures.FilterMode.LINEAR);
-      }
-    };
-
-    registerTex('phone_light_mask_right', maskR);
-    registerTex('phone_light_mask_left', makeMirror(maskR));
-    registerTex('phone_light_glow_right', glowR);
-    registerTex('phone_light_glow_left', makeMirror(glowR));
+    // Toujours ré-attacher les références (utile après un redémarrage de scène)
+    this.darknessTex = this.textures.get('phone_darkness_overlay');
+    this.darknessCanvas = this.darknessTex.getSourceImage();
+    this.darknessCtx = this.darknessCanvas.getContext('2d');
+    this.phoneMaskRight = this.textures.get('phone_light_mask_right').getSourceImage();
+    this.phoneMaskLeft = this.textures.get('phone_light_mask_left').getSourceImage();
   }
 
   updateDarknessMask() {
-    if (!this.darknessRT || !this.lightBrush) return;
-    this.darknessRT.clear();
+    if (!this.darknessOverlay || !this.darknessCtx || !this.darknessTex) return;
+
     const useDarkness = typeof this.levelConfig.hasDarkness === 'function'
       ? this.levelConfig.hasDarkness(this)
       : !!this.levelConfig.hasDarkness;
 
     if (!useDarkness || !this.player) {
+      this.darknessOverlay.setVisible(false);
       if (this.phoneBeamGlow) this.phoneBeamGlow.setVisible(false);
       return;
     }
 
-    this.darknessRT.fill(0x05040d, 0.86);
-
     const cam = this.cameras.main;
     const zoom = cam.zoom || 1;
-    const screenX = (this.player.x - cam.worldView.x) * zoom;
-    const screenY = (this.player.y - cam.worldView.y) * zoom;
+    const screenX = (this.player.x - cam.scrollX - cam.width * 0.5) * zoom + cam.width * 0.5;
+    const screenY = (this.player.y - cam.scrollY - cam.height * 0.5) * zoom + cam.height * 0.5;
     const isLeft = !!this.player.flipX;
 
     const { W, H, ox, oy } = this.phoneLightCfg || { W: 520, H: 380, ox: 120, oy: 190 };
-    const originXRatio = isLeft ? (W - ox) / W : ox / W;
-    const originYRatio = oy / H;
     const pulse = 1 + Math.sin((this.time ? this.time.now : 0) * 0.0045) * 0.025;
     const scale = zoom * pulse;
 
-    this.lightBrush
-      .setTexture(isLeft ? 'phone_light_mask_left' : 'phone_light_mask_right')
-      .setOrigin(originXRatio, originYRatio)
-      .setScale(scale);
-    this.darknessRT.erase(this.lightBrush, screenX, screenY);
+    const ctx = this.darknessCtx;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.clearRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+    ctx.fillStyle = 'rgba(5, 4, 13, 0.86)';
+    ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+
+    // Découpe le faisceau directement en pixels écran (destination-out)
+    ctx.globalCompositeOperation = 'destination-out';
+    const maskCanvas = isLeft ? this.phoneMaskLeft : this.phoneMaskRight;
+    const drawW = Math.round(W * scale);
+    const drawH = Math.round(H * scale);
+    const anchorX = (isLeft ? (W - ox) : ox) * scale;
+    const anchorY = oy * scale;
+    ctx.drawImage(maskCanvas, Math.round(screenX - anchorX), Math.round(screenY - anchorY), drawW, drawH);
+    ctx.globalCompositeOperation = 'source-over';
+
+    this.darknessTex.refresh();
+    this.darknessOverlay.setVisible(true);
 
     if (this.phoneBeamGlow) {
+      const originXRatio = isLeft ? (W - ox) / W : ox / W;
+      const originYRatio = oy / H;
       this.phoneBeamGlow
         .setTexture(isLeft ? 'phone_light_glow_left' : 'phone_light_glow_right')
         .setOrigin(originXRatio, originYRatio)

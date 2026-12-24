@@ -4974,7 +4974,7 @@ class LevelPlayScene extends Phaser.Scene {
     const ctx = this.caveDarkCtx;
     ctx.globalCompositeOperation = 'source-over';
     ctx.clearRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
-    ctx.fillStyle = 'rgba(5, 4, 13, 0.88)';
+    ctx.fillStyle = 'rgba(5, 4, 13, 0.62)';
     ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
 
     ctx.globalCompositeOperation = 'destination-out';
@@ -5017,6 +5017,7 @@ class LevelPlayScene extends Phaser.Scene {
 
     ctx.globalCompositeOperation = 'source-over';
     ctx.save();
+    ctx.globalCompositeOperation = 'copy';
     ctx.filter = 'blur(8px)';
     ctx.drawImage(this.caveDarkCanvas, 0, 0);
     ctx.restore();

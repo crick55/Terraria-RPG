@@ -377,7 +377,11 @@ function cleanupLevel5Finale(scene) {
   ) {
     scene.textures.get(f.p5TimioBaseKey).setFilter(f._prevTimioFilter);
   }
-  f._prevTimioFilter = null;
+    f._prevTimioFilter = null;
+  if (f.bgSkyBackdrop) {
+    f.bgSkyBackdrop.destroy();
+    f.bgSkyBackdrop = null;
+  }
 
   f.active = false;
   f.step = 'idle';
@@ -2758,9 +2762,10 @@ function updateL5FinaleHud(scene, f, label) {
   f.hudText.setText(label || '');
 }
 
-function buildL5SeamlessSkyKey(scene, bgKey, axis = 'x') {
+function buildL5SeamlessSkyKey(scene, bgKey, axis = 'x', fadeTopRatio = 0) {
   if (!scene || !scene.textures || !bgKey || bgKey === 'l5_fb_sky_clouds') return bgKey;
-  const seamlessKey = `${bgKey}_seamless_${axis}`;
+  const fadeTag = fadeTopRatio > 0 ? `_ft${Math.round(fadeTopRatio * 100)}` : '';
+  const seamlessKey = `${bgKey}_seamless_${axis}${fadeTag}`;
   if (scene.textures.exists(seamlessKey)) return seamlessKey;
 
   try {
@@ -2859,11 +2864,54 @@ function buildL5SeamlessSkyKey(scene, bgKey, axis = 'x') {
     ovCtx.drawImage(mask, 0, 0);
     ovCtx.globalCompositeOperation = 'source-over';
 
-    outCtx.drawImage(overlay, 0, 0);
+       outCtx.drawImage(overlay, 0, 0);
+
+    // Fondu doux en haut uniquement quand la Phase 3 est dézoomée (image large 16:9)
+    if (axis === 'x' && fadeTopRatio > 0) {
+      const fadeH = Math.max(4, Math.round(H * fadeTopRatio));
+      outCtx.save();
+      outCtx.globalCompositeOperation = 'destination-out';
+      const topFade = outCtx.createLinearGradient(0, 0, 0, fadeH);
+      topFade.addColorStop(0, 'rgba(0,0,0,1)');
+      topFade.addColorStop(1, 'rgba(0,0,0,0)');
+      outCtx.fillStyle = topFade;
+      outCtx.fillRect(0, 0, W, fadeH);
+      outCtx.restore();
+    }
+
     scene.textures.addCanvas(seamlessKey, out);
     return seamlessKey;
   } catch (e) {
     return bgKey;
+  }
+}
+
+function sampleL5TopSkyColor(scene, bgKey) {
+  try {
+    const tex = scene.textures.get(bgKey);
+    const src = tex && tex.getSourceImage ? tex.getSourceImage() : null;
+    if (!src) return 0x5d649d;
+    const W = src.naturalWidth || src.width || 0;
+    const H = src.naturalHeight || src.height || 0;
+    if (W < 4 || H < 4) return 0x5d649d;
+
+    const cv = document.createElement('canvas');
+    cv.width = 16;
+    cv.height = 1;
+    const ctx = cv.getContext('2d');
+    ctx.drawImage(src, 0, Math.min(2, H - 1), W, 1, 0, 0, 16, 1);
+    const d = ctx.getImageData(0, 0, 16, 1).data;
+
+    let r = 0, g = 0, b = 0, n = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] > 20) {
+        r += d[i]; g += d[i + 1]; b += d[i + 2]; n++;
+      }
+    }
+    if (!n) return 0x5d649d;
+    return ((Math.round(r / n) & 255) << 16) | ((Math.round(g / n) & 255) << 8) | (Math.round(b / n) & 255);
+  } catch (e) {
+    return 0x5d649d;
   }
 }
 
@@ -2872,19 +2920,53 @@ function ensureL5SkyTileBackground(scene, f, preferredKey = LEVEL5_FINALE_TEXTUR
   const h = scene.scale.height;
   const rawBgKey = pickL5Texture(scene, preferredKey, 'l5_fb_sky_clouds');
   const seamlessAxis = preferredKey === LEVEL5_FINALE_TEXTURE_KEYS.skyFallBg ? 'y' : 'x';
-  const bgKey = buildL5SeamlessSkyKey(scene, rawBgKey, seamlessAxis);
 
+  if (f.bgSkyBackdrop) {
+    f.bgSkyBackdrop.destroy();
+    f.bgSkyBackdrop = null;
+  }
   if (f.bgTile) {
     f.bgTile.destroy();
     f.bgTile = null;
   }
 
+  const rawTex = scene.textures.get(rawBgKey);
+  const rawSrc = rawTex && rawTex.getSourceImage ? rawTex.getSourceImage() : null;
+  const rawW = rawSrc ? (rawSrc.naturalWidth || rawSrc.width || 0) : 0;
+  const rawH = rawSrc ? (rawSrc.naturalHeight || rawSrc.height || 0) : 0;
+  const imgRatio = rawH > 0 ? rawW / rawH : 16 / 9;
+
+  // Phase 3 : affiche toute la hauteur (et si déjà large type 16:9, dézoome encore à 0.65)
+  // Phase 4 : affiche toute la largeur sans recadrer les côtés
+  const isPhase3Horiz = seamlessAxis === 'x' && rawBgKey !== 'l5_fb_sky_clouds';
+  const dezoomFactor = isPhase3Horiz && imgRatio > 1.25 ? 0.65 : 1; // ajuste entre 0.55 et 0.85 si besoin
+  const fadeTopRatio = dezoomFactor < 1 ? 0.18 : 0;
+
+  const bgKey = buildL5SeamlessSkyKey(scene, rawBgKey, seamlessAxis, fadeTopRatio);
   const tex = scene.textures.get(bgKey);
   const src = tex && tex.getSourceImage ? tex.getSourceImage() : null;
-  const scale = src && src.height > 0 ? Math.max(w / src.width, h / src.height) : 1;
+  const srcW = src ? (src.naturalWidth || src.width || 0) : rawW;
+  const srcH = src ? (src.naturalHeight || src.height || 0) : rawH;
+
+  let scale = 1;
+  if (srcW > 0 && srcH > 0) {
+    scale = seamlessAxis === 'y'
+      ? (w / srcW)
+      : (h / srcH) * dezoomFactor;
+  }
   f.bgScale = scale;
 
-  f.bgTile = scene.add.tileSprite(w / 2, h / 2, w, h, bgKey)
+  const tileH = srcH > 0 ? Math.min(h, Math.ceil(srcH * scale)) : h;
+  const tileY = seamlessAxis === 'x' ? h - tileH / 2 : h / 2;
+
+  if (tileH < h) {
+    const topColor = sampleL5TopSkyColor(scene, rawBgKey);
+    f.bgSkyBackdrop = scene.add.rectangle(w / 2, h / 2, w, h, topColor)
+      .setScrollFactor(0)
+      .setDepth(18);
+  }
+
+  f.bgTile = scene.add.tileSprite(w / 2, tileY, w, tileH, bgKey)
     .setScrollFactor(0)
     .setDepth(19);
   f.bgTile.setTileScale(scale, scale);
@@ -3971,6 +4053,64 @@ function buildL5CrispDownscaledSheet(scene, srcKey, cols = 4, targetFrameH = 320
   }
 }
 
+function measureL5FrameBounds(scene, texKey, frameIdx = 0) {
+  const cacheKey = `${texKey}#${frameIdx}`;
+  if (!scene._l5FrameBoundsCache) scene._l5FrameBoundsCache = {};
+  if (scene._l5FrameBoundsCache[cacheKey]) return scene._l5FrameBoundsCache[cacheKey];
+
+  const fallback = { frameW: 0, frameH: 0, contentH: 0, bottomPad: 0 };
+  if (!hasValidL5Texture(scene, texKey)) return fallback;
+
+  try {
+    const tex = scene.textures.get(texKey);
+    const src = tex && tex.getSourceImage ? tex.getSourceImage() : null;
+    if (!src) return fallback;
+
+    const fr = tex.has(frameIdx) ? tex.get(frameIdx) : (tex.has(0) ? tex.get(0) : null);
+    const sx = fr ? fr.cutX : 0;
+    const sy = fr ? fr.cutY : 0;
+    const sw = fr ? fr.cutWidth : (src.naturalWidth || src.width || 0);
+    const sh = fr ? fr.cutHeight : (src.naturalHeight || src.height || 0);
+    if (sw < 2 || sh < 2) return fallback;
+
+    const sampleH = Math.min(sh, 256);
+    const sampleW = Math.max(1, Math.round(sw * (sampleH / sh)));
+    const cv = document.createElement('canvas');
+    cv.width = sampleW;
+    cv.height = sampleH;
+    const ctx = cv.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(src, sx, sy, sw, sh, 0, 0, sampleW, sampleH);
+    const data = ctx.getImageData(0, 0, sampleW, sampleH).data;
+
+    let top = sampleH;
+    let bottom = -1;
+    for (let y = 0; y < sampleH; y++) {
+      const rowStart = y * sampleW * 4;
+      for (let x = 0; x < sampleW; x++) {
+        if (data[rowStart + x * 4 + 3] > 48) {
+          if (y < top) top = y;
+          if (y > bottom) bottom = y;
+          break;
+        }
+      }
+    }
+
+    const ratio = sh / sampleH;
+    const res = bottom >= top
+      ? {
+          frameW: sw,
+          frameH: sh,
+          contentH: Math.max(1, (bottom - top + 1) * ratio),
+          bottomPad: Math.max(0, (sampleH - 1 - bottom) * ratio)
+        }
+      : { frameW: sw, frameH: sh, contentH: sh, bottomPad: 0 };
+
+    scene._l5FrameBoundsCache[cacheKey] = res;
+    return res;
+  } catch (e) {
+    return fallback;
+  }
+}
 
 function enterLevel5Phase5Duel(scene, startSubPhase = 1) {
   const s = LEVEL5_FINALE_CFG.p5CharScale || 1;
@@ -4056,6 +4196,22 @@ function enterLevel5Phase5Duel(scene, startSubPhase = 1) {
     tTex.setFilter(Phaser.Textures.FilterMode.NEAREST);
   }
 
+   const shieldFrameH = Math.round(86 * s);
+  const timioBaseBounds = measureL5FrameBounds(scene, f.p5TimioBaseKey, 0);
+  const shieldBounds = measureL5FrameBounds(scene, LEVEL5_FINALE_TEXTURE_KEYS.timioShield, 0);
+
+  // Calcule la hauteur de frame pour que Timio debout ait exactement la même taille visible que pendant le bouclier
+  f.p5TimioBaseH = (
+    timioBaseBounds.contentH > 0 && timioBaseBounds.frameH > 0 &&
+    shieldBounds.contentH > 0 && shieldBounds.frameH > 0
+  )
+    ? Math.round(
+        shieldFrameH *
+        (shieldBounds.contentH / shieldBounds.frameH) *
+        (timioBaseBounds.frameH / timioBaseBounds.contentH)
+      )
+    : Math.round(68 * s);
+
   if (f.playerSpr) {
     f.playerSpr.setTexture(f.p5TimioBaseKey, 0);
     f.playerSpr.setOrigin(0.5, 1);
@@ -4064,24 +4220,35 @@ function enterLevel5Phase5Duel(scene, startSubPhase = 1) {
     f.playerSpr.setAngle(0);
     f.playerSpr.setAlpha(1);
     f.playerSpr.setVisible(true);
-    const timioP5H = (f.playerSpr.frame && f.playerSpr.frame.height === 138) ? 138 : Math.round(86 * s);
-    if (typeof fitSpriteHeight === 'function') fitSpriteHeight(f.playerSpr, timioP5H);
+    if (typeof fitSpriteHeight === 'function') fitSpriteHeight(f.playerSpr, f.p5TimioBaseH);
   }
 
   const rawWitchKey = pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.witchAttack, 'l5_fb_witch_broom');
   const witchKey = rawWitchKey === LEVEL5_FINALE_TEXTURE_KEYS.witchAttack
     ? buildL5CrispDownscaledSheet(scene, rawWitchKey, 4, 320)
     : rawWitchKey;
+  const witchFrameH = Math.round(98 * s);
+  const witchBounds = measureL5FrameBounds(scene, witchKey, 0);
+
+  // Compense la différence de marge transparente sous les bottes entre Timio et la sorcière
+  const timioPadPx = timioBaseBounds.frameH > 0
+    ? Math.round(f.p5TimioBaseH * (timioBaseBounds.bottomPad / timioBaseBounds.frameH))
+    : 0;
+  const witchPadPx = witchBounds.frameH > 0
+    ? Math.round(witchFrameH * (witchBounds.bottomPad / witchBounds.frameH))
+    : 0;
+  f.p5WitchFloorY = f.p5FloorY + (witchPadPx - timioPadPx);
+
   if (f.witchSpr) {
     f.witchSpr.setTexture(witchKey, 0);
     f.witchSpr.setOrigin(0.5, 1);
-    f.witchSpr.setPosition(Math.round(w * 0.78), f.p5FloorY);
+    f.witchSpr.setPosition(Math.round(w * 0.78), f.p5WitchFloorY);
     f.witchSpr.setFlipX(false);
     f.witchSpr.setAngle(0);
     f.witchSpr.setAlpha(1);
     f.witchSpr.setVisible(true);
     f.witchSpr.clearTint();
-    if (typeof fitSpriteHeight === 'function') fitSpriteHeight(f.witchSpr, Math.round(98 * s));
+    if (typeof fitSpriteHeight === 'function') fitSpriteHeight(f.witchSpr, witchFrameH);
   }
 
   if (f.shieldGfx) f.shieldGfx.destroy();
@@ -4932,12 +5099,12 @@ if (typeof sfx !== 'undefined' && typeof sfx.heart === 'function') sfx.heart();
         ? LEVEL5_FINALE_TEXTURE_KEYS.timioShield
         : f.p5TimioBaseKey;
 
-        if (f.playerSpr.texture.key !== targetKey) {
+       if (f.playerSpr.texture.key !== targetKey) {
         if (f.playerSpr.anims && f.playerSpr.anims.isPlaying) f.playerSpr.anims.stop();
         f.playerSpr.setTexture(targetKey, 0);
         f.playerSpr.setOrigin(0.5, 1);
-        const targetH = (targetKey === f.p5TimioBaseKey && f.playerSpr.frame && f.playerSpr.frame.height === 138)
-          ? 138
+        const targetH = (targetKey === f.p5TimioBaseKey && f.p5TimioBaseH)
+          ? f.p5TimioBaseH
           : Math.round(86 * s);
         if (typeof fitSpriteHeight === 'function') fitSpriteHeight(f.playerSpr, targetH);
       }

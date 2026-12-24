@@ -66,7 +66,7 @@ const LEVEL5_FINALE_CFG = {
   p5Sub3Reflects: 3,
   p5ShieldActiveMs: 560,
   p5ShieldCooldownMs: 820,
-  p5CharScale: 1.55 // grossissement exclusif au combat final (Phase 5)
+  p5CharScale: 1.25 // grossissement exclusif au combat final (Phase 5)
 };
 
 // RÉGLAGE MANUEL DES ÉLÉMENTS DU COULOIR (PHASE 1 ~5900PX) :
@@ -368,6 +368,16 @@ function cleanupLevel5Finale(scene) {
     f.tempFx.forEach(destroyObj);
   }
   f.tempFx = [];
+
+    if (
+    scene &&
+    f.p5TimioBaseKey &&
+    typeof f._prevTimioFilter === 'number' &&
+    hasValidL5Texture(scene, f.p5TimioBaseKey)
+  ) {
+    scene.textures.get(f.p5TimioBaseKey).setFilter(f._prevTimioFilter);
+  }
+  f._prevTimioFilter = null;
 
   f.active = false;
   f.step = 'idle';
@@ -2748,11 +2758,121 @@ function updateL5FinaleHud(scene, f, label) {
   f.hudText.setText(label || '');
 }
 
+function buildL5SeamlessSkyKey(scene, bgKey, axis = 'x') {
+  if (!scene || !scene.textures || !bgKey || bgKey === 'l5_fb_sky_clouds') return bgKey;
+  const seamlessKey = `${bgKey}_seamless_${axis}`;
+  if (scene.textures.exists(seamlessKey)) return seamlessKey;
+
+  try {
+    const tex = scene.textures.get(bgKey);
+    const src = tex && tex.getSourceImage ? tex.getSourceImage() : null;
+    const W = src ? (src.naturalWidth || src.width || 0) : 0;
+    const H = src ? (src.naturalHeight || src.height || 0) : 0;
+    if (W < 16 || H < 16) return bgKey;
+
+    const out = document.createElement('canvas');
+    out.width = W;
+    out.height = H;
+    const outCtx = out.getContext('2d');
+
+    const overlay = document.createElement('canvas');
+    overlay.width = W;
+    overlay.height = H;
+    const ovCtx = overlay.getContext('2d');
+    ovCtx.drawImage(src, 0, 0, W, H);
+
+    const mask = document.createElement('canvas');
+    mask.width = W;
+    mask.height = H;
+    const mCtx = mask.getContext('2d');
+
+    const makeCosineStops = (grad, startNorm, endNorm, fromAlpha, toAlpha) => {
+      const steps = 6;
+      for (let s = 0; s <= steps; s++) {
+        const u = s / steps;
+        const pos = startNorm + (endNorm - startNorm) * u;
+        const ease = 0.5 - 0.5 * Math.cos(Math.PI * u);
+        const a = fromAlpha + (toAlpha - fromAlpha) * ease;
+        grad.addColorStop(Phaser.Math.Clamp(pos, 0, 1), `rgba(0,0,0,${a.toFixed(4)})`);
+      }
+    };
+
+    const stepPx = 4;
+
+    if (axis === 'y') {
+      // Phase 4 (vertical) : décalage de 50 % + fondu ondulé
+      const hh = Math.floor(H / 2);
+      outCtx.drawImage(src, 0, hh, W, H - hh, 0, 0, W, H - hh);
+      outCtx.drawImage(src, 0, 0, W, hh, 0, H - hh, W, hh);
+
+      const seamY = H - hh;
+      const coreHalf = H * 0.08;
+      const halfBand = H * 0.34; // ajuste entre 0.22 (plus court) et 0.38 (plus fondu)
+
+      for (let x = 0; x < W; x += stepPx) {
+        const sw = Math.min(stepPx, W - x);
+        const nx = (x / W) * Math.PI * 2;
+        const wave = (Math.sin(nx * 2) * 0.045 + Math.sin(nx * 5 + 1.7) * 0.02) * H;
+        const cy = seamY + wave;
+        const topOut = Math.max(H * 0.04, cy - halfBand);
+        const botOut = Math.min(H * 0.96, cy + halfBand);
+        const topCore = Math.max(topOut + 2, Math.min(seamY - 2, cy - coreHalf));
+        const botCore = Math.min(botOut - 2, Math.max(seamY + 2, cy + coreHalf));
+        const span = Math.max(1, botOut - topOut);
+
+        const grad = mCtx.createLinearGradient(0, topOut, 0, botOut);
+        makeCosineStops(grad, 0, (topCore - topOut) / span, 0, 1);
+        makeCosineStops(grad, (botCore - topOut) / span, 1, 1, 0);
+        mCtx.fillStyle = grad;
+        mCtx.fillRect(x, topOut, sw, span);
+      }
+    } else {
+      // Phase 3 (horizontal) : décalage de 50 % + fondu ondulé
+      const hw = Math.floor(W / 2);
+      outCtx.drawImage(src, hw, 0, W - hw, H, 0, 0, W - hw, H);
+      outCtx.drawImage(src, 0, 0, hw, H, W - hw, 0, hw, H);
+
+      const seamX = W - hw;
+      const coreHalf = W * 0.08;
+      const halfBand = W * 0.34; // ajuste entre 0.22 (plus court) et 0.38 (plus fondu)
+
+      for (let y = 0; y < H; y += stepPx) {
+        const sh = Math.min(stepPx, H - y);
+        const ny = (y / H) * Math.PI * 2;
+        const wave = (Math.sin(ny * 2) * 0.045 + Math.sin(ny * 5 + 1.7) * 0.02) * W;
+        const cx = seamX + wave;
+        const leftOut = Math.max(W * 0.04, cx - halfBand);
+        const rightOut = Math.min(W * 0.96, cx + halfBand);
+        const leftCore = Math.max(leftOut + 2, Math.min(seamX - 2, cx - coreHalf));
+        const rightCore = Math.min(rightOut - 2, Math.max(seamX + 2, cx + coreHalf));
+        const span = Math.max(1, rightOut - leftOut);
+
+        const grad = mCtx.createLinearGradient(leftOut, 0, rightOut, 0);
+        makeCosineStops(grad, 0, (leftCore - leftOut) / span, 0, 1);
+        makeCosineStops(grad, (rightCore - leftOut) / span, 1, 1, 0);
+        mCtx.fillStyle = grad;
+        mCtx.fillRect(leftOut, y, span, sh);
+      }
+    }
+
+    ovCtx.globalCompositeOperation = 'destination-in';
+    ovCtx.drawImage(mask, 0, 0);
+    ovCtx.globalCompositeOperation = 'source-over';
+
+    outCtx.drawImage(overlay, 0, 0);
+    scene.textures.addCanvas(seamlessKey, out);
+    return seamlessKey;
+  } catch (e) {
+    return bgKey;
+  }
+}
+
 function ensureL5SkyTileBackground(scene, f, preferredKey = LEVEL5_FINALE_TEXTURE_KEYS.skyBg) {
-  const rScale = typeof RENDER_SCALE === 'number' ? RENDER_SCALE : 1;
-  const w = scene.scale.width / rScale;
-  const h = scene.scale.height / rScale;
-  const bgKey = pickL5Texture(scene, preferredKey, 'l5_fb_sky_clouds');
+  const w = scene.scale.width;
+  const h = scene.scale.height;
+  const rawBgKey = pickL5Texture(scene, preferredKey, 'l5_fb_sky_clouds');
+  const seamlessAxis = preferredKey === LEVEL5_FINALE_TEXTURE_KEYS.skyFallBg ? 'y' : 'x';
+  const bgKey = buildL5SeamlessSkyKey(scene, rawBgKey, seamlessAxis);
 
   if (f.bgTile) {
     f.bgTile.destroy();
@@ -2769,7 +2889,6 @@ function ensureL5SkyTileBackground(scene, f, preferredKey = LEVEL5_FINALE_TEXTUR
     .setDepth(19);
   f.bgTile.setTileScale(scale, scale);
 }
-
 
 function getL5SideDuoKey(scene) {
   const chosen =
@@ -3787,6 +3906,72 @@ function triggerL5SubPhaseTransition(scene, f, nextSub) {
   });
 }
 
+function buildL5CrispDownscaledSheet(scene, srcKey, cols = 4, targetFrameH = 320) {
+  if (!hasValidL5Texture(scene, srcKey)) return srcKey;
+  const outKey = `${srcKey}_crisp_${targetFrameH}`;
+  if (hasValidL5Texture(scene, outKey)) return outKey;
+
+  try {
+    const tex = scene.textures.get(srcKey);
+    const src = tex && tex.getSourceImage ? tex.getSourceImage() : null;
+    if (!src) return srcKey;
+
+    const first = tex.has(0) ? tex.get(0) : null;
+    const srcFW = first ? first.cutWidth : Math.floor((src.naturalWidth || src.width) / cols);
+    const srcFH = first ? first.cutHeight : (src.naturalHeight || src.height);
+    if (!srcFW || !srcFH || srcFH <= targetFrameH * 1.4) return srcKey;
+
+    const outFH = targetFrameH;
+    const outFW = Math.max(1, Math.round(srcFW * (outFH / srcFH)));
+    const out = document.createElement('canvas');
+    out.width = outFW * cols;
+    out.height = outFH;
+    const outCtx = out.getContext('2d');
+    outCtx.imageSmoothingEnabled = true;
+    outCtx.imageSmoothingQuality = 'high';
+
+    for (let i = 0; i < cols; i++) {
+      const fr = tex.has(i) ? tex.get(i) : null;
+      const sx = fr ? fr.cutX : i * srcFW;
+      const sy = fr ? fr.cutY : 0;
+      const sw = fr ? fr.cutWidth : srcFW;
+      const sh = fr ? fr.cutHeight : srcFH;
+
+      let curW = sw;
+      let curH = sh;
+      let cur = document.createElement('canvas');
+      cur.width = curW;
+      cur.height = curH;
+      cur.getContext('2d').drawImage(src, sx, sy, sw, sh, 0, 0, curW, curH);
+
+      // Réduction progressive ÷2 pour éviter le flou et le crénelage (1024 -> 512 -> 320)
+      while (curH * 0.5 >= outFH) {
+        const nextW = Math.max(1, Math.round(curW * 0.5));
+        const nextH = Math.max(1, Math.round(curH * 0.5));
+        const step = document.createElement('canvas');
+        step.width = nextW;
+        step.height = nextH;
+        const sCtx = step.getContext('2d');
+        sCtx.imageSmoothingEnabled = true;
+        sCtx.imageSmoothingQuality = 'high';
+        sCtx.drawImage(cur, 0, 0, curW, curH, 0, 0, nextW, nextH);
+        cur = step;
+        curW = nextW;
+        curH = nextH;
+      }
+
+      outCtx.drawImage(cur, 0, 0, curW, curH, i * outFW, 0, outFW, outFH);
+    }
+
+    scene.textures.addCanvas(outKey, out);
+    sliceHorizontalSheet(scene, outKey, cols);
+    return outKey;
+  } catch (e) {
+    return srcKey;
+  }
+}
+
+
 function enterLevel5Phase5Duel(scene, startSubPhase = 1) {
   const s = LEVEL5_FINALE_CFG.p5CharScale || 1;
   const f = ensureL5FinaleState(scene);
@@ -3845,8 +4030,8 @@ function enterLevel5Phase5Duel(scene, startSubPhase = 1) {
     pickL5Texture(scene, 'cine_terrasse_vent', 'l5_fb_sky_clouds')
   );
   if (f.p5Backdrop) f.p5Backdrop.destroy();
-  f.p5Backdrop = scene.add.image(w / 2, h / 2 - 28, duelBgKey)
-    .setDisplaySize(w * 1.45, h * 1.45)
+    f.p5Backdrop = scene.add.image(w / 2, h / 2 - 12, duelBgKey)
+    .setDisplaySize(w * 1.15, h * 1.15)
     .setScrollFactor(0)
     .setDepth(18);
 
@@ -3859,8 +4044,17 @@ function enterLevel5Phase5Duel(scene, startSubPhase = 1) {
   f.playerY = f.p5FloorY;
   const timioKey = typeof scene.resolveSpriteKey === 'function' ? scene.resolveSpriteKey('timio') : 'timio';
 
-  f.witchCastUntil = 0;
+    f.witchCastUntil = 0;
   f.p5TimioBaseKey = hasValidL5Texture(scene, timioKey) ? timioKey : 'l5_fb_timio_panic';
+
+  // Timio (138 px natifs) : NEAREST + 138 px logiques = pile 2× (276 px) dans le canvas HD
+  if (hasValidL5Texture(scene, f.p5TimioBaseKey)) {
+    const tTex = scene.textures.get(f.p5TimioBaseKey);
+    if (typeof f._prevTimioFilter !== 'number' && tTex.source && tTex.source[0]) {
+      f._prevTimioFilter = tTex.source[0].scaleMode;
+    }
+    tTex.setFilter(Phaser.Textures.FilterMode.NEAREST);
+  }
 
   if (f.playerSpr) {
     f.playerSpr.setTexture(f.p5TimioBaseKey, 0);
@@ -3870,10 +4064,14 @@ function enterLevel5Phase5Duel(scene, startSubPhase = 1) {
     f.playerSpr.setAngle(0);
     f.playerSpr.setAlpha(1);
     f.playerSpr.setVisible(true);
-    if (typeof fitSpriteHeight === 'function') fitSpriteHeight(f.playerSpr, Math.round(86 * s));
+    const timioP5H = (f.playerSpr.frame && f.playerSpr.frame.height === 138) ? 138 : Math.round(86 * s);
+    if (typeof fitSpriteHeight === 'function') fitSpriteHeight(f.playerSpr, timioP5H);
   }
 
-  const witchKey = pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.witchAttack, 'l5_fb_witch_broom');
+  const rawWitchKey = pickL5Texture(scene, LEVEL5_FINALE_TEXTURE_KEYS.witchAttack, 'l5_fb_witch_broom');
+  const witchKey = rawWitchKey === LEVEL5_FINALE_TEXTURE_KEYS.witchAttack
+    ? buildL5CrispDownscaledSheet(scene, rawWitchKey, 4, 320)
+    : rawWitchKey;
   if (f.witchSpr) {
     f.witchSpr.setTexture(witchKey, 0);
     f.witchSpr.setOrigin(0.5, 1);
@@ -4053,6 +4251,63 @@ function triggerL5WitchToCatVictory(scene, f) {
   });
 }
 
+function buildL5LightningPath(x0, y0, x1, y1, depth, spread) {
+  let pts = [{ x: x0, y: y0 }, { x: x1, y: y1 }];
+  let disp = spread;
+  for (let d = 0; d < depth; d++) {
+    const next = [pts[0]];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len;
+      const ny = dx / len;
+      const jitter = (Math.random() - 0.5) * 2 * disp;
+      next.push({
+        x: (a.x + b.x) * 0.5 + nx * jitter,
+        y: (a.y + b.y) * 0.5 + ny * jitter
+      });
+      next.push(b);
+    }
+    pts = next;
+    disp *= 0.55;
+  }
+  return pts;
+}
+
+function drawL5LightningBolt(g, pts, alpha, widthScale = 1, taperTip = false) {
+  if (!pts || pts.length < 2 || alpha <= 0.02) return;
+
+  const strokeAll = (lw, col, a) => {
+    g.lineStyle(lw, col, a);
+    g.beginPath();
+    g.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length; i++) g.lineTo(pts[i].x, pts[i].y);
+    g.strokePath();
+  };
+
+  // 1) Halo bleu électrique (reste net même sur les nuages clairs)
+  strokeAll(4.2 * widthScale, 0x0077ff, 0.24 * alpha);
+  // 2) Aura cyan vive
+  strokeAll(2.0 * widthScale, 0x38d9ff, 0.56 * alpha);
+
+  // 3) Cœur blanc glacé effilé (plus fin aux pointes)
+  const segCount = pts.length - 1;
+  for (let i = 0; i < segCount; i++) {
+    const t = (i + 0.5) / segCount;
+    const taper = taperTip
+      ? Math.max(0.28, 1 - t * 0.72)
+      : (0.42 + 0.58 * Math.sin(t * Math.PI));
+    g.lineStyle(Math.max(0.55, 1.15 * widthScale * taper), 0xf4ffff, 0.96 * alpha);
+    g.beginPath();
+    g.moveTo(pts[i].x, pts[i].y);
+    g.lineTo(pts[i + 1].x, pts[i + 1].y);
+    g.strokePath();
+  }
+}
+
 function updateL5LightningAura(scene, f, time, targetSpr, radiusX = 34, radiusY = 24) {
   if (!scene || !f) return;
   if (!f.lightningGfx) {
@@ -4062,44 +4317,149 @@ function updateL5LightningAura(scene, f, time, targetSpr, radiusX = 34, radiusY 
   g.clear();
   if (!targetSpr || !targetSpr.active || !targetSpr.visible) return;
 
+  if (
+    !Array.isArray(f._lightningBolts) ||
+    !Array.isArray(f._lightningSparks) ||
+    f._lightningStep !== f.step ||
+    !f._lightningLastTime ||
+    time < f._lightningLastTime ||
+    time - f._lightningLastTime > 400
+  ) {
+    f._lightningBolts = [];
+    f._lightningSparks = [];
+    f._lightningNextSpawn = time;
+    f._lightningSparkNext = time;
+    f._lightningStep = f.step;
+    f._lightningLastTime = time;
+  }
+
+  const dtSec = Math.min(0.05, Math.max(0, (time - f._lightningLastTime) / 1000));
+  f._lightningLastTime = time;
+
+  const isVertical = f.step === 'p4';
   const cx = targetSpr.x;
-  const cy = targetSpr.y - (targetSpr.originY === 1 ? (targetSpr.displayHeight || 80) * 0.48 : 0);
-  const sparkCount = 4;
+  const cy = targetSpr.y - (targetSpr.originY === 1 ? (targetSpr.displayHeight || 80) * 0.48 : 0) + (isVertical ? 0 : 8);
+  const rx = Math.max(radiusX, (targetSpr.displayWidth || 96) * 0.42);
+  const ry = Math.max(radiusY, (targetSpr.displayHeight || 80) * 0.28);
 
-  for (let i = 0; i < sparkCount; i++) {
-    // Scintillement intermittent pour éviter l'effet "cage/anneau" continu
-    const slot = Math.floor(time / 95) + i * 3;
-    const hash = Math.sin(slot * 12.9898 + i * 78.233) * 43758.5453;
-    const rnd = hash - Math.floor(hash);
-    if (rnd < 0.35) continue;
+  const windX = isVertical ? 0 : 120;
+  const windY = isVertical ? -155 : 0;
 
-    const ang = (i * Math.PI * 0.55) + Math.sin(time * 0.012 + i * 2.1) * 0.45;
-    const sx = cx + Math.cos(ang) * radiusX * (0.45 + rnd * 0.55);
-    const sy = cy + Math.sin(ang) * radiusY * (0.45 + rnd * 0.55);
+  if (time >= f._lightningNextSpawn && f._lightningBolts.length < 5) {
+    const a1 = Math.random() * Math.PI * 2;
+    const span = (Math.random() < 0.5 ? 1 : -1) * (0.75 + Math.random() * 1.15);
+    const a2 = a1 + span;
+    const rScale1 = 0.52 + Math.random() * 0.48;
+    const rScale2 = 0.52 + Math.random() * 0.48;
 
-    const len = 10 + rnd * 10;
-    const dir = ang + (rnd > 0.5 ? 0.6 : -0.6);
-    const x1 = sx + Math.cos(dir) * (len * 0.5) + (rnd - 0.5) * 6;
-    const y1 = sy + Math.sin(dir) * (len * 0.5) - 3;
-    const x2 = sx + Math.cos(dir + 0.45) * len;
-    const y2 = sy + Math.sin(dir + 0.45) * len + 2;
+    const x0 = Math.cos(a1) * rx * rScale1;
+    const y0 = Math.sin(a1) * ry * rScale1;
+    const x1 = Math.cos(a2) * rx * rScale2;
+    const y1 = Math.sin(a2) * ry * rScale2;
+    const segLen = Math.hypot(x1 - x0, y1 - y0);
 
-    g.lineStyle(3.2, 0x48bfe3, 0.45);
+    const pts = buildL5LightningPath(x0, y0, x1, y1, 3, Math.max(4, segLen * 0.22));
+    const branches = [];
+
+    if (Math.random() < 0.65 && pts.length > 4) {
+      const idx = 2 + Math.floor(Math.random() * (pts.length - 4));
+      const root = pts[idx];
+      const baseAng = Math.atan2(y1 - y0, x1 - x0) + (Math.random() < 0.5 ? 0.72 : -0.72);
+      const bLen = segLen * (0.32 + Math.random() * 0.25);
+      branches.push(
+        buildL5LightningPath(
+          root.x,
+          root.y,
+          root.x + Math.cos(baseAng) * bLen,
+          root.y + Math.sin(baseAng) * bLen,
+          2,
+          Math.max(2.5, bLen * 0.26)
+        )
+      );
+    }
+
+    f._lightningBolts.push({
+      born: time,
+      life: 90 + Math.random() * 95,
+      ox: 0,
+      oy: 0,
+      pts,
+      branches,
+      width: 0.78 + Math.random() * 0.34,
+      anchorIdx: Math.floor(pts.length * 0.5)
+    });
+
+    f._lightningNextSpawn = time + 48 + Math.random() * 75;
+  }
+
+  if (time >= f._lightningSparkNext && f._lightningSparks.length < 10) {
+    const ang = Math.random() * Math.PI * 2;
+    f._lightningSparks.push({
+      born: time,
+      life: 160 + Math.random() * 140,
+      x: cx + Math.cos(ang) * rx * (0.4 + Math.random() * 0.55),
+      y: cy + Math.sin(ang) * ry * (0.4 + Math.random() * 0.55),
+      vx: windX * (0.65 + Math.random() * 0.6) + (Math.random() - 0.5) * 45,
+      vy: windY * (0.65 + Math.random() * 0.6) + (Math.random() - 0.5) * 45
+    });
+    f._lightningSparkNext = time + 45 + Math.random() * 55;
+  }
+
+  for (let i = f._lightningBolts.length - 1; i >= 0; i--) {
+    const b = f._lightningBolts[i];
+    const age = time - b.born;
+    if (age >= b.life) {
+      f._lightningBolts.splice(i, 1);
+      continue;
+    }
+
+    b.ox += windX * 0.1 * dtSec;
+    b.oy += windY * 0.1 * dtSec;
+
+    const p = age / b.life;
+    const fade = p < 0.2 ? 1 : Math.pow(1 - (p - 0.2) / 0.8, 1.3);
+    const flicker = 0.72 + 0.28 * Math.sin(time * 0.09 + i * 3.1);
+    const alpha = fade * flicker;
+
+    if (p < 0.28) {
+      const mid = b.pts[b.anchorIdx] || b.pts[0];
+      g.fillStyle(0x72efdd, (1 - p / 0.28) * 0.24);
+      g.fillCircle(cx + mid.x + b.ox, cy + mid.y + b.oy, 9);
+    }
+
+    const offsetPts = b.pts.map((pt) => ({ x: cx + pt.x + b.ox, y: cy + pt.y + b.oy }));
+    drawL5LightningBolt(g, offsetPts, alpha, b.width, false);
+
+    b.branches.forEach((br) => {
+      const brPts = br.map((pt) => ({ x: cx + pt.x + b.ox, y: cy + pt.y + b.oy }));
+      drawL5LightningBolt(g, brPts, alpha * 0.88, b.width * 0.62, true);
+    });
+  }
+
+  for (let i = f._lightningSparks.length - 1; i >= 0; i--) {
+    const sp = f._lightningSparks[i];
+    const age = time - sp.born;
+    if (age >= sp.life) {
+      f._lightningSparks.splice(i, 1);
+      continue;
+    }
+    sp.x += sp.vx * dtSec;
+    sp.y += sp.vy * dtSec;
+    const a = 1 - age / sp.life;
+    const tailX = sp.x - sp.vx * 0.025;
+    const tailY = sp.y - sp.vy * 0.025;
+
+    g.lineStyle(2.2, 0x0077ff, 0.28 * a);
     g.beginPath();
-    g.moveTo(sx, sy);
-    g.lineTo(x1, y1);
-    g.lineTo(x2, y2);
+    g.moveTo(tailX, tailY);
+    g.lineTo(sp.x, sp.y);
     g.strokePath();
 
-    g.lineStyle(1.4, 0xe0fbfc, 0.96);
+    g.lineStyle(1.0, 0xe8ffff, 0.92 * a);
     g.beginPath();
-    g.moveTo(sx, sy);
-    g.lineTo(x1, y1);
-    g.lineTo(x2, y2);
+    g.moveTo(tailX, tailY);
+    g.lineTo(sp.x, sp.y);
     g.strokePath();
-
-    g.fillStyle(0xffffff, 0.95);
-    g.fillCircle(x2, y2, 1.8);
   }
 }
 
@@ -4572,11 +4932,14 @@ if (typeof sfx !== 'undefined' && typeof sfx.heart === 'function') sfx.heart();
         ? LEVEL5_FINALE_TEXTURE_KEYS.timioShield
         : f.p5TimioBaseKey;
 
-      if (f.playerSpr.texture.key !== targetKey) {
+        if (f.playerSpr.texture.key !== targetKey) {
         if (f.playerSpr.anims && f.playerSpr.anims.isPlaying) f.playerSpr.anims.stop();
         f.playerSpr.setTexture(targetKey, 0);
         f.playerSpr.setOrigin(0.5, 1);
-        if (typeof fitSpriteHeight === 'function') fitSpriteHeight(f.playerSpr, Math.round(86 * s));
+        const targetH = (targetKey === f.p5TimioBaseKey && f.playerSpr.frame && f.playerSpr.frame.height === 138)
+          ? 138
+          : Math.round(86 * s);
+        if (typeof fitSpriteHeight === 'function') fitSpriteHeight(f.playerSpr, targetH);
       }
 
       if (shieldOn && hasShieldSheet) {

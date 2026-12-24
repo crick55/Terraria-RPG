@@ -793,12 +793,6 @@ registerLevel({
         }
       }
 
-        const getHeroGroundY = (spr, floorY) => {
-        if (!spr || !spr.body) return floorY - HERO_TARGET_H * 0.5;
-        const footFromCenter = spr.body.offset.y * spr.scaleY + spr.body.height - spr.displayHeight * 0.5;
-        return floorY - footFromCenter;
-      };
-
       // --- TRANSITION ACTE 2 : TIMIO REJOINT CÉLÈS ---
       if (scene.currentAct === 1 && scene.player.x >= 3010) {
         scene.currentAct = 2;
@@ -811,11 +805,13 @@ registerLevel({
 
         if (celesNpc) celesNpc.setVisible(false);
         scene.applyHeroScaleAndHitbox('celes');
-        const targetY = typeof getHeroGroundY === 'function'
-          ? getHeroGroundY(scene.player, scene.floorY)
-          : fallbackY;
+        const halfBodyH = (scene.player.body && scene.player.body.height)
+          ? scene.player.body.height * 0.5
+          : HERO_TARGET_H * 0.5;
+        const targetY = scene.floorY - halfBodyH - 2;
         scene.player.setPosition(targetX, targetY);
         scene.player.setVelocity(0, 0);
+        scene.player.body.updateFromGameObject();
         scene.checkpoint = { x: targetX, y: targetY };
 
         addFollower('timio', timioOldX, timioOldY);
@@ -861,12 +857,15 @@ registerLevel({
 
         if (galatheaNpc) galatheaNpc.setVisible(false);
         scene.applyHeroScaleAndHitbox('galathea');
-        const targetY = typeof getHeroGroundY === 'function'
-          ? getHeroGroundY(scene.player, scene.floorY)
-          : fallbackY;
+        const halfBodyH = (scene.player.body && scene.player.body.height)
+          ? scene.player.body.height * 0.5
+          : HERO_TARGET_H * 0.5;
+        const targetY = scene.floorY - halfBodyH - 2;
         scene.player.setPosition(targetX, targetY);
         scene.player.setVelocity(0, 0);
+        scene.player.body.updateFromGameObject();
         scene.checkpoint = { x: targetX, y: targetY };
+
 
         addFollower('celes', celesOldX, celesOldY);
         scene.levelState.followers.sort((a, b) => (a.key === 'celes' ? -1 : 1));

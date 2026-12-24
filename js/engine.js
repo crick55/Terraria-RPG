@@ -4974,7 +4974,7 @@ class LevelPlayScene extends Phaser.Scene {
     const ctx = this.caveDarkCtx;
     ctx.globalCompositeOperation = 'source-over';
     ctx.clearRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
-    ctx.fillStyle = 'rgba(5, 4, 13, 0.72)';
+    ctx.fillStyle = 'rgba(5, 4, 13, 0.80)';
     ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
 
     ctx.globalCompositeOperation = 'destination-out';
@@ -5015,15 +5015,26 @@ class LevelPlayScene extends Phaser.Scene {
       ctx.fill();
     }
 
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.save();
-    ctx.globalCompositeOperation = 'copy';
-    ctx.filter = 'blur(8px)';
-    ctx.drawImage(this.caveDarkCanvas, 0, 0);
-    ctx.restore();
+   ctx.globalCompositeOperation = 'source-over';
+
+    // Flou optionnel via un canvas temporaire (évite le 'copy' sur soi-même)
+    if (!this._blurCanvas) {
+      this._blurCanvas = document.createElement('canvas');
+      this._blurCanvas.width = GAME_WIDTH;
+      this._blurCanvas.height = GAME_HEIGHT;
+      this._blurCtx = this._blurCanvas.getContext('2d');
+    }
+    const bCtx = this._blurCtx;
+    bCtx.clearRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+    bCtx.filter = 'blur(8px)';
+    bCtx.drawImage(this.caveDarkCanvas, 0, 0);
+    bCtx.filter = 'none';
+
+    ctx.clearRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+    ctx.drawImage(this._blurCanvas, 0, 0);
 
     this.caveDarkTex.refresh();
-    this.caveDarkOverlay.setVisible(true);
+    this.caveDarkOverlay.setVisible(true).setAlpha(1);
   }
 }
 

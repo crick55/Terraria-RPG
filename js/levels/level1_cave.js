@@ -569,14 +569,17 @@ registerLevel({
   onAfterPlayerCreate(scene) {
     scene.levelState.followers = [];
 
+    const npcGroundY = (key) =>
+      scene.floorY + HERO_TARGET_H * 0.5 - HERO_TARGET_H * getSpriteFootRatio(scene, key, 0);
+
     scene.levelState.celesNPC = fitSpriteHeight(
-      scene.physics.add.sprite(3060, scene.floorY - 32, 'celes', 0).setImmovable(true).setDepth(10),
+      scene.physics.add.sprite(3060, npcGroundY('celes'), 'celes', 0).setImmovable(true).setDepth(10),
       HERO_TARGET_H
     );
     scene.levelState.celesNPC.body.allowGravity = false;
 
     scene.levelState.galatheaNPC = fitSpriteHeight(
-      scene.physics.add.sprite(6060, scene.floorY - 32, 'galathea', 0).setImmovable(true).setDepth(10),
+      scene.physics.add.sprite(6060, npcGroundY('galathea'), 'galathea', 0).setImmovable(true).setDepth(10),
       HERO_TARGET_H
     );
     scene.levelState.galatheaNPC.body.allowGravity = false;
@@ -610,8 +613,7 @@ registerLevel({
         scene.levelState.brutusStunTimer = 3200;
         brutus.setVelocityX(0);
         brutus.anims.play('brutus_stun', true);
-        scene.cameras.main.shake(220, 0.014);
-
+        
         const shoeBanters = [
           "En plein dans la tignasse ! Même mon après-shampoing ferait mieux que cette touffe !",
           "Et un talon aiguille dans les gencives ! Qui a besoin d'une épée quand on a de la haute couture ?",
@@ -791,19 +793,29 @@ registerLevel({
         }
       }
 
+        const getHeroGroundY = (spr, floorY) => {
+        if (!spr || !spr.body) return floorY - HERO_TARGET_H * 0.5;
+        const footFromCenter = spr.body.offset.y * spr.scaleY + spr.body.height - spr.displayHeight * 0.5;
+        return floorY - footFromCenter;
+      };
+
       // --- TRANSITION ACTE 2 : TIMIO REJOINT CÉLÈS ---
       if (scene.currentAct === 1 && scene.player.x >= 3010) {
         scene.currentAct = 2;
-        scene.checkpoint = { x: 3090, y: scene.floorY - 60 };
 
         const timioOldX = scene.player.x;
         const timioOldY = scene.player.y;
+        const targetX = scene.levelState.celesNPC.x;
 
         scene.levelState.celesNPC.setVisible(false);
         scene.applyHeroScaleAndHitbox('celes');
-        scene.player.setPosition(3090, scene.floorY - 60);
+        const targetY = getHeroGroundY(scene.player, scene.floorY);
+        scene.player.setPosition(targetX, targetY);
+        scene.player.setVelocity(0, 0);
+        scene.checkpoint = { x: targetX, y: targetY };
 
         addFollower('timio', timioOldX, timioOldY);
+
 
         scene.levelState.act2Fireflies.forEach(item => {
           item.bug.setVisible(true);
@@ -831,21 +843,23 @@ registerLevel({
           { speaker: 'CÉLÈS', portraitFrame: 2, color: '#ff9ebb', text: `Cet homme des cavernes nous suit partout ! Utilise le FLASH (${actionKeyLabel}) pour l'aveugler et passe au-dessus ou devant lui !` }
         ], () => {
           scene.levelState.brutusState = 'pursuit';
-          scene.cameras.main.shake(260, 0.012);
         });
       }
 
-      // --- TRANSITION ACTE 3 : LE DUO REJOINT GALATHEA ---
+           // --- TRANSITION ACTE 3 : LE DUO REJOINT GALATHEA ---
       if (scene.currentAct === 2 && scene.player.x >= 6010) {
         scene.currentAct = 3;
-        scene.checkpoint = { x: 6090, y: scene.floorY - 60 };
 
         const celesOldX = scene.player.x;
         const celesOldY = scene.player.y;
+        const targetX = scene.levelState.galatheaNPC.x;
 
         scene.levelState.galatheaNPC.setVisible(false);
         scene.applyHeroScaleAndHitbox('galathea');
-        scene.player.setPosition(6090, scene.floorY - 60);
+        const targetY = getHeroGroundY(scene.player, scene.floorY);
+        scene.player.setPosition(targetX, targetY);
+        scene.player.setVelocity(0, 0);
+        scene.checkpoint = { x: targetX, y: targetY };
 
         addFollower('celes', celesOldX, celesOldY);
         scene.levelState.followers.sort((a, b) => (a.key === 'celes' ? -1 : 1));
@@ -909,7 +923,7 @@ registerLevel({
           sp.setFlipX(scene.player.flipX);
         }
 
-        if (sp.body.blocked.down && dy < -34) {
+          if (!isDialogueOnly && sp.body.blocked.down && dy < -34) {
           sp.setVelocityY(-485);
         }
 

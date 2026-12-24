@@ -107,8 +107,8 @@ const HUD_PORTRAIT_TARGET_H = 34;
 
 const FLOOR_Y = 356;
 const TEXT_RES = /iPhone|iPad|iPod/i.test(navigator.userAgent || '')
-  ? 1
-  : Math.min(window.devicePixelRatio || 1, 2);
+  ? 2
+  : Math.min(Math.max(window.devicePixelRatio || 1, 2) * RENDER_SCALE, 4);
 
 
 const UI_FONT = "'Nunito', 'Segoe UI', Roboto, sans-serif";
@@ -196,12 +196,15 @@ function makeSharpText(scene, x, y, text, style = {}) {
 function createHDPanelTexture(scene, key, width, height, opts = {}) {
   if (scene.textures.exists(key)) return key;
 
+  const scale = typeof RENDER_SCALE === 'number' ? RENDER_SCALE : 1;
   const w = Math.max(4, Math.round(width));
   const h = Math.max(4, Math.round(height));
   const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
+  c.width = w * scale;
+  c.height = h * scale;
   const ctx = c.getContext('2d');
+  ctx.scale(scale, scale);
+
 
   const r = Math.min(opts.radius ?? 10, w / 2 - 2, h / 2 - 2);
   const border = opts.borderColor || '#ffbe0b';
@@ -258,7 +261,7 @@ function makeHDPanel(scene, x, y, width, height, opts = {}) {
   const h = Math.max(4, Math.round(height));
   const key = opts.key || `hd_panel_${w}x${h}_${(opts.borderColor || 'ffbe0b').replace('#', '')}_${(opts.topColor || '1e143b').replace('#', '')}_${Math.round((opts.alpha ?? 0.96) * 100)}_${opts.radius ?? 10}`;
   createHDPanelTexture(scene, key, w, h, opts);
-  return scene.add.image(x, y, key);
+  return scene.add.image(x, y, key).setDisplaySize(w, h);
 }
 
 function makeHDButton(scene, x, y, width, height, label, opts = {}) {
@@ -3318,8 +3321,8 @@ class LevelPlayScene extends Phaser.Scene {
     const w = Math.max(24, this.player.width);
     const h = Math.max(32, this.player.height);
     const m = SPRITE_BODY_METRICS[texKey];
-    if (m) {
-      const hitW = Math.max(24, m.bodyW * 0.56);
+        if (m) {
+      const hitW = Math.max(28, m.bodyW * 0.72);
       this.player.body.setSize(hitW, Math.max(20, m.bodyH));
       this.player.body.setOffset((w - hitW) / 2, m.minY);
     } else {
@@ -3330,8 +3333,6 @@ class LevelPlayScene extends Phaser.Scene {
       this.player.body.setOffset(w * 0.32, offsetY);
     }
   }
-
-
 
   createPauseButtonAndModal() {
     const cx = GAME_WIDTH / 2;
@@ -4233,7 +4234,7 @@ class LevelPlayScene extends Phaser.Scene {
     this.joystickPointerId = null;
 
         if (!this.isMobile) {
-      const hintText = '◀ ▶ / Stick | × Saut | □/○ Action | △ Ultime | 🎮 Appuie sur PS / ×';
+      const hintText = '◀ ▶ / Stick | X Saut | ▢ Action | △ Ultime | 🎮 Appuie sur PS / ×';
       this.controlsHintText = makeSharpText(this, GAME_WIDTH - 10, GAME_HEIGHT - 20, hintText, {
         fontSize: '12px', fontStyle: 'bold', color: '#f2ebff'
       }).setOrigin(0.5).setScrollFactor(0).setDepth(uiDepth + 1);
@@ -4458,7 +4459,7 @@ class LevelPlayScene extends Phaser.Scene {
       this.lastGamepadConnected = isConnected;
       if (this.controlsHintText) {
         const status = isConnected ? '🎮 DualSense OK' : '🎮 Appuie sur PS / ×';
-        this.controlsHintText.setText(`◀ ▶ / Stick | × Saut | □/○ Action | △ Ultime | ${status}`);
+        this.controlsHintText.setText(`◀ ▶ / Stick | X Saut | ▢ Action | △ Ultime | ${status}`);
         this.layoutControlsHintBar();
       }
     }

@@ -4974,7 +4974,7 @@ class LevelPlayScene extends Phaser.Scene {
     const ctx = this.caveDarkCtx;
     ctx.globalCompositeOperation = 'source-over';
     ctx.clearRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
-    ctx.fillStyle = 'rgba(5, 4, 13, 0.80)';
+    ctx.fillStyle = 'rgba(5, 4, 13, 0.90)';
     ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
 
     ctx.globalCompositeOperation = 'destination-out';
@@ -4994,7 +4994,7 @@ class LevelPlayScene extends Phaser.Scene {
     const originX = px + dir * 14;
     const originY = py - 10;
     const beamSteps = [
-      { d: 22,  r: 36,  a: 0.55 },
+      { d: 22,  r: 36,  a: 0.65 },
       { d: 62,  r: 58,  a: 0.52 },
       { d: 108, r: 82,  a: 0.45 },
       { d: 158, r: 108, a: 0.36 },

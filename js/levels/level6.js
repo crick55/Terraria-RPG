@@ -35,7 +35,7 @@ const LEVEL6_SLIDES = [
         color: '#d8cbff',
         text:
           "Pendant ce temps, aux abords de la cité, Galathéa fait une rencontre qui comptera plus qu'elle ne l'imagine : celle de Valtor, un habitant de Terraria aussi calme qu'énigmatique, aux côtés duquel elle croise également Astro, le loup à la crinière verte.\n" +
-          "Malgré les zones d'ombre qui entourent encore son rôle, le courant passe vite entre eux. Un nouvel allié se dessine dans l'ombre de la cité — et son chemin ne tardera pas à recroiser durablement celui du groupe."
+          "Malgré les zones d'ombre qui entourent encore Valtor, le courant passe vite entre eux. Un nouvel allié se dessine dans l'ombre de la cité — et son chemin ne tardera pas à recroiser celui du groupe."
       }
     ]
   },
@@ -49,9 +49,9 @@ const LEVEL6_SLIDES = [
         noPortrait: true,
         color: '#d8cbff',
         text:
-          "Réunis à table, les trois amis apprennent enfin la vérité. Seuls les humains porteurs d'une aura transmise à la mort peuvent atteindre Terraria : la grand-mère de Célès, le père de Timio et les parents biologiques de Galathéa avaient tous déjà foulé ce monde. Le Grand Maître éclaire aussi Célès sur l'évolution de son don : en projetant son esprit hors de son corps, elle accède au plan astral et peut contacter l'au-delà grâce à un objet lié au défunt, comme son pendentif.\n" +
-          "Mais l'ambiance se fige aussitôt. Leurs proches avaient exigé de couper les ponts pour les protéger, ce que le Grand Maître a refusé : seuls des humains pouvaient franchir le bouclier et sauver la cité piégée. La colère de Timio explose alors :\n\n" +
-          "« Vous nous avez envoyés dans une guerre qui n'est pas la nôtre, juste pour vous sauver ! »\n\n" +
+          "Réunis à table, les trois amis apprennent enfin la vérité : la grand-mère de Célès, le père de Timio et les parents biologiques de Galathéa avaient tous déjà foulé ce monde. Le Grand Maître éclaire aussi Célès sur l'évolution de son don : en projetant son esprit hors de son corps, elle accède au plan astral et peut contacter l'au-delà grâce à un objet lié au défunt, comme son pendentif.\n" +
+          "Mais l'ambiance se fige aussitôt. Les proches de nos trois héros avaient exigé de couper les ponts entre la Terre et Terraria afin de protéger leurs enfants. Mais le Grand Maître n'a pas suivi leur demande car seuls des humains pouvaient franchir le bouclier et sauver la cité piégée. La colère de Timio explose alors :\n" +
+          "« Vous nous avez envoyés dans une guerre qui n'est pas la nôtre, juste pour vous sauver, quitte à risquer nos vies ! »\n\n" +
           "Convaincu que le Grand Maître s'est servi d'eux, Timio se lève devant une table glacée et quitte la pièce."
       }
     ]

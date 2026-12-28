@@ -834,7 +834,7 @@ registerLevel({
         brutus.setVisible(true);
         brutus.body.enable = true;
         brutus.anims.play('brutus_idle', true);
-        sfx.roar();
+        // sfx.roar();
 
         scene.startDialogue([
           { speaker: 'CÉLÈS', portraitFrame: 2, color: '#ff9ebb', text: "Timio, tu m'as retrouvée ! Regarde ces petites lucioles qui dansent en haut, elles éclairent un peu la galerie... Oh purée ! regarde devant nous !" },

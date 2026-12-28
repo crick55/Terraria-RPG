@@ -1634,7 +1634,12 @@ function ensureLevelAssetsLoaded(scene, levelId) {
     if (typeof loadLevel5Assets === 'function') {
       loadLevel5Assets(scene);
     }
+  } else if (levelId === 'level6') {
+    if (typeof loadLevel6Assets === 'function') {
+      loadLevel6Assets(scene);
+    }
   }
+
 
   if (lvl && typeof lvl.preload === 'function') {
     lvl.preload(scene);

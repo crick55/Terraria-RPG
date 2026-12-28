@@ -101,9 +101,9 @@ function loadLevel6Assets(scene) {
   if (!scene || !scene.load) return;
 
   const images = [
-    { key: 'l6_slide1', path: `${LEVEL6_ASSET_DIR}/slide1.jpeg` }, // salle du générateur
-    { key: 'l6_slide2', path: `${LEVEL6_ASSET_DIR}/slide2.jpeg` }, // Galathéa, Valtor & Astro
-    { key: 'l6_slide3', path: `${LEVEL6_ASSET_DIR}/slide3.jpeg` }, // le trio face au Grand Maître à table
+    { key: 'l6_slide1', path: `images/jeu/level6/sallegenerateur.jpeg` }, // salle du générateur
+    { key: 'l6_slide2', path: `images/jeu/level6/refugevaltor.jpeg` }, // Galathéa, Valtor & Astro
+    { key: 'l6_slide3', path: `images/jeu/level6/repas.jpeg` }, // le trio face au Grand Maître à table
     { key: 'l6_bg',     path: `${LEVEL6_ASSET_DIR}/fond_level6.jpeg` }
   ];
 

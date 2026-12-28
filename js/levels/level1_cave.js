@@ -800,19 +800,19 @@ registerLevel({
         const timioOldX = scene.player.x;
         const timioOldY = scene.player.y;
         const celesNpc = scene.levelState.celesNPC;
-        const targetX = celesNpc ? celesNpc.x : 3090;
-        const fallbackY = celesNpc ? celesNpc.y : (scene.floorY - 33);
+        const targetX = celesNpc ? celesNpc.x : 3060;
+        const targetY = celesNpc
+          ? celesNpc.y
+          : scene.floorY + HERO_TARGET_H * 0.5 - HERO_TARGET_H * getSpriteFootRatio(scene, 'celes', 0);
 
-        if (celesNpc) celesNpc.setVisible(false);
         scene.applyHeroScaleAndHitbox('celes');
-        const halfBodyH = (scene.player.body && scene.player.body.height)
-          ? scene.player.body.height * 0.5
-          : HERO_TARGET_H * 0.5;
-        const targetY = scene.floorY - halfBodyH - 2;
         scene.player.setPosition(targetX, targetY);
         scene.player.setVelocity(0, 0);
+        scene.player.setFlipX(celesNpc ? celesNpc.flipX : false);
         scene.player.body.updateFromGameObject();
+        if (celesNpc) celesNpc.setVisible(false);
         scene.checkpoint = { x: targetX, y: targetY };
+
 
         addFollower('timio', timioOldX, timioOldY);
 
@@ -852,19 +852,19 @@ registerLevel({
         const celesOldX = scene.player.x;
         const celesOldY = scene.player.y;
         const galatheaNpc = scene.levelState.galatheaNPC;
-        const targetX = galatheaNpc ? galatheaNpc.x : 6090;
-        const fallbackY = galatheaNpc ? galatheaNpc.y : (scene.floorY - 33);
+        const targetX = galatheaNpc ? galatheaNpc.x : 6060;
+        const targetY = galatheaNpc
+          ? galatheaNpc.y
+          : scene.floorY + HERO_TARGET_H * 0.5 - HERO_TARGET_H * getSpriteFootRatio(scene, 'galathea', 0);
 
-        if (galatheaNpc) galatheaNpc.setVisible(false);
         scene.applyHeroScaleAndHitbox('galathea');
-        const halfBodyH = (scene.player.body && scene.player.body.height)
-          ? scene.player.body.height * 0.5
-          : HERO_TARGET_H * 0.5;
-        const targetY = scene.floorY - halfBodyH - 2;
         scene.player.setPosition(targetX, targetY);
         scene.player.setVelocity(0, 0);
+        scene.player.setFlipX(galatheaNpc ? galatheaNpc.flipX : false);
         scene.player.body.updateFromGameObject();
+        if (galatheaNpc) galatheaNpc.setVisible(false);
         scene.checkpoint = { x: targetX, y: targetY };
+
 
 
         addFollower('celes', celesOldX, celesOldY);

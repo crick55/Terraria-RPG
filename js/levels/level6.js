@@ -3063,13 +3063,13 @@ function spawnL6KrakenAttack(scene, st) {
         }));
       }));
     }
-      } else if (pick === 'sweep') {
-    // Balayage horizontal ancré dans le Kraken (recadré via setCrop : jamais déformé, jamais détaché)
+        } else if (pick === 'sweep') {
+    // Balayage horizontal fin, court et caché dans le corps du Kraken (pas de bord coupé visible)
     const useClean = hasValidL6Texture(scene, 'l6_tentacle_clean_0') && !!st.p1TentacleCleanMeta;
     const warnDur = enraged ? 0.58 : 0.74;
-    const anchorX = (st.p1KrakenSprite ? st.p1KrakenSprite.x : st.p1KrakenBaseX) + 14;
-    const anchorY = deckY - 16;
-    const length = 525; // va du cœur du Kraken (~682) jusqu'au pont (~157)
+    const anchorX = (st.p1KrakenSprite ? st.p1KrakenSprite.x : st.p1KrakenBaseX) + 52;
+    const anchorY = deckY - 12;
+    const length = 310; // ~2× plus court que l'ancien 525
     const obj = trackL6Obj(st, useClean
       ? scene.add.image(anchorX, anchorY, 'l6_tentacle_clean_0')
       : scene.add.image(anchorX, anchorY, 'l6_tentacle_ph'));
@@ -3078,8 +3078,8 @@ function spawnL6KrakenAttack(scene, st) {
     const texW = obj.width || 1;
     const texH = obj.height || 1;
     const scLen = length / texH;
-    // Largeur nettement affinée (~38 px au lieu de ~80 px)
-    const baseScX = (355 / texH) * 0.62;
+    // Largeur réduite de moitié (très fine, proportionnelle au Kraken)
+    const baseScX = scLen * 0.34;
     const baseScY = scLen;
 
     obj.setOrigin(ox, 1).setAngle(-90).setScale(baseScX, baseScY).setScrollFactor(0).setDepth(10.6);
@@ -3088,7 +3088,7 @@ function spawnL6KrakenAttack(scene, st) {
       obj.x = anchorX + (texH - 2) * baseScY;
     }
 
-    const ghost = trackL6Obj(st, scene.add.image(anchorX + 18, anchorY, obj.texture.key)
+    const ghost = trackL6Obj(st, scene.add.image(anchorX + 12, anchorY, obj.texture.key)
       .setOrigin(ox, 1)
       .setAngle(-90)
       .setScale(baseScX, baseScY)
@@ -3098,10 +3098,10 @@ function spawnL6KrakenAttack(scene, st) {
       .setDepth(10.5));
     if (useClean) {
       ghost.setCrop(0, 0, texW, 2);
-      ghost.x = anchorX + (texH - 2) * baseScY + 18;
+      ghost.x = anchorX + (texH - 2) * baseScY + 12;
     }
 
-    const shadow = trackL6Obj(st, scene.add.ellipse(410, deckY - 2, 120, 10, 0x0c0414, 0)
+    const shadow = trackL6Obj(st, scene.add.ellipse(470, deckY - 2, 90, 8, 0x0c0414, 0)
       .setScrollFactor(0)
       .setDepth(10.45));
 
@@ -3117,7 +3117,7 @@ function spawnL6KrakenAttack(scene, st) {
       length,
       baseScX,
       baseScY,
-      spd: enraged ? 720 : 620,
+      spd: enraged ? 620 : 520,
       state: 'warn',
       timer: warnDur,
       warnDur,
@@ -3131,12 +3131,12 @@ function spawnL6KrakenAttack(scene, st) {
     });
     playL6Tone(180, 115, 0.25, 'triangle', 0.055);
   } else {
-    // Coup fouetté ancré dans le corps du Kraken (plus fin et plus court)
+    // Coup fouetté fin, court et ancré derrière la silhouette du Kraken
     const useClean = hasValidL6Texture(scene, 'l6_tentacle_clean_0') && !!st.p1TentacleCleanMeta;
     const warnDur = enraged ? 0.58 : 0.72;
-    const anchorX = (st.p1KrakenSprite ? st.p1KrakenSprite.x : st.p1KrakenBaseX) + 12;
-    const anchorY = (st.p1KrakenSprite ? st.p1KrakenSprite.y : st.p1KrakenBaseY) - 96;
-    const length = 365;
+    const anchorX = (st.p1KrakenSprite ? st.p1KrakenSprite.x : st.p1KrakenBaseX) + 42;
+    const anchorY = (st.p1KrakenSprite ? st.p1KrakenSprite.y : st.p1KrakenBaseY) - 72;
+    const length = 210; // ~2× plus court que l'ancien 365
     const obj = trackL6Obj(st, useClean
       ? scene.add.image(anchorX, anchorY, 'l6_tentacle_clean_0')
       : scene.add.image(anchorX, anchorY, 'l6_tentacle_ph'));
@@ -3144,7 +3144,7 @@ function spawnL6KrakenAttack(scene, st) {
     const ox = useClean ? st.p1TentacleCleanMeta.baseOriginX : 0.5;
     obj.setOrigin(ox, 1).setAngle(-20).setScrollFactor(0).setDepth(10.6);
     const scLen = length / (obj.height || 1);
-    const baseScX = scLen * 0.60;
+    const baseScX = scLen * 0.34;
     const baseScY = scLen;
     obj.setScale(baseScX, baseScY);
 
@@ -3157,8 +3157,7 @@ function spawnL6KrakenAttack(scene, st) {
       .setScrollFactor(0)
       .setDepth(10.5));
 
-    // Ombre discrète sur la zone d'impact sur le pont
-    const shadow = trackL6Obj(st, scene.add.ellipse(378, deckY - 2, 130, 11, 0x0c0414, 0)
+    const shadow = trackL6Obj(st, scene.add.ellipse(460, deckY - 2, 95, 9, 0x0c0414, 0)
       .setScrollFactor(0)
       .setDepth(10.45));
 
@@ -3182,6 +3181,7 @@ function spawnL6KrakenAttack(scene, st) {
       shadow
     });
     playL6Tone(145, 225, 0.26, 'sine', 0.055);
+   }
   }
 
 
@@ -3687,7 +3687,7 @@ function updateLevel6Kraken(scene, st, time, dt) {
         }
       }
          } else if (hz.kind === 'sweep') {
-   const anchorX = (st.p1KrakenSprite ? st.p1KrakenSprite.x : st.p1KrakenBaseX) + 14;
+   const anchorX = (st.p1KrakenSprite ? st.p1KrakenSprite.x : st.p1KrakenBaseX) + 52;
    const anchorY = deckY - 16;
    const placeSweep = (len, yBob, angDeg, ghostAlpha) => {
      const clampedLen = Phaser.Math.Clamp(len, 2, hz.length);
@@ -3835,8 +3835,8 @@ function updateLevel6Kraken(scene, st, time, dt) {
      }
    }
  } else if (hz.kind === 'whip') {
-   const anchorX = (st.p1KrakenSprite ? st.p1KrakenSprite.x : st.p1KrakenBaseX) + 12;
-   const anchorY = (st.p1KrakenSprite ? st.p1KrakenSprite.y : st.p1KrakenBaseY) - 96;
+   const anchorX = (st.p1KrakenSprite ? st.p1KrakenSprite.x : st.p1KrakenBaseX) + 42;
+   const anchorY = (st.p1KrakenSprite ? st.p1KrakenSprite.y : st.p1KrakenBaseY) - 72;
    if (hz.obj) hz.obj.setPosition(anchorX, anchorY);
    if (hz.ghost) hz.ghost.setPosition(anchorX, anchorY);
 

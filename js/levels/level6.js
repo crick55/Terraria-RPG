@@ -4860,8 +4860,8 @@ function startLevel6WillyPhase(scene) {
   st.p2Hearts = 3;
   st.p2InvulnTimer = 0;
   st.p2ElapsedMs = 0;
-  st.p2Speed = 290;
-  st.p2SpawnTimer = 1.35;
+  st.p2Speed = 360;
+  st.p2SpawnTimer = 0.95;
   st.p2HeartSpawned = false;
   st.p2HeartPickup = null;
   st.p2SplashParticles = [];
@@ -5071,9 +5071,9 @@ function updateLevel6Willy(scene, st, time, dt) {
   st.p2ElapsedMs += dt * 1000;
   const progress = Phaser.Math.Clamp(st.p2ElapsedMs / LEVEL6_WILLY_DURATION_MS, 0, 1);
    
-  // Accélération progressive : plus nerveux dès le départ (290) jusqu'à 600 en fin de traversée
-  const speedCurve = progress * 0.45 + progress * progress * 0.55;
-  st.p2Speed = 290 + speedCurve * 310;
+   // Montée rapide dès la première moitié : ~484 à 20 %, ~603 à 50 %, 660 à 100 %
+  const speedCurve = 1 - Math.pow(1 - progress, 2.4);
+  st.p2Speed = 360 + speedCurve * 300;
 
 
    const pad = getL6ConnectedGamepad();

@@ -2212,7 +2212,6 @@ function fireCelesKrakenBolt(scene, isUltimate = false) {
         .setDepth(16));
       st.p1Bolts.push({ obj: bolt, vx: 660, vy: offsetY * 1.4, dmg: 16, ult: true });
     });
-    if (scene.cameras && scene.cameras.main) scene.cameras.main.shake(140, 0.006);
   } else {
     playL6Tone(460, 680, 0.09, 'triangle', 0.055);
     const bolt = trackL6Obj(st, scene.add.ellipse(px, py, 24, 10, 0xb5e2ff, 0.95)
@@ -2247,7 +2246,6 @@ function damageL6Kraken(scene, st, dmg, hitX, hitY) {
   if (!st.p1Enraged && st.p1KrakenHp > 0 && st.p1KrakenHp <= st.p1KrakenMaxHp * 0.5) {
     st.p1Enraged = true;
     playL6Tone(175, 58, 0.36, 'sawtooth', 0.09);
-    if (scene.cameras && scene.cameras.main) scene.cameras.main.shake(240, 0.011);
     spawnL6Burst(scene, st, st.p1KrakenBaseX - 18, st.p1KrakenBaseY - 125, 0xff4dff, 20, 80, 240);
     if (!st.p1HeartDropped) {
       st.p1HeartDropped = true;
@@ -2265,7 +2263,6 @@ function damageL6Kraken(scene, st, dmg, hitX, hitY) {
     });
     st.p1Bolts = [];
 
-    if (scene.cameras && scene.cameras.main) scene.cameras.main.shake(420, 0.015);
     playL6Tone(140, 48, 0.55, 'sawtooth', 0.1);
     spawnL6Burst(scene, st, st.p1KrakenBaseX, st.p1KrakenBaseY - 90, 0xffd166, 24, 90, 270);
 
@@ -2304,7 +2301,6 @@ function damageL6Celes(scene, st) {
   updateL6KrakenHud(scene, st);
   playL6Tone(150, 65, 0.22, 'sawtooth', 0.11);
 
-  if (scene.cameras && scene.cameras.main) scene.cameras.main.shake(240, 0.013);
   if (scene.player) {
     spawnL6Burst(scene, st, scene.player.x, scene.player.y - 36, 0xff5c7c, 12, 60, 180);
     if (typeof scene.player.setTint === 'function') {
@@ -2915,7 +2911,7 @@ function spawnL6FloorTentacle(scene, st, targetX, extraDelay = 0) {
   const enraged = !!st.p1Enraged;
   const meta = st.p1TentacleCleanMeta;
   const portalY = deckY + 4;
-  const targetH = 216;
+  const targetH = 178;
 
   const createIt = () => {
     if (!isLevel6Active(scene) || st.phase !== 'kraken' || st.p1Defeated || st.p1Failed) return;
@@ -3048,24 +3044,32 @@ function spawnL6KrakenAttack(scene, st) {
         }));
       }));
     }
-    } else if (pick === 'sweep') {
-    // Balayage bas horizontal utilisant l6_tentacle_clean_0 (sans portail rouge ni barre rouge)
+      } else if (pick === 'sweep') {
+    // Balayage horizontal ancré dans le Kraken (recadré via setCrop : jamais déformé, jamais détaché)
     const useClean = hasValidL6Texture(scene, 'l6_tentacle_clean_0') && !!st.p1TentacleCleanMeta;
     const warnDur = enraged ? 0.58 : 0.74;
-    const length = 505;
+    const anchorX = (st.p1KrakenSprite ? st.p1KrakenSprite.x : st.p1KrakenBaseX) + 14;
+    const anchorY = deckY - 16;
+    const length = 525; // va du cœur du Kraken (~682) jusqu'au pont (~157)
     const obj = trackL6Obj(st, useClean
-      ? scene.add.image(w + 180, deckY - 20, 'l6_tentacle_clean_0')
-      : scene.add.image(w + 180, deckY - 20, 'l6_tentacle_ph'));
+      ? scene.add.image(anchorX, anchorY, 'l6_tentacle_clean_0')
+      : scene.add.image(anchorX, anchorY, 'l6_tentacle_ph'));
 
     const ox = useClean ? st.p1TentacleCleanMeta.baseOriginX : 0.5;
-    obj.setOrigin(ox, 1).setAngle(-90).setScrollFactor(0).setDepth(10.6);
-
-    const scLen = length / (obj.height || 1);
-    const baseScX = scLen * 0.90;
+    const texW = obj.width || 1;
+    const texH = obj.height || 1;
+    const scLen = length / texH;
+    // Largeur nettement affinée (~38 px au lieu de ~80 px)
+    const baseScX = (355 / texH) * 0.62;
     const baseScY = scLen;
-    obj.setScale(baseScX, baseScY);
 
-    const ghost = trackL6Obj(st, scene.add.image(obj.x + 14, obj.y, obj.texture.key)
+    obj.setOrigin(ox, 1).setAngle(-90).setScale(baseScX, baseScY).setScrollFactor(0).setDepth(10.6);
+    if (useClean) {
+      obj.setCrop(0, 0, texW, 2);
+      obj.x = anchorX + (texH - 2) * baseScY;
+    }
+
+    const ghost = trackL6Obj(st, scene.add.image(anchorX + 18, anchorY, obj.texture.key)
       .setOrigin(ox, 1)
       .setAngle(-90)
       .setScale(baseScX, baseScY)
@@ -3073,21 +3077,34 @@ function spawnL6KrakenAttack(scene, st) {
       .setAlpha(0)
       .setScrollFactor(0)
       .setDepth(10.5));
+    if (useClean) {
+      ghost.setCrop(0, 0, texW, 2);
+      ghost.x = anchorX + (texH - 2) * baseScY + 18;
+    }
 
-    const shadow = trackL6Obj(st, scene.add.ellipse(500, deckY - 2, 120, 10, 0x0c0414, 0)
+    const shadow = trackL6Obj(st, scene.add.ellipse(410, deckY - 2, 120, 10, 0x0c0414, 0)
       .setScrollFactor(0)
       .setDepth(10.45));
 
     st.p1Hazards.push({
       kind: 'sweep',
-      tipX: 500,
+      useClean,
+      texW,
+      texH,
+      anchorX,
+      anchorY,
+      curLen: 2,
+      tipX: anchorX,
       length,
       baseScX,
       baseScY,
-      vx: enraged ? -710 : -615,
+      spd: enraged ? 720 : 620,
       state: 'warn',
       timer: warnDur,
       warnDur,
+      holdDur: 0.14,
+      retractT: 0,
+      retractStartLen: length,
       splashCd: 0,
       obj,
       ghost,
@@ -3095,34 +3112,34 @@ function spawnL6KrakenAttack(scene, st) {
     });
     playL6Tone(180, 115, 0.25, 'triangle', 0.055);
   } else {
-    // Coup fouetté en arc de cercle depuis derrière le Kraken (l6_tentacle_clean_0)
+    // Coup fouetté ancré dans le corps du Kraken (plus fin et plus court)
     const useClean = hasValidL6Texture(scene, 'l6_tentacle_clean_0') && !!st.p1TentacleCleanMeta;
     const warnDur = enraged ? 0.58 : 0.72;
-    const anchorX = 635;
-    const anchorY = deckY - 24;
-    const length = 430;
+    const anchorX = (st.p1KrakenSprite ? st.p1KrakenSprite.x : st.p1KrakenBaseX) + 12;
+    const anchorY = (st.p1KrakenSprite ? st.p1KrakenSprite.y : st.p1KrakenBaseY) - 96;
+    const length = 365;
     const obj = trackL6Obj(st, useClean
       ? scene.add.image(anchorX, anchorY, 'l6_tentacle_clean_0')
       : scene.add.image(anchorX, anchorY, 'l6_tentacle_ph'));
 
     const ox = useClean ? st.p1TentacleCleanMeta.baseOriginX : 0.5;
-    obj.setOrigin(ox, 1).setAngle(-26).setScrollFactor(0).setDepth(10.6);
+    obj.setOrigin(ox, 1).setAngle(-20).setScrollFactor(0).setDepth(10.6);
     const scLen = length / (obj.height || 1);
-    const baseScX = scLen * 0.94;
+    const baseScX = scLen * 0.60;
     const baseScY = scLen;
     obj.setScale(baseScX, baseScY);
 
     const ghost = trackL6Obj(st, scene.add.image(anchorX, anchorY, obj.texture.key)
       .setOrigin(ox, 1)
-      .setAngle(-26)
+      .setAngle(-20)
       .setScale(baseScX, baseScY)
       .setTint(0xee9eff)
       .setAlpha(0)
       .setScrollFactor(0)
       .setDepth(10.5));
 
-    // Ombre discrète sur la zone d'impact (lisible sans barre rouge)
-    const shadow = trackL6Obj(st, scene.add.ellipse(335, deckY - 2, 160, 12, 0x0c0414, 0)
+    // Ombre discrète sur la zone d'impact sur le pont
+    const shadow = trackL6Obj(st, scene.add.ellipse(378, deckY - 2, 130, 11, 0x0c0414, 0)
       .setScrollFactor(0)
       .setDepth(10.45));
 
@@ -3133,7 +3150,7 @@ function spawnL6KrakenAttack(scene, st) {
       length,
       baseScX,
       baseScY,
-      angleDeg: -26,
+      angleDeg: -20,
       state: 'warn',
       timer: warnDur,
       warnDur,
@@ -3147,7 +3164,6 @@ function spawnL6KrakenAttack(scene, st) {
     });
     playL6Tone(145, 225, 0.26, 'sine', 0.055);
   }
-}
 
 
 function startLevel6KrakenPhase(scene, withIntroDialogue = true) {
@@ -3608,7 +3624,6 @@ function updateLevel6Kraken(scene, st, time, dt) {
           hz.state = 'active';
           hz.timer = 0.96;
           hz.animT = 0;
-          if (scene.cameras && scene.cameras.main) scene.cameras.main.shake(110, 0.006);
         }
       } else if (hz.state === 'active') {
         hz.animT += dt;
@@ -3623,18 +3638,17 @@ function updateLevel6Kraken(scene, st, time, dt) {
         }
         if (fIdx === 3 && !hz.shookSplash) {
           hz.shookSplash = true;
-          if (scene.cameras && scene.cameras.main) scene.cameras.main.shake(140, 0.008);
           playL6Tone(105, 45, 0.2, 'triangle', 0.08);
           spawnL6Burst(scene, st, hz.x, hz.portalY - 12, 0xd8f5ff, 12, 60, 175);
         }
 
         if (pRect && hz.timer > 0.08) {
           // Hitbox ajustée à la pose de chaque frame
-          const hRect = fIdx === 2
-            ? new Phaser.Geom.Rectangle(hz.x - 42, hz.portalY - 140, 68, 134)
-            : (fIdx === 3
-              ? new Phaser.Geom.Rectangle(hz.x - 28, hz.portalY - 82, 56, 76)
-              : new Phaser.Geom.Rectangle(hz.x - 16, hz.portalY - 165, 32, 158));
+         const hRect = fIdx === 2
+         ? new Phaser.Geom.Rectangle(hz.x - 35, hz.portalY - 115, 56, 110)
+         : (fIdx === 3
+           ? new Phaser.Geom.Rectangle(hz.x - 23, hz.portalY - 68, 46, 62)
+           : new Phaser.Geom.Rectangle(hz.x - 13, hz.portalY - 136, 26, 130));
           if (Phaser.Geom.Intersects.RectangleToRectangle(pRect, hRect)) {
             damageL6Celes(scene, st);
           }
@@ -3653,199 +3667,238 @@ function updateLevel6Kraken(scene, st, time, dt) {
           st.p1Hazards.splice(i, 1);
         }
       }
-        } else if (hz.kind === 'sweep') {
-      if (hz.state === 'warn') {
-        const prog = Phaser.Math.Clamp(1 - hz.timer / hz.warnDur, 0, 1);
-        const peekTipX = prog < 0.45
-          ? Phaser.Math.Linear(565, 456, prog / 0.45)
-          : Phaser.Math.Linear(456, 498, (prog - 0.45) / 0.55);
-        const bob = Math.sin(time * 0.042) * (3 + prog * 3);
-        const ang = -90 + Math.sin(time * 0.032) * 2.2;
-        if (hz.obj) {
-          hz.obj.setPosition(peekTipX + hz.length, deckY - 20 + bob);
-          hz.obj.setAngle(ang);
-          hz.obj.setScale(hz.baseScX * (1 + prog * 0.06), hz.baseScY * (1 - prog * 0.04));
-        }
-        if (hz.shadow) {
-          hz.shadow.setPosition(peekTipX + 75, deckY - 2);
-          hz.shadow.setDisplaySize(130 + prog * 70, 10);
-          hz.shadow.setAlpha(0.18 + prog * 0.22);
-        }
-        hz.splashCd -= dt;
-        if (hz.splashCd <= 0 && hasValidL6Texture(scene, 'l6_dot')) {
-          hz.splashCd = 0.1;
-          const drop = trackL6Obj(st, scene.add.image(peekTipX - 6, deckY - 12, 'l6_dot')
-            .setTint(0xdcf6ff)
-            .setScale(Phaser.Math.FloatBetween(0.28, 0.48))
-            .setScrollFactor(0)
-            .setDepth(15));
-          scene.tweens.add({
-            targets: drop,
-            x: peekTipX - Phaser.Math.Between(38, 72),
-            y: deckY - Phaser.Math.Between(2, 24),
-            alpha: 0,
-            duration: 250,
-            onComplete: () => { try { drop.destroy(); } catch (e) {} }
-          });
-        }
-        if (hz.timer <= 0) {
-          hz.state = 'lunge';
-          hz.tipX = peekTipX;
-          hz.timer = 1.6;
-          playL6Tone(265, 75, 0.24, 'sawtooth', 0.075);
-        }
-      } else if (hz.state === 'lunge') {
-        hz.tipX += hz.vx * dt;
-        const bob = Math.sin(time * 0.028) * 2.5;
-        const ang = -90 + Math.sin(time * 0.024) * 1.4;
-        if (hz.obj) {
-          hz.obj.setPosition(hz.tipX + hz.length, deckY - 19 + bob);
-          hz.obj.setAngle(ang);
-          hz.obj.setScale(hz.baseScX * 0.92, hz.baseScY * 1.07);
-        }
-        if (hz.ghost) {
-          hz.ghost.setPosition(hz.tipX + hz.length + 22, deckY - 21 + bob);
-          hz.ghost.setAngle(ang);
-          hz.ghost.setScale(hz.baseScX * 0.92, hz.baseScY * 1.07);
-          hz.ghost.setAlpha(0.28);
-        }
-        if (hz.shadow) {
-          hz.shadow.setPosition(hz.tipX + hz.length * 0.45, deckY - 2);
-          hz.shadow.setDisplaySize(Math.min(340, hz.length * 0.65), 11);
-          hz.shadow.setAlpha(0.36);
-        }
+         } else if (hz.kind === 'sweep') {
+   const anchorX = (st.p1KrakenSprite ? st.p1KrakenSprite.x : st.p1KrakenBaseX) + 14;
+   const anchorY = deckY - 16;
+   const placeSweep = (len, yBob, angDeg, ghostAlpha) => {
+     const clampedLen = Phaser.Math.Clamp(len, 2, hz.length);
+     hz.curLen = clampedLen;
+     hz.tipX = anchorX - clampedLen;
+     if (hz.useClean) {
+       const visH = Math.max(1, Math.min(hz.texH, Math.round((clampedLen / hz.length) * hz.texH)));
+       const baseShift = (hz.texH - visH) * hz.baseScY;
+       if (hz.obj) {
+         hz.obj.setCrop(0, 0, hz.texW, visH);
+         hz.obj.setPosition(anchorX + baseShift, anchorY + yBob);
+         hz.obj.setAngle(angDeg);
+       }
+       if (hz.ghost) {
+         hz.ghost.setCrop(0, 0, hz.texW, visH);
+         hz.ghost.setPosition(anchorX + baseShift + 18, anchorY + yBob - 1);
+         hz.ghost.setAngle(angDeg);
+         hz.ghost.setAlpha(ghostAlpha);
+       }
+     } else {
+       const xPos = hz.tipX + hz.length;
+       if (hz.obj) hz.obj.setPosition(xPos, anchorY + yBob).setAngle(angDeg);
+       if (hz.ghost) hz.ghost.setPosition(xPos + 18, anchorY + yBob - 1).setAngle(angDeg).setAlpha(ghostAlpha);
+     }
+   };
 
-        hz.splashCd -= dt;
-        if (hz.splashCd <= 0 && hz.tipX > 40 && hz.tipX < 470 && hasValidL6Texture(scene, 'l6_dot')) {
-          hz.splashCd = 0.042;
-          const foam = trackL6Obj(st, scene.add.image(hz.tipX + 10, deckY - 6, 'l6_dot')
-            .setTint(0xe8f8ff)
-            .setScale(Phaser.Math.FloatBetween(0.28, 0.52))
-            .setScrollFactor(0)
-            .setDepth(15));
-          scene.tweens.add({
-            targets: foam,
-            x: hz.tipX + 26,
-            y: deckY - Phaser.Math.Between(16, 36),
-            alpha: 0,
-            duration: 240,
-            onComplete: () => { try { foam.destroy(); } catch (e) {} }
-          });
-        }
+   if (hz.state === 'warn') {
+     const prog = Phaser.Math.Clamp(1 - hz.timer / hz.warnDur, 0, 1);
+     const peekLen = prog < 0.45
+       ? Phaser.Math.Linear(100, 225, prog / 0.45)
+       : Phaser.Math.Linear(225, 180, (prog - 0.45) / 0.55);
+     const bob = Math.sin(time * 0.042) * (2.5 + prog * 2.5);
+     const ang = -90 + Math.sin(time * 0.032) * 2.0;
+     placeSweep(peekLen, bob, ang, 0);
 
-        if (pRect) {
-          const hitLeft = Math.max(0, hz.tipX + 18);
-          const hitRight = Math.min(w, hz.tipX + hz.length);
-          if (hitRight > hitLeft) {
-            const hRect = new Phaser.Geom.Rectangle(hitLeft, deckY - 26, hitRight - hitLeft, 20);
-            if (Phaser.Geom.Intersects.RectangleToRectangle(pRect, hRect)) {
-              damageL6Celes(scene, st);
-            }
-          }
-        }
+     if (hz.shadow) {
+       hz.shadow.setPosition(420, deckY - 2);
+       hz.shadow.setDisplaySize(50 + prog * 45, 9);
+       hz.shadow.setAlpha(0.14 + prog * 0.18);
+     }
+     hz.splashCd -= dt;
+     if (hz.splashCd <= 0 && hasValidL6Texture(scene, 'l6_dot')) {
+       hz.splashCd = 0.1;
+       const drop = trackL6Obj(st, scene.add.image(hz.tipX - 4, deckY - 12, 'l6_dot')
+         .setTint(0xdcf6ff)
+         .setScale(Phaser.Math.FloatBetween(0.28, 0.46))
+         .setScrollFactor(0)
+         .setDepth(15));
+       scene.tweens.add({
+         targets: drop,
+         x: hz.tipX - Phaser.Math.Between(32, 62),
+         y: deckY - Phaser.Math.Between(2, 22),
+         alpha: 0,
+         duration: 240,
+         onComplete: () => { try { drop.destroy(); } catch (e) {} }
+       });
+     }
+     if (hz.timer <= 0) {
+       hz.state = 'lunge';
+       hz.curLen = peekLen;
+       hz.timer = 1.6;
+       playL6Tone(265, 75, 0.24, 'sawtooth', 0.075);
+     }
+   } else if (hz.state === 'lunge') {
+     const nextLen = Math.min(hz.length, hz.curLen + hz.spd * dt);
+     const bob = Math.sin(time * 0.028) * 2.0;
+     const ang = -90 + Math.sin(time * 0.024) * 1.2;
+     placeSweep(nextLen, bob, ang, 0.26);
 
-        if (hz.tipX <= 58 || hz.timer <= 0) {
-          hz.state = 'retract';
-          hz.retractT = 0;
-          hz.retractStartX = hz.tipX;
-          if (hz.ghost) hz.ghost.setAlpha(0);
-        }
-      } else if (hz.state === 'retract') {
-        hz.retractT += dt / 0.25;
-        const t = Phaser.Math.Clamp(hz.retractT, 0, 1);
-        const tx = Phaser.Math.Linear(hz.retractStartX, w + 120, t * t);
-        if (hz.obj) {
-          hz.obj.setPosition(tx + hz.length, deckY - 19);
-          hz.obj.setScale(hz.baseScX, hz.baseScY);
-        }
-        if (hz.shadow) {
-          hz.shadow.setAlpha(0.36 * (1 - t));
-        }
-        if (t >= 1) {
-          destroyL6Hazard(hz);
-          st.p1Hazards.splice(i, 1);
-        }
-      }
-    } else if (hz.kind === 'whip') {
-      if (hz.state === 'warn') {
-        const p = Phaser.Math.Clamp(1 - hz.timer / hz.warnDur, 0, 1);
-        hz.angleDeg = Phaser.Math.Linear(-26, 12, Math.sin(p * Math.PI * 0.5)) + Math.sin(time * 0.05) * 2.2;
-        if (hz.obj) {
-          hz.obj.setAngle(hz.angleDeg);
-          hz.obj.setScale(hz.baseScX * (1 + p * 0.04), hz.baseScY * (1 - p * 0.03));
-        }
-        if (hz.ghost) {
-          hz.ghost.setAngle(hz.angleDeg + 3);
-          hz.ghost.setAlpha(0);
-        }
-        if (hz.shadow) {
-          hz.shadow.setDisplaySize(120 + p * 110, 10 + p * 4);
-          hz.shadow.setAlpha(0.14 + p * 0.34);
-        }
-        if (hz.timer <= 0) {
-          hz.state = 'slam';
-          hz.timer = hz.slamDur;
-          playL6Tone(220, 62, 0.22, 'sawtooth', 0.08);
-        }
-      } else if (hz.state === 'slam') {
-        const t = Phaser.Math.Clamp(1 - hz.timer / hz.slamDur, 0, 1);
-        const easeIn = t * t;
-        hz.angleDeg = Phaser.Math.Linear(12, -97, easeIn);
-        if (hz.obj) {
-          hz.obj.setAngle(hz.angleDeg);
-          hz.obj.setScale(hz.baseScX * 0.90, hz.baseScY * 1.05);
-        }
-        if (hz.ghost) {
-          hz.ghost.setAngle(Math.min(12, hz.angleDeg + 12));
-          hz.ghost.setScale(hz.baseScX * 0.90, hz.baseScY * 1.05);
-          hz.ghost.setAlpha(0.34);
-        }
-        if (hz.shadow) {
-          hz.shadow.setDisplaySize(230, 14);
-          hz.shadow.setAlpha(0.48);
-        }
+     if (hz.shadow) {
+       const shLeft = Math.max(minX, hz.tipX);
+       const shRight = maxX + 12;
+       if (shRight > shLeft) {
+         hz.shadow.setPosition((shLeft + shRight) * 0.5, deckY - 2);
+         hz.shadow.setDisplaySize(shRight - shLeft, 10);
+         hz.shadow.setAlpha(0.34);
+       } else {
+         hz.shadow.setAlpha(0);
+       }
+     }
 
-        if (hz.timer <= 0) {
-          hz.state = 'hold';
-          hz.timer = hz.holdDur;
-          if (scene.cameras && scene.cameras.main) scene.cameras.main.shake(175, 0.011);
-          playL6Tone(110, 42, 0.22, 'triangle', 0.10);
-          spawnL6Burst(scene, st, 250, deckY - 6, 0xd8f5ff, 10, 60, 180);
-          spawnL6Burst(scene, st, 355, deckY - 6, 0xc084fc, 8, 50, 145);
-          if (hz.ghost) hz.ghost.setAlpha(0);
-        }
-      } else if (hz.state === 'hold') {
-        const bounce = Math.sin((hz.holdDur - hz.timer) * 34) * 2.6 * (hz.timer / hz.holdDur);
-        if (hz.obj) {
-          hz.obj.setAngle(-94 + bounce);
-          hz.obj.setScale(hz.baseScX * 1.04, hz.baseScY * 0.98);
-        }
+     hz.splashCd -= dt;
+     if (hz.splashCd <= 0 && hz.tipX > 90 && hz.tipX < 460 && hasValidL6Texture(scene, 'l6_dot')) {
+       hz.splashCd = 0.045;
+       const foam = trackL6Obj(st, scene.add.image(hz.tipX + 8, deckY - 6, 'l6_dot')
+         .setTint(0xe8f8ff)
+         .setScale(Phaser.Math.FloatBetween(0.26, 0.48))
+         .setScrollFactor(0)
+         .setDepth(15));
+       scene.tweens.add({
+         targets: foam,
+         x: hz.tipX + 24,
+         y: deckY - Phaser.Math.Between(14, 34),
+         alpha: 0,
+         duration: 230,
+         onComplete: () => { try { foam.destroy(); } catch (e) {} }
+       });
+     }
 
-        if (pRect && hz.timer > 0.03) {
-          const hRect = new Phaser.Geom.Rectangle(225, deckY - 36, 220, 32);
-          if (Phaser.Geom.Intersects.RectangleToRectangle(pRect, hRect)) {
-            damageL6Celes(scene, st);
-          }
-        }
-        if (hz.timer <= 0) {
-          hz.state = 'retract';
-          hz.timer = hz.retractDur;
-        }
-      } else if (hz.state === 'retract') {
-        const t = Phaser.Math.Clamp(1 - hz.timer / hz.retractDur, 0, 1);
-        if (hz.obj) {
-          hz.obj.setAngle(Phaser.Math.Linear(-94, -18, t * t));
-          hz.obj.setScale(hz.baseScX, hz.baseScY);
-          hz.obj.setAlpha(1 - t * 0.65);
-        }
-        if (hz.shadow) {
-          hz.shadow.setAlpha(0.48 * (1 - t));
-        }
-        if (t >= 1) {
-          destroyL6Hazard(hz);
-          st.p1Hazards.splice(i, 1);
-        }
-      }
+     if (pRect) {
+       const hitLeft = Math.max(0, hz.tipX + 16);
+       const hitRight = Math.min(w, anchorX);
+       if (hitRight > hitLeft) {
+         const hRect = new Phaser.Geom.Rectangle(hitLeft, deckY - 24, hitRight - hitLeft, 18);
+         if (Phaser.Geom.Intersects.RectangleToRectangle(pRect, hRect)) {
+           damageL6Celes(scene, st);
+         }
+       }
+     }
+
+     if (nextLen >= hz.length || hz.timer <= 0) {
+       hz.state = 'hold';
+       hz.timer = hz.holdDur;
+       if (hz.ghost) hz.ghost.setAlpha(0);
+     }
+   } else if (hz.state === 'hold') {
+     const bob = Math.sin(time * 0.032) * 1.5;
+     placeSweep(hz.length, bob, -90, 0);
+     if (pRect) {
+       const hitLeft = Math.max(0, hz.tipX + 16);
+       const hitRight = Math.min(w, anchorX);
+       if (hitRight > hitLeft) {
+         const hRect = new Phaser.Geom.Rectangle(hitLeft, deckY - 24, hitRight - hitLeft, 18);
+         if (Phaser.Geom.Intersects.RectangleToRectangle(pRect, hRect)) {
+           damageL6Celes(scene, st);
+         }
+       }
+     }
+     if (hz.timer <= 0) {
+       hz.state = 'retract';
+       hz.retractT = 0;
+       hz.retractStartLen = hz.curLen;
+     }
+   } else if (hz.state === 'retract') {
+     hz.retractT += dt / 0.28;
+     const t = Phaser.Math.Clamp(hz.retractT, 0, 1);
+     const curLen = Phaser.Math.Linear(hz.retractStartLen, 2, t * t);
+     placeSweep(curLen, 0, -90, 0);
+     if (hz.shadow) {
+       hz.shadow.setAlpha(0.34 * (1 - t));
+     }
+     if (t >= 1) {
+       destroyL6Hazard(hz);
+       st.p1Hazards.splice(i, 1);
+     }
+   }
+ } else if (hz.kind === 'whip') {
+   const anchorX = (st.p1KrakenSprite ? st.p1KrakenSprite.x : st.p1KrakenBaseX) + 12;
+   const anchorY = (st.p1KrakenSprite ? st.p1KrakenSprite.y : st.p1KrakenBaseY) - 96;
+   if (hz.obj) hz.obj.setPosition(anchorX, anchorY);
+   if (hz.ghost) hz.ghost.setPosition(anchorX, anchorY);
+
+   if (hz.state === 'warn') {
+     const p = Phaser.Math.Clamp(1 - hz.timer / hz.warnDur, 0, 1);
+     hz.angleDeg = Phaser.Math.Linear(-20, 8, Math.sin(p * Math.PI * 0.5)) + Math.sin(time * 0.05) * 2.0;
+     if (hz.obj) {
+       hz.obj.setAngle(hz.angleDeg);
+       hz.obj.setScale(hz.baseScX * (1 + p * 0.04), hz.baseScY * (1 - p * 0.03));
+     }
+     if (hz.ghost) {
+       hz.ghost.setAngle(hz.angleDeg + 3);
+       hz.ghost.setAlpha(0);
+     }
+     if (hz.shadow) {
+       hz.shadow.setDisplaySize(80 + p * 70, 9 + p * 3);
+       hz.shadow.setAlpha(0.14 + p * 0.30);
+     }
+     if (hz.timer <= 0) {
+       hz.state = 'slam';
+       hz.timer = hz.slamDur;
+       playL6Tone(220, 62, 0.22, 'sawtooth', 0.08);
+     }
+   } else if (hz.state === 'slam') {
+     const t = Phaser.Math.Clamp(1 - hz.timer / hz.slamDur, 0, 1);
+     const easeIn = t * t;
+     hz.angleDeg = Phaser.Math.Linear(8, -89, easeIn);
+     if (hz.obj) {
+       hz.obj.setAngle(hz.angleDeg);
+       hz.obj.setScale(hz.baseScX * 0.90, hz.baseScY * 1.04);
+     }
+     if (hz.ghost) {
+       hz.ghost.setAngle(Math.min(8, hz.angleDeg + 12));
+       hz.ghost.setScale(hz.baseScX * 0.90, hz.baseScY * 1.04);
+       hz.ghost.setAlpha(0.32);
+     }
+     if (hz.shadow) {
+       hz.shadow.setDisplaySize(145, 13);
+       hz.shadow.setAlpha(0.45);
+     }
+
+     if (hz.timer <= 0) {
+       hz.state = 'hold';
+       hz.timer = hz.holdDur;
+       playL6Tone(110, 42, 0.22, 'triangle', 0.10);
+       spawnL6Burst(scene, st, 325, deckY - 6, 0xd8f5ff, 10, 60, 180);
+       spawnL6Burst(scene, st, 395, deckY - 6, 0xc084fc, 8, 50, 145);
+       if (hz.ghost) hz.ghost.setAlpha(0);
+     }
+   } else if (hz.state === 'hold') {
+     const bounce = Math.sin((hz.holdDur - hz.timer) * 34) * 2.4 * (hz.timer / hz.holdDur);
+     if (hz.obj) {
+       hz.obj.setAngle(-86 + bounce);
+       hz.obj.setScale(hz.baseScX * 1.04, hz.baseScY * 0.98);
+     }
+
+     if (pRect && hz.timer > 0.03) {
+       const hRect = new Phaser.Geom.Rectangle(315, deckY - 32, 140, 28);
+       if (Phaser.Geom.Intersects.RectangleToRectangle(pRect, hRect)) {
+         damageL6Celes(scene, st);
+       }
+     }
+     if (hz.timer <= 0) {
+       hz.state = 'retract';
+       hz.timer = hz.retractDur;
+     }
+   } else if (hz.state === 'retract') {
+     const t = Phaser.Math.Clamp(1 - hz.timer / hz.retractDur, 0, 1);
+     if (hz.obj) {
+       hz.obj.setAngle(Phaser.Math.Linear(-86, -16, t * t));
+       hz.obj.setScale(hz.baseScX, hz.baseScY);
+       hz.obj.setAlpha(1 - t * 0.65);
+     }
+     if (hz.shadow) {
+       hz.shadow.setAlpha(0.45 * (1 - t));
+     }
+     if (t >= 1) {
+       destroyL6Hazard(hz);
+       st.p1Hazards.splice(i, 1);
+     }
+   }
     } else if (hz.kind === 'spit') {
       hz.vy += (hz.grav || 0) * dt;
       hz.x += hz.vx * dt;

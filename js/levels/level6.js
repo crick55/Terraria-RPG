@@ -1326,353 +1326,30 @@ function waitForL6SlideInput(scene, st, onReveal, canTriggerFn) {
   });
 
   let closed = false;
-  const openedAt = performance.now();
-  let padWasReleased = false;
-  let pollTimer = null;
-
-  const isAllowed = () => (typeof canTriggerFn === 'function' ? canTriggerFn() : true);
-
-  const cleanup = () => {
-    if (closed) return;
-    closed = true;
-    window.removeEventListener('keydown', onKeyDown, true);
-    window.removeEventListener('pointerdown', onPointerDown, true);
-    if (scene.events) scene.events.off('shutdown', cleanup);
-    if (pollTimer && typeof pollTimer.remove === 'function') {
-      try { pollTimer.remove(false); } catch (e) {}
-    }
-    try { scene.tweens.killTweensOf(hintText); } catch (e) {}
-    try { hintText.destroy(); } catch (e) {}
-    try { hintBg.destroy(); } catch (e) {}
-    if (st.slideWaitCleanup === cleanup) {
-      st.slideWaitCleanup = null;
-    }
-  };
-
-  const triggerReveal = () => {
-    if (closed || !isLevel6Active(scene) || !isAllowed()) return;
-    cleanup();
-    if (typeof sfx !== 'undefined' && typeof sfx.blip === 'function') {
-      try { sfx.blip(); } catch (e) {}
-    }
-    if (typeof onReveal === 'function') {
-      if (scene.time) {
-        scene.time.delayedCall(30, () => {
-          if (isLevel6Active(scene) && isAllowed()) {
-            onReveal();
-          }
-        });
-      } else {
-        onReveal();
-      }
-    }
-  };
-
-  const onKeyDown = (e) => {
-    if (closed || scene.isPaused || scene.dialogueActive) return;
-    if (e.repeat) return;
-    if (
-      e.code === 'Space' ||
-      e.key === ' ' ||
-      e.code === 'Enter' ||
-      e.code === 'KeyX' ||
-      e.code === 'KeyE'
-    ) {
-      e.preventDefault();
-      e.stopPropagation();
-      if (performance.now() - openedAt < 280) return;
-      triggerReveal();
-    }
-  };
-
-  const onPointerDown = (e) => {
-    if (closed || scene.isPaused || scene.dialogueActive) return;
-    if (performance.now() - openedAt < 280) return;
-    if (isL6PointerOnHudButton(scene, e)) return;
-    triggerReveal();
-  };
-
-  window.addEventListener('keydown', onKeyDown, true);
-  window.addEventListener('pointerdown', onPointerDown, true);
-  if (scene.events) scene.events.once('shutdown', cleanup);
-
-  pollTimer = scene.time.addEvent({
-    delay: 30,
-    loop: true,
-    callback: () => {
-      if (closed || !scene.sys || !scene.sys.isActive()) {
-        cleanup();
-        return;
-      }
-      if (scene.isPaused || scene.dialogueActive) return;
-
-      const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-      let pad = null;
-      for (let i = 0; i < pads.length; i++) {
-        if (pads[i] && pads[i].connected) {
-          pad = pads[i];
-          break;
-        }
-      }
-      if (!pad) return;
-
-      const confirmNow = !!(pad.buttons[0] && pad.buttons[0].pressed); // Croix × DualSense
-      if (!confirmNow) {
-        padWasReleased = true;
-      } else if (padWasReleased && performance.now() - openedAt >= 280) {
-        padWasReleased = false;
-        triggerReveal();
-      }
-    }
-  });
-
-  st.slideWaitCleanup = cleanup;
-}
-
-
-function finishLevel6IntroSlides(scene) {
-  const st = scene && scene.levelState;
-  if (!st) return;
-
-  if (typeof st.slideWaitCleanup === 'function') {
-    try { st.slideWaitCleanup(); } catch (e) {}
-    st.slideWaitCleanup = null;
-  }
-  clearL6TransitionBg(st);
-  st.introSlidesActive = false;
-  st.tritonSlideActive = false;
-}
-
-function playLevel6IntroSlides(scene, onDone) {
-  const st = scene && scene.levelState;
-  if (!st) {
-    if (typeof onDone === 'function') onDone();
-    return;
-  }
-
-  st.introSlidesActive = true;
-  st.phase = 'intro_slides';
-
-  const cam = scene.cameras && scene.cameras.main;
-  if (cam) {
-    cam.stopFollow();
-    cam.setScroll(0, 0);
-  }
-  if (scene.player) {
-    scene.player.setVelocity(0, 0);
-    scene.player.setVisible(false);
-    if (scene.player.body) scene.player.body.enable = false;
-  }
-
-  setL6ObjectiveBannerVisible(scene, false);
-  playL6Music(scene);
-
-  const showSlideAt = (index) => {
-    if (!isLevel6Active(scene) || !st.introSlidesActive) return;
-
-    if (index >= LEVEL6_SLIDES.length) {
-      finishLevel6IntroSlides(scene);
-      if (typeof onDone === 'function') onDone();
-      return;
-    }
-
-    const slide = LEVEL6_SLIDES[index];
-    showL6TransitionBg(scene, st, slide.imageKey, slide.fallbackLabel);
-
-    waitForL6SlideInput(
-      scene,
-      st,
-      () => {
-        if (!isLevel6Active(scene) || !st.introSlidesActive) return;
-        if (typeof scene.startDialogue === 'function') {
-          scene.startDialogue(slide.lines, () => showSlideAt(index + 1));
-        } else {
-          showSlideAt(index + 1);
-        }
-      },
-      () => st.introSlidesActive
-    );
-  };
-
-  showSlideAt(0);
-}
-
-function showL6TritonSlide(scene) {
-  const st = scene && scene.levelState;
-  if (!st || !isLevel6Active(scene)) return;
-
-  clearL6PhaseObjects(scene, st);
-  st.phase = 'triton_slide';
-  st.tritonSlideActive = true;
-
-  if (scene.player) {
-    scene.player.setVelocity(0, 0);
-    scene.player.setVisible(false);
-    if (scene.player.body) scene.player.body.enable = false;
-  }
-  setL6ObjectiveBannerVisible(scene, false);
-
-  showL6TransitionBg(scene, st, LEVEL6_TRITON_SLIDE.imageKey, LEVEL6_TRITON_SLIDE.fallbackLabel);
-
-  waitForL6SlideInput(
-    scene,
-    st,
-    () => {
-      if (!isLevel6Active(scene) || !st.tritonSlideActive) return;
-      const proceed = () => {
-        clearL6TransitionBg(st);
-        st.tritonSlideActive = false;
-        startLevel6WillyPhase(scene);
-      };
-      if (typeof scene.startDialogue === 'function') {
-        scene.startDialogue(LEVEL6_TRITON_SLIDE.lines, proceed);
-      } else {
-        proceed();
-      }
-    },
-    () => st.tritonSlideActive
-  );
-}
-
-// =========================================================
-// UTILITAIRE DE FIN DE NIVEAU & PARTICULES
-// =========================================================
-function spawnL6Burst(scene, st, x, y, color, count = 10, speedMin = 60, speedMax = 210) {
-  if (!scene || !hasValidL6Texture(scene, 'l6_dot')) return;
-  for (let i = 0; i < count; i++) {
-    const p = trackL6Obj(st, scene.add.image(x, y, 'l6_dot')
-      .setTint(color)
-      .setScale(Phaser.Math.FloatBetween(0.35, 0.9))
-      .setScrollFactor(0)
-      .setDepth(22));
-    const ang = Phaser.Math.FloatBetween(0, Math.PI * 2);
-    const spd = Phaser.Math.FloatBetween(speedMin, speedMax);
-    const dur = Phaser.Math.Between(260, 520);
-    scene.tweens.add({
-      targets: p,
-      x: x + Math.cos(ang) * spd * 0.45,
-      y: y + Math.sin(ang) * spd * 0.45,
-      alpha: 0,
-      scale: 0.1,
-      duration: dur,
-      onComplete: () => {
-        try { p.destroy(); } catch (e) {}
-      }
-    });
-  }
-}
-
-function showL6RetryOverlay(scene, st, titleText, subtitleText, btnLabel, onRetry) {
-  if (!scene || scene.isGameOver) return;
-  scene.isGameOver = true;
-  scene.isClimbing = false;
-  scene.dialogueActive = false;
-  if (scene.dialogueBox && typeof scene.dialogueBox.setVisible === 'function') {
-    scene.dialogueBox.setVisible(false);
-  }
-
-  if (typeof scene.resetJoystick === 'function') scene.resetJoystick();
-  if (typeof controls !== 'undefined' && controls) {
-    controls.left = false;
-    controls.right = false;
-    controls.up = false;
-    controls.down = false;
-  }
-
-  // Met la musique L6 en pause pour laisser le jingle de défaite ressortir proprement
-  // (elle reprendra automatiquement via playL6Music au redémarrage de la phase)
-  if (st && st._l6BgmAudio && !st._l6BgmAudio.paused) {
-    try { st._l6BgmAudio.pause(); } catch (e) {}
-  }
-
-  if (typeof sfx !== 'undefined' && typeof sfx.gameOver === 'function') {
-    try { sfx.gameOver(); } catch (e) {}
-  }
-  if (scene.cameras && scene.cameras.main) {
-    scene.cameras.main.shake(360, 0.018);
-  }
-
-  let didPause = false;
-  if (scene.physics && scene.physics.world) {
-    scene.physics.world.pause();
-    didPause = true;
-  }
-  if (scene.anims && typeof scene.anims.pauseAll === 'function') {
-    scene.anims.pauseAll();
-  }
-
-  const { w, h } = getL6ViewSize(scene);
-  const cx = (typeof GAME_WIDTH === 'number' ? GAME_WIDTH : w) / 2;
-  const cy = (typeof GAME_HEIGHT === 'number' ? GAME_HEIGHT : h) / 2;
-
-  const titleStr = titleText || 'PLUS DE VIES !';
-  const bodyStr = subtitleText || 'Tu as perdu tes 3 cœurs...\nAppuie sur × ou clique pour recommencer.';
-  const buttonStr = btnLabel || '↺ RECOMMENCER';
-  const isLongTitle = titleStr.length > 16 || titleStr.includes('\n');
-
-  const backdrop = scene.add.rectangle(cx, cy, cx * 2, cy * 2, 0x05040c, 0.86)
-    .setScrollFactor(0).setDepth(130);
-
-  const panel = makeHDPanel(scene, cx, cy, 504, 250, {
-    topColor: '#260e38',
-    bottomColor: '#12061c',
-    borderColor: '#ff3b5c',
-    borderWidth: 2.8,
-    radius: 16,
-    alpha: 0.98
-  }).setScrollFactor(0).setDepth(131);
-
-  const titleTxt = makeSharpText(scene, cx, isLongTitle ? cy - 68 : cy - 78, titleStr, {
-    isTitle: true,
-    fontSize: isLongTitle ? '19px' : '27px',
-    color: '#ff595e',
-    align: 'center',
-    lineSpacing: 4,
-    wordWrap: { width: 452 }
-  }).setOrigin(0.5).setScrollFactor(0).setDepth(132);
-
-  const bodyTxt = makeSharpText(scene, cx, isLongTitle ? cy + 2 : cy - 22, bodyStr, {
-    fontSize: '15px',
-    fontStyle: 'bold',
-    color: '#ffffff',
-    align: 'center',
-    lineSpacing: isLongTitle ? 5 : 6,
-    wordWrap: { width: 448 }
-  }).setOrigin(0.5).setScrollFactor(0).setDepth(132);
-
-  const btnY = isLongTitle ? cy + 72 : cy + 62;
-  const restartBtn = makeHDPanel(scene, cx, btnY, 330, 52, {
-    topColor: '#8338ec',
-    bottomColor: '#4c1182',
-    borderColor: '#f3d9fa',
-    borderWidth: 2.2,
-    radius: 13,
-    alpha: 0.98
-  })
-    .setScrollFactor(0)
-    .setDepth(133)
-    .setInteractive({ useHandCursor: true });
-  restartBtn.hdRadius = 13;
-
-  const restartTxt = makeSharpText(scene, cx, btnY, buttonStr, {
-    fontSize: '16px',
-    fontStyle: 'bold',
-    color: '#ffffff'
-  }).setOrigin(0.5).setScrollFactor(0).setDepth(134);
-
-  scene.gameOverElements = [backdrop, panel, titleTxt, bodyTxt, restartBtn, restartTxt];
-
+    const RESTART_LOCK_MS = 900;
   const openedAt = performance.now();
   let cleaned = false;
   let handled = false;
 
+  // Bouton légèrement grisé le temps du verrou anti-spam
+  restartBtn.setAlpha(0.48);
+  restartTxt.setAlpha(0.55);
+  const unlockTimer = window.setTimeout(() => {
+    if (cleaned) return;
+    if (restartBtn && restartBtn.active) restartBtn.setAlpha(0.98);
+    if (restartTxt && restartTxt.active) restartTxt.setAlpha(1);
+    if (scene.gameOverNav && typeof scene.gameOverNav.resetInputLatch === 'function') {
+      scene.gameOverNav.resetInputLatch();
+    }
+  }, RESTART_LOCK_MS);
+
   const onEnter = (e) => {
-    if ((e && e.repeat) || performance.now() - openedAt < 450) return;
+    if ((e && e.repeat) || performance.now() - openedAt < RESTART_LOCK_MS) return;
     if (e && typeof e.preventDefault === 'function') e.preventDefault();
     confirmRestart();
   };
   const onSpace = (e) => {
-    if ((e && e.repeat) || performance.now() - openedAt < 450) return;
+    if ((e && e.repeat) || performance.now() - openedAt < RESTART_LOCK_MS) return;
     if (e && typeof e.preventDefault === 'function') e.preventDefault();
     confirmRestart();
   };
@@ -1680,6 +1357,7 @@ function showL6RetryOverlay(scene, st, titleText, subtitleText, btnLabel, onRetr
   const cleanupModal = () => {
     if (cleaned) return;
     cleaned = true;
+    window.clearTimeout(unlockTimer);
 
     if (scene.input && scene.input.keyboard) {
       scene.input.keyboard.off('keydown-ENTER', onEnter);
@@ -1710,7 +1388,8 @@ function showL6RetryOverlay(scene, st, titleText, subtitleText, btnLabel, onRetr
   };
 
   const confirmRestart = () => {
-    if (handled || scene.isLeavingScene || !isLevel6Active(scene)) return;
+    if (handled || cleaned || scene.isLeavingScene || !isLevel6Active(scene)) return;
+    if (performance.now() - openedAt < RESTART_LOCK_MS) return;
     handled = true;
 
     cleanupModal();
@@ -1745,7 +1424,6 @@ function showL6RetryOverlay(scene, st, titleText, subtitleText, btnLabel, onRetr
   // Nettoie aussi la modale si tu quittes via Pause ou appuies sur 1/2/3/4 (debug)
   trackL6Cleanup(st, cleanupModal);
 }
-
 
 function finishLevel6(scene) {
   const st = scene && scene.levelState;
@@ -2110,7 +1788,7 @@ function updateL6KrakenHud(scene, st) {
     st.p1Hud.hpFill.setSize(Math.max(0, st.p1Hud.barW * ratio), st.p1Hud.barH);
   }
   if (st.p1Hud.hpText) {
-    st.p1Hud.hpText.setText(`KRAKEN  ·  ${Math.max(0, Math.ceil(st.p1KrakenHp))} / ${st.p1KrakenMaxHp}`);
+      hpText.setText('KRAKEN');
   }
   syncLevel6HudLives(scene, st.p1Hearts);
 }
@@ -2184,6 +1862,10 @@ function damageL6Kraken(scene, st, dmg, hitX, hitY) {
     playL6Tone(175, 58, 0.36, 'sawtooth', 0.09);
     if (scene.cameras && scene.cameras.main) scene.cameras.main.shake(240, 0.011);
     spawnL6Burst(scene, st, st.p1KrakenBaseX - 18, st.p1KrakenBaseY - 125, 0xff4dff, 20, 80, 240);
+      if (!st.p1HeartDropped) {
+      st.p1HeartDropped = true;
+      spawnL6HeartPickup(scene, st, st.p1KrakenBaseX - 145, (st.p1DeckY || 338) - 128);
+    }
   }
 
   if (st.p1KrakenHp <= 0) {
@@ -2194,6 +1876,8 @@ function damageL6Kraken(scene, st, dmg, hitX, hitY) {
       try { if (b.obj && b.obj.destroy) b.obj.destroy(); } catch (e) {}
     });
     st.p1Bolts = [];
+    destroyL6HeartPickup(st);
+
 
     if (scene.cameras && scene.cameras.main) scene.cameras.main.shake(420, 0.015);
     playL6Tone(140, 48, 0.55, 'sawtooth', 0.1);
@@ -2389,7 +2073,202 @@ function ensureL6InkSpitTextures(scene) {
       ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
       ctx.fill();
     });
-    scene.textures.addCanvas('l6_ink_splat', c);
+       scene.textures.addCanvas('l6_ink_splat', c);
+  }
+
+  // Halo radial doux (remplace le cercle à bord net derrière le Kraken)
+  if (!scene.textures.exists('l6_soft_aura')) {
+    const size = 256;
+    const c = document.createElement('canvas');
+    c.width = size;
+    c.height = size;
+    const ctx = c.getContext('2d');
+    const g = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size * 0.47);
+    g.addColorStop(0, 'rgba(255, 255, 255, 1)');
+    g.addColorStop(0.32, 'rgba(255, 255, 255, 0.56)');
+    g.addColorStop(0.65, 'rgba(255, 255, 255, 0.16)');
+    g.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, size, size);
+    scene.textures.addCanvas('l6_soft_aura', c);
+  }
+
+  // Cœur brillant assorti au HUD de Célès
+  if (!scene.textures.exists('l6_heart_pickup')) {
+    const c = document.createElement('canvas');
+    c.width = 44;
+    c.height = 40;
+    const ctx = c.getContext('2d');
+
+    const traceHeart = () => {
+      ctx.beginPath();
+      ctx.moveTo(22, 35);
+      ctx.bezierCurveTo(6, 25, 3, 12, 11.5, 6.5);
+      ctx.bezierCurveTo(16.5, 3.8, 21, 7, 22, 11.2);
+      ctx.bezierCurveTo(23, 7, 27.5, 3.8, 32.5, 6.5);
+      ctx.bezierCurveTo(41, 12, 38, 25, 22, 35);
+      ctx.closePath();
+    };
+
+    traceHeart();
+    ctx.lineWidth = 4.2;
+    ctx.strokeStyle = '#3d0820';
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+
+    const grad = ctx.createLinearGradient(12, 5, 30, 34);
+    grad.addColorStop(0, '#ff8fb8');
+    grad.addColorStop(0.45, '#ff3573');
+    grad.addColorStop(1, '#b80f46');
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.beginPath();
+    ctx.ellipse(13.5, 13, 4.2, 2.3, -0.58, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(10.5, 18.2, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    scene.textures.addCanvas('l6_heart_pickup', c);
+  }
+}
+
+function destroyL6HeartPickup(st) {
+  const hp = st && st.p1HeartPickup;
+  if (!hp) return;
+  ['obj', 'halo', 'shadow'].forEach((k) => {
+    if (hp[k]) {
+      try {
+        if (hp[k].scene && hp[k].scene.tweens) hp[k].scene.tweens.killTweensOf(hp[k]);
+        if (typeof hp[k].destroy === 'function') hp[k].destroy();
+      } catch (e) {}
+      hp[k] = null;
+    }
+  });
+  st.p1HeartPickup = null;
+}
+
+function spawnL6HeartPickup(scene, st, startX, startY) {
+  destroyL6HeartPickup(st);
+  ensureL6InkSpitTextures(scene);
+  const deckY = st.p1DeckY || 338;
+  const baseSc = 0.82;
+
+  const shadow = trackL6Obj(st, scene.add.ellipse(startX, deckY - 1, 22, 6, 0x100508, 0.42)
+    .setScrollFactor(0)
+    .setDepth(11.15));
+  const halo = trackL6Obj(st, scene.add.image(startX, startY, 'l6_soft_aura')
+    .setTint(0xff66a3)
+    .setScale(0.24)
+    .setAlpha(0.45)
+    .setBlendMode(Phaser.BlendModes.ADD)
+    .setScrollFactor(0)
+    .setDepth(12.1));
+  const obj = trackL6Obj(st, scene.add.image(startX, startY, 'l6_heart_pickup')
+    .setScale(baseSc)
+    .setScrollFactor(0)
+    .setDepth(12.2));
+
+  st.p1HeartPickup = {
+    x: startX,
+    y: startY,
+    vx: -195,
+    vy: -185,
+    baseSc,
+    bounces: 0,
+    settled: false,
+    obj,
+    halo,
+    shadow
+  };
+  playL6Tone(460, 720, 0.18, 'triangle', 0.06);
+  spawnL6Burst(scene, st, startX, startY, 0xff85b8, 10, 45, 130);
+}
+
+function healL6Celes(scene, st, hx, hy) {
+  st.p1Hearts = Math.min(3, (st.p1Hearts || 0) + 1);
+  // TODO synchro HUD : ajoute ici la même ligne de mise à jour des cœurs
+  // utilisée juste après `st.p1Hearts -= 1` dans `damageL6Celes` (en haut à gauche).
+  spawnL6Burst(scene, st, hx, hy, 0xff6ea8, 14, 55, 165);
+  spawnL6Burst(scene, st, hx, hy, 0xffe484, 8, 40, 120);
+  playL6Tone(523, 784, 0.14, 'sine', 0.075);
+  trackL6Timer(st, scene.time.delayedCall(90, () => {
+    playL6Tone(659, 1046, 0.18, 'sine', 0.07);
+  }));
+}
+
+function updateL6HeartPickup(scene, st, time, dt, deckY, minX, maxX, pRect) {
+  const hp = st.p1HeartPickup;
+  if (!hp || !hp.obj || !hp.obj.active) return;
+
+  const groundY = deckY - 13;
+  if (!hp.settled) {
+    hp.vy += 720 * dt;
+    hp.x += hp.vx * dt;
+    hp.y += hp.vy * dt;
+
+    if (hp.x < minX + 34) {
+      hp.x = minX + 34;
+      hp.vx = Math.abs(hp.vx) * 0.55;
+    }
+    if (hp.vx > 0 && hp.x > maxX - 24) {
+      hp.x = maxX - 24;
+      hp.vx = -Math.abs(hp.vx) * 0.55;
+    }
+
+    if (hp.y >= groundY) {
+      hp.y = groundY;
+      hp.bounces += 1;
+      if (hp.bounces <= 3) {
+        hp.vy = -Math.max(80, Math.abs(hp.vy) * 0.56);
+        hp.vx *= 0.62;
+        scene.tweens.killTweensOf(hp.obj);
+        hp.obj.setScale(hp.baseSc * 1.32, hp.baseSc * 0.72);
+        scene.tweens.add({
+          targets: hp.obj,
+          scaleX: hp.baseSc,
+          scaleY: hp.baseSc,
+          duration: 150,
+          ease: 'Back.easeOut'
+        });
+        playL6Tone(400 + hp.bounces * 90, 560 + hp.bounces * 85, 0.07, 'sine', 0.035);
+        spawnL6Burst(scene, st, hp.x, deckY - 2, 0xff9ec7, 4, 25, 85);
+      } else {
+        hp.vy = 0;
+        hp.vx = 0;
+        hp.settled = true;
+        scene.tweens.killTweensOf(hp.obj);
+        hp.obj.setScale(hp.baseSc);
+      }
+    }
+  }
+
+  const curY = hp.settled ? hp.y + Math.sin(time * 0.0065) * 4 : hp.y;
+  hp.obj.setPosition(hp.x, curY);
+
+  if (hp.halo) {
+    const pulse = 0.5 + 0.5 * Math.sin(time * 0.009);
+    hp.halo.setPosition(hp.x, curY);
+    hp.halo.setScale(0.22 + pulse * 0.06);
+    hp.halo.setAlpha(0.32 + pulse * 0.22);
+  }
+  if (hp.shadow) {
+    const airH = Math.max(0, groundY - curY);
+    const shR = Phaser.Math.Clamp(1 - airH / 120, 0.35, 1);
+    hp.shadow.setPosition(hp.x, deckY - 1);
+    hp.shadow.setScale(shR, shR);
+    hp.shadow.setAlpha(0.42 * shR);
+  }
+
+  // Ramassage uniquement si Célès a perdu au moins un cœur (sinon il attend sur le pont)
+  if (pRect && st.p1Hearts < 3) {
+    const pickRect = new Phaser.Geom.Rectangle(hp.x - 20, curY - 22, 40, 44);
+    if (Phaser.Geom.Intersects.RectangleToRectangle(pRect, pickRect)) {
+      healL6Celes(scene, st, hp.x, curY);
+      destroyL6HeartPickup(st);
+    }
   }
 }
 
@@ -2809,25 +2688,26 @@ function spawnL6KrakenAttack(scene, st) {
         }));
       }));
     }
-  } else if (pick === 'sweep') {
-    // Balayage bas horizontal utilisant l6_tentacle_clean_0 (sans portail rouge ni barre rouge)
+    } else if (pick === 'sweep') {
+    // Balayage bas affiné, moins rapide, arrêté avant le côté gauche du pont (reste ancré derrière le Kraken)
     const useClean = hasValidL6Texture(scene, 'l6_tentacle_clean_0') && !!st.p1TentacleCleanMeta;
-    const warnDur = enraged ? 0.58 : 0.74;
-    const length = 505;
+    const warnDur = enraged ? 0.92 : 1.18;
+    const length = 430;
     const obj = trackL6Obj(st, useClean
-      ? scene.add.image(w + 180, deckY - 20, 'l6_tentacle_clean_0')
-      : scene.add.image(w + 180, deckY - 20, 'l6_tentacle_ph'));
+      ? scene.add.image(w + 180, deckY - 13, 'l6_tentacle_clean_0')
+      : scene.add.image(w + 180, deckY - 13, 'l6_tentacle_ph'));
 
     const ox = useClean ? st.p1TentacleCleanMeta.baseOriginX : 0.5;
     obj.setOrigin(ox, 1).setAngle(-90).setScrollFactor(0).setDepth(10.6);
 
     const scLen = length / (obj.height || 1);
-    obj.setScale(scLen * 0.92, scLen);
+    const thickSc = scLen * 0.56;
+    obj.setScale(thickSc, scLen);
 
-    const ghost = trackL6Obj(st, scene.add.image(obj.x + 14, obj.y, obj.texture.key)
+    const ghost = trackL6Obj(st, scene.add.image(obj.x + 12, obj.y, obj.texture.key)
       .setOrigin(ox, 1)
       .setAngle(-90)
-      .setScale(scLen * 0.92, scLen)
+      .setScale(thickSc, scLen)
       .setTint(0xd782ff)
       .setAlpha(0)
       .setScrollFactor(0)
@@ -2835,59 +2715,68 @@ function spawnL6KrakenAttack(scene, st) {
 
     st.p1Hazards.push({
       kind: 'sweep',
-      tipX: 500,
+      tipX: 565,
+      endTipX: 238,
       length,
-      vx: enraged ? -705 : -610,
       state: 'warn',
       timer: warnDur,
       warnDur,
+      lungeDur: enraged ? 0.74 : 0.92,
+      holdDur: 0.16,
       splashCd: 0,
       obj,
       ghost
     });
-    playL6Tone(180, 115, 0.25, 'triangle', 0.055);
+    playL6Tone(180, 115, 0.28, 'triangle', 0.05);
   } else {
-    // Coup fouetté en arc de cercle depuis derrière le Kraken (l6_tentacle_clean_0)
+    // Coup fouetté plus fin, plus court et mieux télégraphié (frappe seulement la moitié droite du pont)
     const useClean = hasValidL6Texture(scene, 'l6_tentacle_clean_0') && !!st.p1TentacleCleanMeta;
-    const warnDur = enraged ? 0.58 : 0.72;
-    const anchorX = 635;
-    const anchorY = deckY - 24;
-    const length = 430;
+    const warnDur = enraged ? 0.88 : 1.10;
+    const anchorX = 650;
+    const anchorY = deckY - 12;
+    const length = 355;
     const obj = trackL6Obj(st, useClean
       ? scene.add.image(anchorX, anchorY, 'l6_tentacle_clean_0')
       : scene.add.image(anchorX, anchorY, 'l6_tentacle_ph'));
 
     const ox = useClean ? st.p1TentacleCleanMeta.baseOriginX : 0.5;
-    obj.setOrigin(ox, 1).setAngle(-26).setScrollFactor(0).setDepth(10.6);
+    obj.setOrigin(ox, 1).setAngle(-42).setScrollFactor(0).setDepth(10.6);
     const scLen = length / (obj.height || 1);
-    obj.setScale(scLen * 0.95, scLen);
+    const thickSc = scLen * 0.64;
+    obj.setScale(thickSc, scLen);
 
     const ghost = trackL6Obj(st, scene.add.image(anchorX, anchorY, obj.texture.key)
       .setOrigin(ox, 1)
-      .setAngle(-26)
-      .setScale(scLen * 0.95, scLen)
+      .setAngle(-42)
+      .setScale(thickSc, scLen)
       .setTint(0xee9eff)
       .setAlpha(0)
       .setScrollFactor(0)
       .setDepth(10.5));
+
+    // Ombre douce sur les planches droites pour anticiper la zone d'impact sans barre rouge
+    const shadow = trackL6Obj(st, scene.add.ellipse(372, deckY - 1, 155, 13, 0x160420, 0)
+      .setScrollFactor(0)
+      .setDepth(11.05));
 
     st.p1Hazards.push({
       kind: 'whip',
       anchorX,
       anchorY,
       length,
-      angleDeg: -26,
+      angleDeg: -42,
       state: 'warn',
       timer: warnDur,
       warnDur,
-      slamDur: 0.14,
-      holdDur: 0.24,
-      retractDur: 0.28,
+      slamDur: enraged ? 0.28 : 0.36,
+      holdDur: 0.30,
+      retractDur: 0.42,
       splashCd: 0,
       obj,
-      ghost
+      ghost,
+      shadow
     });
-    playL6Tone(145, 225, 0.26, 'sine', 0.055);
+    playL6Tone(145, 225, 0.28, 'sine', 0.05);
   }
 }
 
@@ -2914,6 +2803,8 @@ function startLevel6KrakenPhase(scene, withIntroDialogue = true) {
   st.p1KrakenMaxHp = 220;
   st.p1KrakenHp = 220;
   st.p1Enraged = false;
+  st.p1HeartDropped = false;
+  st.p1HeartPickup = null;
   st.p1Hearts = 3;
   st.p1InvulnTimer = 0;
   st.p1AttackTimer = 1.4;
@@ -2979,7 +2870,10 @@ function startLevel6KrakenPhase(scene, withIntroDialogue = true) {
   st.p1KrakenBaseY = 442;
 
   // Aura d'anticipation / rage derrière le Kraken
-  st.p1KrakenAura = trackL6Obj(st, scene.add.circle(st.p1KrakenBaseX - 6, st.p1KrakenBaseY - 122, 118, 0xc026d3, 0.08)
+    st.p1KrakenAura = trackL6Obj(st, scene.add.image(st.p1KrakenBaseX - 6, st.p1KrakenBaseY - 122, 'l6_soft_aura')
+    .setTint(0xc026d3)
+    .setScale(1.18)
+    .setAlpha(0.14)
     .setBlendMode(Phaser.BlendModes.ADD)
     .setScrollFactor(0)
     .setDepth(9.5));
@@ -3021,7 +2915,7 @@ function startLevel6KrakenPhase(scene, withIntroDialogue = true) {
   const barW = 340;
   const barH = 16;
   const barX = w / 2;
-  const barY = 44;
+  const barY = 50;
   trackL6Obj(st, scene.add.rectangle(barX, barY, barW + 8, barH + 8, 0x0b0719, 0.85)
     .setStrokeStyle(2, 0xb89cff, 0.9)
     .setScrollFactor(0)
@@ -3030,12 +2924,12 @@ function startLevel6KrakenPhase(scene, withIntroDialogue = true) {
     .setOrigin(0, 0.5)
     .setScrollFactor(0)
     .setDepth(33));
-  const hpText = trackL6Obj(st, makeSharpText(scene, barX, barY - 20, 'KRAKEN', {
-    fontSize: '12px',
+    const hpText = trackL6Obj(st, makeSharpText(scene, barX, barY - 25, 'KRAKEN', {
+    fontSize: '19px',
     fontStyle: 'bold',
-    color: '#ffe6ea',
+    color: '#ffd84d',
     stroke: '#0b0719',
-    strokeThickness: 3
+    strokeThickness: 4
   }).setOrigin(0.5).setScrollFactor(0).setDepth(33));
 
   st.p1Hud = { barW, barH, hpFill, hpText };
@@ -3135,17 +3029,17 @@ function updateLevel6Kraken(scene, st, time, dt) {
       baseSc * (actScale - breath * 0.8 + hitSquash)
     );
 
-    if (st.p1KrakenAura) {
+      if (st.p1KrakenAura) {
       const auraPulse = 0.5 + 0.5 * Math.sin(time * (enraged ? 0.009 : 0.004));
       st.p1KrakenAura.x = st.p1KrakenSprite.x - 6;
       st.p1KrakenAura.y = st.p1KrakenSprite.y - 122;
-      st.p1KrakenAura.setFillStyle(enraged ? 0xff2a6d : 0xc026d3, 1);
+      st.p1KrakenAura.setTint(enraged ? 0xff2a6d : 0xc026d3);
       st.p1KrakenAura.setAlpha(
         st.p1KrakenAction === 'charge'
-          ? 0.24 + auraPulse * 0.14
-          : (enraged ? 0.14 + auraPulse * 0.10 : 0.06 + auraPulse * 0.04)
+          ? 0.34 + auraPulse * 0.16
+          : (enraged ? 0.22 + auraPulse * 0.12 : 0.10 + auraPulse * 0.06)
       );
-      st.p1KrakenAura.setScale(0.95 + auraPulse * 0.10);
+      st.p1KrakenAura.setScale(1.15 + auraPulse * 0.14);
     }
 
     if (st.p1KrakenIsGrid) {
@@ -3215,6 +3109,7 @@ function updateLevel6Kraken(scene, st, time, dt) {
   const pRect = scene.player
     ? new Phaser.Geom.Rectangle(scene.player.x - 16, scene.player.y - 60, 32, 56)
     : null;
+    updateL6HeartPickup(scene, st, time, dt, deckY, minX, maxX, pRect);
 
   for (let i = st.p1Hazards.length - 1; i >= 0; i--) {
     const hz = st.p1Hazards[i];
@@ -3367,68 +3262,72 @@ function updateLevel6Kraken(scene, st, time, dt) {
           st.p1Hazards.splice(i, 1);
         }
       }
-    } else if (hz.kind === 'sweep') {
+        } else if (hz.kind === 'sweep') {
+      const yBase = deckY - 13;
       if (hz.state === 'warn') {
         const prog = Phaser.Math.Clamp(1 - hz.timer / hz.warnDur, 0, 1);
-        // S'avance vers le bord droit du pont puis recule légèrement avant de fouetter
-        const peekTipX = prog < 0.45
-          ? Phaser.Math.Linear(565, 458, prog / 0.45)
-          : Phaser.Math.Linear(458, 495, (prog - 0.45) / 0.55);
-        const bob = Math.sin(time * 0.04) * (3 + prog * 3);
-        const ang = -90 + Math.sin(time * 0.032) * 2.2;
+        const peekTipX = prog < 0.5
+          ? Phaser.Math.Linear(565, 442, Math.sin((prog / 0.5) * Math.PI * 0.5))
+          : Phaser.Math.Linear(442, 496, (prog - 0.5) / 0.5);
+        const lift = Math.sin(prog * Math.PI) * 14;
+        const bob = Math.sin(time * 0.036) * (2.5 + prog * 2.5);
+        const ang = -90 + Math.sin(time * 0.028) * 1.8;
         if (hz.obj) {
-          hz.obj.setPosition(peekTipX + hz.length, deckY - 20 + bob);
+          hz.obj.setPosition(peekTipX + hz.length, yBase - lift + bob);
           hz.obj.setAngle(ang);
         }
         hz.splashCd -= dt;
         if (hz.splashCd <= 0 && hasValidL6Texture(scene, 'l6_dot')) {
-          hz.splashCd = 0.11;
-          const drop = trackL6Obj(st, scene.add.image(peekTipX - 6, deckY - 12, 'l6_dot')
+          hz.splashCd = 0.12;
+          const drop = trackL6Obj(st, scene.add.image(peekTipX - 6, deckY - 10, 'l6_dot')
             .setTint(0xdcf6ff)
-            .setScale(Phaser.Math.FloatBetween(0.28, 0.48))
+            .setScale(Phaser.Math.FloatBetween(0.24, 0.42))
             .setScrollFactor(0)
             .setDepth(15));
           scene.tweens.add({
             targets: drop,
-            x: peekTipX - Phaser.Math.Between(38, 70),
-            y: deckY - Phaser.Math.Between(2, 22),
+            x: peekTipX - Phaser.Math.Between(34, 62),
+            y: deckY - Phaser.Math.Between(2, 20),
             alpha: 0,
-            duration: 250,
+            duration: 260,
             onComplete: () => { try { drop.destroy(); } catch (e) {} }
           });
         }
         if (hz.timer <= 0) {
           hz.state = 'lunge';
+          hz.lungeStartX = peekTipX;
           hz.tipX = peekTipX;
-          hz.timer = 1.6;
-          playL6Tone(265, 75, 0.24, 'sawtooth', 0.075);
+          hz.timer = hz.lungeDur;
+          playL6Tone(245, 82, 0.28, 'sawtooth', 0.065);
         }
       } else if (hz.state === 'lunge') {
-        hz.tipX += hz.vx * dt;
-        const bob = Math.sin(time * 0.025) * 3;
-        const ang = -90 + Math.sin(time * 0.022) * 1.4;
+        const t = Phaser.Math.Clamp(1 - hz.timer / hz.lungeDur, 0, 1);
+        const ease = 0.5 - 0.5 * Math.cos(t * Math.PI);
+        hz.tipX = Phaser.Math.Linear(hz.lungeStartX, hz.endTipX, ease);
+        const bob = Math.sin(time * 0.022) * 2.5;
+        const ang = -90 + Math.sin(time * 0.02) * 1.2;
         if (hz.obj) {
-          hz.obj.setPosition(hz.tipX + hz.length, deckY - 19 + bob);
+          hz.obj.setPosition(hz.tipX + hz.length, yBase + bob);
           hz.obj.setAngle(ang);
         }
         if (hz.ghost) {
-          hz.ghost.setPosition(hz.tipX + hz.length + 20, deckY - 21 + bob);
+          hz.ghost.setPosition(hz.tipX + hz.length + 18, yBase - 1 + bob);
           hz.ghost.setAngle(ang);
-          hz.ghost.setAlpha(0.26);
+          hz.ghost.setAlpha(0.20 * Math.sin(t * Math.PI));
         }
 
         hz.splashCd -= dt;
-        if (hz.splashCd <= 0 && hz.tipX > 40 && hz.tipX < 470 && hasValidL6Texture(scene, 'l6_dot')) {
-          hz.splashCd = 0.045;
+        if (hz.splashCd <= 0 && hz.tipX > hz.endTipX && hz.tipX < 470 && hasValidL6Texture(scene, 'l6_dot')) {
+          hz.splashCd = 0.055;
           const foam = trackL6Obj(st, scene.add.image(hz.tipX + 10, deckY - 6, 'l6_dot')
             .setTint(0xe8f8ff)
-            .setScale(Phaser.Math.FloatBetween(0.28, 0.52))
+            .setScale(Phaser.Math.FloatBetween(0.25, 0.45))
             .setScrollFactor(0)
             .setDepth(15));
           scene.tweens.add({
             targets: foam,
-            x: hz.tipX + 26,
-            y: deckY - Phaser.Math.Between(16, 36),
+            x: hz.tipX + 24,
+            y: deckY - Phaser.Math.Between(14, 32),
             alpha: 0,
             duration: 240,
             onComplete: () => { try { foam.destroy(); } catch (e) {} }
@@ -3436,27 +3335,38 @@ function updateLevel6Kraken(scene, st, time, dt) {
         }
 
         if (pRect) {
-          const hitLeft = Math.max(0, hz.tipX + 16);
+          const hitLeft = Math.max(0, hz.tipX + 26);
           const hitRight = Math.min(w, hz.tipX + hz.length);
           if (hitRight > hitLeft) {
-            const hRect = new Phaser.Geom.Rectangle(hitLeft, deckY - 28, hitRight - hitLeft, 22);
+            const hRect = new Phaser.Geom.Rectangle(hitLeft, deckY - 22, hitRight - hitLeft, 18);
             if (Phaser.Geom.Intersects.RectangleToRectangle(pRect, hRect)) {
               damageL6Celes(scene, st);
             }
           }
         }
 
-        if (hz.tipX <= 58 || hz.timer <= 0) {
-          hz.state = 'retract';
-          hz.retractT = 0;
-          hz.retractStartX = hz.tipX;
+        if (hz.timer <= 0) {
+          hz.state = 'hold';
+          hz.timer = hz.holdDur;
           if (hz.ghost) hz.ghost.setAlpha(0);
         }
+      } else if (hz.state === 'hold') {
+        if (hz.obj) hz.obj.setPosition(hz.endTipX + hz.length, yBase);
+        if (pRect && hz.timer > 0.05) {
+          const hRect = new Phaser.Geom.Rectangle(hz.endTipX + 26, deckY - 22, 260, 18);
+          if (Phaser.Geom.Intersects.RectangleToRectangle(pRect, hRect)) {
+            damageL6Celes(scene, st);
+          }
+        }
+        if (hz.timer <= 0) {
+          hz.state = 'retract';
+          hz.retractT = 0;
+        }
       } else if (hz.state === 'retract') {
-        hz.retractT += dt / 0.25;
+        hz.retractT += dt / 0.42;
         const t = Phaser.Math.Clamp(hz.retractT, 0, 1);
-        const tx = Phaser.Math.Linear(hz.retractStartX, w + 120, t * t);
-        if (hz.obj) hz.obj.setPosition(tx + hz.length, deckY - 19);
+        const tx = Phaser.Math.Linear(hz.endTipX, w + 140, t * t);
+        if (hz.obj) hz.obj.setPosition(tx + hz.length, yBase);
         if (t >= 1) {
           destroyL6Hazard(hz);
           st.p1Hazards.splice(i, 1);
@@ -3465,43 +3375,47 @@ function updateLevel6Kraken(scene, st, time, dt) {
     } else if (hz.kind === 'whip') {
       if (hz.state === 'warn') {
         const p = Phaser.Math.Clamp(1 - hz.timer / hz.warnDur, 0, 1);
-        // Se cabre haut dans les airs avant de s'abattre vers le pont
-        hz.angleDeg = Phaser.Math.Linear(-26, 10, Math.sin(p * Math.PI * 0.5)) + Math.sin(time * 0.05) * 2.2;
+        hz.angleDeg = Phaser.Math.Linear(-42, -18, Math.sin(p * Math.PI * 0.5)) + Math.sin(time * 0.042) * 1.8;
         if (hz.obj) hz.obj.setAngle(hz.angleDeg);
-        if (hz.ghost) {
-          hz.ghost.setAngle(hz.angleDeg + 3);
-          hz.ghost.setAlpha(0);
-        }
+        if (hz.shadow) hz.shadow.setAlpha(0.10 + p * 0.34).setScale(0.55 + p * 0.45, 1);
         if (hz.timer <= 0) {
           hz.state = 'slam';
           hz.timer = hz.slamDur;
-          playL6Tone(220, 62, 0.22, 'sawtooth', 0.08);
+          playL6Tone(215, 65, 0.28, 'sawtooth', 0.07);
         }
       } else if (hz.state === 'slam') {
         const t = Phaser.Math.Clamp(1 - hz.timer / hz.slamDur, 0, 1);
         const easeIn = t * t;
-        hz.angleDeg = Phaser.Math.Linear(10, -94, easeIn);
+        hz.angleDeg = Phaser.Math.Linear(-18, -90, easeIn);
         if (hz.obj) hz.obj.setAngle(hz.angleDeg);
         if (hz.ghost) {
-          hz.ghost.setAngle(Math.min(12, hz.angleDeg + 11));
-          hz.ghost.setAlpha(0.32);
+          hz.ghost.setAngle(Math.min(-16, hz.angleDeg + 9));
+          hz.ghost.setAlpha(0.24);
+        }
+        if (hz.shadow) hz.shadow.setAlpha(0.44 + easeIn * 0.22);
+
+        if (pRect && t > 0.72) {
+          const hRect = new Phaser.Geom.Rectangle(305, deckY - 30, 145, 26);
+          if (Phaser.Geom.Intersects.RectangleToRectangle(pRect, hRect)) {
+            damageL6Celes(scene, st);
+          }
         }
 
         if (hz.timer <= 0) {
           hz.state = 'hold';
           hz.timer = hz.holdDur;
-          if (scene.cameras && scene.cameras.main) scene.cameras.main.shake(175, 0.011);
-          playL6Tone(110, 42, 0.22, 'triangle', 0.10);
-          spawnL6Burst(scene, st, 250, deckY - 6, 0xd8f5ff, 10, 60, 180);
-          spawnL6Burst(scene, st, 355, deckY - 6, 0xc084fc, 8, 50, 145);
+          if (scene.cameras && scene.cameras.main) scene.cameras.main.shake(155, 0.009);
+          playL6Tone(110, 42, 0.22, 'triangle', 0.09);
+          spawnL6Burst(scene, st, 322, deckY - 5, 0xd8f5ff, 9, 55, 165);
+          spawnL6Burst(scene, st, 398, deckY - 5, 0xc084fc, 7, 45, 135);
           if (hz.ghost) hz.ghost.setAlpha(0);
         }
       } else if (hz.state === 'hold') {
-        const bounce = Math.sin((hz.holdDur - hz.timer) * 32) * 2.2 * (hz.timer / hz.holdDur);
-        if (hz.obj) hz.obj.setAngle(-94 + bounce);
+        const bounce = Math.sin((hz.holdDur - hz.timer) * 28) * 1.8 * (hz.timer / hz.holdDur);
+        if (hz.obj) hz.obj.setAngle(-90 + bounce);
 
-        if (pRect && hz.timer > 0.03) {
-          const hRect = new Phaser.Geom.Rectangle(225, deckY - 38, 220, 34);
+        if (pRect && hz.timer > 0.05) {
+          const hRect = new Phaser.Geom.Rectangle(305, deckY - 30, 145, 26);
           if (Phaser.Geom.Intersects.RectangleToRectangle(pRect, hRect)) {
             damageL6Celes(scene, st);
           }
@@ -3513,14 +3427,16 @@ function updateLevel6Kraken(scene, st, time, dt) {
       } else if (hz.state === 'retract') {
         const t = Phaser.Math.Clamp(1 - hz.timer / hz.retractDur, 0, 1);
         if (hz.obj) {
-          hz.obj.setAngle(Phaser.Math.Linear(-94, -18, t * t));
-          hz.obj.setAlpha(1 - t * 0.65);
+          hz.obj.setAngle(Phaser.Math.Linear(-90, -14, t * t));
+          hz.obj.setAlpha(1 - t * 0.72);
         }
+        if (hz.shadow) hz.shadow.setAlpha(0.66 * (1 - t));
         if (t >= 1) {
           destroyL6Hazard(hz);
           st.p1Hazards.splice(i, 1);
         }
       }
+    }
     } else if (hz.kind === 'spit') {
       hz.vy += (hz.grav || 0) * dt;
       hz.x += hz.vx * dt;

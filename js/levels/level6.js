@@ -16,6 +16,9 @@ const LEVEL6_DEBUG_SHORTCUTS = true;
 // (les fallbacks dessinés en code restent disponibles en secours si une image manque)
 const LEVEL6_LOAD_FUTURE_IMAGES = true;
 
+// Durée du chant des sirènes (en millisecondes) — 30000 = 30 secondes
+const LEVEL6_SIREN_DURATION_MS = 30000;
+
 // Durée de la traversée à dos de Willy (en millisecondes) — 45000 = 45 secondes
 const LEVEL6_WILLY_DURATION_MS = 45000;
 
@@ -1467,15 +1470,16 @@ function triggerL6SirenPull(scene) {
   st.p0LastPullMs = now;
 
   const { h } = getL6ViewSize(scene);
-  st.p0Pos = Math.max(0, st.p0Pos - 0.072);
+  st.p0Pos = Math.max(0, st.p0Pos - 0.048);
   st.p0AnimBoost = 0.28;
   st.p0Shake = 0.09;
   playL6Tone(300, 440, 0.07, 'triangle', 0.06);
 
   if (st.p0Sprite) {
-    spawnL6Burst(scene, st, st.p0Sprite.x - 16, h * 0.72, 0x9be7ff, 5, 40, 120);
+    spawnL6Burst(scene, st, st.p0Sprite.x - 16, h * 0.72 - 10, 0x9be7ff, 5, 40, 120);
   }
 }
+
 
 function startLevel6SirenPhase(scene, withIntroDialogue = true) {
   const st = scene && scene.levelState;
@@ -1490,6 +1494,8 @@ function startLevel6SirenPhase(scene, withIntroDialogue = true) {
   st.tritonSlideActive = false;
   st.phase = 'siren';
   st.p0Pos = 0.46; // 0 = sauvé (gauche), 1 = tombé à l'eau (droite)
+  st.p0ElapsedMs = 0;
+  st.p0Title = null;
   st.p0AnimTime = 0;
   st.p0AnimBoost = 0;
   st.p0Shake = 0;
@@ -1537,10 +1543,10 @@ function startLevel6SirenPhase(scene, withIntroDialogue = true) {
     repeat: -1
   });
 
-  // Sprite Célès + Timio (4 frames)
+    // Sprite Célès + Timio (4 frames) — décalée de +20 px à droite et -10 px en haut
   const sirenMeta = ensureL6StripFrames(scene, 'l6_siren_strip', 4);
   if (hasValidL6Frame(scene, 'l6_siren_strip', '0')) {
-    const spr = trackL6Obj(st, scene.add.image(w * 0.46, h * 0.84, 'l6_siren_strip', '0')
+    const spr = trackL6Obj(st, scene.add.image(w * 0.46 + 20, h * 0.84 - 10, 'l6_siren_strip', '0')
       .setOrigin(0.5, 1)
       .setScrollFactor(0)
       .setDepth(12));
@@ -1548,12 +1554,13 @@ function startLevel6SirenPhase(scene, withIntroDialogue = true) {
     spr.setScale(178 / refH);
     st.p0Sprite = spr;
   } else {
-    const ph = trackL6Obj(st, scene.add.rectangle(w * 0.46, h * 0.72, 120, 90, 0x62b6ff, 0.85)
+    const ph = trackL6Obj(st, scene.add.rectangle(w * 0.46 + 20, h * 0.72 - 10, 120, 90, 0x62b6ff, 0.85)
       .setStrokeStyle(2, 0xffffff, 1)
       .setScrollFactor(0)
       .setDepth(12));
     st.p0FallbackFig = ph;
   }
+
 
   // HUD Jauge de force en haut
   const barW = 360;
@@ -1595,14 +1602,6 @@ function startLevel6SirenPhase(scene, withIntroDialogue = true) {
     stroke: '#07050f',
     strokeThickness: 3
   }).setOrigin(1, 0.5).setScrollFactor(0).setDepth(32));
-
-  trackL6Obj(st, makeSharpText(scene, w / 2, h - 14, 'MARTÈLE [X] / [ESPACE] / Clic pour tirer Timio !', {
-    fontSize: '11px',
-    fontStyle: 'bold',
-    color: '#ffe66d',
-    stroke: '#07050f',
-    strokeThickness: 3
-  }).setOrigin(0.5).setScrollFactor(0).setDepth(33));
 
   st.p0BarW = barW;
   st.p0BarX = barX;
@@ -1652,12 +1651,18 @@ function updateLevel6Siren(scene, st, time, dt) {
   if (st.p0Failed || st.p0Won) return;
 
   const { w, h } = getL6ViewSize(scene);
-  st.p0Pos = Math.min(1, st.p0Pos + 0.21 * dt);
+  st.p0ElapsedMs = (st.p0ElapsedMs || 0) + dt * 1000;
+  const progress = Phaser.Math.Clamp(st.p0ElapsedMs / LEVEL6_SIREN_DURATION_MS, 0, 1);
+
+  // Traction progressive des sirènes (monte de 0.17/s à 0.24/s + léger effet de vagues)
+  const sirenPull = 0.17 + progress * 0.07 + Math.sin(time * 0.0025) * 0.015;
+  st.p0Pos = Math.min(1, st.p0Pos + sirenPull * dt);
   st.p0AnimBoost = Math.max(0, st.p0AnimBoost - dt);
   st.p0Shake = Math.max(0, st.p0Shake - dt);
 
-  const minX = w * 0.25;
-  const maxX = w * 0.72;
+  // +15 px sur la course pour tomber pile sur w * 0.46 + 20 (388 px) au départ sans à-coup
+  const minX = w * 0.25 + 15;
+  const maxX = w * 0.72 + 15;
   const jitter = st.p0Shake > 0 ? Math.sin(time * 0.09) * 5 : 0;
   const curX = Phaser.Math.Linear(minX, maxX, st.p0Pos) + jitter;
 
@@ -1669,9 +1674,14 @@ function updateLevel6Siren(scene, st, time, dt) {
       st.p0Sprite.setFrame(frameIdx);
     }
     st.p0Sprite.x = curX;
-    st.p0Sprite.y = h * 0.84 + Math.sin(time * 0.008) * 2;
+    st.p0Sprite.y = h * 0.84 - 10 + Math.sin(time * 0.008) * 2;
   } else if (st.p0FallbackFig) {
     st.p0FallbackFig.x = curX;
+  }
+
+  if (st.p0Title) {
+    const remainSec = Math.max(0, Math.ceil((LEVEL6_SIREN_DURATION_MS - st.p0ElapsedMs) / 1000));
+    st.p0Title.setText(`RETIENS TIMIO !  ·  ${remainSec}s`);
   }
 
   if (st.p0FillLeft) {
@@ -1685,10 +1695,11 @@ function updateLevel6Siren(scene, st, time, dt) {
     st.p0Marker.x = st.p0BarX - st.p0BarW / 2 + st.p0BarW * st.p0Pos;
   }
 
-  if (st.p0Pos <= 0.02) {
+  if (st.p0ElapsedMs >= LEVEL6_SIREN_DURATION_MS) {
     st.p0Won = true;
+    if (st.p0Title) st.p0Title.setText('TIMIO EST SAUVÉ !');
     playL6Tone(520, 880, 0.25, 'triangle', 0.09);
-    spawnL6Burst(scene, st, curX, h * 0.68, 0x8effc1, 18, 70, 220);
+    spawnL6Burst(scene, st, curX, h * 0.68 - 10, 0x8effc1, 18, 70, 220);
 
     const next = () => startLevel6KrakenPhase(scene, true);
     trackL6Timer(st, scene.time.delayedCall(600, () => {
@@ -1724,6 +1735,7 @@ function updateLevel6Siren(scene, st, time, dt) {
     );
   }
 }
+
 
 // =========================================================
 // PHASE 2 — COMBAT : CÉLÈS VS LE KRAKEN (SUR LE PONT)

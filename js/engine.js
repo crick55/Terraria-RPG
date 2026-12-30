@@ -4264,7 +4264,7 @@ class LevelPlayScene extends Phaser.Scene {
     this.joystickPointerId = null;
 
         if (!this.isMobile) {
-      const hintText = '◀ ▶ / Stick | X Saut | ▢ Action | △ Ultime | 🎮 Appuie sur PS / ×';
+      const hintText = '× Saut | □ Attaque | ○ Spécial | △ Ultime';
       this.controlsHintText = makeSharpText(this, GAME_WIDTH - 10, GAME_HEIGHT - 20, hintText, {
         fontSize: '12px', fontStyle: 'bold', color: '#f2ebff'
       }).setOrigin(0.5).setScrollFactor(0).setDepth(uiDepth + 1);
@@ -4527,8 +4527,7 @@ class LevelPlayScene extends Phaser.Scene {
         this.setTouchControlsHidden(isConnected);
       }
       if (this.controlsHintText) {
-        const status = isConnected ? '🎮 DualSense OK' : '🎮 Appuie sur PS / ×';
-        this.controlsHintText.setText(`◀ ▶ / Stick | × Saut | □/○ Action | △ Ultime | ${status}`);
+        this.controlsHintText.setText('× Saut | □ Attaque | ○ Spécial | △ Ultime');
         this.layoutControlsHintBar();
       }
     }

@@ -5682,9 +5682,11 @@ function updateLevel6Willy(scene, st, time, dt) {
       st.p2WillyVy = 0;
       st.p2Grounded = true;
       st.p2JumpHoldTime = 0;
+      const wasLongJump = st.p2IsLongJump;
       st.p2IsLongJump = false;
       st.p2JumpCanUpgrade = false;
-      spawnL6WaterSplash(scene, st, st.p2WillyX + 18, st.p2WaterY + 8, st.p2IsLongJump ? 1.9 : 1.55, st.p2IsLongJump ? 30 : 24, 0.16);
+      spawnL6WaterSplash(scene, st, st.p2WillyX + 18, st.p2WaterY + 8, wasLongJump ? 1.9 : 1.55, wasLongJump ? 30 : 24, 0.16);
+
     }
   } else {
     st.p2WillyY = groundY + Math.sin(time * 0.009) * 3;

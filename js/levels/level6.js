@@ -5358,10 +5358,39 @@ function updateLevel6Willy(scene, st, time, dt) {
 
   // Déplacement horizontal gauche / droite avec inertie fluide sur l'eau
   if (!st.p2Failed && !st.p2Drowning && st.p2Move) {
-    const dir = (st.p2Move.right ? 1 : 0) - (st.p2Move.left ? 1 : 0);
+        const kbDir = (st.p2Move.right ? 1 : 0) - (st.p2Move.left ? 1 : 0);
+    let gpDir = 0;
+    if (typeof navigator !== 'undefined' && typeof navigator.getGamepads === 'function') {
+      try {
+        const pads = navigator.getGamepads() || [];
+        const deadzone = 0.25;
+        for (let i = 0; i < pads.length; i++) {
+          const gp = pads[i];
+          if (!gp || !gp.connected) continue;
+          const dLeft = !!(gp.buttons && gp.buttons[14] && (gp.buttons[14].pressed || gp.buttons[14].value > 0.5));
+          const dRight = !!(gp.buttons && gp.buttons[15] && (gp.buttons[15].pressed || gp.buttons[15].value > 0.5));
+          if (dLeft && !dRight) {
+            gpDir = -1;
+            break;
+          }
+          if (dRight && !dLeft) {
+            gpDir = 1;
+            break;
+          }
+          const ax = gp.axes && gp.axes.length > 0 ? gp.axes[0] : 0;
+          if (Math.abs(ax) > deadzone) {
+            const norm = Math.min(1, (Math.abs(ax) - deadzone) / (1 - deadzone));
+            const signed = ax < 0 ? -norm : norm;
+            if (Math.abs(signed) > Math.abs(gpDir)) gpDir = signed;
+          }
+        }
+      } catch (e) {}
+    }
+
+    const dir = kbDir !== 0 ? kbDir : gpDir;
     const maxVxRight = 290;
     const maxVxLeft = 300;
-    const targetVx = dir > 0 ? maxVxRight : (dir < 0 ? -maxVxLeft : 0);
+    const targetVx = dir > 0 ? maxVxRight * dir : (dir < 0 ? maxVxLeft * dir : 0);
     const accel = dir !== 0 ? 1650 : 1400;
 
     st.p2WillyVx = st.p2WillyVx || 0;

@@ -1505,12 +1505,31 @@ function showL6TritonSlide(scene) {
   st.phase = 'triton_slide';
   st.tritonSlideActive = true;
 
-  if (scene.player) {
-    scene.player.setVelocity(0, 0);
-    scene.player.setVisible(false);
-    if (scene.player.body) scene.player.body.enable = false;
+ const { h } = getL6ViewSize(scene);
+const deckY = st.p1DeckY || Math.round(h * 0.704); // ≈ 338 px
+const celesX = 160;
+
+if (scene.player) {
+  scene.player.setVelocity(0, 0);
+  if (scene.player.body) scene.player.body.enable = false;
+  scene.player.setOrigin(0.5, 1);
+  scene.player.setPosition(celesX, deckY - 2);
+  scene.player.setFlipX(false); // tournée vers la droite, face à Triton
+  scene.player.setAlpha(1);
+  scene.player.setDepth(29); // devant le fond triton.jpeg (depth 27)
+  scene.player.setVisible(true);
+  if (typeof scene.playHeroAnim === 'function') {
+    try { scene.playHeroAnim('idle'); } catch (e) {}
   }
-  setL6ObjectiveBannerVisible(scene, false);
+}
+setL6ObjectiveBannerVisible(scene, false);
+
+  if (scene.player && Array.isArray(st.transitionExtras)) {
+  const sh = scene.add.ellipse(celesX, deckY - 1, 44, 11, 0x100805, 0.44)
+    .setScrollFactor(0)
+    .setDepth(28.5);
+  st.transitionExtras.push(sh);
+}
 
   showL6TransitionBg(scene, st, LEVEL6_TRITON_SLIDE.imageKey, LEVEL6_TRITON_SLIDE.fallbackLabel);
 

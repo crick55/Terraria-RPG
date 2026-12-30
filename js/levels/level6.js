@@ -2930,7 +2930,7 @@ function spawnL6FloorTentacle(scene, st, targetX, extraDelay = 0) {
   const enraged = !!st.p1Enraged;
   const meta = st.p1TentacleCleanMeta;
   const portalY = deckY + 4;
-  const targetH = 178;
+  const targetH = 205;
 
   const createIt = () => {
     if (!isLevel6Active(scene) || st.phase !== 'kraken' || st.p1Defeated || st.p1Failed) return;
@@ -3069,7 +3069,7 @@ function spawnL6KrakenAttack(scene, st) {
     const warnDur = enraged ? 0.58 : 0.74;
     const anchorX = (st.p1KrakenSprite ? st.p1KrakenSprite.x : st.p1KrakenBaseX) + 52;
     const anchorY = deckY - 12;
-    const length = 310; // ~2× plus court que l'ancien 525
+    const length = 420; // ~2× plus court que l'ancien 525
     const obj = trackL6Obj(st, useClean
       ? scene.add.image(anchorX, anchorY, 'l6_tentacle_clean_0')
       : scene.add.image(anchorX, anchorY, 'l6_tentacle_ph'));
@@ -3078,8 +3078,8 @@ function spawnL6KrakenAttack(scene, st) {
     const texW = obj.width || 1;
     const texH = obj.height || 1;
     const scLen = length / texH;
-    // Largeur réduite de moitié (très fine, proportionnelle au Kraken)
-    const baseScX = scLen * 0.34;
+    // Largeur réduite (très fine, proportionnelle au Kraken)
+    const baseScX = scLen * 0.48;
     const baseScY = scLen;
 
     obj.setOrigin(ox, 1).setAngle(-90).setScale(baseScX, baseScY).setScrollFactor(0).setDepth(10.6);
@@ -3136,7 +3136,7 @@ function spawnL6KrakenAttack(scene, st) {
     const warnDur = enraged ? 0.58 : 0.72;
     const anchorX = (st.p1KrakenSprite ? st.p1KrakenSprite.x : st.p1KrakenBaseX) + 42;
     const anchorY = (st.p1KrakenSprite ? st.p1KrakenSprite.y : st.p1KrakenBaseY) - 72;
-    const length = 210; // ~2× plus court que l'ancien 365
+    const length = 295; // ~2× plus court que l'ancien 365
     const obj = trackL6Obj(st, useClean
       ? scene.add.image(anchorX, anchorY, 'l6_tentacle_clean_0')
       : scene.add.image(anchorX, anchorY, 'l6_tentacle_ph'));
@@ -3144,7 +3144,7 @@ function spawnL6KrakenAttack(scene, st) {
     const ox = useClean ? st.p1TentacleCleanMeta.baseOriginX : 0.5;
     obj.setOrigin(ox, 1).setAngle(-20).setScrollFactor(0).setDepth(10.6);
     const scLen = length / (obj.height || 1);
-    const baseScX = scLen * 0.34;
+    const baseScX = scLen * 0.48;
     const baseScY = scLen;
     obj.setScale(baseScX, baseScY);
 
@@ -3810,7 +3810,7 @@ function updateLevel6Kraken(scene, st, time, dt) {
        const hitLeft = Math.max(0, hz.tipX + 16);
        const hitRight = Math.min(w, anchorX);
        if (hitRight > hitLeft) {
-         const hRect = new Phaser.Geom.Rectangle(hitLeft, deckY - 24, hitRight - hitLeft, 18);
+         const hRect = new Phaser.Geom.Rectangle(hitLeft, deckY - 28, hitRight - hitLeft, 18);
          if (Phaser.Geom.Intersects.RectangleToRectangle(pRect, hRect)) {
            damageL6Celes(scene, st);
          }
@@ -3894,7 +3894,7 @@ function updateLevel6Kraken(scene, st, time, dt) {
      }
 
      if (pRect && hz.timer > 0.03) {
-       const hRect = new Phaser.Geom.Rectangle(315, deckY - 32, 140, 28);
+       const hRect = new Phaser.Geom.Rectangle(285, deckY - 34, 170, 30);
        if (Phaser.Geom.Intersects.RectangleToRectangle(pRect, hRect)) {
          damageL6Celes(scene, st);
        }

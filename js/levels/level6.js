@@ -4216,6 +4216,11 @@ function startLevel6WillyPhase(scene) {
   st.p2Grounded = true;
   st.p2CoyoteTimer = 0;
   st.p2JumpBuffer = 0;
+  st.p2JumpHeld = false;
+  st.p2JumpHoldTime = 0;
+  st.p2JumpKind = 'short';
+  st.p2JumpBoostX = 1;
+  st.p2JumpPadLatch = false;
   st.p2Hearts = 3;
   st.p2InvulnTimer = 0;
   st.p2ElapsedMs = 0;
@@ -4319,8 +4324,8 @@ function startLevel6WillyPhase(scene) {
     strokeThickness: 3
   }).setOrigin(0.5).setScrollFactor(0).setDepth(33));
 
-  trackL6Obj(st, makeSharpText(scene, w / 2, h - 14, 'ESPACE / Flèche Haut / Clic · Sauter', {
-    fontSize: '11px',
+  
+  // trackL6Obj(st, makeSharpText(scene, w / 2, h - 14, '× (court / long) · Sauter', {    fontSize: '11px',
     fontStyle: 'bold',
     color: '#ffe66d',
     stroke: '#061224',
@@ -4331,30 +4336,36 @@ function startLevel6WillyPhase(scene) {
   updateL6WillyHud(scene, st);
 
   const onP2KeyDown = (e) => {
-    if (st.phase !== 'willy' || e.repeat) return;
-    if (
-      e.code === 'Space' ||
-      e.code === 'ArrowUp' ||
-      e.code === 'KeyW' ||
-      e.code === 'KeyZ' ||
-      e.code === 'KeyX' ||
-      e.code === 'Enter'
-    ) {
-      e.preventDefault();
-      triggerL6WillyJump(scene);
+  if (st.phase !== 'willy' || scene.isPaused || scene.dialogueActive) return;
+  if (e.code === 'KeyX') {
+    e.preventDefault();
+    if (!e.repeat && !st.p2JumpHeld) {
+      st.p2JumpHeld = true;
+      st.p2JumpHoldTime = 0;
+      st.p2JumpBuffer = 0.14;
+      st.p2JumpKind = 'short';
     }
-  };
-  const onP2PointerDown = (pointer, currentlyOver) => {
-    if (st.phase !== 'willy') return;
-    if (currentlyOver && currentlyOver.length > 0) return;
-    triggerL6WillyJump(scene);
-  };
-  window.addEventListener('keydown', onP2KeyDown);
-  if (scene.input) scene.input.on('pointerdown', onP2PointerDown);
-  trackL6Cleanup(st, () => {
-    window.removeEventListener('keydown', onP2KeyDown);
-    if (scene.input) scene.input.off('pointerdown', onP2PointerDown);
-  });
+  }
+};
+const onP2KeyUp = (e) => {
+  if (e.code === 'KeyX') {
+    st.p2JumpHeld = false;
+    st.p2JumpHoldTime = 0;
+  }
+};
+const onP2Blur = () => {
+  st.p2JumpHeld = false;
+  st.p2JumpHoldTime = 0;
+  st.p2JumpPadLatch = false;
+};
+window.addEventListener('keydown', onP2KeyDown);
+window.addEventListener('keyup', onP2KeyUp);
+window.addEventListener('blur', onP2Blur);
+trackL6Cleanup(st, () => {
+  window.removeEventListener('keydown', onP2KeyDown);
+  window.removeEventListener('keyup', onP2KeyUp);
+  window.removeEventListener('blur', onP2Blur);
+});
 }
 
 function updateLevel6Willy(scene, st, time, dt) {
@@ -4365,53 +4376,81 @@ function updateLevel6Willy(scene, st, time, dt) {
   const progress = Phaser.Math.Clamp(st.p2ElapsedMs / LEVEL6_WILLY_DURATION_MS, 0, 1);
   st.p2Speed = 305 + progress * 125;
 
-  if (Array.isArray(st.p2ScrollBgs)) {
-    const bgSpd = st.p2Speed * 0.4;
-    st.p2ScrollBgs.forEach((bg) => {
-      bg.x -= bgSpd * dt;
-      if (bg.x <= -w) bg.x += w * 2;
-    });
-  }
-  if (Array.isArray(st.p2Peaks)) {
-    st.p2Peaks.forEach((pk) => {
-      pk.x -= st.p2Speed * 0.22 * dt;
-      if (pk.x < -250) pk.x += 1040;
-    });
-  }
-  if (Array.isArray(st.p2Waves)) {
-    st.p2Waves.forEach((wv) => {
-      wv.x -= st.p2Speed * 0.85 * dt;
-      wv.y = st.p2WaterY + 6 + Math.sin(time * 0.008 + wv.x * 0.05) * 3;
-      if (wv.x < -90) wv.x += 960;
-    });
-  }
+  const pad = getL6ConnectedGamepad();
+const crossDown = !!(pad && pad.buttons[0] && pad.buttons[0].pressed);
+if (crossDown && !st.p2JumpPadLatch) {
+  st.p2JumpHeld = true;
+  st.p2JumpHoldTime = 0;
+  st.p2JumpBuffer = 0.14;
+  st.p2JumpKind = 'short';
+} else if (!crossDown && st.p2JumpPadLatch) {
+  st.p2JumpHeld = false;
+  st.p2JumpHoldTime = 0;
+}
+st.p2JumpPadLatch = crossDown;
 
-  if (st.p2Grounded) st.p2CoyoteTimer = 0.1;
-  else st.p2CoyoteTimer = Math.max(0, st.p2CoyoteTimer - dt);
-  st.p2JumpBuffer = Math.max(0, st.p2JumpBuffer - dt);
-
-  if (st.p2JumpBuffer > 0 && st.p2CoyoteTimer > 0) {
-    st.p2WillyVy = -610;
-    st.p2Grounded = false;
-    st.p2CoyoteTimer = 0;
-    st.p2JumpBuffer = 0;
-    playL6Tone(220, 410, 0.14, 'sine', 0.06);
-    spawnL6Burst(scene, st, st.p2WillyX + 10, st.p2WaterY + 4, 0xd8f6ff, 8, 45, 130);
+if (st.p2JumpHeld) {
+  st.p2JumpHoldTime += dt;
+  if (st.p2JumpHoldTime >= 0.18 && st.p2JumpKind !== 'long') {
+    st.p2JumpKind = 'long';
   }
+}
 
-  const groundY = st.p2WaterY + 12;
-  if (!st.p2Grounded) {
-    st.p2WillyVy += 1520 * dt;
-    st.p2WillyY += st.p2WillyVy * dt;
-    if (st.p2WillyY >= groundY) {
-      st.p2WillyY = groundY;
-      st.p2WillyVy = 0;
-      st.p2Grounded = true;
-      spawnL6Burst(scene, st, st.p2WillyX + 14, st.p2WaterY + 6, 0xcff2ff, 6, 35, 95);
-    }
-  } else {
-    st.p2WillyY = groundY + Math.sin(time * 0.009) * 3;
+const jumpFactor = !st.p2Grounded ? (st.p2JumpBoostX || 1) : 1;
+const worldDt = dt * jumpFactor;
+
+if (Array.isArray(st.p2ScrollBgs)) {
+  const bgSpd = st.p2Speed * 0.4;
+  st.p2ScrollBgs.forEach((bg) => {
+    bg.x -= bgSpd * worldDt;
+    if (bg.x <= -w) bg.x += w * 2;
+  });
+}
+if (Array.isArray(st.p2Peaks)) {
+  st.p2Peaks.forEach((pk) => {
+    pk.x -= st.p2Speed * 0.22 * worldDt;
+    if (pk.x < -250) pk.x += 1040;
+  });
+}
+if (Array.isArray(st.p2Waves)) {
+  st.p2Waves.forEach((wv) => {
+    wv.x -= st.p2Speed * 0.85 * worldDt;
+    wv.y = st.p2WaterY + 6 + Math.sin(time * 0.008 + wv.x * 0.05) * 3;
+    if (wv.x < -90) wv.x += 960;
+  });
+}
+
+if (st.p2Grounded) st.p2CoyoteTimer = 0.1;
+else st.p2CoyoteTimer = Math.max(0, st.p2CoyoteTimer - dt);
+st.p2JumpBuffer = Math.max(0, st.p2JumpBuffer - dt);
+
+if (st.p2JumpBuffer > 0 && st.p2CoyoteTimer > 0) {
+  const isLong = st.p2JumpHeld || st.p2JumpKind === 'long';
+  st.p2WillyVy = isLong ? -660 : -540;
+  st.p2JumpBoostX = isLong ? 1.55 : 1.0;
+  st.p2Grounded = false;
+  st.p2CoyoteTimer = 0;
+  st.p2JumpBuffer = 0;
+  playL6Tone(isLong ? 200 : 250, isLong ? 460 : 390, isLong ? 0.19 : 0.12, 'sine', 0.06);
+  spawnL6Burst(scene, st, st.p2WillyX + 10, st.p2WaterY + 4, 0xd8f6ff, isLong ? 12 : 7, 45, 140);
+}
+
+const groundY = st.p2WaterY + 12;
+if (!st.p2Grounded) {
+  const grav = (st.p2JumpHeld && st.p2JumpHoldTime < 0.42 && st.p2JumpKind === 'long') ? 1160 : 1520;
+  st.p2WillyVy += grav * dt;
+  st.p2WillyY += st.p2WillyVy * dt;
+  if (st.p2WillyY >= groundY) {
+    st.p2WillyY = groundY;
+    st.p2WillyVy = 0;
+    st.p2Grounded = true;
+    st.p2JumpBoostX = 1;
+    spawnL6Burst(scene, st, st.p2WillyX + 14, st.p2WaterY + 6, 0xcff2ff, 6, 35, 95);
   }
+} else {
+  st.p2WillyY = groundY + Math.sin(time * 0.009) * 3;
+}
+
 
   if (st.p2WillySprite) {
     st.p2WillySprite.y = st.p2WillyY;
@@ -4471,8 +4510,8 @@ function updateLevel6Willy(scene, st, time, dt) {
 
   const wRect = new Phaser.Geom.Rectangle(st.p2WillyX - 42, st.p2WillyY - 48, 82, 40);
   for (let i = st.p2Obstacles.length - 1; i >= 0; i--) {
-    const ob = st.p2Obstacles[i];
-    ob.x -= st.p2Speed * dt;
+  const ob = st.p2Obstacles[i];
+  ob.x -= st.p2Speed * worldDt;
     if (ob.obj) ob.obj.x = ob.x;
 
     if (ob.isFinal) {
@@ -5260,9 +5299,9 @@ registerLevel({
         // Rond ○ (et clic/clavier) : attaque de glace uniquement
         fireCelesKrakenBolt(scene, false);
       }
-    } else if (st.phase === 'willy') {
-      triggerL6WillyJump(scene);
-    } else if (st.phase === 'rcp') {
+      } else if (st.phase === 'willy') {
+    return;
+  } else if (st.phase === 'rcp') {
       triggerL6RcpAction(scene);
     }
 
@@ -5275,9 +5314,8 @@ registerLevel({
 
     if (st.phase === 'siren') triggerL6SirenPull(scene);
     else if (st.phase === 'kraken') return; // Ultime (Triangle) verrouillé pour l'instant
-    else if (st.phase === 'willy') triggerL6WillyJump(scene);
-    else if (st.phase === 'rcp') triggerL6RcpAction(scene);
-
+     else if (st.phase === 'willy') return;
+  else if (st.phase === 'rcp') triggerL6RcpAction(scene);
   },
 
   onUpdate(scene, time, delta, isDialogue) {

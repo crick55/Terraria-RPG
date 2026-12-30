@@ -189,7 +189,7 @@ function syncLevel6HudLives(scene, livesCount) {
     }
   }
 
-  if (!refreshed) {
+    if (!refreshed) {
     ['refreshHUD', 'updateHUD'].forEach((fnName) => {
       if (typeof scene[fnName] === 'function') {
         try { scene[fnName](); } catch (e) {}
@@ -197,6 +197,100 @@ function syncLevel6HudLives(scene, livesCount) {
     });
   }
 }
+
+// Synchronise le nom et le portrait du héros dans le HUD en haut à gauche
+// (0 = Timio, 1 = Galathéa, 2 = Célès)
+function syncLevel6HudHero(scene, heroName, portraitFrame) {
+  if (!scene) return;
+  const st = scene.levelState;
+
+  if (scene.levelConfig) {
+    if (st && st._origHudTitle === undefined) {
+      st._origHudTitle = scene.levelConfig.hudTitle;
+      st._origInitialPortrait = scene.levelConfig.initialPortrait;
+    }
+    if (typeof heroName === 'string') scene.levelConfig.hudTitle = heroName;
+    if (typeof portraitFrame === 'number') scene.levelConfig.initialPortrait = portraitFrame;
+  }
+
+  const { w, h } = getL6ViewSize(scene);
+  const heroRegex = /^(CÉLÈS|CELES|TIMIO|GALATHÉA|GALATHEA)$/i;
+  const numFrame = Number(portraitFrame);
+  const strFrame = String(portraitFrame);
+
+  const applyFrameSafe = (obj) => {
+    if (!obj || typeof obj.setFrame !== 'function' || !obj.texture) return false;
+    const tex = obj.texture;
+    if (typeof tex.has === 'function') {
+      if (tex.has(numFrame)) {
+        obj.setFrame(numFrame);
+        return true;
+      }
+      if (tex.has(strFrame)) {
+        obj.setFrame(strFrame);
+        return true;
+      }
+    }
+    return false;
+  };
+
+  let nameUpdated = false;
+  let portraitUpdated = false;
+  const topLeftImages = [];
+
+  const scanNode = (node) => {
+    if (!node || node.active === false) return;
+
+    if (node.type === 'Container' && Array.isArray(node.list)) {
+      node.list.forEach(scanNode);
+      return;
+    }
+
+    if (typeof node.getBounds !== 'function') return;
+    let b = null;
+    try { b = node.getBounds(); } catch (e) { return; }
+    if (!b || b.x > w * 0.35 || b.y > h * 0.25) return;
+
+    if (!nameUpdated && node.type === 'Text' && typeof node.text === 'string') {
+      if (heroRegex.test(node.text.trim())) {
+        node.setText(heroName);
+        nameUpdated = true;
+      }
+      return;
+    }
+
+    if (node.type === 'Image' || node.type === 'Sprite') {
+      const tk = node.texture && node.texture.key ? String(node.texture.key).toLowerCase() : '';
+      if (/heart|vie|life|pause|sound|audio|mute|btn|button|panel|bg|dot/.test(tk)) return;
+
+      if (!portraitUpdated && tk.includes('portrait')) {
+        if (applyFrameSafe(node)) portraitUpdated = true;
+        return;
+      }
+
+      if (b.centerX < w * 0.12 && b.width > 12 && b.height > 12 && b.width < w * 0.15) {
+        const ratio = b.width / b.height;
+        const total = node.texture ? (node.texture.frameTotal || 0) : 0;
+        if (ratio >= 0.6 && ratio <= 1.5 && total >= 4) {
+          topLeftImages.push(node);
+        }
+      }
+    }
+  };
+
+  if (scene.children && Array.isArray(scene.children.list)) {
+    scene.children.list.forEach((child) => {
+      if (!child || child.active === false) return;
+      if (child.scrollFactorX !== 0 || child.scrollFactorY !== 0) return;
+      scanNode(child);
+    });
+  }
+
+  if (!portraitUpdated && topLeftImages.length > 0) {
+    applyFrameSafe(topLeftImages[0]);
+  }
+}
+
 
 // Découpe une planche horizontale PNG à fond transparent en N frames.
 function ensureL6StripFrames(scene, key, frameCount, options = {}) {
@@ -1903,8 +1997,10 @@ function startLevel6SirenPhase(scene, withIntroDialogue = true) {
   st.p0Won = false;
 
   setL6ObjectiveBannerVisible(scene, false);
+  syncLevel6HudHero(scene, 'CÉLÈS', 2);
   syncLevel6HudLives(scene, 3);
   playL6Music(scene);
+
 
   const cam = scene.cameras && scene.cameras.main;
   if (cam) {
@@ -3260,7 +3356,9 @@ function startLevel6KrakenPhase(scene, withIntroDialogue = true) {
   st.p1TentacleCleanMeta = ensureL6CleanTentacleMeta(scene);
 
   setL6ObjectiveBannerVisible(scene, false);
+  syncLevel6HudHero(scene, 'CÉLÈS', 2);
   playL6Music(scene);
+
 
   const cam = scene.cameras && scene.cameras.main;
   if (cam) {
@@ -4216,10 +4314,9 @@ function startLevel6WillyPhase(scene) {
   st.p2Grounded = true;
   st.p2CoyoteTimer = 0;
   st.p2JumpBuffer = 0;
-  st.p2JumpHeld = false;
+  st.p2JumpKeyHeld = false;
+  st.p2JumpPadHeld = false;
   st.p2JumpHoldTime = 0;
-  st.p2JumpKind = 'short';
-  st.p2JumpBoostX = 1;
   st.p2JumpPadLatch = false;
   st.p2Hearts = 3;
   st.p2InvulnTimer = 0;
@@ -4235,7 +4332,9 @@ function startLevel6WillyPhase(scene) {
   st.p2AnimTime = 0;
 
   setL6ObjectiveBannerVisible(scene, false);
+  syncLevel6HudHero(scene, 'TIMIO', 0);
   playL6Music(scene);
+
 
   const cam = scene.cameras && scene.cameras.main;
   if (cam) {
@@ -4335,29 +4434,32 @@ function startLevel6WillyPhase(scene) {
   st.p2Hud = { barX, barW, barH, progFill, progIcon, pctText };
   updateL6WillyHud(scene, st);
 
+    const isP2JumpKey = (e) =>
+    e.code === 'KeyX' || e.code === 'Space' || e.key === ' ';
+
   const onP2KeyDown = (e) => {
-  if (st.phase !== 'willy' || scene.isPaused || scene.dialogueActive) return;
-  if (e.code === 'KeyX') {
-    e.preventDefault();
-    if (!e.repeat && !st.p2JumpHeld) {
-      st.p2JumpHeld = true;
-      st.p2JumpHoldTime = 0;
-      st.p2JumpBuffer = 0.14;
-      st.p2JumpKind = 'short';
+    if (st.phase !== 'willy' || scene.isPaused || scene.dialogueActive) return;
+    if (isP2JumpKey(e)) {
+      e.preventDefault();
+      if (!e.repeat && !st.p2JumpKeyHeld) {
+        st.p2JumpKeyHeld = true;
+        st.p2JumpHoldTime = 0;
+        st.p2JumpBuffer = 0.14;
+      }
     }
-  }
-};
-const onP2KeyUp = (e) => {
-  if (e.code === 'KeyX') {
-    st.p2JumpHeld = false;
+  };
+  const onP2KeyUp = (e) => {
+    if (isP2JumpKey(e)) {
+      st.p2JumpKeyHeld = false;
+    }
+  };
+  const onP2Blur = () => {
+    st.p2JumpKeyHeld = false;
+    st.p2JumpPadHeld = false;
     st.p2JumpHoldTime = 0;
-  }
-};
-const onP2Blur = () => {
-  st.p2JumpHeld = false;
-  st.p2JumpHoldTime = 0;
-  st.p2JumpPadLatch = false;
-};
+    st.p2JumpPadLatch = false;
+  };
+
 window.addEventListener('keydown', onP2KeyDown);
 window.addEventListener('keyup', onP2KeyUp);
 window.addEventListener('blur', onP2Blur);
@@ -4376,80 +4478,77 @@ function updateLevel6Willy(scene, st, time, dt) {
   const progress = Phaser.Math.Clamp(st.p2ElapsedMs / LEVEL6_WILLY_DURATION_MS, 0, 1);
   st.p2Speed = 305 + progress * 125;
 
-  const pad = getL6ConnectedGamepad();
-const crossDown = !!(pad && pad.buttons[0] && pad.buttons[0].pressed);
-if (crossDown && !st.p2JumpPadLatch) {
-  st.p2JumpHeld = true;
-  st.p2JumpHoldTime = 0;
-  st.p2JumpBuffer = 0.14;
-  st.p2JumpKind = 'short';
-} else if (!crossDown && st.p2JumpPadLatch) {
-  st.p2JumpHeld = false;
-  st.p2JumpHoldTime = 0;
-}
-st.p2JumpPadLatch = crossDown;
-
-if (st.p2JumpHeld) {
-  st.p2JumpHoldTime += dt;
-  if (st.p2JumpHoldTime >= 0.18 && st.p2JumpKind !== 'long') {
-    st.p2JumpKind = 'long';
+   const pad = getL6ConnectedGamepad();
+  const crossDown = !!(pad && pad.buttons[0] && pad.buttons[0].pressed);
+  if (crossDown && !st.p2JumpPadLatch) {
+    st.p2JumpPadHeld = true;
+    st.p2JumpHoldTime = 0;
+    st.p2JumpBuffer = 0.14;
+  } else if (!crossDown && st.p2JumpPadLatch) {
+    st.p2JumpPadHeld = false;
   }
-}
+  st.p2JumpPadLatch = crossDown;
 
-const jumpFactor = !st.p2Grounded ? (st.p2JumpBoostX || 1) : 1;
-const worldDt = dt * jumpFactor;
+  const jumpHeld = !!(st.p2JumpKeyHeld || st.p2JumpPadHeld);
 
-if (Array.isArray(st.p2ScrollBgs)) {
-  const bgSpd = st.p2Speed * 0.4;
-  st.p2ScrollBgs.forEach((bg) => {
-    bg.x -= bgSpd * worldDt;
-    if (bg.x <= -w) bg.x += w * 2;
-  });
-}
-if (Array.isArray(st.p2Peaks)) {
-  st.p2Peaks.forEach((pk) => {
-    pk.x -= st.p2Speed * 0.22 * worldDt;
-    if (pk.x < -250) pk.x += 1040;
-  });
-}
-if (Array.isArray(st.p2Waves)) {
-  st.p2Waves.forEach((wv) => {
-    wv.x -= st.p2Speed * 0.85 * worldDt;
-    wv.y = st.p2WaterY + 6 + Math.sin(time * 0.008 + wv.x * 0.05) * 3;
-    if (wv.x < -90) wv.x += 960;
-  });
-}
-
-if (st.p2Grounded) st.p2CoyoteTimer = 0.1;
-else st.p2CoyoteTimer = Math.max(0, st.p2CoyoteTimer - dt);
-st.p2JumpBuffer = Math.max(0, st.p2JumpBuffer - dt);
-
-if (st.p2JumpBuffer > 0 && st.p2CoyoteTimer > 0) {
-  const isLong = st.p2JumpHeld || st.p2JumpKind === 'long';
-  st.p2WillyVy = isLong ? -660 : -540;
-  st.p2JumpBoostX = isLong ? 1.55 : 1.0;
-  st.p2Grounded = false;
-  st.p2CoyoteTimer = 0;
-  st.p2JumpBuffer = 0;
-  playL6Tone(isLong ? 200 : 250, isLong ? 460 : 390, isLong ? 0.19 : 0.12, 'sine', 0.06);
-  spawnL6Burst(scene, st, st.p2WillyX + 10, st.p2WaterY + 4, 0xd8f6ff, isLong ? 12 : 7, 45, 140);
-}
-
-const groundY = st.p2WaterY + 12;
-if (!st.p2Grounded) {
-  const grav = (st.p2JumpHeld && st.p2JumpHoldTime < 0.42 && st.p2JumpKind === 'long') ? 1160 : 1520;
-  st.p2WillyVy += grav * dt;
-  st.p2WillyY += st.p2WillyVy * dt;
-  if (st.p2WillyY >= groundY) {
-    st.p2WillyY = groundY;
-    st.p2WillyVy = 0;
-    st.p2Grounded = true;
-    st.p2JumpBoostX = 1;
-    spawnL6Burst(scene, st, st.p2WillyX + 14, st.p2WaterY + 6, 0xcff2ff, 6, 35, 95);
+  // Vitesse de défilement constante (aucune accélération pendant le saut)
+  if (Array.isArray(st.p2ScrollBgs)) {
+    const bgSpd = st.p2Speed * 0.4;
+    st.p2ScrollBgs.forEach((bg) => {
+      bg.x -= bgSpd * dt;
+      if (bg.x <= -w) bg.x += w * 2;
+    });
   }
-} else {
-  st.p2WillyY = groundY + Math.sin(time * 0.009) * 3;
-}
+  if (Array.isArray(st.p2Peaks)) {
+    st.p2Peaks.forEach((pk) => {
+      pk.x -= st.p2Speed * 0.22 * dt;
+      if (pk.x < -250) pk.x += 1040;
+    });
+  }
+  if (Array.isArray(st.p2Waves)) {
+    st.p2Waves.forEach((wv) => {
+      wv.x -= st.p2Speed * 0.85 * dt;
+      wv.y = st.p2WaterY + 6 + Math.sin(time * 0.008 + wv.x * 0.05) * 3;
+      if (wv.x < -90) wv.x += 960;
+    });
+  }
+
+  if (st.p2Grounded) st.p2CoyoteTimer = 0.1;
+  else st.p2CoyoteTimer = Math.max(0, st.p2CoyoteTimer - dt);
+  st.p2JumpBuffer = Math.max(0, st.p2JumpBuffer - dt);
+
+  if (st.p2JumpBuffer > 0 && st.p2CoyoteTimer > 0) {
+    // Décollage immédiat ; la durée et la hauteur s'adaptent si le bouton reste maintenu
+    st.p2WillyVy = -500;
+    st.p2Grounded = false;
+    st.p2CoyoteTimer = 0;
+    st.p2JumpBuffer = 0;
+    st.p2JumpHoldTime = 0;
+    playL6Tone(240, 400, 0.13, 'sine', 0.06);
+    spawnL6Burst(scene, st, st.p2WillyX + 10, st.p2WaterY + 4, 0xd8f6ff, 8, 45, 130);
+  }
+
+  const groundY = st.p2WaterY + 12;
+  if (!st.p2Grounded) {
+    if (jumpHeld) st.p2JumpHoldTime += dt;
+    // Appui court : gravité 1600 -> saut normal (~78 px, ~0.62 s)
+    // Appui long (maintenu >= 0.12 s) : légèrement plus haut (~100 px) et beaucoup plus long (~1.01 s)
+    const isLongHold = jumpHeld && st.p2JumpHoldTime >= 0.12;
+    const grav = isLongHold
+      ? (st.p2WillyVy < 0 ? 920 : 660)
+      : 1600;
+    st.p2WillyVy += grav * dt;
+    st.p2WillyY += st.p2WillyVy * dt;
+    if (st.p2WillyY >= groundY) {
+      st.p2WillyY = groundY;
+      st.p2WillyVy = 0;
+      st.p2Grounded = true;
+      st.p2JumpHoldTime = 0;
+      spawnL6Burst(scene, st, st.p2WillyX + 14, st.p2WaterY + 6, 0xcff2ff, 6, 35, 95);
+    }
+  } else {
+    st.p2WillyY = groundY + Math.sin(time * 0.009) * 3;
+  }
 
 
   if (st.p2WillySprite) {
@@ -4511,7 +4610,7 @@ if (!st.p2Grounded) {
   const wRect = new Phaser.Geom.Rectangle(st.p2WillyX - 42, st.p2WillyY - 48, 82, 40);
   for (let i = st.p2Obstacles.length - 1; i >= 0; i--) {
   const ob = st.p2Obstacles[i];
-  ob.x -= st.p2Speed * worldDt;
+  ob.x -= st.p2Speed * dt;
     if (ob.obj) ob.obj.x = ob.x;
 
     if (ob.isFinal) {
@@ -5127,6 +5226,13 @@ function cleanupLevel6Scene(scene) {
       scene.player.setAlpha(1);
       if (scene.player.body) scene.player.body.enable = true;
     }
+       if (st._origHudTitle !== undefined || st._origInitialPortrait !== undefined) {
+      syncLevel6HudHero(
+        scene,
+        st._origHudTitle !== undefined ? st._origHudTitle : 'CÉLÈS',
+        st._origInitialPortrait !== undefined ? st._origInitialPortrait : 2
+      );
+    }
     st.introSlidesActive = false;
     st.tritonSlideActive = false;
     st._introStarted = false;
@@ -5134,6 +5240,7 @@ function cleanupLevel6Scene(scene) {
     st._levelFinished = false;
     st.isLevel6 = false;
   }
+
     setL6FloorColliderY(scene, (scene && scene.floorY) || 424);
   if (scene && scene.physics && scene.physics.world) {
     scene.physics.world.gravity.y = 900;

@@ -1087,6 +1087,206 @@ function showL6TransitionBg(scene, st, texKey, fallbackLabel) {
   }
 }
 
+function isL6PointerOnHudButton(scene, e) {
+  if (!e) return false;
+  const tgt = e.target;
+  if (tgt && typeof tgt.closest === 'function' && tgt.closest('button, a, input, select, [role="button"]')) {
+    return true;
+  }
+  const canvas = scene && scene.game && scene.game.canvas;
+  if (canvas && canvas.getBoundingClientRect && typeof e.clientX === 'number' && typeof e.clientY === 'number') {
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      const relX = (e.clientX - rect.left) / rect.width;
+      const relY = (e.clientY - rect.top) / rect.height;
+      // Ignore le bouton PAUSE en haut à droite
+      if (relX > 0.84 && relY >= 0 && relY < 0.22) return true;
+    }
+  }
+  return false;
+}
+
+function getL6DialogueSnapshot(scene) {
+  if (!scene) return null;
+  const txtObj = scene.dialogueText || scene.dialogText || null;
+  const rawText = txtObj && typeof txtObj.text === 'string' ? txtObj.text : '';
+  return {
+    active: !!scene.dialogueActive,
+    idx:
+      typeof scene.dialogueIndex === 'number' ? scene.dialogueIndex :
+      typeof scene.currentDialogueIndex === 'number' ? scene.currentDialogueIndex :
+      typeof scene.dialogueLineIndex === 'number' ? scene.dialogueLineIndex : null,
+    queueLen:
+      Array.isArray(scene.dialogueQueue) ? scene.dialogueQueue.length :
+      Array.isArray(scene.dialogueLines) ? scene.dialogueLines.length : null,
+    fullText: typeof scene.dialogueFullText === 'string' ? scene.dialogueFullText : null,
+    textLen: rawText.length,
+    text: rawText
+  };
+}
+
+function didL6DialogueProgress(before, after) {
+  if (!before || !after) return false;
+  if (before.active !== after.active) return true;
+  if (before.idx !== null && after.idx !== null && before.idx !== after.idx) return true;
+  if (before.queueLen !== null && after.queueLen !== null && before.queueLen !== after.queueLen) return true;
+  if (before.fullText !== null && after.fullText !== null && before.fullText !== after.fullText) return true;
+  if (before.text && after.text && after.text !== before.text && !after.text.startsWith(before.text)) return true;
+  if (after.textLen - before.textLen > 12) return true;
+  return false;
+}
+
+function advanceL6ActiveDialogue(scene, st) {
+  if (!scene || !st || !isLevel6Active(scene) || scene.isPaused || !scene.dialogueActive) return;
+
+  const methods = [
+    'advanceDialogue',
+    'nextDialogue',
+    'stepDialogue',
+    'continueDialogue',
+    'progressDialogue',
+    'onDialogueNext',
+    'onDialogueConfirm'
+  ];
+  for (let i = 0; i < methods.length; i++) {
+    const fn = methods[i];
+    if (typeof scene[fn] === 'function') {
+      try {
+        scene[fn]();
+        return;
+      } catch (e) {}
+    }
+  }
+
+  if (
+    scene.dialogueBox &&
+    typeof scene.dialogueBox.listenerCount === 'function' &&
+    scene.dialogueBox.listenerCount('pointerdown') > 0
+  ) {
+    try {
+      scene.dialogueBox.emit('pointerdown');
+      return;
+    } catch (e) {}
+  }
+
+  const snapBefore = getL6DialogueSnapshot(scene);
+  st._l6ForwardingDialogueKey = true;
+  try {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }));
+  } catch (e) {}
+  st._l6ForwardingDialogueKey = false;
+
+  setTimeout(() => {
+    if (!isLevel6Active(scene) || scene.isPaused || !scene.dialogueActive) return;
+    if (didL6DialogueProgress(snapBefore, getL6DialogueSnapshot(scene))) return;
+    st._l6ForwardingDialogueKey = true;
+    try {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'x', code: 'KeyX', bubbles: true, cancelable: true }));
+    } catch (e) {}
+    st._l6ForwardingDialogueKey = false;
+  }, 24);
+}
+
+function setupLevel6UnifiedInput(scene, st) {
+  if (!scene || !st) return;
+  if (typeof st.unifiedInputCleanup === 'function') {
+    try { st.unifiedInputCleanup(); } catch (e) {}
+    st.unifiedInputCleanup = null;
+  }
+
+  let wasDialogueActive = !!scene.dialogueActive;
+  let dialogueOpenedAt = wasDialogueActive ? performance.now() : 0;
+  let lastAdvanceMs = 0;
+  let padWasReleased = false;
+
+  const scheduleDialogueAdvance = (waitForEngineFirst) => {
+    const now = performance.now();
+    if (!isLevel6Active(scene) || scene.isPaused || !scene.dialogueActive) return;
+    if (now - dialogueOpenedAt < 280) return;
+    if (now - lastAdvanceMs < 260) return;
+    lastAdvanceMs = now;
+
+    if (!waitForEngineFirst) {
+      advanceL6ActiveDialogue(scene, st);
+      return;
+    }
+
+    const snapBefore = getL6DialogueSnapshot(scene);
+    setTimeout(() => {
+      if (!isLevel6Active(scene) || scene.isPaused || !scene.dialogueActive) return;
+      if (didL6DialogueProgress(snapBefore, getL6DialogueSnapshot(scene))) return;
+      advanceL6ActiveDialogue(scene, st);
+    }, 35);
+  };
+
+  const onUnifiedKeyDown = (e) => {
+    if (st._l6ForwardingDialogueKey) return;
+    if (!isLevel6Active(scene) || scene.isPaused || !scene.dialogueActive) return;
+    if (e.repeat) return;
+    if (
+      e.code === 'Space' ||
+      e.key === ' ' ||
+      e.code === 'Enter' ||
+      e.code === 'KeyX' ||
+      e.code === 'KeyE'
+    ) {
+      scheduleDialogueAdvance(true);
+    }
+  };
+
+  const onUnifiedPointerDown = (e) => {
+    if (!isLevel6Active(scene) || scene.isPaused || !scene.dialogueActive) return;
+    if (isL6PointerOnHudButton(scene, e)) return;
+    scheduleDialogueAdvance(true);
+  };
+
+  window.addEventListener('keydown', onUnifiedKeyDown, true);
+  window.addEventListener('pointerdown', onUnifiedPointerDown, false);
+
+  const pollTimer = scene.time.addEvent({
+    delay: 30,
+    loop: true,
+    callback: () => {
+      if (!scene.sys || !scene.sys.isActive() || !isLevel6Active(scene)) return;
+
+      const isNow = !!scene.dialogueActive;
+      if (isNow && !wasDialogueActive) {
+        dialogueOpenedAt = performance.now();
+        padWasReleased = false;
+      }
+      wasDialogueActive = isNow;
+
+      if (!isNow || scene.isPaused) return;
+
+      const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+      let pad = null;
+      for (let i = 0; i < pads.length; i++) {
+        if (pads[i] && pads[i].connected) {
+          pad = pads[i];
+          break;
+        }
+      }
+      if (!pad) return;
+
+      const confirmNow = !!(pad.buttons[0] && pad.buttons[0].pressed); // Croix × DualSense
+      if (!confirmNow) {
+        padWasReleased = true;
+      } else if (padWasReleased && performance.now() - dialogueOpenedAt >= 280) {
+        padWasReleased = false;
+        scheduleDialogueAdvance(true);
+      }
+    }
+  });
+
+  st.unifiedInputCleanup = () => {
+    window.removeEventListener('keydown', onUnifiedKeyDown, true);
+    window.removeEventListener('pointerdown', onUnifiedPointerDown, false);
+    if (pollTimer && typeof pollTimer.remove === 'function') {
+      try { pollTimer.remove(false); } catch (e) {}
+    }
+  };
+}
+
 function waitForL6SlideInput(scene, st, onReveal, canTriggerFn) {
   if (!scene || !st) {
     if (typeof onReveal === 'function') onReveal();
@@ -1127,8 +1327,7 @@ function waitForL6SlideInput(scene, st, onReveal, canTriggerFn) {
 
   let closed = false;
   const openedAt = performance.now();
-  let padReleasedOnce = false;
-  let padPressedAfterRelease = false;
+  let padWasReleased = false;
   let pollTimer = null;
 
   const isAllowed = () => (typeof canTriggerFn === 'function' ? canTriggerFn() : true);
@@ -1137,7 +1336,7 @@ function waitForL6SlideInput(scene, st, onReveal, canTriggerFn) {
     if (closed) return;
     closed = true;
     window.removeEventListener('keydown', onKeyDown, true);
-    if (scene.input) scene.input.off('pointerdown', onPointerDown);
+    window.removeEventListener('pointerdown', onPointerDown, true);
     if (scene.events) scene.events.off('shutdown', cleanup);
     if (pollTimer && typeof pollTimer.remove === 'function') {
       try { pollTimer.remove(false); } catch (e) {}
@@ -1174,6 +1373,7 @@ function waitForL6SlideInput(scene, st, onReveal, canTriggerFn) {
     if (e.repeat) return;
     if (
       e.code === 'Space' ||
+      e.key === ' ' ||
       e.code === 'Enter' ||
       e.code === 'KeyX' ||
       e.code === 'KeyE'
@@ -1185,15 +1385,15 @@ function waitForL6SlideInput(scene, st, onReveal, canTriggerFn) {
     }
   };
 
-  const onPointerDown = (pointer, currentlyOver) => {
+  const onPointerDown = (e) => {
     if (closed || scene.isPaused || scene.dialogueActive) return;
     if (performance.now() - openedAt < 280) return;
-    if (currentlyOver && currentlyOver.length > 0) return;
+    if (isL6PointerOnHudButton(scene, e)) return;
     triggerReveal();
   };
 
   window.addEventListener('keydown', onKeyDown, true);
-  if (scene.input) scene.input.on('pointerdown', onPointerDown);
+  window.addEventListener('pointerdown', onPointerDown, true);
   if (scene.events) scene.events.once('shutdown', cleanup);
 
   pollTimer = scene.time.addEvent({
@@ -1216,25 +1416,19 @@ function waitForL6SlideInput(scene, st, onReveal, canTriggerFn) {
       }
       if (!pad) return;
 
-      const confirmNow = !!(
-        (pad.buttons[0] && pad.buttons[0].pressed) ||
-        (pad.buttons[2] && pad.buttons[2].pressed)
-      );
-
+      const confirmNow = !!(pad.buttons[0] && pad.buttons[0].pressed); // Croix × DualSense
       if (!confirmNow) {
-        if (padPressedAfterRelease) {
-          triggerReveal();
-          return;
-        }
-        padReleasedOnce = true;
-      } else if (padReleasedOnce && performance.now() - openedAt >= 280) {
-        padPressedAfterRelease = true;
+        padWasReleased = true;
+      } else if (padWasReleased && performance.now() - openedAt >= 280) {
+        padWasReleased = false;
+        triggerReveal();
       }
     }
   });
 
   st.slideWaitCleanup = cleanup;
 }
+
 
 function finishLevel6IntroSlides(scene) {
   const st = scene && scene.levelState;
@@ -1473,7 +1667,7 @@ function triggerL6SirenPull(scene) {
   playL6Tone(300, 440, 0.07, 'triangle', 0.06);
 
   if (st.p0Sprite) {
-    spawnL6Burst(scene, st, st.p0Sprite.x - 16, h * 0.72 - 30, 0x9be7ff, 5, 40, 120);
+    spawnL6Burst(scene, st, st.p0Sprite.x - 16, h * 0.72 - 20, 0x9be7ff, 5, 40, 120);
   }
 }
 
@@ -1539,10 +1733,10 @@ function startLevel6SirenPhase(scene, withIntroDialogue = true) {
     repeat: -1
   });
 
-     // Sprite Célès + Timio (4 frames) — décalée de +40 px à droite et -30 px en haut
+      // Sprite Célès + Timio (4 frames) — décalée de +40 px à droite et -20 px en haut
   const sirenMeta = ensureL6StripFrames(scene, 'l6_siren_strip', 4);
   if (hasValidL6Frame(scene, 'l6_siren_strip', '0')) {
-    const spr = trackL6Obj(st, scene.add.image(w * 0.46 + 40, h * 0.84 - 30, 'l6_siren_strip', '0')
+    const spr = trackL6Obj(st, scene.add.image(w * 0.46 + 40, h * 0.84 - 20, 'l6_siren_strip', '0')
       .setOrigin(0.5, 1)
       .setScrollFactor(0)
       .setDepth(12));
@@ -1550,7 +1744,7 @@ function startLevel6SirenPhase(scene, withIntroDialogue = true) {
     spr.setScale(178 / refH);
     st.p0Sprite = spr;
   } else {
-    const ph = trackL6Obj(st, scene.add.rectangle(w * 0.46 + 40, h * 0.72 - 30, 120, 90, 0x62b6ff, 0.85)
+    const ph = trackL6Obj(st, scene.add.rectangle(w * 0.46 + 40, h * 0.72 - 20, 120, 90, 0x62b6ff, 0.85)
       .setStrokeStyle(2, 0xffffff, 1)
       .setScrollFactor(0)
       .setDepth(12));
@@ -1648,7 +1842,7 @@ function updateLevel6Siren(scene, st, time, dt) {
   const { w, h } = getL6ViewSize(scene);
 
   // Traction des sirènes avec effet de vagues (sans limite de temps)
-  const sirenPull = 0.088 + Math.sin(time * 0.0028) * 0.020;
+  const sirenPull = 0.082 + Math.sin(time * 0.0028) * 0.020;
   st.p0Pos = Math.min(1, st.p0Pos + sirenPull * dt);
   st.p0AnimBoost = Math.max(0, st.p0AnimBoost - dt);
   st.p0Shake = Math.max(0, st.p0Shake - dt);
@@ -1667,7 +1861,7 @@ function updateLevel6Siren(scene, st, time, dt) {
       st.p0Sprite.setFrame(frameIdx);
     }
     st.p0Sprite.x = curX;
-    st.p0Sprite.y = h * 0.84 - 30 + Math.sin(time * 0.008) * 2;
+    st.p0Sprite.y = h * 0.84 - 20 + Math.sin(time * 0.008) * 2;
   } else if (st.p0FallbackFig) {
     st.p0FallbackFig.x = curX;
   }
@@ -1688,7 +1882,7 @@ function updateLevel6Siren(scene, st, time, dt) {
     st.p0Won = true;
     if (st.p0Title) st.p0Title.setText('TIMIO EST SAUVÉ !');
     playL6Tone(520, 880, 0.25, 'triangle', 0.09);
-    spawnL6Burst(scene, st, curX, h * 0.68 - 30, 0x8effc1, 18, 70, 220);
+    spawnL6Burst(scene, st, curX, h * 0.68 - 20, 0x8effc1, 18, 70, 220);
 
     const next = () => startLevel6KrakenPhase(scene, true);
     trackL6Timer(st, scene.time.delayedCall(600, () => {
@@ -3410,6 +3604,10 @@ function cleanupLevel6Scene(scene) {
 
   const st = scene && scene.levelState;
   if (st && st.isLevel6) {
+        if (typeof st.unifiedInputCleanup === 'function') {
+      try { st.unifiedInputCleanup(); } catch (e) {}
+      st.unifiedInputCleanup = null;
+    }
     if (typeof st.slideWaitCleanup === 'function') {
       try { st.slideWaitCleanup(); } catch (e) {}
       st.slideWaitCleanup = null;
@@ -3508,6 +3706,7 @@ registerLevel({
     st.phaseObjects = [];
     st.phaseTimers = [];
     st.phaseCleanups = [];
+    setupLevel6UnifiedInput(scene, st);
 
     if (scene.checkpoint) {
       scene.checkpoint.x = 140;

@@ -3136,7 +3136,7 @@ function spawnL6KrakenAttack(scene, st) {
     const warnDur = enraged ? 0.58 : 0.72;
     const anchorX = (st.p1KrakenSprite ? st.p1KrakenSprite.x : st.p1KrakenBaseX) + 42;
     const anchorY = (st.p1KrakenSprite ? st.p1KrakenSprite.y : st.p1KrakenBaseY) - 72;
-    const length = 295; // ~2× plus court que l'ancien 365
+    const length = 395; // ~2× plus court que l'ancien 365
     const obj = trackL6Obj(st, useClean
       ? scene.add.image(anchorX, anchorY, 'l6_tentacle_clean_0')
       : scene.add.image(anchorX, anchorY, 'l6_tentacle_ph'));
@@ -3144,7 +3144,7 @@ function spawnL6KrakenAttack(scene, st) {
     const ox = useClean ? st.p1TentacleCleanMeta.baseOriginX : 0.5;
     obj.setOrigin(ox, 1).setAngle(-20).setScrollFactor(0).setDepth(10.6);
     const scLen = length / (obj.height || 1);
-    const baseScX = scLen * 0.48;
+    const baseScX = scLen * 0.62;
     const baseScY = scLen;
     obj.setScale(baseScX, baseScY);
 

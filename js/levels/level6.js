@@ -2162,28 +2162,33 @@ function damageL6Kraken(scene, st, dmg, hitX, hitY) {
   if (!st || st.p1Defeated) return;
   st.p1KrakenHp = Math.max(0, st.p1KrakenHp - dmg);
   updateL6KrakenHud(scene, st);
-  spawnL6Burst(scene, st, hitX, hitY, 0x8be9ff, 8, 50, 160);
-  playL6Tone(190, 95, 0.1, 'square', 0.05);
+  spawnL6Burst(scene, st, hitX, hitY, 0x8be9ff, 10, 55, 175);
+  playL6Tone(190, 95, 0.1, 'square', 0.055);
 
   if (st.p1KrakenSprite) {
     if (typeof st.p1KrakenSprite.setTint === 'function') {
-      st.p1KrakenSprite.setTint(0xff9eb5);
-      trackL6Timer(st, scene.time.delayedCall(90, () => {
+      st.p1KrakenSprite.setTint(0xffcce0);
+      trackL6Timer(st, scene.time.delayedCall(95, () => {
         if (st.p1KrakenSprite && st.p1KrakenSprite.active && typeof st.p1KrakenSprite.clearTint === 'function') {
           st.p1KrakenSprite.clearTint();
         }
       }));
     }
-    st.p1KrakenHitShake = 0.14;
+    st.p1KrakenHitShake = 0.16;
+    st.p1KrakenRecoil = 1.0;
+  }
+
+  // Déclenchement de la phase furie à 50 % PV
+  if (!st.p1Enraged && st.p1KrakenHp > 0 && st.p1KrakenHp <= st.p1KrakenMaxHp * 0.5) {
+    st.p1Enraged = true;
+    playL6Tone(175, 58, 0.36, 'sawtooth', 0.09);
+    if (scene.cameras && scene.cameras.main) scene.cameras.main.shake(240, 0.011);
+    spawnL6Burst(scene, st, st.p1KrakenBaseX - 18, st.p1KrakenBaseY - 125, 0xff4dff, 20, 80, 240);
   }
 
   if (st.p1KrakenHp <= 0) {
     st.p1Defeated = true;
-    st.p1Hazards.forEach((hz) => {
-      try { if (hz.obj && hz.obj.destroy) hz.obj.destroy(); } catch (e) {}
-      try { if (hz.warn && hz.warn.destroy) hz.warn.destroy(); } catch (e) {}
-      try { if (hz.exclam && hz.exclam.destroy) hz.exclam.destroy(); } catch (e) {}
-    });
+    st.p1Hazards.forEach((hz) => destroyL6Hazard(hz));
     st.p1Hazards = [];
     st.p1Bolts.forEach((b) => {
       try { if (b.obj && b.obj.destroy) b.obj.destroy(); } catch (e) {}
@@ -2192,14 +2197,24 @@ function damageL6Kraken(scene, st, dmg, hitX, hitY) {
 
     if (scene.cameras && scene.cameras.main) scene.cameras.main.shake(420, 0.015);
     playL6Tone(140, 48, 0.55, 'sawtooth', 0.1);
-    spawnL6Burst(scene, st, st.p1KrakenBaseX, st.p1KrakenBaseY - 70, 0xffd166, 22, 80, 260);
+    spawnL6Burst(scene, st, st.p1KrakenBaseX, st.p1KrakenBaseY - 90, 0xffd166, 24, 90, 270);
 
     if (st.p1KrakenSprite) {
       scene.tweens.add({
         targets: st.p1KrakenSprite,
         y: st.p1KrakenBaseY + 260,
-        alpha: 0.25,
+        alpha: 0.2,
+        angle: 8,
         duration: 1100,
+        ease: 'Sine.easeIn'
+      });
+    }
+    if (st.p1KrakenAura) {
+      scene.tweens.add({
+        targets: st.p1KrakenAura,
+        y: st.p1KrakenBaseY + 140,
+        alpha: 0,
+        duration: 800,
         ease: 'Sine.easeIn'
       });
     }
@@ -2245,89 +2260,336 @@ function damageL6Celes(scene, st) {
   }
 }
 
+// =========================================================
+// OUTILS DE PHASE 2 (COLLIDER PONT, ORBES, TENTACULES, VAGUES)
+// =========================================================
+function setL6FloorColliderY(scene, targetY) {
+  if (!scene || !scene.platforms || typeof scene.platforms.getChildren !== 'function') return;
+  scene.platforms.getChildren().forEach((tile) => {
+    if (!tile || !tile.texture) return;
+    if (tile.texture.key === 'l6_floor_top') {
+      tile.y = targetY + 16;
+      if (tile.body && typeof tile.body.updateFromGameObject === 'function') tile.body.updateFromGameObject();
+    } else if (tile.texture.key === 'l6_floor_deep') {
+      tile.y = targetY + 48;
+      if (tile.body && typeof tile.body.updateFromGameObject === 'function') tile.body.updateFromGameObject();
+    }
+  });
+}
+
+function ensureL6InkOrbTexture(scene) {
+  const key = 'l6_ink_orb';
+  if (!scene || !scene.textures || scene.textures.exists(key)) return key;
+  const size = 64;
+  const cx = size / 2;
+  const cy = size / 2;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d');
+
+  // Halo magenta / violet extérieur
+  const outer = ctx.createRadialGradient(cx, cy, 4, cx, cy, 30);
+  outer.addColorStop(0, 'rgba(255, 175, 255, 0.95)');
+  outer.addColorStop(0.35, 'rgba(205, 58, 224, 0.72)');
+  outer.addColorStop(0.68, 'rgba(108, 24, 140, 0.35)');
+  outer.addColorStop(1, 'rgba(40, 6, 56, 0)');
+  ctx.fillStyle = outer;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 30, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Volutes d'encre sombres tourbillonnantes
+  ctx.fillStyle = '#240736';
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.ellipse(
+      cx + Math.cos(a) * 11,
+      cy + Math.sin(a) * 11,
+      9,
+      5.5,
+      a + 0.5,
+      0,
+      Math.PI * 2
+    );
+    ctx.fill();
+  }
+
+  // Noyau abyssal
+  const core = ctx.createRadialGradient(cx - 2, cy - 2, 1, cx, cy, 14);
+  core.addColorStop(0, '#ffffff');
+  core.addColorStop(0.38, '#ffa6f8');
+  core.addColorStop(0.75, '#7e229e');
+  core.addColorStop(1, '#260836');
+  ctx.fillStyle = core;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 14, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Fines étincelles internes
+  ctx.fillStyle = 'rgba(255, 236, 255, 0.9)';
+  ctx.beginPath();
+  ctx.arc(cx - 4, cy - 4, 2.2, 0, Math.PI * 2);
+  ctx.arc(cx + 5, cy + 3, 1.4, 0, Math.PI * 2);
+  ctx.fill();
+
+  scene.textures.addCanvas(key, c);
+  return key;
+}
+
+function drawL6ArticulatedTentacle(gfx, x0, y0, cx, cy, x1, y1, baseW, tipW, opts = {}) {
+  if (!gfx) return;
+  gfx.clear();
+
+  const approxLen = Math.hypot(cx - x0, cy - y0) + Math.hypot(x1 - cx, y1 - cy);
+  const segments = Math.max(20, Math.min(92, Math.ceil(approxLen / 7)));
+  const pts = [];
+  for (let i = 0; i <= segments; i++) {
+    const t = i / segments;
+    const inv = 1 - t;
+    const px = inv * inv * x0 + 2 * inv * t * cx + t * t * x1;
+    const py = inv * inv * y0 + 2 * inv * t * cy + t * t * y1;
+    const r = Phaser.Math.Linear(baseW, tipW, Math.pow(t, 0.85)) * 0.5;
+    pts.push({ x: px, y: py, r, t });
+  }
+
+  const outlineColor = opts.outlineColor != null ? opts.outlineColor : 0x16071d;
+  const bodyColor = opts.bodyColor != null ? opts.bodyColor : 0x5c2469;
+  const glowColor = opts.glowColor != null ? opts.glowColor : 0xa952bf;
+  const suckerColor = opts.suckerColor != null ? opts.suckerColor : 0xf082cc;
+  const suckerInner = opts.suckerInner != null ? opts.suckerInner : 0x8a2f70;
+  const alpha = opts.alpha != null ? opts.alpha : 1;
+  const side = opts.suckerSide != null ? opts.suckerSide : 1;
+
+  // 1) Contour sombre (cohérent avec le trait du Kraken)
+  gfx.fillStyle(outlineColor, alpha);
+  for (let i = 0; i <= segments; i++) {
+    gfx.fillCircle(pts[i].x, pts[i].y, pts[i].r + 3.2);
+  }
+
+  // 2) Corps violet
+  gfx.fillStyle(bodyColor, alpha);
+  for (let i = 0; i <= segments; i++) {
+    gfx.fillCircle(pts[i].x, pts[i].y, pts[i].r);
+  }
+
+  // 3) Reflet dorsal lumineux
+  gfx.fillStyle(glowColor, alpha * 0.56);
+  for (let i = 0; i < segments; i++) {
+    const p = pts[i];
+    const next = pts[i + 1];
+    const ang = Math.atan2(next.y - p.y, next.x - p.x);
+    const ox = -Math.sin(ang) * side;
+    const oy = Math.cos(ang) * side;
+    gfx.fillCircle(p.x + ox * p.r * 0.36, p.y + oy * p.r * 0.36, Math.max(1.5, p.r * 0.4));
+  }
+
+  // 4) Ventouses roses espacées régulièrement
+  let lastDist = 999;
+  for (let i = 2; i < segments; i++) {
+    const p = pts[i];
+    const prev = pts[i - 1];
+    lastDist += Math.hypot(p.x - prev.x, p.y - prev.y);
+    if (lastDist < Math.max(13, p.r * 1.8)) continue;
+    lastDist = 0;
+
+    const next = pts[i + 1];
+    const ang = Math.atan2(next.y - p.y, next.x - p.x);
+    const nx = Math.sin(ang) * side;
+    const ny = -Math.cos(ang) * side;
+    const sx = p.x + nx * p.r * 0.6;
+    const sy = p.y + ny * p.r * 0.6;
+    const sr = Math.max(2.2, p.r * 0.38);
+
+    gfx.fillStyle(outlineColor, alpha * 0.85);
+    gfx.fillCircle(sx, sy, sr + 1.0);
+    gfx.fillStyle(suckerColor, alpha);
+    gfx.fillCircle(sx, sy, sr);
+    gfx.fillStyle(suckerInner, alpha * 0.9);
+    gfx.fillCircle(sx, sy, Math.max(1, sr * 0.42));
+  }
+}
+
+function drawL6KrakenWaves(st, time, w, h) {
+  const g = st.p1WaveGfx;
+  if (!g) return;
+  g.clear();
+
+  const startX = Math.round(w * 0.655); // Démarre juste à la proue pour ne pas recouvrir la coque
+  const step = 12;
+
+  // Vague arrière plus sombre (recouvre la base des tentacules du Kraken)
+  g.fillStyle(0x163340, 0.94);
+  g.beginPath();
+  g.moveTo(startX, h + 4);
+  for (let x = startX; x <= w + step; x += step) {
+    const blend = Phaser.Math.Clamp((x - startX) / 56, 0, 1);
+    const y = 442 - blend * 22
+      + Math.sin(x * 0.042 + time * 0.0028) * 6.5
+      + Math.sin(x * 0.09 - time * 0.0041) * 3.0;
+    g.lineTo(x, y);
+  }
+  g.lineTo(w + step, h + 4);
+  g.closePath();
+  g.fillPath();
+
+  g.lineStyle(3.2, 0x9cd2e0, 0.68);
+  g.beginPath();
+  for (let x = startX; x <= w + step; x += step) {
+    const blend = Phaser.Math.Clamp((x - startX) / 56, 0, 1);
+    const y = 442 - blend * 22
+      + Math.sin(x * 0.042 + time * 0.0028) * 6.5
+      + Math.sin(x * 0.09 - time * 0.0041) * 3.0;
+    if (x === startX) g.moveTo(x, y);
+    else g.lineTo(x, y);
+  }
+  g.strokePath();
+
+  // Vague avant avec crête d'écume blanche
+  g.fillStyle(0x0c212c, 0.98);
+  g.beginPath();
+  g.moveTo(startX, h + 4);
+  for (let x = startX; x <= w + step; x += step) {
+    const blend = Phaser.Math.Clamp((x - startX) / 48, 0, 1);
+    const y = 458 - blend * 16
+      + Math.sin(x * 0.055 - time * 0.0036 + 1.3) * 5.5
+      + Math.cos(x * 0.11 + time * 0.005) * 2.5;
+    g.lineTo(x, y);
+  }
+  g.lineTo(w + step, h + 4);
+  g.closePath();
+  g.fillPath();
+
+  g.lineStyle(2.6, 0xe4f7fc, 0.85);
+  g.beginPath();
+  for (let x = startX; x <= w + step; x += step) {
+    const blend = Phaser.Math.Clamp((x - startX) / 48, 0, 1);
+    const y = 458 - blend * 16
+      + Math.sin(x * 0.055 - time * 0.0036 + 1.3) * 5.5
+      + Math.cos(x * 0.11 + time * 0.005) * 2.5;
+    if (x === startX) g.moveTo(x, y);
+    else g.lineTo(x, y);
+  }
+  g.strokePath();
+}
+
+function destroyL6Hazard(hz) {
+  if (!hz) return;
+  ['obj', 'gfx', 'shadow', 'ring', 'halo', 'warn', 'exclam'].forEach((k) => {
+    if (hz[k] && typeof hz[k].destroy === 'function') {
+      try { hz[k].destroy(); } catch (e) {}
+      hz[k] = null;
+    }
+  });
+}
+
 function spawnL6KrakenAttack(scene, st) {
   const { w } = getL6ViewSize(scene);
-  const floorY = scene.floorY || 424;
-  const enraged = st.p1KrakenHp <= st.p1KrakenMaxHp * 0.5;
+  const deckY = st.p1DeckY || 338;
+  const minX = st.p1DeckMinX || 96;
+  const maxX = st.p1DeckMaxX || 436;
+  const enraged = !!st.p1Enraged;
   const pick = Phaser.Math.Between(0, 2);
 
+  // Anticipation visuelle du Kraken avant chaque attaque
+  st.p1KrakenAction = 'charge';
+  st.p1KrakenActionTimer = 0.44;
+
   if (pick === 0) {
-    const targetX = scene.player ? Phaser.Math.Clamp(scene.player.x, 70, w - 260) : 200;
-    const warn = trackL6Obj(st, scene.add.rectangle(targetX, floorY - 110, 56, 220, 0xff3b5c, 0.22)
-      .setStrokeStyle(2, 0xff6b88, 0.9)
+    // 1) Écrasement vertical par-dessus la rambarde (ombre sur le pont + tentacule articulé)
+    const rawTargetX = scene.player ? scene.player.x : 220;
+    const targetX = Phaser.Math.Clamp(rawTargetX + Phaser.Math.Between(-24, 24), minX + 18, maxX - 10);
+    const warnDur = enraged ? 0.68 : 0.86;
+
+    const shadow = trackL6Obj(st, scene.add.ellipse(targetX, deckY - 1, 28, 8, 0x160420, 0.28)
       .setScrollFactor(0)
-      .setDepth(8));
-    const exclam = trackL6Obj(st, makeSharpText(scene, targetX, floorY - 205, '!', {
-      fontSize: '28px',
-      fontStyle: 'bold',
-      color: '#ffeb66',
-      stroke: '#30050e',
-      strokeThickness: 4
-    }).setOrigin(0.5).setScrollFactor(0).setDepth(9));
+      .setDepth(11.1));
+    const ring = trackL6Obj(st, scene.add.ellipse(targetX, deckY - 1, 24, 7, 0x000000, 0)
+      .setStrokeStyle(2, 0xe879f9, 0.82)
+      .setScrollFactor(0)
+      .setDepth(11.2));
+    const gfx = trackL6Obj(st, scene.add.graphics()
+      .setScrollFactor(0)
+      .setDepth(14));
 
     st.p1Hazards.push({
       kind: 'slam',
       x: targetX,
-      y: floorY,
       state: 'warn',
-      timer: enraged ? 0.68 : 0.85,
-      animT: 0,
-      hasFrames: false,
-      warn,
-      exclam,
-      obj: null
+      timer: warnDur,
+      warnDur,
+      slamDur: 0.11,
+      retractDur: 0.28,
+      shadow,
+      ring,
+      gfx
     });
+    playL6Tone(145, 210, 0.26, 'sine', 0.045);
   } else if (pick === 1) {
-    const warn = trackL6Obj(st, scene.add.rectangle(w * 0.42, floorY - 20, w * 0.78, 32, 0xff3b5c, 0.22)
-      .setStrokeStyle(2, 0xff6b88, 0.85)
+    // 2) Balayage bas sur le pont (SANS barre rouge ni texte : pointe qui se replie et écume)
+    const warnDur = enraged ? 0.66 : 0.84;
+    const gfx = trackL6Obj(st, scene.add.graphics()
       .setScrollFactor(0)
-      .setDepth(8));
-    const arrow = trackL6Obj(st, makeSharpText(scene, w * 0.62, floorY - 24, '◄ SAUTE !', {
-      fontSize: '14px',
-      fontStyle: 'bold',
-      color: '#ffe66d',
-      stroke: '#30050e',
-      strokeThickness: 3
-    }).setOrigin(0.5).setScrollFactor(0).setDepth(9));
+      .setDepth(14));
 
     st.p1Hazards.push({
       kind: 'sweep',
-      x: w + 120,
-      y: floorY - 22,
-      vx: enraged ? -520 : -430,
+      tipX: 545,
+      vx: enraged ? -720 : -635,
       state: 'warn',
-      timer: enraged ? 0.68 : 0.82,
-      warn,
-      exclam: arrow,
-      obj: null
+      timer: warnDur,
+      warnDur,
+      retracting: false,
+      retractT: 0,
+      splashCd: 0,
+      gfx
     });
+    playL6Tone(190, 120, 0.28, 'triangle', 0.055);
   } else {
+    // 3) Orbes d'encre abyssale
     const count = enraged ? 3 : 2;
+    ensureL6InkOrbTexture(scene);
+
     for (let i = 0; i < count; i++) {
-      trackL6Timer(st, scene.time.delayedCall(i * 320, () => {
+      trackL6Timer(st, scene.time.delayedCall(i * 330, () => {
         if (!isLevel6Active(scene) || st.phase !== 'kraken' || st.p1Defeated || st.p1Failed || scene.isPaused) return;
-        const startX = st.p1KrakenBaseX - 64;
-        const startY = st.p1KrakenBaseY - 125 + (i % 2) * 32;
-        const targetY = i % 2 === 0 ? floorY - 28 : floorY - 78;
-        const orb = trackL6Obj(st, scene.add.circle(startX, startY, 13, 0x9b2fae, 0.95)
-          .setStrokeStyle(2.5, 0xff9ef0, 1)
+        const startX = st.p1KrakenBaseX - 78;
+        const startY = st.p1KrakenBaseY - 148 + (i % 2) * 26;
+        const targetY = i % 2 === 0 ? deckY - 22 : deckY - 56;
+
+        const halo = trackL6Obj(st, scene.add.image(startX, startY, 'l6_dot')
+          .setTint(0xe855ff)
+          .setScale(2.15)
+          .setAlpha(0.26)
+          .setBlendMode(Phaser.BlendModes.ADD)
+          .setScrollFactor(0)
+          .setDepth(13.5));
+
+        const orb = trackL6Obj(st, scene.add.image(startX, startY, 'l6_ink_orb')
+          .setScale(0.72)
           .setScrollFactor(0)
           .setDepth(14));
-        const dx = (scene.player ? scene.player.x : 160) - startX;
+
+        const dx = (scene.player ? scene.player.x : 180) - startX;
         const dy = targetY - startY;
         const len = Math.max(1, Math.hypot(dx, dy));
-        const spd = enraged ? 330 : 275;
+        const spd = enraged ? 345 : 290;
+
         st.p1Hazards.push({
           kind: 'orb',
           x: startX,
           y: startY,
           vx: (dx / len) * spd,
-          vy: (dy / len) * spd * 0.65,
+          vy: (dy / len) * spd * 0.72,
           state: 'active',
           timer: 4.5,
+          trailTimer: 0,
+          seed: Math.random() * 10,
+          halo,
           obj: orb
         });
-        playL6Tone(220, 140, 0.12, 'sine', 0.05);
+        playL6Tone(255, 130, 0.14, 'sine', 0.055);
       }));
     }
   }
@@ -2341,26 +2603,39 @@ function startLevel6KrakenPhase(scene, withIntroDialogue = true) {
   clearL6PhaseObjects(scene, st);
 
   const { w, h } = getL6ViewSize(scene);
-  const floorY = scene.floorY || 424;
+  const deckY = Math.round(h * 0.704); // ≈ 338 px sur 480 (ajuster de ±5 px si besoin pour caler les bottes)
+  const deckMinX = Math.round(w * 0.12);  // ≈ 96 px (devant la porte cabine)
+  const deckMaxX = Math.round(w * 0.545); // ≈ 436 px (avant la remontée de la proue)
 
   st.introSlidesActive = false;
   st.tritonSlideActive = false;
   st.phase = 'kraken';
   st.selectedHero = 'celes';
   st.heroChosen = true;
+  st.p1DeckY = deckY;
+  st.p1DeckMinX = deckMinX;
+  st.p1DeckMaxX = deckMaxX;
   st.p1KrakenMaxHp = 220;
   st.p1KrakenHp = 220;
+  st.p1Enraged = false;
   st.p1Hearts = 3;
   st.p1InvulnTimer = 0;
-  st.p1AttackTimer = 1.6;
+  st.p1AttackTimer = 1.45;
   st.p1Bolts = [];
   st.p1Hazards = [];
   st.p1Defeated = false;
   st.p1Failed = false;
   st.p1KrakenHitShake = 0;
+  st.p1KrakenRecoil = 0;
+  st.p1KrakenAction = 'idle';
+  st.p1KrakenActionTimer = 0;
   st.p1KrakenAnimTime = 0;
   st.p1LastShotMs = 0;
   st.p1LastUltMs = 0;
+
+  // Remonte le sol physique invisible à la hauteur du pont du galion
+  setL6FloorColliderY(scene, deckY);
+  ensureL6InkOrbTexture(scene);
 
   setL6ObjectiveBannerVisible(scene, false);
   playL6Music(scene);
@@ -2378,7 +2653,7 @@ function startLevel6KrakenPhase(scene, withIntroDialogue = true) {
       .setScrollFactor(0)
       .setDepth(-8));
   } else {
-    drawL6DeckFallback(scene, st, w, h, floorY);
+    drawL6DeckFallback(scene, st, w, h, deckY);
   }
 
   // Lignes de pluie légères pour l'ambiance tempête
@@ -2398,13 +2673,18 @@ function startLevel6KrakenPhase(scene, withIntroDialogue = true) {
     });
   }
 
-  // Découpe les planches Kraken (grille 2×2) et tentacules (4 frames)
+  // Découpe de la planche Kraken (grille 2×2)
   const krakenMeta = ensureL6GridFrames(scene, 'l6_kraken', 2, 2);
-  st.p1TentacleMeta = ensureL6StripFrames(scene, 'l6_tentacle', 4);
   st.p1KrakenIsGrid = hasValidL6Frame(scene, 'l6_kraken', '0');
 
-  st.p1KrakenBaseX = w - 135;
-  st.p1KrakenBaseY = floorY + 12;
+  st.p1KrakenBaseX = w - 132;
+  st.p1KrakenBaseY = 442;
+
+  // Aura d'anticipation / rage derrière le Kraken
+  st.p1KrakenAura = trackL6Obj(st, scene.add.circle(st.p1KrakenBaseX - 6, st.p1KrakenBaseY - 122, 118, 0xc026d3, 0.08)
+    .setBlendMode(Phaser.BlendModes.ADD)
+    .setScrollFactor(0)
+    .setDepth(9.5));
 
   const kraken = st.p1KrakenIsGrid
     ? trackL6Obj(st, scene.add.image(st.p1KrakenBaseX, st.p1KrakenBaseY, 'l6_kraken', '0'))
@@ -2412,15 +2692,28 @@ function startLevel6KrakenPhase(scene, withIntroDialogue = true) {
   kraken.setOrigin(0.5, 1).setScrollFactor(0).setDepth(10);
 
   const krakenRefH = (st.p1KrakenIsGrid && krakenMeta && krakenMeta.baseH) || kraken.height || 1;
-  kraken.setScale(255 / krakenRefH);
+  st.p1KrakenBaseScale = 258 / krakenRefH;
+  kraken.setScale(st.p1KrakenBaseScale);
   st.p1KrakenSprite = kraken;
 
-  // Positionne Célès sur le pont
+  // Vagues & écume placées DEVANT la base des tentacules du Kraken
+  st.p1WaveGfx = trackL6Obj(st, scene.add.graphics()
+    .setScrollFactor(0)
+    .setDepth(11.2));
+  drawL6KrakenWaves(st, 0, w, h);
+
+  // Ombre de contact sous les pieds de Célès
+  st.p1PlayerShadow = trackL6Obj(st, scene.add.ellipse(160, deckY - 1, 44, 11, 0x100805, 0.44)
+    .setScrollFactor(0)
+    .setDepth(11));
+
+  // Positionne Célès sur le pont en bois (au-dessus des vagues et de la pluie)
   if (scene.player) {
     scene.player.setVisible(true);
     scene.player.setAlpha(1);
+    scene.player.setDepth(12);
     scene.player.setOrigin(0.5, 1);
-    scene.player.setPosition(140, floorY);
+    scene.player.setPosition(160, deckY - 2);
     scene.player.setVelocity(0, 0);
     if (scene.player.body) scene.player.body.enable = true;
   }
@@ -2442,15 +2735,6 @@ function startLevel6KrakenPhase(scene, withIntroDialogue = true) {
     fontSize: '12px',
     fontStyle: 'bold',
     color: '#ffe6ea',
-    stroke: '#0b0719',
-    strokeThickness: 3
-  }).setOrigin(0.5).setScrollFactor(0).setDepth(33));
-
-  // Aide centrée en bas pour ne pas recouvrir le joystick ni le bouton SAUT
-  trackL6Obj(st, makeSharpText(scene, w / 2, h - 14, 'Attaquer : Action / Clic · Esquiver : Flèches / Saut', {
-    fontSize: '11px',
-    fontStyle: 'bold',
-    color: '#e0d6ff',
     stroke: '#0b0719',
     strokeThickness: 3
   }).setOrigin(0.5).setScrollFactor(0).setDepth(33));
@@ -2483,13 +2767,26 @@ function startLevel6KrakenPhase(scene, withIntroDialogue = true) {
 }
 
 function updateLevel6Kraken(scene, st, time, dt) {
-  const { w } = getL6ViewSize(scene);
-  const floorY = scene.floorY || 424;
+  const { w, h } = getL6ViewSize(scene);
+  const deckY = st.p1DeckY || 338;
+  const minX = st.p1DeckMinX || 96;
+  const maxX = st.p1DeckMaxX || 436;
+
+  // Vagues animées en permanence devant la base du Kraken
+  drawL6KrakenWaves(st, time, w, h);
 
   if (scene.player) {
     if (scene.player.originY !== 1) scene.player.setOrigin(0.5, 1);
-    const clampedX = Phaser.Math.Clamp(scene.player.x, 48, Math.min(w - 220, 560));
+    const clampedX = Phaser.Math.Clamp(scene.player.x, minX, maxX);
     if (scene.player.x !== clampedX) scene.player.x = clampedX;
+
+    if (st.p1PlayerShadow) {
+      const airH = Math.max(0, deckY - scene.player.y);
+      const shRatio = Phaser.Math.Clamp(1 - airH / 145, 0.32, 1);
+      st.p1PlayerShadow.setPosition(scene.player.x, deckY - 1);
+      st.p1PlayerShadow.setScale(shRatio, shRatio);
+      st.p1PlayerShadow.setAlpha(0.44 * shRatio);
+    }
 
     if (st.p1InvulnTimer > 0) {
       st.p1InvulnTimer = Math.max(0, st.p1InvulnTimer - dt);
@@ -2499,15 +2796,62 @@ function updateLevel6Kraken(scene, st, time, dt) {
     }
   }
 
-  // Respiration et animation 4 frames (grille 2×2) du Kraken
+  // Animation vivante du Kraken : tangage, respiration, anticipation, recul & furie
   if (st.p1KrakenSprite && !st.p1Defeated) {
-    const shakeX = st.p1KrakenHitShake > 0 ? Math.sin(time * 0.08) * 7 : 0;
+    const enraged = !!st.p1Enraged;
+    const speedMul = enraged ? 1.38 : 1.0;
+
+    const shakeX = st.p1KrakenHitShake > 0 ? Math.sin(time * 0.085) * 8 : 0;
     if (st.p1KrakenHitShake > 0) st.p1KrakenHitShake = Math.max(0, st.p1KrakenHitShake - dt);
-    st.p1KrakenSprite.x = st.p1KrakenBaseX + shakeX;
-    st.p1KrakenSprite.y = st.p1KrakenBaseY + Math.sin(time * 0.0025) * 9;
+
+    if (st.p1KrakenRecoil > 0) st.p1KrakenRecoil = Math.max(0, st.p1KrakenRecoil - dt * 5.2);
+    const recoilX = st.p1KrakenRecoil * 16;
+
+    let actScale = 1.0;
+    let actOffsetX = 0;
+    let actOffsetY = 0;
+    let actAngle = 0;
+    if (st.p1KrakenActionTimer > 0) {
+      st.p1KrakenActionTimer = Math.max(0, st.p1KrakenActionTimer - dt);
+      if (st.p1KrakenAction === 'charge') {
+        const k = Math.sin((1 - st.p1KrakenActionTimer / 0.44) * Math.PI);
+        actScale = 1.0 + k * 0.075;
+        actOffsetX = -k * 10;
+        actOffsetY = -k * 14;
+        actAngle = -k * 3.8;
+      }
+      if (st.p1KrakenActionTimer <= 0) st.p1KrakenAction = 'idle';
+    }
+
+    const bobY = Math.sin(time * 0.0028 * speedMul) * 10;
+    const swayAngle = Math.sin(time * 0.0019 * speedMul) * (enraged ? 3.2 : 2.1);
+    const breath = Math.sin(time * 0.0033 * speedMul) * 0.032;
+    const hitSquash = st.p1KrakenRecoil * 0.06;
+
+    const baseSc = st.p1KrakenBaseScale || 1;
+    st.p1KrakenSprite.x = st.p1KrakenBaseX + shakeX + recoilX + actOffsetX;
+    st.p1KrakenSprite.y = st.p1KrakenBaseY + bobY + actOffsetY;
+    st.p1KrakenSprite.angle = swayAngle + actAngle;
+    st.p1KrakenSprite.setScale(
+      baseSc * (actScale + breath - hitSquash),
+      baseSc * (actScale - breath * 0.8 + hitSquash)
+    );
+
+    if (st.p1KrakenAura) {
+      const auraPulse = 0.5 + 0.5 * Math.sin(time * (enraged ? 0.009 : 0.004));
+      st.p1KrakenAura.x = st.p1KrakenSprite.x - 6;
+      st.p1KrakenAura.y = st.p1KrakenSprite.y - 122;
+      st.p1KrakenAura.setFillStyle(enraged ? 0xff2a6d : 0xc026d3, 1);
+      st.p1KrakenAura.setAlpha(
+        st.p1KrakenAction === 'charge'
+          ? 0.24 + auraPulse * 0.14
+          : (enraged ? 0.14 + auraPulse * 0.10 : 0.06 + auraPulse * 0.04)
+      );
+      st.p1KrakenAura.setScale(0.95 + auraPulse * 0.10);
+    }
 
     if (st.p1KrakenIsGrid) {
-      st.p1KrakenAnimTime += dt * 4.5;
+      st.p1KrakenAnimTime += dt * (enraged ? 6.2 : 4.6);
       const kFrame = String(Math.floor(st.p1KrakenAnimTime) % 4);
       if (hasValidL6Frame(scene, 'l6_kraken', kFrame)) {
         st.p1KrakenSprite.setFrame(kFrame);
@@ -2531,6 +2875,25 @@ function updateLevel6Kraken(scene, st, time, dt) {
     b.obj.x += b.vx * dt;
     b.obj.y += b.vy * dt;
 
+    // Fine traînée lumineuse derrière les projectiles de Célès
+    b.trailCd = (b.trailCd || 0) - dt;
+    if (b.trailCd <= 0 && hasValidL6Texture(scene, 'l6_dot')) {
+      b.trailCd = 0.045;
+      const sp = trackL6Obj(st, scene.add.image(b.obj.x - 12, b.obj.y + Phaser.Math.Between(-3, 3), 'l6_dot')
+        .setTint(b.ult ? 0xffffff : 0x7ef2ff)
+        .setScale(b.ult ? 0.42 : 0.28)
+        .setAlpha(0.75)
+        .setScrollFactor(0)
+        .setDepth(15));
+      scene.tweens.add({
+        targets: sp,
+        alpha: 0,
+        scale: 0.05,
+        duration: 210,
+        onComplete: () => { try { sp.destroy(); } catch (e) {} }
+      });
+    }
+
     if (b.obj.x >= kLeft && b.obj.x <= kRight && b.obj.y >= kTop && b.obj.y <= kBot) {
       const hx = b.obj.x;
       const hy = b.obj.y;
@@ -2549,7 +2912,7 @@ function updateLevel6Kraken(scene, st, time, dt) {
   st.p1AttackTimer -= dt;
   if (st.p1AttackTimer <= 0) {
     spawnL6KrakenAttack(scene, st);
-    st.p1AttackTimer = st.p1KrakenHp <= st.p1KrakenMaxHp * 0.5 ? 2.05 : 2.65;
+    st.p1AttackTimer = st.p1Enraged ? 2.0 : 2.6;
   }
 
   const pRect = scene.player
@@ -2561,110 +2924,256 @@ function updateLevel6Kraken(scene, st, time, dt) {
     hz.timer -= dt;
 
     if (hz.kind === 'slam') {
-      if (hz.state === 'warn' && hz.timer <= 0) {
-        if (hz.warn) { try { hz.warn.destroy(); } catch (e) {} hz.warn = null; }
-        if (hz.exclam) { try { hz.exclam.destroy(); } catch (e) {} hz.exclam = null; }
+      const anchorX = (st.p1KrakenSprite ? st.p1KrakenSprite.x : st.p1KrakenBaseX) - 34;
+      const anchorY = (st.p1KrakenSprite ? st.p1KrakenSprite.y : st.p1KrakenBaseY) - 122;
 
-        const useStrip = hasValidL6Frame(scene, 'l6_tentacle', '0');
-        hz.hasFrames = useStrip;
-
-        if (useStrip) {
-          hz.obj = trackL6Obj(st, scene.add.image(hz.x, floorY - 56, 'l6_tentacle', '0')
-            .setOrigin(0.5, 1)
-            .setScrollFactor(0)
-            .setDepth(14));
-          const refH = (st.p1TentacleMeta && st.p1TentacleMeta.baseH) || hz.obj.height || 1;
-          hz.obj.setScale(220 / refH);
-          scene.tweens.add({ targets: hz.obj, y: floorY + 8, duration: 110, ease: 'Quad.easeIn' });
-        } else {
-          hz.obj = trackL6Obj(st, scene.add.image(hz.x, floorY - 260, 'l6_tentacle_ph')
-            .setOrigin(0.5, 1)
-            .setDisplaySize(54, 240)
-            .setScrollFactor(0)
-            .setDepth(14));
-          scene.tweens.add({ targets: hz.obj, y: floorY + 6, duration: 110, ease: 'Quad.easeIn' });
+      if (hz.state === 'warn') {
+        const prog = Phaser.Math.Clamp(1 - hz.timer / hz.warnDur, 0, 1);
+        if (hz.shadow) {
+          hz.shadow.setDisplaySize(26 + prog * 56, 7 + prog * 13);
+          hz.shadow.setAlpha(0.22 + prog * 0.42);
+        }
+        if (hz.ring) {
+          const pulse = (time * 0.0065) % 1;
+          hz.ring.setDisplaySize(20 + pulse * 68, 6 + pulse * 18);
+          hz.ring.setAlpha((1 - pulse) * (0.45 + prog * 0.4));
         }
 
-        if (scene.cameras && scene.cameras.main) scene.cameras.main.shake(150, 0.008);
-        playL6Tone(120, 48, 0.18, 'triangle', 0.09);
-        spawnL6Burst(scene, st, hz.x, floorY - 12, 0xc9ebff, 8, 50, 140);
-        hz.state = 'active';
-        hz.timer = 0.54;
-        hz.animT = 0;
-      } else if (hz.state === 'active') {
-        hz.animT += dt;
-        const fIdx = Math.min(3, Math.floor((hz.animT / 0.44) * 4));
-        if (hz.hasFrames && hz.obj && hz.obj.active && hasValidL6Frame(scene, 'l6_tentacle', fIdx)) {
-          hz.obj.setFrame(String(fIdx));
+        const tremble = Math.sin(time * 0.055) * (2.5 + prog * 3);
+        const tipX = hz.x + tremble;
+        const tipY = deckY - 162 - Math.sin(prog * Math.PI) * 14;
+        const cx = (anchorX + tipX) * 0.5 + 32;
+        const cy = Math.max(96, tipY - 36);
+        drawL6ArticulatedTentacle(hz.gfx, anchorX, anchorY, cx, cy, tipX, tipY, 38, 12, {
+          glowColor: prog > 0.55 ? 0xf5a3ff : 0xa952bf,
+          suckerSide: -1
+        });
+
+        if (hz.timer <= 0) {
+          hz.state = 'slam';
+          hz.timer = hz.slamDur;
         }
-        if (pRect && (hz.hasFrames ? fIdx >= 1 : true) && hz.timer > 0.10) {
-          const hRect = new Phaser.Geom.Rectangle(hz.x - 24, floorY - 195, 48, 195);
+      } else if (hz.state === 'slam') {
+        const t = Phaser.Math.Clamp(1 - hz.timer / hz.slamDur, 0, 1);
+        const ease = t * t;
+        const tipY = Phaser.Math.Linear(deckY - 162, deckY + 2, ease);
+        const cx = (anchorX + hz.x) * 0.5 + 26;
+        const cy = Math.max(96, tipY - 140 * (1 - ease * 0.45));
+        drawL6ArticulatedTentacle(hz.gfx, anchorX, anchorY, cx, cy, hz.x, tipY, 40, 18, {
+          glowColor: 0xffb3ff,
+          suckerSide: -1
+        });
+
+        if (hz.timer <= 0) {
+          hz.state = 'hold';
+          hz.timer = 0.30;
+          if (scene.cameras && scene.cameras.main) scene.cameras.main.shake(175, 0.011);
+          playL6Tone(115, 42, 0.22, 'triangle', 0.10);
+          spawnL6Burst(scene, st, hz.x, deckY - 4, 0xd8f5ff, 12, 65, 195);
+          spawnL6Burst(scene, st, hz.x, deckY - 6, 0xc084fc, 8, 50, 150);
+          if (hz.ring) {
+            hz.ring.setDisplaySize(32, 9).setAlpha(0.95);
+            scene.tweens.add({
+              targets: hz.ring,
+              scaleX: 3.1,
+              scaleY: 2.6,
+              alpha: 0,
+              duration: 280,
+              ease: 'Quad.easeOut'
+            });
+          }
+        }
+      } else if (hz.state === 'hold') {
+        const bounce = Math.sin((0.30 - hz.timer) * 28) * 6 * (hz.timer / 0.30);
+        const cx = (anchorX + hz.x) * 0.5 + 18 + bounce;
+        const cy = Math.max(110, deckY - 160 + Math.abs(bounce) * 2);
+        drawL6ArticulatedTentacle(hz.gfx, anchorX, anchorY, cx, cy, hz.x, deckY + 2, 42, 20, {
+          suckerSide: -1
+        });
+
+        if (pRect && hz.timer > 0.04) {
+          const hRect = new Phaser.Geom.Rectangle(hz.x - 22, deckY - 180, 44, 182);
           if (Phaser.Geom.Intersects.RectangleToRectangle(pRect, hRect)) {
             damageL6Celes(scene, st);
           }
         }
+
         if (hz.timer <= 0) {
-          if (hz.obj) { try { hz.obj.destroy(); } catch (e) {} }
+          hz.state = 'retract';
+          hz.timer = hz.retractDur;
+          if (hz.shadow) scene.tweens.add({ targets: hz.shadow, alpha: 0, duration: 220 });
+        }
+      } else if (hz.state === 'retract') {
+        const t = Phaser.Math.Clamp(1 - hz.timer / hz.retractDur, 0, 1);
+        const tipX = Phaser.Math.Linear(hz.x, anchorX - 24, t * t);
+        const tipY = Phaser.Math.Linear(deckY, anchorY - 16, t);
+        const cx = (anchorX + tipX) * 0.5 + 22;
+        const cy = Math.max(105, Math.min(anchorY, tipY) - 65 * (1 - t));
+        drawL6ArticulatedTentacle(hz.gfx, anchorX, anchorY, cx, cy, tipX, tipY, 38, 12, {
+          alpha: 1 - t,
+          suckerSide: -1
+        });
+
+        if (hz.timer <= 0) {
+          destroyL6Hazard(hz);
           st.p1Hazards.splice(i, 1);
         }
       }
     } else if (hz.kind === 'sweep') {
-      if (hz.state === 'warn' && hz.timer <= 0) {
-        if (hz.warn) { try { hz.warn.destroy(); } catch (e) {} hz.warn = null; }
-        if (hz.exclam) { try { hz.exclam.destroy(); } catch (e) {} hz.exclam = null; }
+      const baseX = w + 46;
+      const baseY = deckY - 18;
 
-        if (hasValidL6Frame(scene, 'l6_tentacle', '3')) {
-          hz.obj = trackL6Obj(st, scene.add.image(hz.x, hz.y, 'l6_tentacle', '3')
-            .setOrigin(0.5, 0.5)
-            .setAngle(-90)
+      if (hz.state === 'warn') {
+        const prog = Phaser.Math.Clamp(1 - hz.timer / hz.warnDur, 0, 1);
+        // Glisse à l'entrée de la proue puis se rétracte légèrement en frémissant pour télégraphier le fouet
+        const peekX = prog < 0.45
+          ? Phaser.Math.Linear(565, 458, prog / 0.45)
+          : Phaser.Math.Linear(458, 502, (prog - 0.45) / 0.55);
+        const wiggle = Math.sin(time * 0.038) * (4 + prog * 4);
+        const tipY = deckY - 26 + wiggle;
+        const cy = deckY - 56 - prog * 18;
+        drawL6ArticulatedTentacle(hz.gfx, baseX, baseY, (baseX + peekX) * 0.5, cy, peekX, tipY, 36, 11, {
+          glowColor: prog > 0.5 ? 0xf5a3ff : 0xa952bf,
+          suckerSide: 1
+        });
+
+        hz.splashCd -= dt;
+        if (hz.splashCd <= 0 && hasValidL6Texture(scene, 'l6_dot')) {
+          hz.splashCd = 0.11;
+          const drop = trackL6Obj(st, scene.add.image(peekX - 6, deckY - 10, 'l6_dot')
+            .setTint(0xdcf6ff)
+            .setScale(Phaser.Math.FloatBetween(0.32, 0.52))
             .setScrollFactor(0)
-            .setDepth(14));
-          const refH = (st.p1TentacleMeta && st.p1TentacleMeta.frames && st.p1TentacleMeta.frames[3] && st.p1TentacleMeta.frames[3].h) || hz.obj.height || 1;
-          hz.obj.setScale(145 / refH);
-        } else {
-          hz.obj = trackL6Obj(st, scene.add.image(hz.x, hz.y, 'l6_tentacle_ph')
-            .setOrigin(0.5, 0.5)
-            .setAngle(-90)
-            .setDisplaySize(32, 165)
-            .setScrollFactor(0)
-            .setDepth(14));
+            .setDepth(15));
+          scene.tweens.add({
+            targets: drop,
+            x: peekX - Phaser.Math.Between(42, 78),
+            y: deckY - Phaser.Math.Between(2, 24),
+            alpha: 0,
+            duration: 280,
+            onComplete: () => { try { drop.destroy(); } catch (e) {} }
+          });
         }
 
-        playL6Tone(160, 75, 0.22, 'sawtooth', 0.06);
-        hz.state = 'active';
-        hz.timer = 3.0;
+        if (hz.timer <= 0) {
+          hz.state = 'active';
+          hz.tipX = peekX;
+          hz.timer = 2.0;
+          hz.retracting = false;
+          playL6Tone(260, 72, 0.24, 'sawtooth', 0.075);
+        }
       } else if (hz.state === 'active') {
-        hz.x += hz.vx * dt;
-        if (hz.obj) hz.obj.x = hz.x;
-        if (pRect) {
-          const hRect = new Phaser.Geom.Rectangle(hz.x - 68, hz.y - 14, 136, 28);
-          if (Phaser.Geom.Intersects.RectangleToRectangle(pRect, hRect)) {
-            damageL6Celes(scene, st);
+        if (!hz.retracting) {
+          hz.tipX += hz.vx * dt;
+          const waveY = Math.sin(time * 0.020) * 10;
+          const tipY = deckY - 17 + Math.sin(time * 0.024) * 4;
+          drawL6ArticulatedTentacle(hz.gfx, baseX, baseY, (baseX + hz.tipX) * 0.5, baseY + waveY, hz.tipX, tipY, 36, 11, {
+            suckerSide: 1
+          });
+
+          hz.splashCd -= dt;
+          if (hz.splashCd <= 0 && hz.tipX > 20 && hz.tipX < 470 && hasValidL6Texture(scene, 'l6_dot')) {
+            hz.splashCd = 0.045;
+            const foam = trackL6Obj(st, scene.add.image(hz.tipX + 8, deckY - 6, 'l6_dot')
+              .setTint(0xe8f8ff)
+              .setScale(Phaser.Math.FloatBetween(0.3, 0.58))
+              .setScrollFactor(0)
+              .setDepth(15));
+            scene.tweens.add({
+              targets: foam,
+              x: hz.tipX + 26,
+              y: deckY - Phaser.Math.Between(16, 36),
+              alpha: 0,
+              duration: 250,
+              onComplete: () => { try { foam.destroy(); } catch (e) {} }
+            });
           }
-        }
-        if (hz.x < -160 || hz.timer <= 0) {
-          if (hz.obj) { try { hz.obj.destroy(); } catch (e) {} }
-          st.p1Hazards.splice(i, 1);
+
+          if (pRect) {
+            const hRect = new Phaser.Geom.Rectangle(
+              Math.max(0, hz.tipX),
+              deckY - 25,
+              Math.max(0, Math.min(w, hz.tipX + 340) - Math.max(0, hz.tipX)),
+              20
+            );
+            if (hRect.width > 0 && Phaser.Geom.Intersects.RectangleToRectangle(pRect, hRect)) {
+              damageL6Celes(scene, st);
+            }
+          }
+
+          if (hz.tipX <= 0 || hz.timer <= 0) {
+            hz.retracting = true;
+            hz.retractT = 0;
+            hz.retractStartX = hz.tipX;
+          }
+        } else {
+          hz.retractT += dt / 0.22;
+          const t = Phaser.Math.Clamp(hz.retractT, 0, 1);
+          const curTipX = Phaser.Math.Linear(hz.retractStartX, w + 20, t * t);
+          const curBaseY = Phaser.Math.Linear(baseY, deckY + 26, t);
+          drawL6ArticulatedTentacle(hz.gfx, baseX, curBaseY, (baseX + curTipX) * 0.5, curBaseY - 10, curTipX, deckY - 12 + t * 22, 34, 10, {
+            alpha: 1 - t,
+            suckerSide: 1
+          });
+          if (t >= 1) {
+            destroyL6Hazard(hz);
+            st.p1Hazards.splice(i, 1);
+          }
         }
       }
     } else if (hz.kind === 'orb') {
       hz.x += hz.vx * dt;
       hz.y += hz.vy * dt;
+      const pulse = 0.72 + Math.sin(time * 0.016 + hz.seed) * 0.08;
       if (hz.obj) {
-        hz.obj.x = hz.x;
-        hz.obj.y = hz.y;
+        hz.obj.setPosition(hz.x, hz.y);
+        hz.obj.angle += 240 * dt;
+        hz.obj.setScale(pulse);
       }
+      if (hz.halo) {
+        hz.halo.setPosition(hz.x, hz.y);
+        hz.halo.setScale(1.95 + Math.sin(time * 0.018 + hz.seed) * 0.25);
+      }
+
+      hz.trailTimer -= dt;
+      if (hz.trailTimer <= 0 && hasValidL6Texture(scene, 'l6_dot')) {
+        hz.trailTimer = 0.045;
+        const dropColor = Math.random() < 0.5 ? 0x3b0b59 : 0xe879f9;
+        const drop = trackL6Obj(st, scene.add.image(hz.x + 6, hz.y + Phaser.Math.Between(-5, 5), 'l6_dot')
+          .setTint(dropColor)
+          .setScale(Phaser.Math.FloatBetween(0.28, 0.5))
+          .setAlpha(0.85)
+          .setScrollFactor(0)
+          .setDepth(13));
+        scene.tweens.add({
+          targets: drop,
+          x: hz.x + 24,
+          y: hz.y + Phaser.Math.Between(4, 18),
+          alpha: 0,
+          scale: 0.08,
+          duration: 280,
+          onComplete: () => { try { drop.destroy(); } catch (e) {} }
+        });
+      }
+
       if (pRect) {
         const hRect = new Phaser.Geom.Rectangle(hz.x - 10, hz.y - 10, 20, 20);
         if (Phaser.Geom.Intersects.RectangleToRectangle(pRect, hRect)) {
-          try { if (hz.obj) hz.obj.destroy(); } catch (e) {}
+          spawnL6Burst(scene, st, hz.x, hz.y, 0x3b0b59, 8, 50, 150);
+          spawnL6Burst(scene, st, hz.x, hz.y, 0xe879f9, 8, 60, 170);
+          destroyL6Hazard(hz);
           st.p1Hazards.splice(i, 1);
           damageL6Celes(scene, st);
           continue;
         }
       }
-      if (hz.x < -40 || hz.y > floorY + 20 || hz.timer <= 0) {
-        try { if (hz.obj) hz.obj.destroy(); } catch (e) {}
+
+      if (hz.x < -50 || hz.y > deckY + 22 || hz.timer <= 0) {
+        if (hz.y > deckY + 22) {
+          spawnL6Burst(scene, st, hz.x, deckY - 2, 0x2a0840, 6, 40, 120);
+          spawnL6Burst(scene, st, hz.x, deckY - 2, 0xe879f9, 5, 45, 130);
+        }
+        destroyL6Hazard(hz);
         st.p1Hazards.splice(i, 1);
       }
     }
@@ -3763,6 +4272,7 @@ function cleanupLevel6Scene(scene) {
     st._levelFinished = false;
     st.isLevel6 = false;
   }
+    setL6FloorColliderY(scene, (scene && scene.floorY) || 424);
   if (scene && scene.physics && scene.physics.world) {
     scene.physics.world.gravity.y = 900;
   }

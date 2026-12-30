@@ -1660,25 +1660,32 @@ function showL6RetryOverlay(scene, st, titleText, subtitleText, btnLabel, onRetr
     color: '#ffffff'
   }).setOrigin(0.5).setScrollFactor(0).setDepth(134);
 
-    scene.gameOverElements = [backdrop, panel, titleTxt, bodyTxt, restartBtn, restartTxt];
+      scene.gameOverElements = [backdrop, panel, titleTxt, bodyTxt, restartBtn, restartTxt];
 
   const RESTART_LOCK_MS = 1000;
   const openedAt = performance.now();
   let cleaned = false;
   let handled = false;
   let unlockTimer = null;
+  let padPollTimer = null;
+  let padWasReleased = false;
 
   restartBtn.setAlpha(0.55);
   restartTxt.setAlpha(0.65);
 
-  const onEnter = (e) => {
-    if ((e && e.repeat) || performance.now() - openedAt < RESTART_LOCK_MS) return;
-    if (e && typeof e.preventDefault === 'function') e.preventDefault();
-    confirmRestart();
-  };
-  const onSpace = (e) => {
-    if ((e && e.repeat) || performance.now() - openedAt < RESTART_LOCK_MS) return;
-    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+  const onRetryKeyDown = (e) => {
+    if (cleaned || handled || scene.isPaused || !isLevel6Active(scene)) return;
+    const isRestartKey =
+      e.code === 'Enter' ||
+      e.code === 'Space' ||
+      e.key === ' ' ||
+      e.code === 'KeyX' ||
+      (typeof e.key === 'string' && e.key.toLowerCase() === 'x');
+    if (!isRestartKey) return;
+
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.repeat || performance.now() - openedAt < RESTART_LOCK_MS) return;
     confirmRestart();
   };
 
@@ -1690,11 +1697,12 @@ function showL6RetryOverlay(scene, st, titleText, subtitleText, btnLabel, onRetr
       window.clearTimeout(unlockTimer);
       unlockTimer = null;
     }
-
-    if (scene.input && scene.input.keyboard) {
-      scene.input.keyboard.off('keydown-ENTER', onEnter);
-      scene.input.keyboard.off('keydown-SPACE', onSpace);
+    if (padPollTimer !== null) {
+      window.clearInterval(padPollTimer);
+      padPollTimer = null;
     }
+
+    window.removeEventListener('keydown', onRetryKeyDown, true);
 
     try { restartBtn.disableInteractive(); } catch (e) {}
 
@@ -1741,10 +1749,7 @@ function showL6RetryOverlay(scene, st, titleText, subtitleText, btnLabel, onRetr
   };
 
   restartBtn.on('pointerup', confirmRestart);
-  if (scene.input && scene.input.keyboard) {
-    scene.input.keyboard.on('keydown-ENTER', onEnter);
-    scene.input.keyboard.on('keydown-SPACE', onSpace);
-  }
+  window.addEventListener('keydown', onRetryKeyDown, true);
 
   if (typeof GamepadMenuNavigator === 'function') {
     scene.gameOverNav = new GamepadMenuNavigator(scene, [
@@ -1753,6 +1758,33 @@ function showL6RetryOverlay(scene, st, titleText, subtitleText, btnLabel, onRetr
     scene.gameOverNav.resetInputLatch();
   }
 
+  // Polling direct de la Croix × (DualSense buttons[0]), indépendant de GamepadMenuNavigator
+  padPollTimer = window.setInterval(() => {
+    if (cleaned || handled || scene.isLeavingScene || !isLevel6Active(scene) || scene.isPaused) return;
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    let pad = null;
+    for (let i = 0; i < pads.length; i++) {
+      if (pads[i] && pads[i].connected) {
+        pad = pads[i];
+        break;
+      }
+    }
+    if (!pad) return;
+
+    const confirmNow = !!(pad.buttons[0] && pad.buttons[0].pressed);
+    if (performance.now() - openedAt < RESTART_LOCK_MS) {
+      // Si × est maintenu pendant le verrou, il faudra le relâcher avant de valider
+      padWasReleased = !confirmNow;
+      return;
+    }
+    if (!confirmNow) {
+      padWasReleased = true;
+    } else if (padWasReleased) {
+      padWasReleased = false;
+      confirmRestart();
+    }
+  }, 30);
+
   unlockTimer = window.setTimeout(() => {
     unlockTimer = null;
     if (cleaned || handled || !isLevel6Active(scene)) return;
@@ -1760,9 +1792,6 @@ function showL6RetryOverlay(scene, st, titleText, subtitleText, btnLabel, onRetr
       restartBtn.setAlpha(1);
       restartTxt.setAlpha(1);
     } catch (e) {}
-    if (scene.gameOverNav && typeof scene.gameOverNav.resetInputLatch === 'function') {
-      try { scene.gameOverNav.resetInputLatch(); } catch (e) {}
-    }
   }, RESTART_LOCK_MS);
 
   // Nettoie aussi la modale si tu quittes via Pause ou appuies sur 1/2/3/4 (debug)
@@ -2137,6 +2166,26 @@ function updateL6KrakenHud(scene, st) {
   syncLevel6HudLives(scene, st.p1Hearts);
 }
 
+function getL6ConnectedGamepad() {
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  for (let i = 0; i < pads.length; i++) {
+    if (pads[i] && pads[i].connected) return pads[i];
+  }
+  return null;
+}
+
+function fireCelesDaggerAttack(scene) {
+  const st = scene && scene.levelState;
+  if (!st || st.phase !== 'kraken' || st.p1Failed || st.p1Defeated) return;
+  if (!scene.player || scene.dialogueActive || scene.isPaused) return;
+
+  try {
+    if (typeof HeroCombat !== 'undefined' && typeof HeroCombat.performAttack === 'function') {
+      HeroCombat.performAttack(scene, null, null);
+    }
+  } catch (e) {}
+}
+
 function fireCelesKrakenBolt(scene, isUltimate = false) {
   const st = scene && scene.levelState;
   if (!st || st.phase !== 'kraken' || st.p1Failed || st.p1Defeated) return;
@@ -2150,12 +2199,6 @@ function fireCelesKrakenBolt(scene, isUltimate = false) {
     if (now - (st.p1LastShotMs || 0) < 260) return;
     st.p1LastShotMs = now;
   }
-
-  try {
-    if (typeof HeroCombat !== 'undefined' && typeof HeroCombat.performAttack === 'function') {
-      HeroCombat.performAttack(scene, null, null);
-    }
-  } catch (e) {}
 
   const px = scene.player.x + 26;
   const py = scene.player.y - 38;
@@ -5084,10 +5127,25 @@ registerLevel({
     const st = scene.levelState;
     if (!st || !st.isLevel6 || st.introSlidesActive || st.tritonSlideActive) return;
 
-    if (st.phase === 'siren') triggerL6SirenPull(scene);
-    else if (st.phase === 'kraken') fireCelesKrakenBolt(scene, false);
-    else if (st.phase === 'willy') triggerL6WillyJump(scene);
-    else if (st.phase === 'rcp') triggerL6RcpAction(scene);
+    if (st.phase === 'siren') {
+      triggerL6SirenPull(scene);
+    } else if (st.phase === 'kraken') {
+      const pad = getL6ConnectedGamepad();
+      // Mapping standard DualSense : buttons[2] = Carré □, buttons[1] = Rond ○
+      const squareDown = !!(pad && pad.buttons[2] && pad.buttons[2].pressed);
+      const circleDown = !!(pad && pad.buttons[1] && pad.buttons[1].pressed);
+      if (squareDown && !circleDown) {
+        fireCelesDaggerAttack(scene);
+      } else {
+        // Rond ○ (et clic/clavier) : attaque de glace uniquement
+        fireCelesKrakenBolt(scene, false);
+      }
+    } else if (st.phase === 'willy') {
+      triggerL6WillyJump(scene);
+    } else if (st.phase === 'rcp') {
+      triggerL6RcpAction(scene);
+    }
+
   },
 
   onUltimate(scene) {

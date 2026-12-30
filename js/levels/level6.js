@@ -2843,60 +2843,86 @@ function drawL6KrakenWaves(st, time, w, h) {
   g.clear();
 
   const startX = Math.round(w * 0.655);
-  const step = 12;
+  const step = 6;
+  const waveY = (x, baseY, amp1, amp2, phase) => {
+    const blend = Phaser.Math.Clamp((x - startX) / 68, 0, 1);
+    const smooth = blend * blend * (3 - 2 * blend);
+    return baseY - smooth * 16
+      + smooth * (
+        Math.sin(x * 0.068 + time * 0.0028 + phase) * amp1
+        + Math.sin(x * 0.145 - time * 0.0046 + phase * 1.7) * amp2
+      );
+  };
 
-  g.fillStyle(0x163340, 0.94);
+  // Couche 1 : nappe arrière (bleu-gris sombre raccordé à l'océan)
+  g.fillStyle(0x132b38, 0.78);
   g.beginPath();
   g.moveTo(startX, h + 4);
   for (let x = startX; x <= w + step; x += step) {
-    const blend = Phaser.Math.Clamp((x - startX) / 56, 0, 1);
-    const y = 442 - blend * 22
-      + Math.sin(x * 0.042 + time * 0.0028) * 6.5
-      + Math.sin(x * 0.09 - time * 0.0041) * 3.0;
-    g.lineTo(x, y);
+    g.lineTo(x, waveY(x, 444, 5.2, 2.2, 0.2));
   }
   g.lineTo(w + step, h + 4);
   g.closePath();
   g.fillPath();
 
-  g.lineStyle(3.2, 0x9cd2e0, 0.68);
-  g.beginPath();
-  for (let x = startX; x <= w + step; x += step) {
-    const blend = Phaser.Math.Clamp((x - startX) / 56, 0, 1);
-    const y = 442 - blend * 22
-      + Math.sin(x * 0.042 + time * 0.0028) * 6.5
-      + Math.sin(x * 0.09 - time * 0.0041) * 3.0;
-    if (x === startX) g.moveTo(x, y);
-    else g.lineTo(x, y);
+  // Crête fine arrière (pointillés/segments courts pour éviter l'effet plastique)
+  g.lineStyle(1.4, 0x9ec9d8, 0.42);
+  for (let x = startX + 18; x < w - 6; x += 22) {
+    const y0 = waveY(x, 444, 5.2, 2.2, 0.2);
+    const y1 = waveY(x + 11, 444, 5.2, 2.2, 0.2);
+    g.beginPath();
+    g.moveTo(x, y0);
+    g.lineTo(x + 11, y1);
+    g.strokePath();
   }
-  g.strokePath();
 
-  g.fillStyle(0x0c212c, 0.98);
+  // Couche 2 : vague médiane avec micro-dentelures
+  g.fillStyle(0x0f2532, 0.90);
   g.beginPath();
   g.moveTo(startX, h + 4);
   for (let x = startX; x <= w + step; x += step) {
-    const blend = Phaser.Math.Clamp((x - startX) / 48, 0, 1);
-    const y = 458 - blend * 16
-      + Math.sin(x * 0.055 - time * 0.0036 + 1.3) * 5.5
-      + Math.cos(x * 0.11 + time * 0.005) * 2.5;
-    g.lineTo(x, y);
+    const chop = Math.abs(Math.sin(x * 0.11 + time * 0.0035)) * 2.4;
+    g.lineTo(x, waveY(x, 454, 4.4, 2.0, 1.4) - chop * 0.55);
   }
   g.lineTo(w + step, h + 4);
   g.closePath();
   g.fillPath();
 
-  g.lineStyle(2.6, 0xe4f7fc, 0.85);
+  // Couche 3 : premier plan sombre + liseré d'écume fin
+  g.fillStyle(0x0a1b26, 0.96);
   g.beginPath();
+  g.moveTo(startX, h + 4);
   for (let x = startX; x <= w + step; x += step) {
-    const blend = Phaser.Math.Clamp((x - startX) / 48, 0, 1);
-    const y = 458 - blend * 16
-      + Math.sin(x * 0.055 - time * 0.0036 + 1.3) * 5.5
-      + Math.cos(x * 0.11 + time * 0.005) * 2.5;
-    if (x === startX) g.moveTo(x, y);
+    g.lineTo(x, waveY(x, 463, 3.6, 1.8, 2.5));
+  }
+  g.lineTo(w + step, h + 4);
+  g.closePath();
+  g.fillPath();
+
+  g.lineStyle(1.3, 0xd8eff7, 0.62);
+  g.beginPath();
+  for (let x = startX + 8; x <= w + step; x += step) {
+    const y = waveY(x, 463, 3.6, 1.8, 2.5);
+    if (x === startX + 8) g.moveTo(x, y);
     else g.lineTo(x, y);
   }
   g.strokePath();
+
+  // Micro-écume et embruns (petits points/traits fins animés)
+  for (let i = 0; i < 28; i++) {
+    const seed = i * 37.3;
+    const fx = startX + 16 + ((seed * 11 + time * 0.022) % Math.max(40, w - startX - 24));
+    const fy = waveY(fx, 459, 4.2, 1.9, i * 0.7) + ((i % 3) * 5.5);
+    const alpha = 0.25 + 0.35 * Math.sin(time * 0.006 + seed);
+    g.fillStyle(i % 4 === 0 ? 0xffffff : 0xbce6f5, Phaser.Math.Clamp(alpha, 0.12, 0.72));
+    if (i % 3 === 0) {
+      g.fillRect(fx, fy, 4, 1.5);
+    } else {
+      g.fillCircle(fx, fy, 1.4);
+    }
+  }
 }
+
 
 function spawnL6InkSplat(scene, st, x, y) {
   if (!scene || !st || !hasValidL6Texture(scene, 'l6_ink_splat')) return;

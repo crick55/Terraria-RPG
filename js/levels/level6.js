@@ -16,8 +16,8 @@ const LEVEL6_DEBUG_SHORTCUTS = true;
 // (les fallbacks dessinés en code restent disponibles en secours si une image manque)
 const LEVEL6_LOAD_FUTURE_IMAGES = true;
 
-// Durée de la traversée à dos de Willy (en millisecondes) — 60000 = 60 secondes
-const LEVEL6_WILLY_DURATION_MS = 60000;
+// Durée de la traversée à dos de Willy (en millisecondes) — 90000 = 90 secondes
+const LEVEL6_WILLY_DURATION_MS = 90000;
 
 // 4 slides plein écran : uniquement l'image de fond + le texte affiché au clic
 const LEVEL6_SLIDES = [
@@ -2447,17 +2447,26 @@ function damageL6Celes(scene, st) {
 // OUTILS DE PHASE 2 (COLLIDER PONT, ORBES, TENTACULES, VAGUES)
 // =========================================================
 function setL6FloorColliderY(scene, targetY) {
-  if (!scene || !scene.platforms || typeof scene.platforms.getChildren !== 'function') return;
-  scene.platforms.getChildren().forEach((tile) => {
-    if (!tile || !tile.texture) return;
-    if (tile.texture.key === 'l6_floor_top') {
-      tile.y = targetY + 16;
-      if (tile.body && typeof tile.body.updateFromGameObject === 'function') tile.body.updateFromGameObject();
-    } else if (tile.texture.key === 'l6_floor_deep') {
-      tile.y = targetY + 48;
-      if (tile.body && typeof tile.body.updateFromGameObject === 'function') tile.body.updateFromGameObject();
-    }
-  });
+  if (
+    !scene ||
+    !scene.platforms ||
+    !scene.platforms.children ||
+    !Array.isArray(scene.platforms.children.entries)
+  ) {
+    return;
+  }
+  try {
+    scene.platforms.getChildren().forEach((tile) => {
+      if (!tile || !tile.active || !tile.texture) return;
+      if (tile.texture.key === 'l6_floor_top') {
+        tile.y = targetY + 16;
+        if (tile.body && typeof tile.body.updateFromGameObject === 'function') tile.body.updateFromGameObject();
+      } else if (tile.texture.key === 'l6_floor_deep') {
+        tile.y = targetY + 48;
+        if (tile.body && typeof tile.body.updateFromGameObject === 'function') tile.body.updateFromGameObject();
+      }
+    });
+  } catch (e) {}
 }
 
 // =========================================================
@@ -3633,7 +3642,13 @@ function updateLevel6Kraken(scene, st, time, dt) {
     }
   }
 
-    if (!st.p1Defeated && st.projectiles && typeof st.projectiles.getChildren === 'function') {
+if (
+  !st.p1Defeated &&
+  st.projectiles &&
+  st.projectiles.children &&
+  Array.isArray(st.projectiles.children.entries) &&
+  typeof st.projectiles.getChildren === 'function'
+) {
   const projs = st.projectiles.getChildren().slice();
   for (let i = 0; i < projs.length; i++) {
     const proj = projs[i];
@@ -4384,7 +4399,7 @@ function startLevel6WillyDrowning(scene, st) {
           portraitFrame: null,
           noPortrait: true,
           color: '#a8d8ff',
-          text: "À l'approche du rivage gelé, une vague monstrueuse projette Timio contre un iceberg ! Il coule dans les eaux glaciales… avant qu'une tentacule géante ne le dépose, inanimé, sur le pont du navire."
+          text: "À l'approche du rivage gelé, une vague monstrueuse projette Timio contre un rocher ! Il coule dans les eaux glaciales… avant qu'une tentacule géante du Kraken ne le dépose, inanimé, sur le pont du navire."
         },
         {
           speaker: 'Galathéa',
@@ -4399,6 +4414,414 @@ function startLevel6WillyDrowning(scene, st) {
       goRcp();
     }
   }));
+}
+
+// Nettoie chaque case de l6_willy_jump en gardant uniquement la sprite principale
+// (supprime les morceaux de la frame voisine qui dépassent sur les bords gauche/droit)
+function ensureL6CleanJumpTexture(scene, sourceKey = 'l6_willy_jump', frameCount = 4, targetKey = 'l6_willy_jump_clean') {
+  if (!scene || !scene.textures || !hasValidL6Texture(scene, sourceKey)) return null;
+  if (scene.textures.exists(targetKey)) {
+    const existing = scene.textures.get(targetKey);
+    return existing && existing.__l6Meta ? existing.__l6Meta : null;
+  }
+
+  try {
+    const srcTex = scene.textures.get(sourceKey);
+    const src = srcTex.getSourceImage();
+    if (!src || !src.width || !src.height) return null;
+
+    const totalW = src.width;
+    const totalH = src.height;
+    const canvas = document.createElement('canvas');
+    canvas.width = totalW;
+    canvas.height = totalH;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return null;
+    ctx.drawImage(src, 0, 0);
+    const imgData = ctx.getImageData(0, 0, totalW, totalH).data;
+
+    const alphaThreshold = 20;
+    const pad = 2;
+    const extracted = [];
+
+    for (let i = 0; i < frameCount; i++) {
+      const x0 = Math.round((i * totalW) / frameCount);
+      const x1 = Math.round(((i + 1) * totalW) / frameCount);
+      const sw = Math.max(1, x1 - x0);
+      const sh = totalH;
+
+      const compId = new Int32Array(sw * sh);
+      const queue = new Int32Array(sw * sh);
+      const comps = [null];
+      let nextId = 1;
+
+      for (let y = 0; y < sh; y++) {
+        for (let x = 0; x < sw; x++) {
+          const pIdx = y * sw + x;
+          if (compId[pIdx] !== 0) continue;
+          const a = imgData[(y * totalW + (x0 + x)) * 4 + 3];
+          if (a <= alphaThreshold) continue;
+
+          const cid = nextId++;
+          let qHead = 0;
+          let qTail = 0;
+          queue[qTail++] = pIdx;
+          compId[pIdx] = cid;
+
+          let minX = x, maxX = x, minY = y, maxY = y;
+          while (qHead < qTail) {
+            const cur = queue[qHead++];
+            const cy = Math.floor(cur / sw);
+            const cx = cur - cy * sw;
+            if (cx < minX) minX = cx;
+            if (cx > maxX) maxX = cx;
+            if (cy < minY) minY = cy;
+            if (cy > maxY) maxY = cy;
+
+            for (let dy = -1; dy <= 1; dy++) {
+              const ny = cy + dy;
+              if (ny < 0 || ny >= sh) continue;
+              for (let dx = -1; dx <= 1; dx++) {
+                if (dx === 0 && dy === 0) continue;
+                const nx = cx + dx;
+                if (nx < 0 || nx >= sw) continue;
+                const nIdx = ny * sw + nx;
+                if (compId[nIdx] !== 0) continue;
+                const na = imgData[(ny * totalW + (x0 + nx)) * 4 + 3];
+                if (na > alphaThreshold) {
+                  compId[nIdx] = cid;
+                  queue[qTail++] = nIdx;
+                }
+              }
+            }
+          }
+
+          comps.push({
+            id: cid,
+            count: qTail,
+            minX,
+            maxX,
+            minY,
+            maxY,
+            touchesLeft: minX <= 1,
+            touchesRight: maxX >= sw - 2
+          });
+        }
+      }
+
+      if (comps.length <= 1) {
+        extracted.push({ empty: true, x0, sw, sh, w: sw, h: sh });
+        continue;
+      }
+
+      let mainComp = comps[1];
+      for (let c = 2; c < comps.length; c++) {
+        if (comps[c].count > mainComp.count) mainComp = comps[c];
+      }
+
+      const keepComp = new Uint8Array(comps.length);
+      keepComp[mainComp.id] = 1;
+      for (let c = 1; c < comps.length; c++) {
+        const cp = comps[c];
+        if (cp.id === mainComp.id) continue;
+        const nearMain =
+          cp.minX >= mainComp.minX - 10 &&
+          cp.maxX <= mainComp.maxX + 10 &&
+          cp.minY >= mainComp.minY - 10 &&
+          cp.maxY <= mainComp.maxY + 10;
+        if (nearMain && !cp.touchesLeft && !cp.touchesRight) {
+          keepComp[cp.id] = 1;
+        }
+      }
+
+      let kMinX = sw, kMaxX = -1, kMinY = sh, kMaxY = -1;
+      for (let y = 0; y < sh; y++) {
+        for (let x = 0; x < sw; x++) {
+          const cid = compId[y * sw + x];
+          if (cid && keepComp[cid]) {
+            if (x < kMinX) kMinX = x;
+            if (x > kMaxX) kMaxX = x;
+            if (y < kMinY) kMinY = y;
+            if (y > kMaxY) kMaxY = y;
+          }
+        }
+      }
+
+      if (kMaxX < kMinX || kMaxY < kMinY) {
+        extracted.push({ empty: true, x0, sw, sh, w: sw, h: sh });
+      } else {
+        extracted.push({
+          empty: false,
+          x0,
+          sw,
+          sh,
+          compId,
+          keepComp,
+          kMinX,
+          kMinY,
+          w: kMaxX - kMinX + 1,
+          h: kMaxY - kMinY + 1
+        });
+      }
+    }
+
+    const outW = extracted.reduce((sum, f) => sum + f.w + pad * 2, 0);
+    const outH = Math.max(...extracted.map((f) => f.h)) + pad * 2;
+    const outCanvas = document.createElement('canvas');
+    outCanvas.width = Math.max(1, outW);
+    outCanvas.height = Math.max(1, outH);
+    const outCtx = outCanvas.getContext('2d');
+    const outImg = outCtx.createImageData(outCanvas.width, outCanvas.height);
+    const outData = outImg.data;
+
+    let curX = 0;
+    const metaFrames = [];
+
+    extracted.forEach((fr) => {
+      const fx = curX + pad;
+      const fy = outCanvas.height - pad - fr.h;
+
+      if (fr.empty) {
+        for (let y = 0; y < fr.sh; y++) {
+          for (let x = 0; x < fr.sw; x++) {
+            const sIdx = (y * totalW + (fr.x0 + x)) * 4;
+            const dIdx = ((fy + y) * outCanvas.width + (fx + x)) * 4;
+            outData[dIdx] = imgData[sIdx];
+            outData[dIdx + 1] = imgData[sIdx + 1];
+            outData[dIdx + 2] = imgData[sIdx + 2];
+            outData[dIdx + 3] = imgData[sIdx + 3];
+          }
+        }
+      } else {
+        for (let y = 0; y < fr.h; y++) {
+          const sy = fr.kMinY + y;
+          for (let x = 0; x < fr.w; x++) {
+            const sx = fr.kMinX + x;
+            const cid = fr.compId[sy * fr.sw + sx];
+            if (!cid || !fr.keepComp[cid]) continue;
+            const sIdx = (sy * totalW + (fr.x0 + sx)) * 4;
+            const dIdx = ((fy + y) * outCanvas.width + (fx + x)) * 4;
+            outData[dIdx] = imgData[sIdx];
+            outData[dIdx + 1] = imgData[sIdx + 1];
+            outData[dIdx + 2] = imgData[sIdx + 2];
+            outData[dIdx + 3] = imgData[sIdx + 3];
+          }
+        }
+      }
+
+      metaFrames.push({ x: fx, y: fy, w: fr.w, h: fr.h });
+      curX += fr.w + pad * 2;
+    });
+
+    outCtx.putImageData(outImg, 0, 0);
+    const outTex = scene.textures.addCanvas(targetKey, outCanvas);
+    metaFrames.forEach((f, idx) => {
+      outTex.add(String(idx), 0, f.x, f.y, f.w, f.h);
+    });
+
+    const meta = {
+      frameCount,
+      frames: metaFrames.map((f) => ({ w: f.w, h: f.h })),
+      baseW: metaFrames[0] ? metaFrames[0].w : 1,
+      baseH: metaFrames[0] ? metaFrames[0].h : 1,
+      maxW: Math.max(...metaFrames.map((f) => f.w)),
+      maxH: Math.max(...metaFrames.map((f) => f.h))
+    };
+    outTex.__l6Meta = meta;
+    return meta;
+  } catch (e) {
+    return null;
+  }
+}
+
+// Gestion des éclaboussures d'eau volumineuses (sans surcharge de tweens)
+function clearL6WillySplashes(st) {
+  if (!st || !Array.isArray(st.p2SplashParticles)) return;
+  st.p2SplashParticles.forEach((p) => {
+    try { if (p && p.obj && p.obj.destroy) p.obj.destroy(); } catch (e) {}
+  });
+  st.p2SplashParticles = [];
+}
+
+function spawnL6WaterSplash(scene, st, x, y, intensity = 1, count = 16, biasLeft = 0.22) {
+  if (!scene || !st || !hasValidL6Texture(scene, 'l6_dot')) return;
+  if (!Array.isArray(st.p2SplashParticles)) st.p2SplashParticles = [];
+
+  const palette = [0xffffff, 0xe8f8ff, 0xa8e8ff, 0x62c1e5];
+  const maxParticles = 140;
+
+  if (intensity >= 1.0) {
+    const foamCount = Math.min(4, Math.round(1 + intensity));
+    for (let i = 0; i < foamCount; i++) {
+      const fx = x + Phaser.Math.Between(-18, 18) * intensity;
+      const fy = y + Phaser.Math.Between(-2, 4);
+      const foam = scene.add.ellipse(fx, fy, 18 * intensity, 7 * intensity, 0xeaf8ff, 0.78)
+        .setScrollFactor(0)
+        .setDepth(13.5);
+      st.p2SplashParticles.push({
+        obj: foam,
+        x: fx,
+        y: fy,
+        vx: 0,
+        vy: 0,
+        grav: 0,
+        age: 0,
+        life: Phaser.Math.FloatBetween(0.28, 0.48),
+        baseScale: 1,
+        isFoam: true
+      });
+    }
+  }
+
+  for (let i = 0; i < count; i++) {
+    const px = x + Phaser.Math.Between(-16, 16) * Math.min(1.4, intensity);
+    const py = y + Phaser.Math.Between(-3, 2);
+    const tint = palette[i % palette.length];
+    const baseScale = Phaser.Math.FloatBetween(0.32, 0.74) * Math.min(1.38, Math.max(0.75, intensity));
+    const drop = scene.add.image(px, py, 'l6_dot')
+      .setTint(tint)
+      .setScale(baseScale)
+      .setAlpha(0.95)
+      .setScrollFactor(0)
+      .setDepth(13.4);
+
+    st.p2SplashParticles.push({
+      obj: drop,
+      x: px,
+      y: py,
+      vx: Phaser.Math.FloatBetween(-145, 115) * intensity - (st.p2Speed || 290) * biasLeft,
+      vy: Phaser.Math.FloatBetween(-325, -135) * (0.65 + intensity * 0.35),
+      grav: intensity >= 1 ? 900 : 760,
+      age: 0,
+      life: Phaser.Math.FloatBetween(0.32, 0.66) * (intensity > 1.2 ? 1.12 : 1),
+      baseScale,
+      isFoam: false
+    });
+  }
+
+  while (st.p2SplashParticles.length > maxParticles) {
+    const old = st.p2SplashParticles.shift();
+    try { if (old && old.obj && old.obj.destroy) old.obj.destroy(); } catch (e) {}
+  }
+}
+
+function updateL6WillySplashes(st, dt) {
+  if (!st || !Array.isArray(st.p2SplashParticles) || st.p2SplashParticles.length === 0) return;
+
+  for (let i = st.p2SplashParticles.length - 1; i >= 0; i--) {
+    const p = st.p2SplashParticles[i];
+    if (!p || !p.obj || !p.obj.active) {
+      st.p2SplashParticles.splice(i, 1);
+      continue;
+    }
+
+    p.age += dt;
+    const u = p.age / p.life;
+    if (u >= 1) {
+      try { p.obj.destroy(); } catch (e) {}
+      st.p2SplashParticles.splice(i, 1);
+      continue;
+    }
+
+    if (p.isFoam) {
+      p.x -= (st.p2Speed || 290) * 0.65 * dt;
+      p.obj.setPosition(p.x, p.y);
+      p.obj.setScale(1 + u * 1.85, 1 + u * 0.3);
+      p.obj.setAlpha(0.78 * (1 - u));
+    } else {
+      p.vy += p.grav * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.obj.setPosition(p.x, p.y);
+      p.obj.setScale(p.baseScale * (1 - u * 0.55));
+      p.obj.setAlpha(u < 0.65 ? 0.95 : ((1 - u) / 0.35) * 0.95);
+    }
+  }
+}
+
+// Cœur flottant à ~55 % de la traversée (saut obligatoire pour l'attraper)
+function destroyL6WillyHeartPickup(st) {
+  if (!st || !st.p2HeartPickup) return;
+  const hp = st.p2HeartPickup;
+  try { if (hp.glow && hp.glow.destroy) hp.glow.destroy(); } catch (e) {}
+  try { if (hp.obj && hp.obj.destroy) hp.obj.destroy(); } catch (e) {}
+  st.p2HeartPickup = null;
+}
+
+function spawnL6WillyHeartPickup(scene, st) {
+  if (!scene || !st || st.p2Failed || st.p2Drowning) return;
+  destroyL6WillyHeartPickup(st);
+
+  const { w } = getL6ViewSize(scene);
+  const startX = w + 90;
+  const baseY = st.p2WaterY - 108;
+
+  const glowTex = hasValidL6Texture(scene, 'l6_soft_aura') ? 'l6_soft_aura' : 'l6_dot';
+  const glow = trackL6Obj(st, scene.add.image(startX, baseY, glowTex)
+    .setTint(0xff4d7d)
+    .setBlendMode(Phaser.BlendModes.ADD)
+    .setAlpha(0.5)
+    .setScale(0.34)
+    .setScrollFactor(0)
+    .setDepth(12.4));
+
+  const heartTex = hasValidL6Texture(scene, 'l6_heart_pickup') ? 'l6_heart_pickup' : 'l6_dot';
+  const obj = trackL6Obj(st, scene.add.image(startX, baseY, heartTex)
+    .setScale(heartTex === 'l6_heart_pickup' ? 1.15 : 1.6)
+    .setScrollFactor(0)
+    .setDepth(12.5));
+
+  st.p2HeartPickup = { obj, glow, x: startX, y: baseY, baseY };
+}
+
+function updateL6WillyHeartPickup(scene, st, time, dt) {
+  const hp = st && st.p2HeartPickup;
+  if (!hp || !hp.obj || !hp.obj.active) return;
+
+  hp.x -= st.p2Speed * dt;
+  hp.y = hp.baseY + Math.sin(time * 0.0065) * 6;
+  const pulse = 1 + Math.sin(time * 0.008) * 0.09;
+
+  hp.obj.setPosition(hp.x, hp.y).setScale(1.15 * pulse);
+  if (hp.glow && hp.glow.active) {
+    hp.glow.setPosition(hp.x, hp.y).setScale(0.34 * pulse).setAlpha(0.42 + Math.sin(time * 0.008) * 0.14);
+  }
+
+  const wRect = new Phaser.Geom.Rectangle(st.p2WillyX - 29, st.p2WillyY - 46, 58, 36);
+  const hRect = new Phaser.Geom.Rectangle(hp.x - 19, hp.y - 19, 38, 38);
+
+  if (Phaser.Geom.Intersects.RectangleToRectangle(wRect, hRect)) {
+    const hx = hp.x;
+    const hy = hp.y;
+    destroyL6WillyHeartPickup(st);
+
+    const prev = st.p2Hearts;
+    st.p2Hearts = Math.min(3, st.p2Hearts + 1);
+    updateL6WillyHud(scene, st);
+    playL6Tone(523, 880, 0.24, 'triangle', 0.085);
+    spawnL6Burst(scene, st, hx, hy, prev < 3 ? 0xff7b9c : 0xffe66d, 14, 55, 165);
+
+    const label = trackL6Obj(st, makeSharpText(scene, st.p2WillyX, st.p2WillyY - 90, prev < 3 ? '+1 ♥' : 'VIE MAX !', {
+      fontSize: '16px',
+      fontStyle: 'bold',
+      color: prev < 3 ? '#ff99b8' : '#ffe66d',
+      stroke: '#16040e',
+      strokeThickness: 3
+    }).setOrigin(0.5).setScrollFactor(0).setDepth(30));
+    scene.tweens.add({
+      targets: label,
+      y: st.p2WillyY - 128,
+      alpha: 0,
+      duration: 720,
+      ease: 'Cubic.easeOut',
+      onComplete: () => { try { label.destroy(); } catch (e) {} }
+    });
+    return;
+  }
+
+  if (hp.x < -80) {
+    destroyL6WillyHeartPickup(st);
+  }
 }
 
 function startLevel6WillyPhase(scene) {
@@ -4437,8 +4860,49 @@ function startLevel6WillyPhase(scene) {
   st.p2Hearts = 3;
   st.p2InvulnTimer = 0;
   st.p2ElapsedMs = 0;
-  st.p2Speed = 245;
+  st.p2Speed = 290;
+  st.p2SpawnTimer = 1.35;
+  st.p2HeartSpawned = false;
+  st.p2HeartPickup = null;
+  st.p2SplashParticles = [];
+  st.p2WakeTimer = 0;
   st.p2SpawnTimer = 1.65;
+    st.p2WillyVx = 0;
+  st.p2Move = { left: false, right: false };
+
+  const onP2MoveKeyDown = (e) => {
+    if (!st.p2Move || !e) return;
+    if (e.target && /^(INPUT|TEXTAREA|SELECT)$/i.test(e.target.tagName)) return;
+    const code = e.code || '';
+    const k = (e.key || '').toLowerCase();
+    // KeyA couvre Q en AZERTY et A en QWERTY
+    if (code === 'ArrowLeft' || code === 'KeyA' || k === 'q') {
+      if (code === 'ArrowLeft' && typeof e.preventDefault === 'function') e.preventDefault();
+      st.p2Move.left = true;
+    } else if (code === 'ArrowRight' || code === 'KeyD' || k === 'd') {
+      if (code === 'ArrowRight' && typeof e.preventDefault === 'function') e.preventDefault();
+      st.p2Move.right = true;
+    }
+  };
+  const onP2MoveKeyUp = (e) => {
+    if (!st.p2Move || !e) return;
+    const code = e.code || '';
+    const k = (e.key || '').toLowerCase();
+    if (code === 'ArrowLeft' || code === 'KeyA' || k === 'q') {
+      st.p2Move.left = false;
+    } else if (code === 'ArrowRight' || code === 'KeyD' || k === 'd') {
+      st.p2Move.right = false;
+    }
+  };
+  const onP2MoveBlur = () => {
+    if (!st.p2Move) return;
+    st.p2Move.left = false;
+    st.p2Move.right = false;
+  };
+  window.addEventListener('keydown', onP2MoveKeyDown);
+  window.addEventListener('keyup', onP2MoveKeyUp);
+  window.addEventListener('blur', onP2MoveBlur);
+
   st.p2LastPattern = null;
   st.p2Obstacles = [];
   st.p2Waves = [];
@@ -4464,23 +4928,31 @@ function startLevel6WillyPhase(scene) {
     if (scene.player.body) scene.player.body.enable = false;
   }
 
+    ensureL6InkSpitTextures(scene);
   st.p2SwimMeta = ensureL6StripFrames(scene, 'l6_willy_swim', 4);
-  st.p2JumpMeta = ensureL6StripFrames(scene, 'l6_willy_jump', 4, { perFrameBottomTrim: true });
+  const cleanJumpMeta = ensureL6CleanJumpTexture(scene, 'l6_willy_jump', 4, 'l6_willy_jump_clean');
+  st.p2JumpTexKey = (cleanJumpMeta && hasValidL6Frame(scene, 'l6_willy_jump_clean', '0'))
+    ? 'l6_willy_jump_clean'
+    : 'l6_willy_jump';
+  st.p2JumpMeta = cleanJumpMeta || ensureL6StripFrames(scene, 'l6_willy_jump', 4, { perFrameBottomTrim: true });
   st.p2RockMeta = ensureL6StripFrames(scene, 'l6_rock', 3, { perFrameTrim: true });
 
   const targetH = 104;
   st.p2SwimScale = st.p2SwimMeta && st.p2SwimMeta.baseH ? targetH / st.p2SwimMeta.baseH : 1;
-  st.p2JumpScale = st.p2JumpMeta && st.p2JumpMeta.baseH ? targetH / st.p2JumpMeta.baseH : st.p2SwimScale;
+  const jumpRefH = (st.p2JumpMeta && (st.p2JumpMeta.maxH || st.p2JumpMeta.baseH)) || 1;
+  st.p2JumpScale = st.p2JumpMeta ? 120 / jumpRefH : st.p2SwimScale;
 
-  if (hasValidL6Texture(scene, 'l6_sea_bg')) {
+
+    if (hasValidL6Texture(scene, 'l6_sea_bg')) {
     const bgA = trackL6Obj(st, scene.add.image(0, 0, 'l6_sea_bg')
       .setOrigin(0, 0)
-      .setDisplaySize(w, h)
+      .setDisplaySize(w + 2, h)
       .setScrollFactor(0)
       .setDepth(-10));
     const bgB = trackL6Obj(st, scene.add.image(w, 0, 'l6_sea_bg')
       .setOrigin(0, 0)
-      .setDisplaySize(w, h)
+      .setFlipX(true)
+      .setDisplaySize(w + 2, h)
       .setScrollFactor(0)
       .setDepth(-10));
     st.p2ScrollBgs = [bgA, bgB];
@@ -4584,6 +5056,11 @@ trackL6Cleanup(st, () => {
   window.removeEventListener('keydown', onP2KeyDown);
   window.removeEventListener('keyup', onP2KeyUp);
   window.removeEventListener('blur', onP2Blur);
+  window.removeEventListener('keydown', onP2MoveKeyDown);
+  window.removeEventListener('keyup', onP2MoveKeyUp);
+  window.removeEventListener('blur', onP2MoveBlur);
+  clearL6WillySplashes(st);
+  destroyL6WillyHeartPickup(st);
 });
 }
 
@@ -4593,9 +5070,11 @@ function updateLevel6Willy(scene, st, time, dt) {
   const { w } = getL6ViewSize(scene);
   st.p2ElapsedMs += dt * 1000;
   const progress = Phaser.Math.Clamp(st.p2ElapsedMs / LEVEL6_WILLY_DURATION_MS, 0, 1);
-  // Accélération progressive : doux au début (245), puis de plus en plus rapide (jusqu'à 520)
+   
+  // Accélération progressive : plus nerveux dès le départ (290) jusqu'à 600 en fin de traversée
   const speedCurve = progress * 0.45 + progress * progress * 0.55;
-  st.p2Speed = 245 + speedCurve * 275;
+  st.p2Speed = 290 + speedCurve * 310;
+
 
    const pad = getL6ConnectedGamepad();
   const crossDown = !!(pad && pad.buttons[0] && pad.buttons[0].pressed);
@@ -4611,13 +5090,15 @@ function updateLevel6Willy(scene, st, time, dt) {
   const jumpHeld = !!(st.p2JumpKeyHeld || st.p2JumpPadHeld);
 
   // Vitesse de défilement constante (aucune accélération pendant le saut)
-  if (Array.isArray(st.p2ScrollBgs)) {
+   if (Array.isArray(st.p2ScrollBgs) && st.p2ScrollBgs.length === 2) {
     const bgSpd = st.p2Speed * 0.4;
-    st.p2ScrollBgs.forEach((bg) => {
-      bg.x -= bgSpd * dt;
-      if (bg.x <= -w) bg.x += w * 2;
-    });
+    const [bgA, bgB] = st.p2ScrollBgs;
+    bgA.x -= bgSpd * dt;
+    bgB.x -= bgSpd * dt;
+    if (bgA.x <= -w) bgA.x = bgB.x + w;
+    if (bgB.x <= -w) bgB.x = bgA.x + w;
   }
+
   if (Array.isArray(st.p2Peaks)) {
     st.p2Peaks.forEach((pk) => {
       pk.x -= st.p2Speed * 0.22 * dt;
@@ -4761,7 +5242,7 @@ function updateLevel6Willy(scene, st, time, dt) {
     st.p2IsLongJump = false;
     st.p2JumpCanUpgrade = jumpHeld;
     playL6Tone(250, 400, 0.11, 'sine', 0.06);
-    spawnL6Burst(scene, st, st.p2WillyX + 10, st.p2WaterY + 4, 0xd8f6ff, 7, 45, 120);
+    spawnL6WaterSplash(scene, st, st.p2WillyX + 14, st.p2WaterY + 6, 1.45, 22, 0.2);
   }
 
   const groundY = st.p2WaterY + 12;
@@ -4796,10 +5277,16 @@ function updateLevel6Willy(scene, st, time, dt) {
       st.p2JumpHoldTime = 0;
       st.p2IsLongJump = false;
       st.p2JumpCanUpgrade = false;
-      spawnL6Burst(scene, st, st.p2WillyX + 14, st.p2WaterY + 6, 0xcff2ff, 6, 35, 95);
+      spawnL6WaterSplash(scene, st, st.p2WillyX + 18, st.p2WaterY + 8, st.p2IsLongJump ? 1.9 : 1.55, st.p2IsLongJump ? 30 : 24, 0.16);
     }
   } else {
     st.p2WillyY = groundY + Math.sin(time * 0.009) * 3;
+        st.p2WakeTimer = (st.p2WakeTimer || 0) - dt;
+    if (st.p2WakeTimer <= 0) {
+      st.p2WakeTimer = Phaser.Math.Clamp(0.068 - speedCurve * 0.026, 0.036, 0.068);
+      spawnL6WaterSplash(scene, st, st.p2WillyX + 34, st.p2WaterY + 8, 0.72, 2, 0.32);
+      spawnL6WaterSplash(scene, st, st.p2WillyX - 18, st.p2WaterY + 8, 0.62, 2, 0.28);
+    }
   }
 
 
@@ -4812,7 +5299,8 @@ function updateLevel6Willy(scene, st, time, dt) {
           st.p2WillySprite.setTexture('l6_willy_swim', '0');
           st.p2WillySprite.setScale(st.p2SwimScale);
         }
-          const swimFps = 6 + speedCurve * 4.5;
+            const moveAnimBoost = st.p2WillyVx > 40 ? 1.25 : (st.p2WillyVx < -40 ? 0.85 : 1);
+            const swimFps = (7 + speedCurve * 5) * moveAnimBoost;
           st.p2AnimTime += dt * swimFps;
         const fIdx = String(Math.floor(st.p2AnimTime) % 4);
         if (hasValidL6Frame(scene, 'l6_willy_swim', fIdx)) {
@@ -4820,15 +5308,17 @@ function updateLevel6Willy(scene, st, time, dt) {
         }
         st.p2WillySprite.angle = Math.sin(time * 0.008) * 2;
       } else {
-        if (st.p2WillySprite.texture.key !== 'l6_willy_jump') {
-          st.p2WillySprite.setTexture('l6_willy_jump', '1');
-          st.p2WillySprite.setScale(st.p2JumpScale);
-        }
-        const jFrame = st.p2WillyVy < -240 ? '1' : (st.p2WillyVy < 160 ? '2' : '3');
-        if (hasValidL6Frame(scene, 'l6_willy_jump', jFrame)) {
-          st.p2WillySprite.setFrame(jFrame);
-        }
-        st.p2WillySprite.angle = 0;
+           const jTex = st.p2JumpTexKey || 'l6_willy_jump';
+     if (st.p2WillySprite.texture.key !== jTex) {
+       st.p2WillySprite.setTexture(jTex, '1');
+       st.p2WillySprite.setScale(st.p2JumpScale);
+     }
+     const jFrame = st.p2WillyVy < -240 ? '1' : (st.p2WillyVy < 160 ? '2' : '3');
+     if (hasValidL6Frame(scene, jTex, jFrame)) {
+       st.p2WillySprite.setFrame(jFrame);
+     }
+     st.p2WillySprite.angle = 0;
+
       }
     } else {
       st.p2WillySprite.angle = st.p2Grounded
@@ -4866,6 +5356,43 @@ function updateLevel6Willy(scene, st, time, dt) {
     }
   }
 
+  // Déplacement horizontal gauche / droite avec inertie fluide sur l'eau
+  if (!st.p2Failed && !st.p2Drowning && st.p2Move) {
+    const dir = (st.p2Move.right ? 1 : 0) - (st.p2Move.left ? 1 : 0);
+    const maxVxRight = 290;
+    const maxVxLeft = 300;
+    const targetVx = dir > 0 ? maxVxRight : (dir < 0 ? -maxVxLeft : 0);
+    const accel = dir !== 0 ? 1650 : 1400;
+
+    st.p2WillyVx = st.p2WillyVx || 0;
+    if (st.p2WillyVx < targetVx) {
+      st.p2WillyVx = Math.min(targetVx, st.p2WillyVx + accel * dt);
+    } else if (st.p2WillyVx > targetVx) {
+      st.p2WillyVx = Math.max(targetVx, st.p2WillyVx - accel * dt);
+    }
+
+    const minX = 76;
+    const maxX = Math.max(minX + 80, Math.min(w - 140, Math.round(w * 0.72)));
+    st.p2WillyX = Phaser.Math.Clamp(st.p2WillyX + st.p2WillyVx * dt, minX, maxX);
+
+    if ((st.p2WillyX <= minX && st.p2WillyVx < 0) || (st.p2WillyX >= maxX && st.p2WillyVx > 0)) {
+      st.p2WillyVx = 0;
+    }
+
+    if (st.p2WillySprite && st.p2WillySprite.active) {
+      st.p2WillySprite.x = st.p2WillyX;
+    }
+  }
+
+  
+    if (!st.p2HeartSpawned && progress >= 0.53 && !st.p2FinalSpawned) {
+    st.p2HeartSpawned = true;
+    spawnL6WillyHeartPickup(scene, st);
+    st.p2SpawnTimer = Math.max(st.p2SpawnTimer, 0.85);
+  }
+  updateL6WillyHeartPickup(scene, st, time, dt);
+  updateL6WillySplashes(st, dt);
+
 
   const wRect = new Phaser.Geom.Rectangle(st.p2WillyX - 29, st.p2WillyY - 46, 58, 36);
   for (let i = st.p2Obstacles.length - 1; i >= 0; i--) {
@@ -4894,7 +5421,7 @@ function updateLevel6Willy(scene, st, time, dt) {
       st.p2InvulnTimer = 1.35;
       playL6Tone(140, 58, 0.25, 'sawtooth', 0.11);
       if (scene.cameras && scene.cameras.main) scene.cameras.main.shake(220, 0.013);
-      spawnL6Burst(scene, st, ob.x, st.p2WaterY - 22, 0xffffff, 12, 60, 170);
+      spawnL6WaterSplash(scene, st, ob.x, st.p2WaterY + 6, 1.6, 22, 0.1);
       updateL6WillyHud(scene, st);
 
       if (st.p2Hearts <= 0) {
@@ -5460,7 +5987,7 @@ function updateLevel6Rcp(scene, st, time, dt) {
 // =========================================================
 // NETTOYAGE & RACCOURCIS DEBUG (1, 2, 3, 4)
 // =========================================================
-function cleanupLevel6Scene(scene) {
+function cleanupLevel6Scene(scene, isShutdown = false) {
   stopL6Music(scene);
   if (typeof window !== 'undefined' && scene && window.__l6ActiveLevelState === scene.levelState) {
     window.__l6ActiveLevelState = null;
@@ -5471,7 +5998,7 @@ function cleanupLevel6Scene(scene) {
 
   const st = scene && scene.levelState;
   if (st && st.isLevel6) {
-        if (typeof st.unifiedInputCleanup === 'function') {
+    if (typeof st.unifiedInputCleanup === 'function') {
       try { st.unifiedInputCleanup(); } catch (e) {}
       st.unifiedInputCleanup = null;
     }
@@ -5479,22 +6006,28 @@ function cleanupLevel6Scene(scene) {
       try { st.slideWaitCleanup(); } catch (e) {}
       st.slideWaitCleanup = null;
     }
+    clearL6WillySplashes(st);
+    destroyL6WillyHeartPickup(st);
     clearL6PhaseObjects(scene, st);
     clearL6TransitionBg(st);
-    setL6ObjectiveBannerVisible(scene, true);
-    if (scene && scene.player) {
-      scene.player.setVisible(true);
-      scene.player.setAlpha(1);
-      if (scene.player.body) scene.player.body.enable = true;
+    if (!isShutdown) {
+      setL6ObjectiveBannerVisible(scene, true);
+      if (scene && scene.player && scene.player.active) {
+        scene.player.setVisible(true);
+        scene.player.setAlpha(1);
+        if (scene.player.body) scene.player.body.enable = true;
+      }
+      if (st._origHudTitle !== undefined || st._origInitialPortrait !== undefined) {
+        try {
+          syncLevel6HudHero(
+            scene,
+            st._origHudTitle !== undefined ? st._origHudTitle : 'CÉLÈS',
+            st._origInitialPortrait !== undefined ? st._origInitialPortrait : 2
+          );
+        } catch (e) {}
+      }
     }
-       if (st._origHudTitle !== undefined || st._origInitialPortrait !== undefined) {
-      syncLevel6HudHero(
-        scene,
-        st._origHudTitle !== undefined ? st._origHudTitle : 'CÉLÈS',
-        st._origInitialPortrait !== undefined ? st._origInitialPortrait : 2
-      );
-    }
-     if (st.p2WaterGfx) {
+    if (st.p2WaterGfx) {
       try { st.p2WaterGfx.destroy(); } catch (e) {}
       st.p2WaterGfx = null;
     }
@@ -5506,8 +6039,10 @@ function cleanupLevel6Scene(scene) {
     st.isLevel6 = false;
   }
 
+  if (!isShutdown) {
     setL6FloorColliderY(scene, (scene && scene.floorY) || 424);
-  if (scene && scene.physics && scene.physics.world) {
+  }
+  if (scene && scene.physics && scene.physics.world && scene.physics.world.gravity) {
     scene.physics.world.gravity.y = 900;
   }
 }
@@ -5627,7 +6162,7 @@ registerLevel({
       window.removeEventListener('keydown', onL6DebugKey);
       scene.events.off('shutdown', onLevel6Cleanup);
       scene.events.off('destroy', onLevel6Cleanup);
-      cleanupLevel6Scene(scene);
+      cleanupLevel6Scene(scene, true);
     };
     scene.events.once('shutdown', onLevel6Cleanup);
     scene.events.once('destroy', onLevel6Cleanup);

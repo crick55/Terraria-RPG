@@ -3472,6 +3472,26 @@ function updateLevel6Kraken(scene, st, time, dt) {
     }
   }
 
+    if (!st.p1Defeated && st.projectiles && typeof st.projectiles.getChildren === 'function') {
+  const projs = st.projectiles.getChildren().slice();
+  for (let i = 0; i < projs.length; i++) {
+    const proj = projs[i];
+    if (!proj || !proj.active || !proj.getData('isDagger')) continue;
+
+    if (proj.x >= kLeft && proj.x <= kRight && proj.y >= kTop && proj.y <= kBot) {
+      const hx = proj.x;
+      const hy = proj.y;
+      const sx = proj.getData('startX') ?? hx;
+      const distFromThrow = Math.abs(hx - sx);
+      const dmg = distFromThrow <= 145 ? 22 : 11;
+      proj.destroy();
+      damageL6Kraken(scene, st, dmg, hx, hy);
+      if (st.p1Defeated) break;
+    }
+  }
+}
+
+
   st.p1AttackTimer -= dt;
   if (st.p1AttackTimer <= 0) {
     spawnL6KrakenAttack(scene, st);

@@ -1563,52 +1563,189 @@ function spawnL6Burst(scene, st, x, y, color, count = 10, speedMin = 60, speedMa
 }
 
 function showL6RetryOverlay(scene, st, titleText, subtitleText, btnLabel, onRetry) {
+  if (!scene || scene.isGameOver) return;
+  scene.isGameOver = true;
+  scene.isClimbing = false;
+  scene.dialogueActive = false;
+  if (scene.dialogueBox && typeof scene.dialogueBox.setVisible === 'function') {
+    scene.dialogueBox.setVisible(false);
+  }
+
+  if (typeof scene.resetJoystick === 'function') scene.resetJoystick();
+  if (typeof controls !== 'undefined' && controls) {
+    controls.left = false;
+    controls.right = false;
+    controls.up = false;
+    controls.down = false;
+  }
+
+  // Met la musique L6 en pause pour laisser le jingle de défaite ressortir proprement
+  // (elle reprendra automatiquement via playL6Music au redémarrage de la phase)
+  if (st && st._l6BgmAudio && !st._l6BgmAudio.paused) {
+    try { st._l6BgmAudio.pause(); } catch (e) {}
+  }
+
+  if (typeof sfx !== 'undefined' && typeof sfx.gameOver === 'function') {
+    try { sfx.gameOver(); } catch (e) {}
+  }
+  if (scene.cameras && scene.cameras.main) {
+    scene.cameras.main.shake(360, 0.018);
+  }
+
+  let didPause = false;
+  if (scene.physics && scene.physics.world) {
+    scene.physics.world.pause();
+    didPause = true;
+  }
+  if (scene.anims && typeof scene.anims.pauseAll === 'function') {
+    scene.anims.pauseAll();
+  }
+
   const { w, h } = getL6ViewSize(scene);
-  trackL6Obj(st, scene.add.rectangle(w / 2, h / 2, w, h, 0x05030d, 0.72)
-    .setScrollFactor(0).setDepth(45));
-  trackL6Obj(st, makeSharpText(scene, w / 2, h * 0.36, titleText, {
-    fontSize: '26px',
-    fontStyle: 'bold',
-    color: '#ff96a6',
-    stroke: '#09030f',
-    strokeThickness: 5
-  }).setOrigin(0.5).setScrollFactor(0).setDepth(46));
+  const cx = (typeof GAME_WIDTH === 'number' ? GAME_WIDTH : w) / 2;
+  const cy = (typeof GAME_HEIGHT === 'number' ? GAME_HEIGHT : h) / 2;
 
-  trackL6Obj(st, makeSharpText(scene, w / 2, h * 0.47, subtitleText, {
-    fontSize: '14px',
-    color: '#e6e0ff',
-    align: 'center'
-  }).setOrigin(0.5).setScrollFactor(0).setDepth(46));
+  const titleStr = titleText || 'PLUS DE VIES !';
+  const bodyStr = subtitleText || 'Tu as perdu tes 3 cœurs...\nAppuie sur × ou clique pour recommencer.';
+  const buttonStr = btnLabel || '↺ RECOMMENCER';
+  const isLongTitle = titleStr.length > 16 || titleStr.includes('\n');
 
-  const btnBg = trackL6Obj(st, scene.add.rectangle(w / 2, h * 0.62, 240, 44, 0x5c36c4, 1)
-    .setStrokeStyle(2, 0xd8cbff, 0.95)
-    .setScrollFactor(0)
-    .setDepth(46)
-    .setInteractive({ useHandCursor: true }));
-  trackL6Obj(st, makeSharpText(scene, w / 2, h * 0.62, btnLabel, {
+  const backdrop = scene.add.rectangle(cx, cy, cx * 2, cy * 2, 0x05040c, 0.86)
+    .setScrollFactor(0).setDepth(130);
+
+  const panel = makeHDPanel(scene, cx, cy, 504, 250, {
+    topColor: '#260e38',
+    bottomColor: '#12061c',
+    borderColor: '#ff3b5c',
+    borderWidth: 2.8,
+    radius: 16,
+    alpha: 0.98
+  }).setScrollFactor(0).setDepth(131);
+
+  const titleTxt = makeSharpText(scene, cx, isLongTitle ? cy - 68 : cy - 78, titleStr, {
+    isTitle: true,
+    fontSize: isLongTitle ? '19px' : '27px',
+    color: '#ff595e',
+    align: 'center',
+    lineSpacing: 4,
+    wordWrap: { width: 452 }
+  }).setOrigin(0.5).setScrollFactor(0).setDepth(132);
+
+  const bodyTxt = makeSharpText(scene, cx, isLongTitle ? cy + 2 : cy - 22, bodyStr, {
     fontSize: '15px',
     fontStyle: 'bold',
-    color: '#ffffff'
-  }).setOrigin(0.5).setScrollFactor(0).setDepth(47));
+    color: '#ffffff',
+    align: 'center',
+    lineSpacing: isLongTitle ? 5 : 6,
+    wordWrap: { width: 448 }
+  }).setOrigin(0.5).setScrollFactor(0).setDepth(132);
 
-  let triggered = false;
-  const go = () => {
-    if (triggered || !isLevel6Active(scene)) return;
-    triggered = true;
-    playL6Tone(420, 620, 0.12, 'triangle', 0.08);
-    if (typeof onRetry === 'function') onRetry();
+  const btnY = isLongTitle ? cy + 72 : cy + 62;
+  const restartBtn = makeHDPanel(scene, cx, btnY, 330, 52, {
+    topColor: '#8338ec',
+    bottomColor: '#4c1182',
+    borderColor: '#f3d9fa',
+    borderWidth: 2.2,
+    radius: 13,
+    alpha: 0.98
+  })
+    .setScrollFactor(0)
+    .setDepth(133)
+    .setInteractive({ useHandCursor: true });
+  restartBtn.hdRadius = 13;
+
+  const restartTxt = makeSharpText(scene, cx, btnY, buttonStr, {
+    fontSize: '16px',
+    fontStyle: 'bold',
+    color: '#ffffff'
+  }).setOrigin(0.5).setScrollFactor(0).setDepth(134);
+
+  scene.gameOverElements = [backdrop, panel, titleTxt, bodyTxt, restartBtn, restartTxt];
+
+  const openedAt = performance.now();
+  let cleaned = false;
+  let handled = false;
+
+  const onEnter = (e) => {
+    if ((e && e.repeat) || performance.now() - openedAt < 450) return;
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    confirmRestart();
+  };
+  const onSpace = (e) => {
+    if ((e && e.repeat) || performance.now() - openedAt < 450) return;
+    if (e && typeof e.preventDefault === 'function') e.preventDefault();
+    confirmRestart();
   };
 
-  btnBg.on('pointerdown', go);
-  const onKey = (e) => {
-    if (e.code === 'Space' || e.code === 'Enter') {
-      e.preventDefault();
-      go();
+  const cleanupModal = () => {
+    if (cleaned) return;
+    cleaned = true;
+
+    if (scene.input && scene.input.keyboard) {
+      scene.input.keyboard.off('keydown-ENTER', onEnter);
+      scene.input.keyboard.off('keydown-SPACE', onSpace);
+    }
+
+    try { restartBtn.disableInteractive(); } catch (e) {}
+
+    if (scene.gameOverNav) {
+      try { scene.gameOverNav.destroy(); } catch (e) {}
+      scene.gameOverNav = null;
+    }
+    if (Array.isArray(scene.gameOverElements)) {
+      scene.gameOverElements.forEach((el) => {
+        if (el && typeof el.destroy === 'function') {
+          try { el.destroy(); } catch (e) {}
+        }
+      });
+      scene.gameOverElements = [];
+    }
+
+    try {
+      if (scene.anims && typeof scene.anims.resumeAll === 'function') scene.anims.resumeAll();
+      if (didPause && scene.physics && scene.physics.world) scene.physics.world.resume();
+    } catch (e) {}
+
+    scene.isGameOver = false;
+  };
+
+  const confirmRestart = () => {
+    if (handled || scene.isLeavingScene || !isLevel6Active(scene)) return;
+    handled = true;
+
+    cleanupModal();
+
+    if (typeof sfx !== 'undefined') {
+      if (typeof sfx.init === 'function') sfx.init();
+      if (typeof sfx.blip === 'function') sfx.blip();
+    }
+    if (typeof scene.resetJustPressed === 'function') scene.resetJustPressed();
+
+    if (typeof onRetry === 'function') {
+      onRetry();
+    } else {
+      scene.isLeavingScene = true;
+      scene.scene.restart({ levelId: scene.levelId, selectedHeroId: scene.selectedHeroId });
     }
   };
-  window.addEventListener('keydown', onKey);
-  trackL6Cleanup(st, () => window.removeEventListener('keydown', onKey));
+
+  restartBtn.on('pointerup', confirmRestart);
+  if (scene.input && scene.input.keyboard) {
+    scene.input.keyboard.on('keydown-ENTER', onEnter);
+    scene.input.keyboard.on('keydown-SPACE', onSpace);
+  }
+
+  if (typeof GamepadMenuNavigator === 'function') {
+    scene.gameOverNav = new GamepadMenuNavigator(scene, [
+      { rect: restartBtn, text: restartTxt, onActivate: confirmRestart }
+    ]);
+    scene.gameOverNav.resetInputLatch();
+  }
+
+  // Nettoie aussi la modale si tu quittes via Pause ou appuies sur 1/2/3/4 (debug)
+  trackL6Cleanup(st, cleanupModal);
 }
+
 
 function finishLevel6(scene) {
   const st = scene && scene.levelState;
@@ -1907,13 +2044,12 @@ function updateLevel6Siren(scene, st, time, dt) {
 
   if (st.p0Pos >= 1) {
     st.p0Failed = true;
-    playL6Tone(180, 60, 0.4, 'sawtooth', 0.1);
-    showL6RetryOverlay(
+      showL6RetryOverlay(
       scene,
       st,
-      'TIMIO A ÉTÉ ATTIRÉ PAR LES SIRÈNES…',
+      'TIMIO A ÉTÉ ATTIRÉ\nPAR LES SIRÈNES…',
       'Martèle [X] ou [ESPACE] plus vite pour le retenir loin du bord !',
-      '↻ RECOMMENCER',
+      '↺ RECOMMENCER',
       () => startLevel6SirenPhase(scene, false)
     );
   }
@@ -2098,12 +2234,12 @@ function damageL6Celes(scene, st) {
 
   if (st.p1Hearts <= 0) {
     st.p1Failed = true;
-    showL6RetryOverlay(
+      showL6RetryOverlay(
       scene,
       st,
-      'CÉLÈS A ÉTÉ TOUCHÉE…',
-      "Esquive les tentacules et les jets d'encre, puis contre-attaque !",
-      '↻ RECOMMENCER',
+      'PLUS DE VIES !',
+      'Tu as perdu tes 3 cœurs...\nAppuie sur × ou clique pour recommencer.',
+      '↺ RECOMMENCER',
       () => startLevel6KrakenPhase(scene, false)
     );
   }
@@ -3036,7 +3172,7 @@ function updateLevel6Willy(scene, st, time, dt) {
           scene,
           st,
           'WILLY A HEURTÉ UN ICEBERG…',
-          "Saute au bon moment pour guider Timio jusqu'au Royaume des glaces !",
+          "Saute au bon moment pour éviter les rochers !",
           '↻ RECOMMENCER',
           () => startLevel6WillyPhase(scene)
         );
@@ -3579,12 +3715,12 @@ function updateLevel6Rcp(scene, st, time, dt) {
 
   if (st.p3Vitals <= 0) {
     st.p3Failed = true;
-    showL6RetryOverlay(
+      showL6RetryOverlay(
       scene,
       st,
-      'TIMIO NE RÉPOND PLUS…',
+      "TU N'AS PAS RÉANIMÉ\nTIMIO…",
       'Reprends le rythme des compressions pour faire repartir son cœur !',
-      '↻ RÉESSAYER LA RCP',
+      '↺ RÉESSAYER LA RCP',
       () => startLevel6RcpPhase(scene)
     );
   }

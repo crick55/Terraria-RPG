@@ -2539,13 +2539,25 @@ class IntroScene extends Phaser.Scene {
     this.levelId = (data && data.levelId) || 'level1';
   }
 
-  create() {
+   create() {
+    const lvl = getLevelConfig(this.levelId);
+
+    // Saute la page d'intro uniquement pour le niveau 6
+    if (lvl && lvl.id === 'level6') {
+      this.isEnteringLevel = true;
+      if (Array.isArray(lvl.cutscenes) && lvl.cutscenes.length > 0 && this.scene.get('CutsceneScene')) {
+        this.scene.start('CutsceneScene', { levelId: lvl.id });
+      } else {
+        this.scene.start('LevelPlayScene', { levelId: lvl.id });
+      }
+      return;
+    }
+
     applyHDCamera(this);
     this.input.addPointer(2);
     this.isEnteringLevel = false;
     this.cursors = this.input.keyboard.createCursorKeys();
 
-    const lvl = getLevelConfig(this.levelId);
     const intro = lvl.intro || {
       header: lvl.menuLabel.toUpperCase(),
       text: "Prépare-toi pour la prochaine étape de l'aventure.",

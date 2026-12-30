@@ -785,7 +785,7 @@ const HeroCombat = (() => {
     }
   }
 
-  function performAttack(scene, targetsGroup, onDamageCallback) {
+function performAttack(scene, targetsGroup, onDamageCallback, options = {}) {
     const st = scene && scene.levelState;
     if (!st || !scene.player) return;
 
@@ -898,8 +898,11 @@ const HeroCombat = (() => {
       return;
     }
 
-    // 3. Dague de Célès
-    safeSfx('throwShoe');
+      // 3. Dague de Célès
+  if (options && options.skipProjectile) {
+    return;
+  }
+  safeSfx('throwShoe');
     const startX = scene.player.x + dir * 22;
     const daggerTex = scene.textures.exists('celes_dagger') ? 'celes_dagger' : 'sparkle';
     const dagger = st.projectiles.create(startX, shotY, daggerTex);

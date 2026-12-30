@@ -3,13 +3,13 @@
 // « Voyage vers le royaume des glaces »
 // =========================================================
 const LEVEL6_ASSET_DIR = './images/jeu/level6';
-const LEVEL6_MUSIC_PATH = `${LEVEL6_ASSET_DIR}/musique_level6.mp3`;
+// const LEVEL6_MUSIC_PATH = `${LEVEL6_ASSET_DIR}/musique_level6.mp3`;
 
 const LEVEL6_MUSIC_TRACKS = {
-  intro: `${LEVEL6_ASSET_DIR}/musique_level6.mp3`,   // 4 slides d'intro
+ // intro: `${LEVEL6_ASSET_DIR}/musique_level6.mp3`,   // 4 slides d'intro
   siren: `${LEVEL6_ASSET_DIR}/timio_sirene.mp3`,      // Phase 1 : chant des sirènes
   kraken: `${LEVEL6_ASSET_DIR}/combat_kraken.mp3`,    // Phase 2 : combat du Kraken
-  triton: `${LEVEL6_ASSET_DIR}/musique_level6.mp3`,   // Slide du roi Triton
+ // triton: `${LEVEL6_ASSET_DIR}/musique_level6.mp3`,   // Slide du roi Triton
   willy: `${LEVEL6_ASSET_DIR}/willy.mp3`,             // Phase 3 : traversée à dos de Willy
   rcp: `${LEVEL6_ASSET_DIR}/reanimation_timio.mp3`    // Phase 4 : mini-jeu RCP
 };
@@ -603,8 +603,11 @@ function playL6Music(scene, trackKeyOrRestart = 'intro', restart = false) {
   }
 
   const trackPath =
-    (typeof LEVEL6_MUSIC_TRACKS === 'object' && LEVEL6_MUSIC_TRACKS[trackKey]) ||
-    LEVEL6_MUSIC_PATH;
+  (typeof LEVEL6_MUSIC_TRACKS === 'object' && LEVEL6_MUSIC_TRACKS[trackKey]) ||
+  null;
+
+if (!trackPath) return;
+
 
   if (st && st._l6BgmAudio && st._l6BgmTrackKey === trackKey) {
     if (!forceRestart) {
@@ -5710,7 +5713,7 @@ function updateLevel6Willy(scene, st, time, dt) {
           st.p2WillySprite.setScale(st.p2SwimScale);
         }
             const moveAnimBoost = st.p2WillyVx > 40 ? 1.25 : (st.p2WillyVx < -40 ? 0.85 : 1);
-            const swimFps = (7 + speedCurve * 5) * moveAnimBoost;
+            const swimFps = (7 + speedNorm * 5) * moveAnimBoost;
           st.p2AnimTime += dt * swimFps;
         const fIdx = String(Math.floor(st.p2AnimTime) % 4);
         if (hasValidL6Frame(scene, 'l6_willy_swim', fIdx)) {

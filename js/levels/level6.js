@@ -4326,11 +4326,11 @@ function startLevel6WillyPhase(scene) {
 
   
   // trackL6Obj(st, makeSharpText(scene, w / 2, h - 14, '× (court / long) · Sauter', {    fontSize: '11px',
-    fontStyle: 'bold',
-    color: '#ffe66d',
-    stroke: '#061224',
-    strokeThickness: 3
-  }).setOrigin(0.5).setScrollFactor(0).setDepth(33));
+  //  fontStyle: 'bold',
+  // color: '#ffe66d',
+  //  stroke: '#061224',
+  //  strokeThickness: 3
+ // }).setOrigin(0.5).setScrollFactor(0).setDepth(33));
 
   st.p2Hud = { barX, barW, barH, progFill, progIcon, pctText };
   updateL6WillyHud(scene, st);

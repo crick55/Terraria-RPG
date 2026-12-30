@@ -945,9 +945,11 @@ class GamepadMenuNavigator {
       this.select(this.selectedIndex + 1, true);
     }
 
-    if (confirmHeld && !this.prevConfirm && this.confirmReleasedOnce) {
+        if (confirmHeld && !this.prevConfirm && this.confirmReleasedOnce) {
       if (currentItem && typeof currentItem.onActivate === 'function') {
-        this.enabled = false;
+        if (!currentItem.keepOpen) {
+          this.enabled = false;
+        }
         this.prevConfirm = true;
         this.confirmReleasedOnce = false;
         currentItem.onActivate();
@@ -1339,10 +1341,14 @@ class RetroSFX {
   toggleBGMMute() {
     this.bgmMuted = !this.bgmMuted;
 
-    if (this.bgmAudio) {
+        if (this.bgmAudio) {
       this.bgmAudio.muted = this.bgmMuted;
       this.bgmAudio.volume = this.bgmMuted ? 0 : this.bgmVolume;
+      if (!this.bgmMuted && !this.bgmPaused && this.bgmAudio.paused) {
+        this.bgmAudio.play().catch(() => {});
+      }
     }
+
 
     if (this.musicBus && this.ctx) {
       this.musicBus.gain.setValueAtTime(
@@ -1471,6 +1477,22 @@ class RetroSFX {
   }
 }
 const sfx = new RetroSFX();
+
+function syncAllMusicState(levelConfig = null) {
+  if (typeof syncLevel4MusicState === 'function') {
+    syncLevel4MusicState();
+  }
+  if (typeof window.setL5MusicState === 'function') {
+    window.setL5MusicState(sfx.bgmMuted, sfx.bgmVolume);
+  }
+  if (typeof window.setL6MusicState === 'function') {
+    window.setL6MusicState(sfx.bgmMuted, sfx.bgmVolume);
+  }
+  if (levelConfig && typeof levelConfig.onMusicChange === 'function') {
+    levelConfig.onMusicChange(sfx.bgmMuted, sfx.bgmVolume);
+  }
+}
+
 
 // =========================================================
 // SCÈNE 1 : PRÉCHARGEMENT & TEXTURES COMMUNES
@@ -3253,12 +3275,10 @@ class LevelPlayScene extends Phaser.Scene {
       this.createPlatformControls();
       this.setupKeyboard();
 
-      if (typeof window.setL5MusicState === 'function') {
-      window.setL5MusicState(sfx.bgmMuted, sfx.bgmVolume);
-      }
+      syncAllMusicState(cfg);
 
-      
       sfx.startBGM(this.levelId);
+
 
       this.events.once('shutdown', () => {
         this.isLeavingScene = true;
@@ -3417,7 +3437,7 @@ class LevelPlayScene extends Phaser.Scene {
     this.pauseModalElements = [this.pauseBackdrop, this.pauseBox, this.pauseTitle];
     const pauseNavItems = [];
 
-    const makeModalButton = (y, label, topColor, bottomColor, borderColor, onClick) => {
+    const makeModalButton = (y, label, topColor, bottomColor, borderColor, onClick, keepOpen = false) => {
       const btnW = 314;
       const btnH = 44;
       const btn = makeHDPanel(this, cx, y, btnW, btnH, {
@@ -3448,11 +3468,13 @@ class LevelPlayScene extends Phaser.Scene {
       btn.on('pointerup', trigger);
 
       this.pauseModalElements.push(btn, txt);
-      pauseNavItems.push({
+        pauseNavItems.push({
         rect: btn,
         text: txt,
-        onActivate: trigger
+        onActivate: trigger,
+        keepOpen
       });
+
       return btn;
     };
 
@@ -3474,7 +3496,7 @@ class LevelPlayScene extends Phaser.Scene {
       this.scene.restart({ levelId: this.levelId, selectedHeroId: this.selectedHeroId });
     });
 
-    const muteTxtRef = { obj: null };
+        const muteTxtRef = { obj: null };
     makeModalButton(
       cy + 50,
       sfx.bgmMuted ? '🔇 MUSIQUE : OFF' : '🔊 MUSIQUE : ON',
@@ -3484,14 +3506,9 @@ class LevelPlayScene extends Phaser.Scene {
         if (muteTxtRef.obj) {
           muteTxtRef.obj.setText(muted ? '🔇 MUSIQUE : OFF' : '🔊 MUSIQUE : ON');
         }
-        if (typeof syncLevel4MusicState === 'function') {
-          syncLevel4MusicState();
-          if (typeof window.setL5MusicState === 'function') {
-         window.setL5MusicState(sfx.bgmMuted, sfx.bgmVolume);
-        }
-
-        }
-      }
+        syncAllMusicState(this.levelConfig);
+      },
+      true
     );
     muteTxtRef.obj = this.pauseModalElements[this.pauseModalElements.length - 1];
 
@@ -3505,16 +3522,12 @@ class LevelPlayScene extends Phaser.Scene {
         if (volTxtRef.obj) {
           volTxtRef.obj.setText(`🔉 VOLUME MUSIQUE : ${Math.round(vol * 100)}%`);
         }
-        if (typeof syncLevel4MusicState === 'function') {
-          syncLevel4MusicState();
-          if (typeof window.setL5MusicState === 'function') {
-         window.setL5MusicState(sfx.bgmMuted, sfx.bgmVolume);
-        }
-
-        }
-      }
+        syncAllMusicState(this.levelConfig);
+      },
+      true
     );
     volTxtRef.obj = this.pauseModalElements[this.pauseModalElements.length - 1];
+
 
     makeModalButton(cy + 154, '✕ QUITTER', '#691b32', '#3d0e1c', '#ff758f', () => {
       if (this.isLeavingScene) return;
@@ -4117,19 +4130,31 @@ class LevelPlayScene extends Phaser.Scene {
     this.triggerLevelGameOver();
   }
 
-  goToCheckpoint(msg) {
+    goToCheckpoint(msg) {
     if (this.isGameOver) return;
     this.isClimbing = false;
-    this.cameras.main.shake(180, 0.008);
+    this.actionAnimLock = false;
+    if (this.dialogueActive) {
+      this.dialogueActive = false;
+      this.dialogueQueue = [];
+      this.onDialogueComplete = null;
+      if (this.dialogueBox) this.dialogueBox.setVisible(false);
+    }
+    if (this.player && this.player.body) {
+      this.player.body.setGravityY(0);
+    }
     this.player.setPosition(this.checkpoint.x, this.checkpoint.y);
     this.player.setVelocity(0, 0);
     this.lastSafePosition = { x: this.checkpoint.x, y: this.checkpoint.y };
     this.oxygen = 100;
+    this.updateOxygenUI(false);
+    if (this.objectiveText) this.objectiveText.setText(msg);
+    this.cameras.main.shake(180, 0.008);
     if (typeof this.levelConfig.onRespawn === 'function') {
       this.levelConfig.onRespawn(this, msg);
     }
-    this.objectiveText.setText(msg);
   }
+
 
   respawnAtCheckpoint(msg, options = {}) {
     if (this.isGameOver) return;
@@ -4533,12 +4558,21 @@ class LevelPlayScene extends Phaser.Scene {
     }
 
 
-    if (!pad) {
+        if (!pad) {
       this.prevPadA = false;
       this.prevPadX = false;
       this.prevPadB = false;
       this.prevPadY = false;
       this.prevPadStart = false;
+      if (this.isGameOver && this.gameOverNav) {
+        this.gameOverNav.update();
+      } else if (this.isPaused && this.pauseNav && !this._heroModalCleanup) {
+        this.pauseNav.update({
+          up: this.cursors && this.cursors.up.isDown,
+          down: this.cursors && this.cursors.down.isDown,
+          confirm: this.cursors && this.cursors.space.isDown
+        });
+      }
       return;
     }
 

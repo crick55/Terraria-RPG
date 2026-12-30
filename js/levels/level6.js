@@ -26,8 +26,8 @@ const LEVEL6_DEBUG_SHORTCUTS = true;
 // (les fallbacks dessinés en code restent disponibles en secours si une image manque)
 const LEVEL6_LOAD_FUTURE_IMAGES = true;
 
-// Durée de la traversée à dos de Willy (en millisecondes) — 90000 = 90 secondes
-const LEVEL6_WILLY_DURATION_MS = 90000;
+// Durée de la traversée à dos de Willy (en millisecondes) — 120000 = 120 secondes (2 min)
+const LEVEL6_WILLY_DURATION_MS = 120000;
 
 // 4 slides plein écran : uniquement l'image de fond + le texte affiché au clic
 const LEVEL6_SLIDES = [
@@ -744,8 +744,14 @@ function clearL6PhaseObjects(scene, st) {
       try { if (typeof obj.destroy === 'function') obj.destroy(); } catch (e) {}
     });
   }
-  st.phaseObjects = [];
+    st.phaseObjects = [];
   st.p3ReleaseTimer = null;
+
+  if (st.p2WaterGfx) {
+    try { st.p2WaterGfx.destroy(); } catch (e) {}
+    st.p2WaterGfx = null;
+  }
+  st.p2WavesHidden = false;
 }
 
 function setL6ObjectiveBannerVisible(scene, visible) {
@@ -5246,7 +5252,7 @@ function startLevel6WillyPhase(scene) {
   st.p2Hearts = 3;
   st.p2InvulnTimer = 0;
   st.p2ElapsedMs = 0;
-  st.p2Speed = 360;
+  st.p2Speed = 460;
   st.p2SpawnTimer = 0.95;
   st.p2HeartSpawned = false;
   st.p2HeartPickup = null;
@@ -5330,7 +5336,8 @@ function startLevel6WillyPhase(scene) {
   const targetH = 104;
   st.p2SwimScale = st.p2SwimMeta && st.p2SwimMeta.baseH ? targetH / st.p2SwimMeta.baseH : 1;
   const jumpRefH = (st.p2JumpMeta && (st.p2JumpMeta.maxH || st.p2JumpMeta.baseH)) || 1;
-  st.p2JumpScale = st.p2JumpMeta ? 120 / jumpRefH : st.p2SwimScale;
+    // 150 px au lieu de 120 px : compense la queue visible hors de l'eau pour garder Willy & Timio à la même taille qu'en nage
+  st.p2JumpScale = st.p2JumpMeta ? 150 / jumpRefH : st.p2SwimScale;
 
 
     if (hasValidL6Texture(scene, 'l6_sea_bg')) {
@@ -5461,9 +5468,10 @@ function updateLevel6Willy(scene, st, time, dt) {
   st.p2ElapsedMs += dt * 1000;
   const progress = Phaser.Math.Clamp(st.p2ElapsedMs / LEVEL6_WILLY_DURATION_MS, 0, 1);
    
-   // Montée rapide dès la première moitié : ~484 à 20 %, ~603 à 50 %, 660 à 100 %
-  const speedCurve = 1 - Math.pow(1 - progress, 2.4);
-  st.p2Speed = 360 + speedCurve * 300;
+   // Montée rapide dès la première moitié : ~618 à 20 %, ~761 à 50 %, 820 à 100 %
+  const speedCurve = 1 - Math.pow(1 - progress, 2.6);
+  st.p2Speed = 460 + speedCurve * 360;
+
 
 
    const pad = getL6ConnectedGamepad();

@@ -2215,8 +2215,10 @@ function fireCelesKrakenBolt(scene, isUltimate = false) {
   if (now - (st.p1LastShotMs || 0) < 260) return;
   st.p1LastShotMs = now;
 
-  // Réutilise l'animation/sprite de l'attaque classique (Carré)
-  fireCelesDaggerAttack(scene);
+   // Sprite / pose d'attaque de Célès via HeroCombat, sans lancer la dague
+  if (typeof HeroCombat !== 'undefined' && typeof HeroCombat.performAttack === 'function') {
+    HeroCombat.performAttack(scene, null, null, { skipProjectile: true });
+  }
 
   const px = scene.player.x + 26;
   const py = scene.player.y - 38;

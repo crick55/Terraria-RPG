@@ -2206,21 +2206,21 @@ function fireCelesDaggerAttack(scene) {
 }
 
 function fireCelesKrakenBolt(scene, isUltimate = false) {
+  if (isUltimate) return; // Ultime bloqué tant qu'il n'est pas débloqué
   const st = scene && scene.levelState;
   if (!st || st.phase !== 'kraken' || st.p1Failed || st.p1Defeated) return;
   if (!scene.player || scene.dialogueActive || scene.isPaused) return;
 
   const now = performance.now();
-  if (isUltimate) {
-    if (now - (st.p1LastUltMs || 0) < 4200) return;
-    st.p1LastUltMs = now;
-  } else {
-    if (now - (st.p1LastShotMs || 0) < 260) return;
-    st.p1LastShotMs = now;
-  }
+  if (now - (st.p1LastShotMs || 0) < 260) return;
+  st.p1LastShotMs = now;
+
+  // Réutilise l'animation/sprite de l'attaque classique (Carré)
+  fireCelesDaggerAttack(scene);
 
   const px = scene.player.x + 26;
   const py = scene.player.y - 38;
+
 
   if (isUltimate) {
     playL6Tone(260, 740, 0.25, 'sawtooth', 0.08);
@@ -5272,9 +5272,10 @@ registerLevel({
     if (!st || !st.isLevel6 || st.introSlidesActive || st.tritonSlideActive) return;
 
     if (st.phase === 'siren') triggerL6SirenPull(scene);
-    else if (st.phase === 'kraken') fireCelesKrakenBolt(scene, true);
+    else if (st.phase === 'kraken') return; // Ultime (Triangle) verrouillé pour l'instant
     else if (st.phase === 'willy') triggerL6WillyJump(scene);
     else if (st.phase === 'rcp') triggerL6RcpAction(scene);
+
   },
 
   onUpdate(scene, time, delta, isDialogue) {

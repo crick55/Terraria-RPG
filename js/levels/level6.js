@@ -163,11 +163,42 @@ function getL6ViewSize(scene) {
   };
 }
 
+// Synchronise le nombre de cœurs avec le HUD principal en haut à gauche
+function syncLevel6HudLives(scene, livesCount) {
+  if (!scene) return;
+  const maxL = (scene.levelConfig && scene.levelConfig.maxLives) || 3;
+  const clamped = Phaser.Math.Clamp(livesCount, 0, maxL);
+  scene.lives = clamped;
+
+  let refreshed = false;
+  const lifeMethods = [
+    'updateLivesUI',
+    'updateLives',
+    'updateHeartsUI',
+    'updateHearts',
+    'refreshHearts',
+    'drawHearts'
+  ];
+  for (let i = 0; i < lifeMethods.length; i++) {
+    const fnName = lifeMethods[i];
+    if (typeof scene[fnName] === 'function') {
+      try {
+        scene[fnName]();
+        refreshed = true;
+      } catch (e) {}
+    }
+  }
+
+  if (!refreshed) {
+    ['refreshHUD', 'updateHUD'].forEach((fnName) => {
+      if (typeof scene[fnName] === 'function') {
+        try { scene[fnName](); } catch (e) {}
+      }
+    });
+  }
+}
+
 // Découpe une planche horizontale PNG à fond transparent en N frames.
-// Options :
-// - trimY (défaut true) : retire les marges transparentes haut/bas uniformément (zéro saut d'animation)
-// - perFrameBottomTrim : recadre la hauteur/base de chaque frame séparément (utile pour willy_saute et rocher_glace)
-// - perFrameTrim : recadre X et Y de chaque case individuellement (utile pour gros plan RCP et rochers)
 function ensureL6StripFrames(scene, key, frameCount, options = {}) {
   if (!hasValidL6Texture(scene, key) || frameCount <= 0) return null;
   const tex = scene.textures.get(key);
@@ -268,7 +299,6 @@ function ensureL6StripFrames(scene, key, frameCount, options = {}) {
         }
       }
     } catch (e) {
-      // Secours silencieux si canvas bloqué (CORS / file://)
       finalSlices = rawSlices.map((s) => ({ ...s }));
     }
   }
@@ -289,6 +319,104 @@ function ensureL6StripFrames(scene, key, frameCount, options = {}) {
     maxH: Math.max(...finalSlices.map((s) => s.h))
   };
   tex.__l6Meta = meta;
+  return meta;
+}
+
+// Découpe une grille PNG (ex. kraken.png en 2 colonnes × 2 lignes) avec recadrage transparent par frame
+function ensureL6GridFrames(scene, key, cols, rows, options = {}) {
+  if (!hasValidL6Texture(scene, key) || cols <= 0 || rows <= 0) return null;
+  const tex = scene.textures.get(key);
+  if (tex.__l6GridMeta && tex.has('0')) {
+    return tex.__l6GridMeta;
+  }
+
+  const src = tex.getSourceImage();
+  if (!src || !src.width || !src.height) return null;
+
+  const totalW = src.width;
+  const totalH = src.height;
+  const trim = options.trim !== false;
+  const alphaThreshold = 20;
+
+  const rawCells = [];
+  for (let r = 0; r < rows; r++) {
+    const y0 = Math.round((r * totalH) / rows);
+    const y1 = Math.round(((r + 1) * totalH) / rows);
+    for (let c = 0; c < cols; c++) {
+      const x0 = Math.round((c * totalW) / cols);
+      const x1 = Math.round(((c + 1) * totalW) / cols);
+      rawCells.push({
+        x: x0,
+        y: y0,
+        w: Math.max(1, x1 - x0),
+        h: Math.max(1, y1 - y0)
+      });
+    }
+  }
+
+  let finalCells = rawCells.map((cell) => ({ ...cell }));
+
+  if (trim) {
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = totalW;
+      canvas.height = totalH;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      if (ctx) {
+        ctx.drawImage(src, 0, 0);
+        const imgData = ctx.getImageData(0, 0, totalW, totalH).data;
+
+        finalCells = rawCells.map((cell) => {
+          let minX = cell.x + cell.w;
+          let maxX = cell.x - 1;
+          let minY = cell.y + cell.h;
+          let maxY = cell.y - 1;
+
+          for (let y = cell.y; y < cell.y + cell.h; y++) {
+            const rowOffset = y * totalW * 4;
+            for (let x = cell.x; x < cell.x + cell.w; x++) {
+              const a = imgData[rowOffset + x * 4 + 3];
+              if (a > alphaThreshold) {
+                if (x < minX) minX = x;
+                if (x > maxX) maxX = x;
+                if (y < minY) minY = y;
+                if (y > maxY) maxY = y;
+              }
+            }
+          }
+
+          if (maxY < minY || maxX < minX) {
+            return { ...cell };
+          }
+          return {
+            x: minX,
+            y: minY,
+            w: maxX - minX + 1,
+            h: maxY - minY + 1
+          };
+        });
+      }
+    } catch (e) {
+      finalCells = rawCells.map((cell) => ({ ...cell }));
+    }
+  }
+
+  finalCells.forEach((cell, idx) => {
+    const fName = String(idx);
+    if (!tex.has(fName)) {
+      tex.add(fName, 0, cell.x, cell.y, cell.w, cell.h);
+    }
+  });
+
+  const meta = {
+    frameCount: cols * rows,
+    cols,
+    rows,
+    frames: finalCells.map((f) => ({ w: f.w, h: f.h })),
+    baseW: finalCells[0] ? finalCells[0].w : 1,
+    baseH: finalCells[0] ? finalCells[0].h : 1
+  };
+  tex.__l6GridMeta = meta;
   return meta;
 }
 
@@ -867,6 +995,7 @@ function buildLevel6Textures(scene) {
 
   // Pré-découpage automatique des planches PNG transparentes
   ensureL6StripFrames(scene, 'l6_siren_strip', 4);
+  ensureL6GridFrames(scene, 'l6_kraken', 2, 2);
   ensureL6StripFrames(scene, 'l6_tentacle', 4);
   ensureL6StripFrames(scene, 'l6_willy_swim', 4);
   ensureL6StripFrames(scene, 'l6_willy_jump', 4, { perFrameBottomTrim: true });
@@ -1319,12 +1448,10 @@ function drawL6SirenFallback(scene, st, w, h) {
   const bg = trackL6Obj(st, scene.add.graphics().setScrollFactor(0).setDepth(-8));
   bg.fillGradientStyle(0x0b1228, 0x0b1228, 0x162f4f, 0x0f1f38, 1);
   bg.fillRect(0, 0, w, h * 0.62);
-  // Mer turquoise à droite
   bg.fillStyle(0x0e344c, 1);
   bg.fillRect(0, h * 0.42, w, h * 0.25);
   bg.fillStyle(0x4ef5d6, 0.22);
   bg.fillCircle(w * 0.85, h * 0.48, 86);
-  // Plancher en bois
   bg.fillStyle(0x3a2419, 1);
   bg.fillRect(0, h * 0.60, w * 0.78, h * 0.40);
   addL6DebugImageNote(scene, st.phaseObjects, 'chant_sirene.jpeg + timio_celes_chant.png', w - 12, 12);
@@ -1373,6 +1500,7 @@ function startLevel6SirenPhase(scene, withIntroDialogue = true) {
   st.p0Won = false;
 
   setL6ObjectiveBannerVisible(scene, false);
+  syncLevel6HudLives(scene, 3);
   playL6Music(scene);
 
   const cam = scene.cameras && scene.cameras.main;
@@ -1468,8 +1596,8 @@ function startLevel6SirenPhase(scene, withIntroDialogue = true) {
     strokeThickness: 3
   }).setOrigin(1, 0.5).setScrollFactor(0).setDepth(32));
 
-  trackL6Obj(st, makeSharpText(scene, w / 2, h - 22, 'MARTÈLE [X] / [ESPACE] / Clic pour tirer Timio en arrière !', {
-    fontSize: '12px',
+  trackL6Obj(st, makeSharpText(scene, w / 2, h - 14, 'MARTÈLE [X] / [ESPACE] / Clic pour tirer Timio !', {
+    fontSize: '11px',
     fontStyle: 'bold',
     color: '#ffe66d',
     stroke: '#07050f',
@@ -1524,7 +1652,6 @@ function updateLevel6Siren(scene, st, time, dt) {
   if (st.p0Failed || st.p0Won) return;
 
   const { w, h } = getL6ViewSize(scene);
-  // Les sirènes attirent inexorablement Timio vers la droite (1)
   st.p0Pos = Math.min(1, st.p0Pos + 0.21 * dt);
   st.p0AnimBoost = Math.max(0, st.p0AnimBoost - dt);
   st.p0Shake = Math.max(0, st.p0Shake - dt);
@@ -1547,7 +1674,6 @@ function updateLevel6Siren(scene, st, time, dt) {
     st.p0FallbackFig.x = curX;
   }
 
-  // Mise à jour de la jauge
   if (st.p0FillLeft) {
     st.p0FillLeft.setSize(st.p0BarW * Phaser.Math.Clamp(1 - st.p0Pos, 0, 1), 16);
     st.p0FillLeft.setFillStyle(
@@ -1559,7 +1685,6 @@ function updateLevel6Siren(scene, st, time, dt) {
     st.p0Marker.x = st.p0BarX - st.p0BarW / 2 + st.p0BarW * st.p0Pos;
   }
 
-  // Victoire : Célès réussit à le ramener en lieu sûr
   if (st.p0Pos <= 0.02) {
     st.p0Won = true;
     playL6Tone(520, 880, 0.25, 'triangle', 0.09);
@@ -1586,7 +1711,6 @@ function updateLevel6Siren(scene, st, time, dt) {
     return;
   }
 
-  // Défaite : Timio atteint le bord droit
   if (st.p0Pos >= 1) {
     st.p0Failed = true;
     playL6Tone(180, 60, 0.4, 'sawtooth', 0.1);
@@ -1648,7 +1772,7 @@ function drawL6DeckFallback(scene, st, w, h, floorY) {
   addL6DebugImageNote(scene, st.phaseObjects, 'pont_bateau.jpeg + kraken.png', w - 12, 12);
 }
 
-function updateL6KrakenHud(st) {
+function updateL6KrakenHud(scene, st) {
   if (!st || !st.p1Hud) return;
   const ratio = Phaser.Math.Clamp(st.p1KrakenHp / st.p1KrakenMaxHp, 0, 1);
   if (st.p1Hud.hpFill) {
@@ -1657,12 +1781,7 @@ function updateL6KrakenHud(st) {
   if (st.p1Hud.hpText) {
     st.p1Hud.hpText.setText(`KRAKEN  ·  ${Math.max(0, Math.ceil(st.p1KrakenHp))} / ${st.p1KrakenMaxHp}`);
   }
-  if (Array.isArray(st.p1Hud.hearts)) {
-    st.p1Hud.hearts.forEach((hObj, idx) => {
-      hObj.setText(idx < st.p1Hearts ? '♥' : '♡');
-      hObj.setColor(idx < st.p1Hearts ? '#ff5c7c' : '#635675');
-    });
-  }
+  syncLevel6HudLives(scene, st.p1Hearts);
 }
 
 function fireCelesKrakenBolt(scene, isUltimate = false) {
@@ -1711,7 +1830,7 @@ function fireCelesKrakenBolt(scene, isUltimate = false) {
 function damageL6Kraken(scene, st, dmg, hitX, hitY) {
   if (!st || st.p1Defeated) return;
   st.p1KrakenHp = Math.max(0, st.p1KrakenHp - dmg);
-  updateL6KrakenHud(st);
+  updateL6KrakenHud(scene, st);
   spawnL6Burst(scene, st, hitX, hitY, 0x8be9ff, 8, 50, 160);
   playL6Tone(190, 95, 0.1, 'square', 0.05);
 
@@ -1766,7 +1885,7 @@ function damageL6Celes(scene, st) {
   if (!st || st.p1InvulnTimer > 0 || st.p1Defeated || st.p1Failed) return;
   st.p1Hearts = Math.max(0, st.p1Hearts - 1);
   st.p1InvulnTimer = 1.35;
-  updateL6KrakenHud(st);
+  updateL6KrakenHud(scene, st);
   playL6Tone(150, 65, 0.22, 'sawtooth', 0.11);
 
   if (scene.cameras && scene.cameras.main) scene.cameras.main.shake(240, 0.013);
@@ -1802,7 +1921,6 @@ function spawnL6KrakenAttack(scene, st) {
   const pick = Phaser.Math.Between(0, 2);
 
   if (pick === 0) {
-    // 1. Frappe verticale de tentacule
     const targetX = scene.player ? Phaser.Math.Clamp(scene.player.x, 70, w - 260) : 200;
     const warn = trackL6Obj(st, scene.add.rectangle(targetX, floorY - 110, 56, 220, 0xff3b5c, 0.22)
       .setStrokeStyle(2, 0xff6b88, 0.9)
@@ -1829,7 +1947,6 @@ function spawnL6KrakenAttack(scene, st) {
       obj: null
     });
   } else if (pick === 1) {
-    // 2. Balayage bas à sauter
     const warn = trackL6Obj(st, scene.add.rectangle(w * 0.42, floorY - 20, w * 0.78, 32, 0xff3b5c, 0.22)
       .setStrokeStyle(2, 0xff6b88, 0.85)
       .setScrollFactor(0)
@@ -1854,7 +1971,6 @@ function spawnL6KrakenAttack(scene, st) {
       obj: null
     });
   } else {
-    // 3. Orbes d'encre violette
     const count = enraged ? 3 : 2;
     for (let i = 0; i < count; i++) {
       trackL6Timer(st, scene.time.delayedCall(i * 320, () => {
@@ -1911,6 +2027,7 @@ function startLevel6KrakenPhase(scene, withIntroDialogue = true) {
   st.p1Defeated = false;
   st.p1Failed = false;
   st.p1KrakenHitShake = 0;
+  st.p1KrakenAnimTime = 0;
   st.p1LastShotMs = 0;
   st.p1LastUltMs = 0;
 
@@ -1950,20 +2067,21 @@ function startLevel6KrakenPhase(scene, withIntroDialogue = true) {
     });
   }
 
-  // Découpe la planche de tentacules (4 frames) si chargée
+  // Découpe les planches Kraken (grille 2×2) et tentacules (4 frames)
+  const krakenMeta = ensureL6GridFrames(scene, 'l6_kraken', 2, 2);
   st.p1TentacleMeta = ensureL6StripFrames(scene, 'l6_tentacle', 4);
+  st.p1KrakenIsGrid = hasValidL6Frame(scene, 'l6_kraken', '0');
 
-  // Kraken à droite (avec fallback si manquant)
-  const krakenTex = hasValidL6Texture(scene, 'l6_kraken') ? 'l6_kraken' : 'l6_kraken_ph';
-  st.p1KrakenBaseX = w - 125;
-  st.p1KrakenBaseY = floorY + 26;
-  const kraken = trackL6Obj(st, scene.add.image(st.p1KrakenBaseX, st.p1KrakenBaseY, krakenTex)
-    .setOrigin(0.5, 1)
-    .setScrollFactor(0)
-    .setDepth(10));
-  if (kraken.height > 0) {
-    kraken.setScale(280 / kraken.height);
-  }
+  st.p1KrakenBaseX = w - 135;
+  st.p1KrakenBaseY = floorY + 12;
+
+  const kraken = st.p1KrakenIsGrid
+    ? trackL6Obj(st, scene.add.image(st.p1KrakenBaseX, st.p1KrakenBaseY, 'l6_kraken', '0'))
+    : trackL6Obj(st, scene.add.image(st.p1KrakenBaseX, st.p1KrakenBaseY, 'l6_kraken_ph'));
+  kraken.setOrigin(0.5, 1).setScrollFactor(0).setDepth(10);
+
+  const krakenRefH = (st.p1KrakenIsGrid && krakenMeta && krakenMeta.baseH) || kraken.height || 1;
+  kraken.setScale(255 / krakenRefH);
   st.p1KrakenSprite = kraken;
 
   // Positionne Célès sur le pont
@@ -1976,7 +2094,7 @@ function startLevel6KrakenPhase(scene, withIntroDialogue = true) {
     if (scene.player.body) scene.player.body.enable = true;
   }
 
-  // HUD Boss en haut au centre
+  // HUD Boss en haut au centre (les cœurs joueur sont gérés par le HUD principal en haut à gauche)
   const barW = 340;
   const barH = 16;
   const barX = w / 2;
@@ -1997,27 +2115,17 @@ function startLevel6KrakenPhase(scene, withIntroDialogue = true) {
     strokeThickness: 3
   }).setOrigin(0.5).setScrollFactor(0).setDepth(33));
 
-  // Cœurs en bas à gauche
-  const hearts = [];
-  for (let i = 0; i < 3; i++) {
-    hearts.push(trackL6Obj(st, makeSharpText(scene, 26 + i * 26, h - 24, '♥', {
-      fontSize: '22px',
-      color: '#ff5c7c',
-      stroke: '#0b0719',
-      strokeThickness: 3
-    }).setOrigin(0, 0.5).setScrollFactor(0).setDepth(33)));
-  }
-
-  trackL6Obj(st, makeSharpText(scene, w - 18, h - 22, 'Attaquer : Action / Clic · Esquiver : Flèches / Saut', {
+  // Aide centrée en bas pour ne pas recouvrir le joystick ni le bouton SAUT
+  trackL6Obj(st, makeSharpText(scene, w / 2, h - 14, 'Attaquer : Action / Clic · Esquiver : Flèches / Saut', {
     fontSize: '11px',
     fontStyle: 'bold',
     color: '#e0d6ff',
     stroke: '#0b0719',
     strokeThickness: 3
-  }).setOrigin(1, 0.5).setScrollFactor(0).setDepth(33));
+  }).setOrigin(0.5).setScrollFactor(0).setDepth(33));
 
-  st.p1Hud = { barW, barH, hpFill, hpText, hearts };
-  updateL6KrakenHud(st);
+  st.p1Hud = { barW, barH, hpFill, hpText };
+  updateL6KrakenHud(scene, st);
 
   const onP1PointerDown = (pointer, currentlyOver) => {
     if (st.phase !== 'kraken' || scene.isPaused || scene.dialogueActive || st.p1Failed || st.p1Defeated) return;
@@ -2047,7 +2155,6 @@ function updateLevel6Kraken(scene, st, time, dt) {
   const { w } = getL6ViewSize(scene);
   const floorY = scene.floorY || 424;
 
-  // Contraintes & invulnérabilité de Célès
   if (scene.player) {
     if (scene.player.originY !== 1) scene.player.setOrigin(0.5, 1);
     const clampedX = Phaser.Math.Clamp(scene.player.x, 48, Math.min(w - 220, 560));
@@ -2061,20 +2168,27 @@ function updateLevel6Kraken(scene, st, time, dt) {
     }
   }
 
-  // Respiration du Kraken
+  // Respiration et animation 4 frames (grille 2×2) du Kraken
   if (st.p1KrakenSprite && !st.p1Defeated) {
     const shakeX = st.p1KrakenHitShake > 0 ? Math.sin(time * 0.08) * 7 : 0;
     if (st.p1KrakenHitShake > 0) st.p1KrakenHitShake = Math.max(0, st.p1KrakenHitShake - dt);
     st.p1KrakenSprite.x = st.p1KrakenBaseX + shakeX;
     st.p1KrakenSprite.y = st.p1KrakenBaseY + Math.sin(time * 0.0025) * 9;
+
+    if (st.p1KrakenIsGrid) {
+      st.p1KrakenAnimTime += dt * 4.5;
+      const kFrame = String(Math.floor(st.p1KrakenAnimTime) % 4);
+      if (hasValidL6Frame(scene, 'l6_kraken', kFrame)) {
+        st.p1KrakenSprite.setFrame(kFrame);
+      }
+    }
   }
 
   if (st.p1Defeated || st.p1Failed) return;
 
-  // Tirs de Célès
-  const kLeft = st.p1KrakenBaseX - 95;
-  const kRight = st.p1KrakenBaseX + 95;
-  const kTop = st.p1KrakenBaseY - 265;
+  const kLeft = st.p1KrakenBaseX - 110;
+  const kRight = st.p1KrakenBaseX + 100;
+  const kTop = st.p1KrakenBaseY - 250;
   const kBot = st.p1KrakenBaseY;
 
   for (let i = st.p1Bolts.length - 1; i >= 0; i--) {
@@ -2101,7 +2215,6 @@ function updateLevel6Kraken(scene, st, time, dt) {
     }
   }
 
-  // Attaques du Kraken
   st.p1AttackTimer -= dt;
   if (st.p1AttackTimer <= 0) {
     spawnL6KrakenAttack(scene, st);
@@ -2172,7 +2285,6 @@ function updateLevel6Kraken(scene, st, time, dt) {
         if (hasValidL6Frame(scene, 'l6_tentacle', '3')) {
           hz.obj = trackL6Obj(st, scene.add.image(hz.x, hz.y, 'l6_tentacle', '3')
             .setOrigin(0.5, 0.5)
-            // Ajuste l'angle ici si la tentacule dans tentacules.png pointe déjà vers la gauche ou vers le bas
             .setAngle(-90)
             .setScrollFactor(0)
             .setDepth(14));
@@ -2274,7 +2386,7 @@ function drawL6ArcticFallback(scene, st, w, h, waterY) {
   addL6DebugImageNote(scene, st.phaseObjects, 'mer_glaces.jpeg + willy.png + rocher_glace.png', w - 12, 12);
 }
 
-function updateL6WillyHud(st) {
+function updateL6WillyHud(scene, st) {
   if (!st || !st.p2Hud) return;
   const pct = Phaser.Math.Clamp(st.p2ElapsedMs / LEVEL6_WILLY_DURATION_MS, 0, 1);
   if (st.p2Hud.progFill) {
@@ -2286,12 +2398,7 @@ function updateL6WillyHud(st) {
   if (st.p2Hud.pctText) {
     st.p2Hud.pctText.setText(`ROYAUME DES GLACES  ·  ${Math.round(pct * 100)}%`);
   }
-  if (Array.isArray(st.p2Hud.hearts)) {
-    st.p2Hud.hearts.forEach((hObj, idx) => {
-      hObj.setText(idx < st.p2Hearts ? '♥' : '♡');
-      hObj.setColor(idx < st.p2Hearts ? '#ff5c7c' : '#635675');
-    });
-  }
+  syncLevel6HudLives(scene, st.p2Hearts);
 }
 
 function triggerL6WillyJump(scene) {
@@ -2335,7 +2442,6 @@ function spawnL6WillyObstacle(scene, st) {
   const ob = createL6RockObject(scene, st, w + 90, frameIdx, targetHeight);
   st.p2Obstacles.push(ob);
 
-  // Petit duo de rochers bas après 40 % (franchissable en un seul saut)
   if (frameIdx === 0 && progress > 0.40 && Math.random() < 0.30) {
     const ob2 = createL6RockObject(scene, st, w + 90 + Math.round(ob.w * 0.72), 0, Phaser.Math.Between(42, 48));
     st.p2Obstacles.push(ob2);
@@ -2351,7 +2457,6 @@ function startLevel6WillyDrowning(scene, st) {
   playL6Tone(150, 42, 0.6, 'sawtooth', 0.11);
   spawnL6Burst(scene, st, st.p2WillyX + 24, st.p2WillyY - 26, 0xe8f8ff, 26, 90, 290);
 
-  // Silhouette de Timio éjectée dans l'eau
   const ejected = trackL6Obj(st, scene.add.circle(st.p2WillyX, st.p2WillyY - 40, 12, 0x2d4a8a, 1)
     .setStrokeStyle(2, 0xff6b6b, 1)
     .setScrollFactor(0)
@@ -2475,17 +2580,14 @@ function startLevel6WillyPhase(scene) {
     if (scene.player.body) scene.player.body.enable = false;
   }
 
-  // Découpage des planches de la Phase 3 (idempotent)
   st.p2SwimMeta = ensureL6StripFrames(scene, 'l6_willy_swim', 4);
   st.p2JumpMeta = ensureL6StripFrames(scene, 'l6_willy_jump', 4, { perFrameBottomTrim: true });
   st.p2RockMeta = ensureL6StripFrames(scene, 'l6_rock', 3, { perFrameTrim: true });
 
-  // Échelles cohérentes entre nage et saut (calibrées sur la frame '0' de chaque planche)
   const targetH = 104;
   st.p2SwimScale = st.p2SwimMeta && st.p2SwimMeta.baseH ? targetH / st.p2SwimMeta.baseH : 1;
   st.p2JumpScale = st.p2JumpMeta && st.p2JumpMeta.baseH ? targetH / st.p2JumpMeta.baseH : st.p2SwimScale;
 
-  // Fond mer_glaces.jpeg en boucle infinie (ou fallback)
   if (hasValidL6Texture(scene, 'l6_sea_bg')) {
     const bgA = trackL6Obj(st, scene.add.image(0, 0, 'l6_sea_bg')
       .setOrigin(0, 0)
@@ -2503,7 +2605,6 @@ function startLevel6WillyPhase(scene) {
     drawL6ArcticFallback(scene, st, w, h, waterY);
   }
 
-  // Écume / crêtes de vagues devant l'horizon
   for (let i = 0; i < 12; i++) {
     const crest = trackL6Obj(st, scene.add.ellipse(i * 80, waterY + 6, 92, 14, 0xa8e8ff, 0.45)
       .setScrollFactor(0)
@@ -2511,7 +2612,6 @@ function startLevel6WillyPhase(scene) {
     st.p2Waves.push(crest);
   }
 
-  // Sprite Willy + Timio (avec garde-fou si planche manquante)
   st.p2UseWillyStrips =
     hasValidL6Frame(scene, 'l6_willy_swim', '0') &&
     hasValidL6Frame(scene, 'l6_willy_jump', '0');
@@ -2532,7 +2632,7 @@ function startLevel6WillyPhase(scene) {
     st.p2WillySprite = willy;
   }
 
-  // HUD barre de progression
+  // HUD barre de progression (les cœurs joueur sont gérés par le HUD principal en haut à gauche)
   const barW = 340;
   const barH = 12;
   const barX = w / 2;
@@ -2556,26 +2656,16 @@ function startLevel6WillyPhase(scene) {
     strokeThickness: 3
   }).setOrigin(0.5).setScrollFactor(0).setDepth(33));
 
-  const hearts = [];
-  for (let i = 0; i < 3; i++) {
-    hearts.push(trackL6Obj(st, makeSharpText(scene, 26 + i * 26, h - 24, '♥', {
-      fontSize: '22px',
-      color: '#ff5c7c',
-      stroke: '#061224',
-      strokeThickness: 3
-    }).setOrigin(0, 0.5).setScrollFactor(0).setDepth(33)));
-  }
-
-  trackL6Obj(st, makeSharpText(scene, w - 18, h - 22, 'ESPACE / Flèche Haut / Clic · Sauter', {
+  trackL6Obj(st, makeSharpText(scene, w / 2, h - 14, 'ESPACE / Flèche Haut / Clic · Sauter', {
     fontSize: '11px',
     fontStyle: 'bold',
     color: '#ffe66d',
     stroke: '#061224',
     strokeThickness: 3
-  }).setOrigin(1, 0.5).setScrollFactor(0).setDepth(33));
+  }).setOrigin(0.5).setScrollFactor(0).setDepth(33));
 
-  st.p2Hud = { barX, barW, barH, progFill, progIcon, pctText, hearts };
-  updateL6WillyHud(st);
+  st.p2Hud = { barX, barW, barH, progFill, progIcon, pctText };
+  updateL6WillyHud(scene, st);
 
   const onP2KeyDown = (e) => {
     if (st.phase !== 'willy' || e.repeat) return;
@@ -2612,7 +2702,6 @@ function updateLevel6Willy(scene, st, time, dt) {
   const progress = Phaser.Math.Clamp(st.p2ElapsedMs / LEVEL6_WILLY_DURATION_MS, 0, 1);
   st.p2Speed = 305 + progress * 125;
 
-  // Défilement du fond, glaciers de secours et crêtes de vagues
   if (Array.isArray(st.p2ScrollBgs)) {
     const bgSpd = st.p2Speed * 0.4;
     st.p2ScrollBgs.forEach((bg) => {
@@ -2634,7 +2723,6 @@ function updateLevel6Willy(scene, st, time, dt) {
     });
   }
 
-  // Coyote time + buffer de saut + gravité
   if (st.p2Grounded) st.p2CoyoteTimer = 0.1;
   else st.p2CoyoteTimer = Math.max(0, st.p2CoyoteTimer - dt);
   st.p2JumpBuffer = Math.max(0, st.p2JumpBuffer - dt);
@@ -2662,7 +2750,6 @@ function updateLevel6Willy(scene, st, time, dt) {
     st.p2WillyY = groundY + Math.sin(time * 0.009) * 3;
   }
 
-  // Animation Willy : bascule propre avec recalcul de scale
   if (st.p2WillySprite) {
     st.p2WillySprite.y = st.p2WillyY;
 
@@ -2703,7 +2790,6 @@ function updateLevel6Willy(scene, st, time, dt) {
     }
   }
 
-  // Obstacles normaux puis iceberg final
   if (progress < 0.96) {
     st.p2SpawnTimer -= dt;
     if (st.p2SpawnTimer <= 0) {
@@ -2720,7 +2806,6 @@ function updateLevel6Willy(scene, st, time, dt) {
     st.p2Obstacles.push(big);
   }
 
-  // Collisions calibrées sur la taille visible de chaque rocher
   const wRect = new Phaser.Geom.Rectangle(st.p2WillyX - 42, st.p2WillyY - 48, 82, 40);
   for (let i = st.p2Obstacles.length - 1; i >= 0; i--) {
     const ob = st.p2Obstacles[i];
@@ -2729,7 +2814,7 @@ function updateLevel6Willy(scene, st, time, dt) {
 
     if (ob.isFinal) {
       if (ob.x <= st.p2WillyX + 78) {
-        updateL6WillyHud(st);
+        updateL6WillyHud(scene, st);
         startLevel6WillyDrowning(scene, st);
         return;
       }
@@ -2748,7 +2833,7 @@ function updateLevel6Willy(scene, st, time, dt) {
       playL6Tone(140, 58, 0.25, 'sawtooth', 0.11);
       if (scene.cameras && scene.cameras.main) scene.cameras.main.shake(220, 0.013);
       spawnL6Burst(scene, st, ob.x, st.p2WaterY - 22, 0xffffff, 12, 60, 170);
-      updateL6WillyHud(st);
+      updateL6WillyHud(scene, st);
 
       if (st.p2Hearts <= 0) {
         st.p2Failed = true;
@@ -2770,7 +2855,7 @@ function updateLevel6Willy(scene, st, time, dt) {
     }
   }
 
-  updateL6WillyHud(st);
+  updateL6WillyHud(scene, st);
 }
 
 // =========================================================
@@ -2862,7 +2947,6 @@ function setL6RcpStepConfig(scene, st) {
 }
 
 function triggerL6RcpPressAnim(scene, st) {
-  // Frames 1 et 3 = mains enfoncées ; Frames 0 et 2 = mains relevées / relâchées
   st.p3PressAlt = (st.p3PressAlt + 1) % 2;
   const downFrame = st.p3PressAlt === 0 ? '1' : '3';
   const upFrame = st.p3PressAlt === 0 ? '0' : '2';
@@ -2892,7 +2976,6 @@ function triggerL6RcpPressAnim(scene, st) {
     });
   }
 
-  // Retour automatique à la position relâchée après la compression
   if (st.p3ReleaseTimer && typeof st.p3ReleaseTimer.remove === 'function') {
     try { st.p3ReleaseTimer.remove(false); } catch (e) {}
   }
@@ -3106,7 +3189,6 @@ function startLevel6RcpPhase(scene) {
     if (scene.player.body) scene.player.body.enable = false;
   }
 
-  // Fond gros_plan_bateau.jpeg (ou fallback)
   if (hasValidL6Texture(scene, 'l6_deck_close')) {
     trackL6Obj(st, scene.add.image(w / 2, h / 2, 'l6_deck_close')
       .setDisplaySize(w, h)
@@ -3116,12 +3198,10 @@ function startLevel6RcpPhase(scene) {
     drawL6RcpFallback(scene, st, w, h);
   }
 
-  // Léger assombrissement global d'arrière-plan (DERRIÈRE les personnages)
   trackL6Obj(st, scene.add.rectangle(w / 2, h / 2, w, h, 0x05040c, 0.22)
     .setScrollFactor(0)
     .setDepth(2));
 
-  // Duo Galathéa + Timio bien dégagé entre l'ECG (<= 92px) et le dock UI (>= 328px)
   const rcpMeta = ensureL6StripFrames(scene, 'l6_rcp_strip', 4);
   st.p3MainBaseY = 316;
   if (hasValidL6Frame(scene, 'l6_rcp_strip', '0')) {
@@ -3134,7 +3214,6 @@ function startLevel6RcpPhase(scene) {
     st.p3MainSprite = spr;
   }
 
-  // Encart gros plan du torse & mains de Galathéa à droite, cadré proprement
   const closeMeta = ensureL6StripFrames(scene, 'l6_rcp_close', 4, { perFrameTrim: true });
   if (hasValidL6Frame(scene, 'l6_rcp_close', '0')) {
     const boxSize = 138;
@@ -3162,7 +3241,6 @@ function startLevel6RcpPhase(scene) {
     st.p3CloseContainer = cCont;
   }
 
-  // Titre & ECG en haut
   trackL6Obj(st, makeSharpText(scene, w / 2, 26, 'RÉANIMATION DE TIMIO', {
     fontSize: '18px',
     fontStyle: 'bold',
@@ -3181,9 +3259,8 @@ function startLevel6RcpPhase(scene) {
     .setDepth(31));
   st.p3EcgGfx = trackL6Obj(st, scene.add.graphics().setScrollFactor(0).setDepth(32));
 
-  // Panneau UI compact strictement EN BAS (ne recouvre jamais Timio ni Galathéa)
   const dockH = 148;
-  const dockCenterY = h - 4 - dockH / 2; // y = 328..476 pour h=480
+  const dockCenterY = h - 4 - dockH / 2;
   trackL6Obj(st, scene.add.rectangle(w / 2, dockCenterY, Math.min(w - 24, 560), dockH, 0x06040e, 0.82)
     .setStrokeStyle(1.8, 0x9b86d6, 0.65)
     .setScrollFactor(0)
@@ -3296,7 +3373,6 @@ function updateLevel6Rcp(scene, st, time, dt) {
     st.p3Needle.x = st.p3BarX - st.p3BarW / 2 + st.p3BarW * st.p3NeedlePos;
   }
 
-  // Jauge d'urgence douce (~46 secondes de marge)
   st.p3Vitals = Math.max(0, st.p3Vitals - 2.15 * dt);
 
   if (st.p3ProgFill) {
@@ -3385,7 +3461,7 @@ registerLevel({
   menuLabel: 'Niveau 6',
   hudTitle: 'CÉLÈS',
   initialHero: 'celes',
-  initialPortrait: 1,
+  initialPortrait: 2, // Inversé avec Galathéa (1 -> 2)
   initialObjective: '',
   maxLives: 3,
   worldWidth: 800,
@@ -3397,11 +3473,8 @@ registerLevel({
   cameraZoom: 1,
   spawn: { x: 140, y: 424 },
 
-  intro: {
-    header: 'NIVEAU 6',
-    text: 'Voyage vers le royaume des glaces',
-    enterLabel: '▶ COMMENCER'
-  },
+  // Page d'intro « NIVEAU 6 / Voyage vers le royaume des glaces » retirée
+  intro: null,
 
   cutscenes: [],
 
@@ -3440,7 +3513,6 @@ registerLevel({
       scene.checkpoint.y = floorY - 40;
     }
 
-    // Sol invisible pour la Phase 2 (combat contre le Kraken)
     if (scene.platforms) {
       for (let x = 0; x < platW + 64; x += 32) {
         const topTile = scene.platforms.create(x + 16, floorY + 16, 'l6_floor_top');

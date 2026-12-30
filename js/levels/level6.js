@@ -5468,10 +5468,19 @@ function updateLevel6Willy(scene, st, time, dt) {
   st.p2ElapsedMs += dt * 1000;
   const progress = Phaser.Math.Clamp(st.p2ElapsedMs / LEVEL6_WILLY_DURATION_MS, 0, 1);
    
-   // Montée rapide dès la première moitié : ~618 à 20 %, ~761 à 50 %, 820 à 100 %
-  const speedCurve = 1 - Math.pow(1 - progress, 2.6);
-  st.p2Speed = 460 + speedCurve * 360;
+   // 0 -> 60 % : montée progressive ; 60 % -> 100 % : coup d'accélérateur "tapis volant"
+  const baseCurve = 1 - Math.pow(1 - progress, 2.2);
+  let speed = 460 + baseCurve * 340;
+  let rushBoost = 0;
 
+  if (progress > 0.60) {
+    const rushT = Phaser.Math.Clamp((progress - 0.60) / 0.40, 0, 1);
+    const rushEase = Math.pow(rushT, 1.35);
+    rushBoost = rushEase * 380; // jusqu'à +380 px/s -> ~1180 px/s en fin de traversée
+    speed += rushBoost;
+  }
+
+  st.p2Speed = speed;
 
 
    const pad = getL6ConnectedGamepad();
@@ -5489,7 +5498,7 @@ function updateLevel6Willy(scene, st, time, dt) {
 
   // Vitesse de défilement constante (aucune accélération pendant le saut)
    if (Array.isArray(st.p2ScrollBgs) && st.p2ScrollBgs.length === 2) {
-    const bgSpd = st.p2Speed * 0.4;
+    const bgSpd = st.p2Speed * (progress > 0.60 ? 0.56 : 0.4);
     const [bgA, bgB] = st.p2ScrollBgs;
     bgA.x -= bgSpd * dt;
     bgB.x -= bgSpd * dt;
@@ -5736,7 +5745,9 @@ function updateLevel6Willy(scene, st, time, dt) {
     st.p2SpawnTimer -= dt;
     if (st.p2SpawnTimer <= 0) {
       const info = spawnL6WillyObstacle(scene, st);
-      const jumpTailMargin = info.needsLongJump ? 0.66 : 0.36;
+      const jumpTailMargin = info.needsLongJump
+      ? (progress > 0.60 ? 0.52 : 0.66)
+      : (progress > 0.60 ? 0.28 : 0.36);
       const minRec = Phaser.Math.Linear(0.75, 0.32, progress);
       const maxRec = Phaser.Math.Linear(1.55, 0.85, progress);
       const extraPause = Math.random() < 0.22 ? Phaser.Math.FloatBetween(0.25, 0.55) : 0;

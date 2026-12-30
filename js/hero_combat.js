@@ -2,6 +2,12 @@
 // MODULE DÉDIÉ : CHOIX DU HÉROS, HITBOX & ARMES DE COMBAT
 // =========================================================
 const HeroCombat = (() => {
+    const SPECIAL_CONFIG = {
+    timio: { cooldown: 650, animKey: 'special', texKey: 'timio_special' },
+    celes: { cooldown: 260, animKey: 'action', texKey: 'celes_ice_bolt' },
+    galathea: { cooldown: 700, animKey: 'special', texKey: 'galathea_special' }
+  };
+
   const HERO_CHOICES = [
     {
       key: 'timio',
@@ -917,6 +923,27 @@ function performAttack(scene, targetsGroup, onDamageCallback, options = {}) {
 
     }
 
+  function performSpecial(scene, targetsGroup, onDamageCallback, options = {}) {
+    const st = scene && scene.levelState;
+    if (!st || !scene.player) return false;
+    if (options.enabled === false) return false;
+
+    const heroId = st.selectedHero || scene.selectedHeroId || 'timio';
+    const cfg = SPECIAL_CONFIG[heroId] || SPECIAL_CONFIG.timio;
+    const now = scene.time ? scene.time.now : performance.now();
+    const lastMap = st.lastSpecialTime || (st.lastSpecialTime = {});
+
+    if (now - (lastMap[heroId] || 0) < (options.cooldown || cfg.cooldown)) return false;
+    lastMap[heroId] = now;
+
+    performAttack(scene, targetsGroup, onDamageCallback, { skipProjectile: true });
+
+    if (typeof options.onSpawn === 'function') {
+      options.onSpawn({ heroId, cfg, scene });
+    }
+    return true;
+  }
+  
   function update(scene, time) {
     const st = scene && scene.levelState;
     if (!st || !scene.player) return;
@@ -987,6 +1014,7 @@ function performAttack(scene, targetsGroup, onDamageCallback, options = {}) {
     openSelectionModal,
     clearChainVisual,
     performAttack,
+    performSpecial,
     update
   };
 })();

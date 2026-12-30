@@ -5,6 +5,16 @@
 const LEVEL6_ASSET_DIR = './images/jeu/level6';
 const LEVEL6_MUSIC_PATH = `${LEVEL6_ASSET_DIR}/musique_level6.mp3`;
 
+const LEVEL6_MUSIC_TRACKS = {
+  intro: `${LEVEL6_ASSET_DIR}/musique_level6.mp3`,   // 4 slides d'intro
+  siren: `${LEVEL6_ASSET_DIR}/timio_sirene.mp3`,      // Phase 1 : chant des sirènes
+  kraken: `${LEVEL6_ASSET_DIR}/combat_kraken.mp3`,    // Phase 2 : combat du Kraken
+  triton: `${LEVEL6_ASSET_DIR}/musique_level6.mp3`,   // Slide du roi Triton
+  willy: `${LEVEL6_ASSET_DIR}/willy.mp3`,             // Phase 3 : traversée à dos de Willy
+  rcp: `${LEVEL6_ASSET_DIR}/reanimation_timio.mp3`    // Phase 4 : mini-jeu RCP
+};
+
+
 // RACCOURCIS DE TEST TEMPORAIRES (passer à false avant la version finale)
 // Touche 1 : aller directement au chant des sirènes (Phase 1)
 // Touche 2 : aller directement au combat du Kraken (Phase 2)
@@ -574,7 +584,7 @@ if (typeof window !== 'undefined') {
   };
 }
 
-function playL6Music(scene, restart = false) {
+function playL6Music(scene, trackKeyOrRestart = 'intro', restart = false) {
   try {
     if (typeof sfx !== 'undefined' && typeof sfx.stopBGM === 'function') {
       sfx.stopBGM();
@@ -582,8 +592,22 @@ function playL6Music(scene, restart = false) {
   } catch (e) {}
 
   const st = scene && scene.levelState;
-  if (st && st._l6BgmAudio) {
-    if (!restart) {
+  let trackKey = 'intro';
+  let forceRestart = !!restart;
+
+  if (typeof trackKeyOrRestart === 'boolean') {
+    forceRestart = trackKeyOrRestart;
+    trackKey = (st && st._l6BgmTrackKey) || 'intro';
+  } else if (typeof trackKeyOrRestart === 'string' && trackKeyOrRestart) {
+    trackKey = trackKeyOrRestart;
+  }
+
+  const trackPath =
+    (typeof LEVEL6_MUSIC_TRACKS === 'object' && LEVEL6_MUSIC_TRACKS[trackKey]) ||
+    LEVEL6_MUSIC_PATH;
+
+  if (st && st._l6BgmAudio && st._l6BgmTrackKey === trackKey) {
+    if (!forceRestart) {
       applyL6MusicStateToAudio(st._l6BgmAudio);
       if (st._l6BgmAudio.paused) {
         st._l6BgmAudio.play().catch(() => {});
@@ -591,15 +615,31 @@ function playL6Music(scene, restart = false) {
       return;
     }
     stopL6Music(scene);
+  } else if (st && st._l6BgmAudio) {
+    stopL6Music(scene);
   }
 
   try {
-    const audio = new Audio(LEVEL6_MUSIC_PATH);
+    const audio = new Audio(trackPath);
     audio.loop = true;
+    audio.preload = 'auto';
+
+    // Sécurité supplémentaire : relance au début si l'événement 'ended' se déclenche
+    const onEnded = () => {
+      if (!st || st._l6BgmAudio !== audio) return;
+      try {
+        audio.currentTime = 0;
+        audio.play().catch(() => {});
+      } catch (e) {}
+    };
+    audio.addEventListener('ended', onEnded);
+
     applyL6MusicStateToAudio(audio);
     audio.play().catch(() => {});
     if (st) {
       st._l6BgmAudio = audio;
+      st._l6BgmTrackKey = trackKey;
+      st._l6BgmEndedHandler = onEnded;
       window.__l6ActiveLevelState = st;
     }
   } catch (e) {}
@@ -608,13 +648,20 @@ function playL6Music(scene, restart = false) {
 function stopL6Music(scene) {
   const st = scene && scene.levelState;
   if (st && st._l6BgmAudio) {
+    const audio = st._l6BgmAudio;
+    if (st._l6BgmEndedHandler) {
+      try { audio.removeEventListener('ended', st._l6BgmEndedHandler); } catch (e) {}
+    }
     try {
-      st._l6BgmAudio.pause();
-      st._l6BgmAudio.currentTime = 0;
+      audio.pause();
+      audio.currentTime = 0;
     } catch (e) {}
     st._l6BgmAudio = null;
+    st._l6BgmTrackKey = null;
+    st._l6BgmEndedHandler = null;
   }
 }
+
 
 function playL6Tone(freqStart, freqEnd, durationSec, type = 'sine', vol = 0.08) {
   try {
@@ -1559,7 +1606,7 @@ function playLevel6IntroSlides(scene, onDone) {
   }
 
   setL6ObjectiveBannerVisible(scene, false);
-  playL6Music(scene);
+  playL6Music(scene, 'intro');
 
   const showSlideAt = (index) => {
     if (!isLevel6Active(scene) || !st.introSlidesActive) return;
@@ -1616,7 +1663,7 @@ if (scene.player) {
     try { scene.playHeroAnim('idle'); } catch (e) {}
   }
 }
-setL6ObjectiveBannerVisible(scene, false);
+playL6Music(scene, 'triton');
 
   if (scene.player && Array.isArray(st.transitionExtras)) {
   const sh = scene.add.ellipse(celesX, deckY - 1, 44, 11, 0x100805, 0.44)
@@ -1999,7 +2046,7 @@ function startLevel6SirenPhase(scene, withIntroDialogue = true) {
   setL6ObjectiveBannerVisible(scene, false);
   syncLevel6HudHero(scene, 'CÉLÈS', 2);
   syncLevel6HudLives(scene, 3);
-  playL6Music(scene);
+  playL6Music(scene, 'siren');
 
 
   const cam = scene.cameras && scene.cameras.main;
@@ -3366,7 +3413,7 @@ function startLevel6KrakenPhase(scene, withIntroDialogue = true) {
 
   setL6ObjectiveBannerVisible(scene, false);
   syncLevel6HudHero(scene, 'CÉLÈS', 2);
-  playL6Music(scene);
+  playL6Music(scene, 'kraken');
 
 
   const cam = scene.cameras && scene.cameras.main;
@@ -4184,11 +4231,12 @@ function triggerL6WillyJump(scene) {
 }
 
 function createL6RockObject(scene, st, xPos, frameIdx, targetHeight) {
-  const useStrip = hasValidL6Frame(scene, 'l6_rock', frameIdx);
+  const rockTexKey = st.p2RockTexKey || 'l6_rock';
+  const useStrip = hasValidL6Frame(scene, rockTexKey, frameIdx);
   const rock = trackL6Obj(
     st,
     useStrip
-      ? scene.add.image(xPos, st.p2WaterY + 18, 'l6_rock', String(frameIdx))
+      ? scene.add.image(xPos, st.p2WaterY + 18, rockTexKey, String(frameIdx))
       : scene.add.image(xPos, st.p2WaterY + 18, 'l6_rock_ph')
   ).setOrigin(0.5, 1).setScrollFactor(0).setDepth(11);
 
@@ -4414,6 +4462,344 @@ function startLevel6WillyDrowning(scene, st) {
       goRcp();
     }
   }));
+}
+
+// Découpe proprement la planche de rochers (rocher_glace.png en 3 rochers)
+// en suivant les vrais espaces transparents + nettoyage par composantes connexes.
+function ensureL6CleanRockTexture(scene, sourceKey = 'l6_rock', frameCount = 3, targetKey = 'l6_rock_clean') {
+  if (!scene || !scene.textures || !hasValidL6Texture(scene, sourceKey) || frameCount <= 0) return null;
+  if (scene.textures.exists(targetKey)) {
+    const existing = scene.textures.get(targetKey);
+    return existing && existing.__l6Meta ? existing.__l6Meta : null;
+  }
+
+  try {
+    const srcTex = scene.textures.get(sourceKey);
+    const src = srcTex.getSourceImage();
+    if (!src || !src.width || !src.height) return null;
+
+    const totalW = src.width;
+    const totalH = src.height;
+    const canvas = document.createElement('canvas');
+    canvas.width = totalW;
+    canvas.height = totalH;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return null;
+    ctx.drawImage(src, 0, 0);
+    const imgData = ctx.getImageData(0, 0, totalW, totalH).data;
+
+    const alphaThreshold = 20;
+    const colCount = new Int32Array(totalW);
+    const prefix = new Int32Array(totalW + 1);
+    let firstX = -1;
+    let lastX = -1;
+
+    for (let x = 0; x < totalW; x++) {
+      let cnt = 0;
+      for (let y = 0; y < totalH; y++) {
+        if (imgData[(y * totalW + x) * 4 + 3] > alphaThreshold) {
+          cnt++;
+        }
+      }
+      colCount[x] = cnt;
+      prefix[x + 1] = prefix[x] + cnt;
+      if (cnt > 0) {
+        if (firstX === -1) firstX = x;
+        lastX = x;
+      }
+    }
+
+    const totalOpaque = prefix[totalW];
+    if (totalOpaque <= 0 || firstX === -1 || lastX <= firstX) return null;
+
+    // 1) Repère toutes les séparations verticales totalement transparentes entre firstX et lastX
+    const gaps = [];
+    let gStart = -1;
+    for (let x = firstX + 1; x < lastX; x++) {
+      if (colCount[x] === 0) {
+        if (gStart === -1) gStart = x;
+      } else if (gStart !== -1) {
+        gaps.push({ start: gStart, end: x - 1, width: x - gStart, mid: Math.floor((gStart + x - 1) / 2) });
+        gStart = -1;
+      }
+    }
+    if (gStart !== -1) {
+      gaps.push({ start: gStart, end: lastX - 1, width: lastX - gStart, mid: Math.floor((gStart + lastX - 1) / 2) });
+    }
+
+    let cutXs = null;
+    const minSegMass = Math.max(1, Math.floor(totalOpaque * 0.05));
+
+    if (frameCount === 3 && gaps.length >= 2) {
+      let bestScore = -1;
+      let bestPair = null;
+      for (let i = 0; i < gaps.length - 1; i++) {
+        const m1 = prefix[gaps[i].mid];
+        if (m1 < minSegMass) continue;
+        for (let j = i + 1; j < gaps.length; j++) {
+          const m2 = prefix[gaps[j].mid] - m1;
+          const m3 = totalOpaque - prefix[gaps[j].mid];
+          if (m2 < minSegMass || m3 < minSegMass) continue;
+          const score = Math.min(gaps[i].width, gaps[j].width) * 1000 + (gaps[i].width + gaps[j].width);
+          if (score > bestScore) {
+            bestScore = score;
+            bestPair = [gaps[i].mid, gaps[j].mid];
+          }
+        }
+      }
+      if (bestPair) cutXs = bestPair;
+    } else if (frameCount > 1 && gaps.length >= frameCount - 1) {
+      const chosen = gaps
+        .slice()
+        .sort((a, b) => b.width - a.width)
+        .slice(0, frameCount - 1)
+        .sort((a, b) => a.mid - b.mid);
+      const pts = [0, ...chosen.map((g) => g.mid), totalW];
+      let valid = true;
+      for (let k = 0; k < frameCount; k++) {
+        if (prefix[pts[k + 1]] - prefix[pts[k]] < minSegMass) {
+          valid = false;
+          break;
+        }
+      }
+      if (valid) cutXs = chosen.map((g) => g.mid);
+    }
+
+    // Secours si deux rochers se touchent sur quelques pixels : coupe au creux d'opacité le plus faible
+    if (!cutXs) {
+      cutXs = [];
+      const searchHalf = Math.max(8, Math.floor(totalW / (frameCount * 2.4)));
+      for (let k = 1; k < frameCount; k++) {
+        const expX = Math.round((k * totalW) / frameCount);
+        const lo = Math.max(cutXs.length > 0 ? cutXs[cutXs.length - 1] + 20 : 1, expX - searchHalf);
+        const hi = Math.min(totalW - 2, expX + searchHalf);
+        let bestX = Phaser.Math.Clamp(expX, 1, totalW - 2);
+        if (lo <= hi) {
+          let bestVal = Infinity;
+          for (let x = lo; x <= hi; x++) {
+            const val = colCount[x];
+            if (val < bestVal || (val === bestVal && Math.abs(x - expX) < Math.abs(bestX - expX))) {
+              bestVal = val;
+              bestX = x;
+            }
+          }
+        }
+        cutXs.push(bestX);
+      }
+    }
+
+    const rawRanges = [];
+    let prev = 0;
+    for (let i = 0; i < frameCount; i++) {
+      const next = i < cutXs.length ? cutXs[i] : totalW;
+      rawRanges.push({
+        x0: prev,
+        x1: next,
+        cutLeftOpaque: i > 0 && colCount[prev] > 0,
+        cutRightOpaque: i < frameCount - 1 && (colCount[Math.max(0, next - 1)] > 0 || colCount[Math.min(totalW - 1, next)] > 0)
+      });
+      prev = next;
+    }
+
+    // 2) Nettoyage de chaque tranche par composantes connexes
+    const pad = 2;
+    const extracted = [];
+
+    for (let i = 0; i < rawRanges.length; i++) {
+      const rng = rawRanges[i];
+      const x0 = rng.x0;
+      const sw = Math.max(1, rng.x1 - rng.x0);
+      const sh = totalH;
+
+      const compId = new Int32Array(sw * sh);
+      const queue = new Int32Array(sw * sh);
+      const comps = [null];
+      let nextId = 1;
+
+      for (let y = 0; y < sh; y++) {
+        for (let x = 0; x < sw; x++) {
+          const pIdx = y * sw + x;
+          if (compId[pIdx] !== 0) continue;
+          if (imgData[(y * totalW + (x0 + x)) * 4 + 3] <= alphaThreshold) continue;
+
+          const cid = nextId++;
+          let qHead = 0;
+          let qTail = 0;
+          queue[qTail++] = pIdx;
+          compId[pIdx] = cid;
+
+          let minX = x, maxX = x, minY = y, maxY = y;
+          while (qHead < qTail) {
+            const cur = queue[qHead++];
+            const cy = Math.floor(cur / sw);
+            const cx = cur - cy * sw;
+            if (cx < minX) minX = cx;
+            if (cx > maxX) maxX = cx;
+            if (cy < minY) minY = cy;
+            if (cy > maxY) maxY = cy;
+
+            for (let dy = -1; dy <= 1; dy++) {
+              const ny = cy + dy;
+              if (ny < 0 || ny >= sh) continue;
+              for (let dx = -1; dx <= 1; dx++) {
+                if (dx === 0 && dy === 0) continue;
+                const nx = cx + dx;
+                if (nx < 0 || nx >= sw) continue;
+                const nIdx = ny * sw + nx;
+                if (compId[nIdx] !== 0) continue;
+                if (imgData[(ny * totalW + (x0 + nx)) * 4 + 3] > alphaThreshold) {
+                  compId[nIdx] = cid;
+                  queue[qTail++] = nIdx;
+                }
+              }
+            }
+          }
+
+          comps.push({
+            id: cid,
+            count: qTail,
+            minX,
+            maxX,
+            minY,
+            maxY,
+            touchesLeft: minX <= 1,
+            touchesRight: maxX >= sw - 2
+          });
+        }
+      }
+
+      if (comps.length <= 1) {
+        extracted.push({ empty: true, x0, sw, sh, w: sw, h: sh });
+        continue;
+      }
+
+      let mainComp = comps[1];
+      for (let c = 2; c < comps.length; c++) {
+        if (comps[c].count > mainComp.count) mainComp = comps[c];
+      }
+
+      const mainW = mainComp.maxX - mainComp.minX + 1;
+      const gapTolX = Math.max(10, Math.round(mainW * 0.05));
+      const keepComp = new Uint8Array(comps.length);
+      keepComp[mainComp.id] = 1;
+
+      for (let c = 1; c < comps.length; c++) {
+        const cp = comps[c];
+        if (cp.id === mainComp.id) continue;
+
+        if ((rng.cutLeftOpaque && cp.touchesLeft) || (rng.cutRightOpaque && cp.touchesRight)) {
+          continue;
+        }
+
+        const horizGap =
+          cp.maxX < mainComp.minX ? mainComp.minX - cp.maxX :
+          cp.minX > mainComp.maxX ? cp.minX - mainComp.maxX : 0;
+        const nearMainY = cp.minY >= mainComp.minY - 14 && cp.maxY <= mainComp.maxY + 14;
+        const isSmallDroplet = cp.count <= mainComp.count * 0.04;
+
+        if (nearMainY && horizGap <= gapTolX && (isSmallDroplet || horizGap <= 4)) {
+          keepComp[cp.id] = 1;
+        }
+      }
+
+      let kMinX = sw, kMaxX = -1, kMinY = sh, kMaxY = -1;
+      for (let y = 0; y < sh; y++) {
+        for (let x = 0; x < sw; x++) {
+          const cid = compId[y * sw + x];
+          if (cid && keepComp[cid]) {
+            if (x < kMinX) kMinX = x;
+            if (x > kMaxX) kMaxX = x;
+            if (y < kMinY) kMinY = y;
+            if (y > kMaxY) kMaxY = y;
+          }
+        }
+      }
+
+      if (kMaxX < kMinX || kMaxY < kMinY) {
+        extracted.push({ empty: true, x0, sw, sh, w: sw, h: sh });
+      } else {
+        extracted.push({
+          empty: false,
+          x0,
+          sw,
+          sh,
+          compId,
+          keepComp,
+          kMinX,
+          kMinY,
+          w: kMaxX - kMinX + 1,
+          h: kMaxY - kMinY + 1
+        });
+      }
+    }
+
+    const outW = extracted.reduce((sum, f) => sum + f.w + pad * 2, 0);
+    const outH = Math.max(...extracted.map((f) => f.h)) + pad * 2;
+    const outCanvas = document.createElement('canvas');
+    outCanvas.width = Math.max(1, outW);
+    outCanvas.height = Math.max(1, outH);
+    const outCtx = outCanvas.getContext('2d');
+    const outImg = outCtx.createImageData(outCanvas.width, outCanvas.height);
+    const outData = outImg.data;
+
+    let curX = 0;
+    const metaFrames = [];
+
+    extracted.forEach((fr) => {
+      const fx = curX + pad;
+      const fy = outCanvas.height - pad - fr.h;
+
+      if (fr.empty) {
+        for (let y = 0; y < fr.sh; y++) {
+          for (let x = 0; x < fr.sw; x++) {
+            const sIdx = (y * totalW + (fr.x0 + x)) * 4;
+            const dIdx = ((fy + y) * outCanvas.width + (fx + x)) * 4;
+            outData[dIdx] = imgData[sIdx];
+            outData[dIdx + 1] = imgData[sIdx + 1];
+            outData[dIdx + 2] = imgData[sIdx + 2];
+            outData[dIdx + 3] = imgData[sIdx + 3];
+          }
+        }
+      } else {
+        for (let y = 0; y < fr.h; y++) {
+          const sy = fr.kMinY + y;
+          for (let x = 0; x < fr.w; x++) {
+            const sx = fr.kMinX + x;
+            const cid = fr.compId[sy * fr.sw + sx];
+            if (!cid || !fr.keepComp[cid]) continue;
+            const sIdx = (sy * totalW + (fr.x0 + sx)) * 4;
+            const dIdx = ((fy + y) * outCanvas.width + (fx + x)) * 4;
+            outData[dIdx] = imgData[sIdx];
+            outData[dIdx + 1] = imgData[sIdx + 1];
+            outData[dIdx + 2] = imgData[sIdx + 2];
+            outData[dIdx + 3] = imgData[sIdx + 3];
+          }
+        }
+      }
+
+      metaFrames.push({ x: fx, y: fy, w: fr.w, h: fr.h });
+      curX += fr.w + pad * 2;
+    });
+
+    outCtx.putImageData(outImg, 0, 0);
+    const outTex = scene.textures.addCanvas(targetKey, outCanvas);
+    metaFrames.forEach((f, idx) => {
+      outTex.add(String(idx), 0, f.x, f.y, f.w, f.h);
+    });
+
+    const meta = {
+      frameCount,
+      frames: metaFrames.map((f) => ({ w: f.w, h: f.h })),
+      baseW: metaFrames[0] ? metaFrames[0].w : 1,
+      baseH: metaFrames[0] ? metaFrames[0].h : 1,
+      maxW: Math.max(...metaFrames.map((f) => f.w)),
+      maxH: Math.max(...metaFrames.map((f) => f.h))
+    };
+    outTex.__l6Meta = meta;
+    return meta;
+  } catch (e) {
+    return null;
+  }
 }
 
 // Nettoie chaque case de l6_willy_jump en gardant uniquement la sprite principale
@@ -4914,7 +5300,7 @@ function startLevel6WillyPhase(scene) {
 
   setL6ObjectiveBannerVisible(scene, false);
   syncLevel6HudHero(scene, 'TIMIO', 0);
-  playL6Music(scene);
+  playL6Music(scene, 'willy');
 
 
   const cam = scene.cameras && scene.cameras.main;
@@ -4935,7 +5321,11 @@ function startLevel6WillyPhase(scene) {
     ? 'l6_willy_jump_clean'
     : 'l6_willy_jump';
   st.p2JumpMeta = cleanJumpMeta || ensureL6StripFrames(scene, 'l6_willy_jump', 4, { perFrameBottomTrim: true });
-  st.p2RockMeta = ensureL6StripFrames(scene, 'l6_rock', 3, { perFrameTrim: true });
+  const cleanRockMeta = ensureL6CleanRockTexture(scene, 'l6_rock', 3, 'l6_rock_clean');
+  st.p2RockTexKey = (cleanRockMeta && hasValidL6Frame(scene, 'l6_rock_clean', '0'))
+    ? 'l6_rock_clean'
+    : 'l6_rock';
+  st.p2RockMeta = cleanRockMeta || ensureL6StripFrames(scene, 'l6_rock', 3, { perFrameTrim: true });
 
   const targetH = 104;
   st.p2SwimScale = st.p2SwimMeta && st.p2SwimMeta.baseH ? targetH / st.p2SwimMeta.baseH : 1;
@@ -5794,7 +6184,7 @@ function startLevel6RcpPhase(scene) {
   st.p3CloseContainer = null;
 
   setL6ObjectiveBannerVisible(scene, false);
-  playL6Music(scene);
+  playL6Music(scene, 'rcp');
 
   const cam = scene.cameras && scene.cameras.main;
   if (cam) {

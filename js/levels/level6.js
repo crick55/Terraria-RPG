@@ -4318,6 +4318,15 @@ function startLevel6WillyPhase(scene) {
   st.p2JumpPadHeld = false;
   st.p2JumpHoldTime = 0;
   st.p2JumpPadLatch = false;
+  st.p2IsLongJump = false;
+  st.p2JumpCanUpgrade = false;
+  st.p2WaterPhase = 0;
+  st.p2WaterScroll = 0;
+  st.p2WavesHidden = false;
+  if (st.p2WaterGfx) {
+    try { st.p2WaterGfx.destroy(); } catch (e) {}
+    st.p2WaterGfx = null;
+  }
   st.p2Hearts = 3;
   st.p2InvulnTimer = 0;
   st.p2ElapsedMs = 0;
@@ -4505,38 +4514,169 @@ function updateLevel6Willy(scene, st, time, dt) {
       if (pk.x < -250) pk.x += 1040;
     });
   }
-  if (Array.isArray(st.p2Waves)) {
+   // --- Nouvelle surface d'eau animée (remplace les anciens ronds de st.p2Waves) ---
+  if (!st.p2WavesHidden && Array.isArray(st.p2Waves)) {
     st.p2Waves.forEach((wv) => {
-      wv.x -= st.p2Speed * 0.85 * dt;
-      wv.y = st.p2WaterY + 6 + Math.sin(time * 0.008 + wv.x * 0.05) * 3;
-      if (wv.x < -90) wv.x += 960;
+      if (wv && typeof wv.setVisible === 'function') wv.setVisible(false);
     });
+    st.p2WavesHidden = true;
   }
 
+  if (!st.p2WaterGfx && scene && scene.add && typeof scene.add.graphics === 'function') {
+    st.p2WaterGfx = scene.add.graphics();
+    const ref = Array.isArray(st.p2Waves) && st.p2Waves[0] ? st.p2Waves[0] : null;
+    if (ref) {
+      if (typeof ref.depth === 'number') st.p2WaterGfx.setDepth(ref.depth);
+      if (typeof ref.scrollFactorX === 'number' && typeof ref.scrollFactorY === 'number') {
+        st.p2WaterGfx.setScrollFactor(ref.scrollFactorX, ref.scrollFactorY);
+      }
+      if (ref.parentContainer && typeof ref.parentContainer.add === 'function') {
+        ref.parentContainer.add(st.p2WaterGfx);
+      }
+    }
+  }
+
+  st.p2WaterPhase = (st.p2WaterPhase || 0) + dt * (st.p2Speed * 0.018);
+  st.p2WaterScroll = (st.p2WaterScroll || 0) + dt * st.p2Speed;
+
+  if (st.p2WaterGfx) {
+    const gfx = st.p2WaterGfx;
+    const baseY = st.p2WaterY + 6;
+    const ph = st.p2WaterPhase;
+    const drift = st.p2WaterScroll;
+    const step = 12;
+
+    gfx.clear();
+
+    // 1. Fin ruban de surface translucide
+    gfx.fillStyle(0x16313e, 0.34);
+    gfx.beginPath();
+    gfx.moveTo(0, baseY + 18);
+    for (let x = 0; x < w; x += step) {
+      const y = baseY
+        + Math.sin(x * 0.022 + ph) * 2.4
+        + Math.sin(x * 0.056 + ph * 1.35) * 1.0;
+      gfx.lineTo(x, y);
+    }
+    gfx.lineTo(
+      w,
+      baseY + Math.sin(w * 0.022 + ph) * 2.4 + Math.sin(w * 0.056 + ph * 1.35) * 1.0
+    );
+    gfx.lineTo(w, baseY + 18);
+    gfx.closePath();
+    gfx.fillPath();
+
+    // 2. Seconde ondulation douce légèrement en retrait
+    gfx.lineStyle(2, 0x3b6c80, 0.5);
+    gfx.beginPath();
+    for (let x = 0; x <= w; x += step) {
+      const y = baseY + 4
+        + Math.sin(x * 0.019 + ph * 0.78 + 1.4) * 2.1
+        + Math.sin(x * 0.048 + ph * 1.15) * 0.9;
+      if (x === 0) gfx.moveTo(x, y);
+      else gfx.lineTo(x, y);
+    }
+    gfx.strokePath();
+
+    // 3. Crête principale très fine
+    gfx.lineStyle(1.5, 0x7cb8cc, 0.58);
+    gfx.beginPath();
+    for (let x = 0; x <= w; x += step) {
+      const y = baseY
+        + Math.sin(x * 0.022 + ph) * 2.4
+        + Math.sin(x * 0.056 + ph * 1.35) * 1.0;
+      if (x === 0) gfx.moveTo(x, y);
+      else gfx.lineTo(x, y);
+    }
+    gfx.strokePath();
+
+    // 4. Écume glacée discontinue uniquement sur le sommet des vagues
+    gfx.lineStyle(2, 0xdaf2fa, 0.78);
+    let drawingFoam = false;
+    for (let x = 0; x <= w; x += 6) {
+      const swell = Math.sin(x * 0.022 + ph);
+      const y = baseY + swell * 2.4 + Math.sin(x * 0.056 + ph * 1.35) * 1.0;
+      if (swell < -0.45) {
+        if (!drawingFoam) {
+          gfx.beginPath();
+          gfx.moveTo(x, y - 0.5);
+          drawingFoam = true;
+        } else {
+          gfx.lineTo(x, y - 0.5);
+        }
+      } else if (drawingFoam) {
+        gfx.strokePath();
+        drawingFoam = false;
+      }
+    }
+    if (drawingFoam) gfx.strokePath();
+
+    // 5. Fines ridules horizontales sous la surface (raccord pixel-art)
+    for (let i = 0; i < 18; i++) {
+      const span = w + 80;
+      const speedMul = i % 2 === 0 ? 0.72 : 1.05;
+      const rx = ((((i * 610.6 - drift * speedMul) % span) + span) % span) - 40;
+      const rowY = baseY + 7 + (i % 4) * 5 + Math.sin(ph * 0.8 + i) * 1.1;
+      const len = 10 + (i % 5) * 6;
+      const isBright = i % 3 === 0;
+      gfx.fillStyle(isBright ? 0xbce6f2 : 0x5c96aa, isBright ? 0.42 : 0.28);
+      gfx.fillRect(Math.round(rx), Math.round(rowY), len, isBright ? 1.5 : 1);
+    }
+
+    // 6. Micro-gouttelettes d'embruns sur les crêtes
+    for (let i = 0; i < 10; i++) {
+      const span = w + 60;
+      const sx = ((((i * 131.7 - drift * 0.92) % span) + span) % span) - 30;
+      const crest = Math.sin(sx * 0.022 + ph);
+      if (crest < -0.35) {
+        const sy = baseY + crest * 2.4 - 3 - ((i * 7) % 4);
+        gfx.fillStyle(0xe8f8ff, 0.55);
+        gfx.fillRect(Math.round(sx), Math.round(sy), 2, 2);
+      }
+    }
+  }
+
+  // --- Sauts court (vif) vs long (2x en durée/longueur, +26% en hauteur) ---
   if (st.p2Grounded) st.p2CoyoteTimer = 0.1;
   else st.p2CoyoteTimer = Math.max(0, st.p2CoyoteTimer - dt);
   st.p2JumpBuffer = Math.max(0, st.p2JumpBuffer - dt);
 
   if (st.p2JumpBuffer > 0 && st.p2CoyoteTimer > 0) {
-    // Décollage immédiat ; la durée et la hauteur s'adaptent si le bouton reste maintenu
-    st.p2WillyVy = -500;
+    // Saut court par défaut : vif (~75 px de haut, ~0.50 s)
+    st.p2WillyVy = -600;
     st.p2Grounded = false;
     st.p2CoyoteTimer = 0;
     st.p2JumpBuffer = 0;
     st.p2JumpHoldTime = 0;
-    playL6Tone(240, 400, 0.13, 'sine', 0.06);
-    spawnL6Burst(scene, st, st.p2WillyX + 10, st.p2WaterY + 4, 0xd8f6ff, 8, 45, 130);
+    st.p2IsLongJump = false;
+    st.p2JumpCanUpgrade = jumpHeld;
+    playL6Tone(250, 400, 0.11, 'sine', 0.06);
+    spawnL6Burst(scene, st, st.p2WillyX + 10, st.p2WaterY + 4, 0xd8f6ff, 7, 45, 120);
   }
 
   const groundY = st.p2WaterY + 12;
   if (!st.p2Grounded) {
-    if (jumpHeld) st.p2JumpHoldTime += dt;
-    // Appui court : gravité 1600 -> saut normal (~78 px, ~0.62 s)
-    // Appui long (maintenu >= 0.12 s) : légèrement plus haut (~100 px) et beaucoup plus long (~1.01 s)
-    const isLongHold = jumpHeld && st.p2JumpHoldTime >= 0.12;
-    const grav = isLongHold
-      ? (st.p2WillyVy < 0 ? 920 : 660)
-      : 1600;
+    if (!jumpHeld) {
+      st.p2JumpCanUpgrade = false;
+    } else if (st.p2JumpCanUpgrade) {
+      st.p2JumpHoldTime += dt;
+      // Appui maintenu >= 0.13 s dès le décollage : verrouille le saut long complet
+      if (!st.p2IsLongJump && st.p2WillyVy < 0 && st.p2JumpHoldTime >= 0.13) {
+        st.p2IsLongJump = true;
+        playL6Tone(300, 520, 0.12, 'sine', 0.045);
+        spawnL6Burst(scene, st, st.p2WillyX + 6, st.p2WillyY - 4, 0xbfefff, 5, 30, 85);
+      }
+    }
+
+    // Court : gravité 2400 -> ~75 px, ~0.50 s
+    // Long  : montée douce (1120 -> ~95 px), plané au sommet (380), replongeon (1200) -> ~1.01 s
+    let grav = 2400;
+    if (st.p2IsLongJump) {
+      if (st.p2WillyVy < 0) grav = 1120;
+      else if (st.p2WillyVy < 150) grav = 380;
+      else grav = 1200;
+    }
+
     st.p2WillyVy += grav * dt;
     st.p2WillyY += st.p2WillyVy * dt;
     if (st.p2WillyY >= groundY) {
@@ -4544,6 +4684,8 @@ function updateLevel6Willy(scene, st, time, dt) {
       st.p2WillyVy = 0;
       st.p2Grounded = true;
       st.p2JumpHoldTime = 0;
+      st.p2IsLongJump = false;
+      st.p2JumpCanUpgrade = false;
       spawnL6Burst(scene, st, st.p2WillyX + 14, st.p2WaterY + 6, 0xcff2ff, 6, 35, 95);
     }
   } else {
@@ -5232,6 +5374,10 @@ function cleanupLevel6Scene(scene) {
         st._origHudTitle !== undefined ? st._origHudTitle : 'CÉLÈS',
         st._origInitialPortrait !== undefined ? st._origInitialPortrait : 2
       );
+    }
+     if (st.p2WaterGfx) {
+      try { st.p2WaterGfx.destroy(); } catch (e) {}
+      st.p2WaterGfx = null;
     }
     st.introSlidesActive = false;
     st.tritonSlideActive = false;

@@ -6695,6 +6695,50 @@ registerLevel({
     }
   },
 
+  onMusicChange(scene, muted, volume) {
+    if (typeof window !== 'undefined' && typeof window.setL6MusicState === 'function') {
+      window.setL6MusicState(muted, volume);
+    }
+  },
+
+  onRespawn(scene) {
+    if (!isLevel6Active(scene) || !scene || !scene.levelState) return;
+    const st = scene.levelState;
+
+    // Nettoie l'état transitoire / dialogue / game over avant de relancer la phase
+    scene.isGameOver = false;
+    scene.isLeavingScene = false;
+    scene.dialogueActive = false;
+    if (scene.dialogueBox && typeof scene.dialogueBox.setVisible === 'function') {
+      scene.dialogueBox.setVisible(false);
+    }
+    if (typeof scene.resetJoystick === 'function') scene.resetJoystick();
+    if (typeof scene.resetJustPressed === 'function') scene.resetJustPressed();
+
+    finishLevel6IntroSlides(scene);
+    st._introStarted = true;
+
+    const phase = st.phase || 'siren';
+
+    if (phase === 'intro_slides' || phase === 'start') {
+      playLevel6IntroSlides(scene, () => {
+        startLevel6SirenPhase(scene, true);
+      });
+    } else if (phase === 'siren') {
+      startLevel6SirenPhase(scene, false);
+    } else if (phase === 'kraken') {
+      startLevel6KrakenPhase(scene, false);
+    } else if (phase === 'triton_slide') {
+      showL6TritonSlide(scene);
+    } else if (phase === 'willy') {
+      startLevel6WillyPhase(scene);
+    } else if (phase === 'rcp') {
+      startLevel6RcpPhase(scene);
+    } else {
+      startLevel6SirenPhase(scene, false);
+    }
+  },
+  
   victory: {
     title: 'NIVEAU 6 TERMINÉ !',
     text: 'Le Royaume des glaces est en vue…',

@@ -16,8 +16,8 @@ const LEVEL6_DEBUG_SHORTCUTS = true;
 // (les fallbacks dessinés en code restent disponibles en secours si une image manque)
 const LEVEL6_LOAD_FUTURE_IMAGES = true;
 
-// Durée de la traversée à dos de Willy (en millisecondes) — 45000 = 45 secondes
-const LEVEL6_WILLY_DURATION_MS = 45000;
+// Durée de la traversée à dos de Willy (en millisecondes) — 60000 = 60 secondes
+const LEVEL6_WILLY_DURATION_MS = 60000;
 
 // 4 slides plein écran : uniquement l'image de fond + le texte affiché au clic
 const LEVEL6_SLIDES = [
@@ -4193,20 +4193,127 @@ function createL6RockObject(scene, st, xPos, frameIdx, targetHeight) {
 
 function spawnL6WillyObstacle(scene, st) {
   const { w } = getL6ViewSize(scene);
-  const progress = st.p2ElapsedMs / LEVEL6_WILLY_DURATION_MS;
-  const roll = Math.random();
-  let frameIdx = 0; // 0 = normal, 1 = haut, 2 = long
-  if (progress > 0.20 && roll < 0.36) frameIdx = 1;
-  else if (roll > 0.68) frameIdx = 2;
+  const progress = Phaser.Math.Clamp(st.p2ElapsedMs / LEVEL6_WILLY_DURATION_MS, 0, 1);
+  const startX = w + 90;
 
-  const targetHeight = frameIdx === 1 ? Phaser.Math.Between(74, 86) : Phaser.Math.Between(48, 58);
-  const ob = createL6RockObject(scene, st, w + 90, frameIdx, targetHeight);
-  st.p2Obstacles.push(ob);
+  // Pondération selon l'avancement : démarrage doux, puis rythme plus varié et relevé
+  const weights = progress < 0.14
+    ? [
+        { type: 'small', w: 45 },
+        { type: 'medium', w: 35 },
+        { type: 'long', w: 20 }
+      ]
+    : progress < 0.40
+      ? [
+          { type: 'small', w: 25 },
+          { type: 'medium', w: 25 },
+          { type: 'long', w: 16 },
+          { type: 'tall', w: 19 },
+          { type: 'pair', w: 15 }
+        ]
+      : [
+          { type: 'small', w: 18 },
+          { type: 'medium', w: 18 },
+          { type: 'long', w: 14 },
+          { type: 'tall', w: 22 },
+          { type: 'pair', w: 28 }
+        ];
 
-  if (frameIdx === 0 && progress > 0.40 && Math.random() < 0.30) {
-    const ob2 = createL6RockObject(scene, st, w + 90 + Math.round(ob.w * 0.72), 0, Phaser.Math.Between(42, 48));
-    st.p2Obstacles.push(ob2);
+  const pickWeighted = (list) => {
+    const total = list.reduce((sum, it) => sum + it.w, 0);
+    let r = Math.random() * total;
+    for (let i = 0; i < list.length; i++) {
+      r -= list[i].w;
+      if (r <= 0) return list[i].type;
+    }
+    return list[0].type;
+  };
+
+  let pattern = pickWeighted(weights);
+
+  // Évite les séquences linéaires ou deux duos de suite
+  if (pattern === 'pair' && st.p2LastPattern === 'pair') {
+    pattern = pickWeighted(weights.filter((it) => it.type !== 'pair'));
+  } else if (pattern === st.p2LastPattern && weights.length > 1 && Math.random() < 0.72) {
+    pattern = pickWeighted(weights.filter((it) => it.type !== st.p2LastPattern));
   }
+  st.p2LastPattern = pattern;
+
+  const makeAndPush = (x, frameIdx, targetHeight) => {
+    const ob = createL6RockObject(scene, st, x, frameIdx, targetHeight);
+    st.p2Obstacles.push(ob);
+    return ob;
+  };
+
+  if (pattern === 'pair') {
+    // Deux rochers côte à côte qui obligent à faire un grand saut
+    const duoRoll = Math.random();
+    const hBoost = progress > 0.40 ? 6 : 0;
+    let f1 = 0, h1 = 52 + hBoost;
+    let f2 = 0, h2 = 52 + hBoost;
+
+    if (duoRoll < 0.30) {
+      // Moyen + moyen
+      f1 = 0; h1 = Phaser.Math.Between(50 + hBoost, 60 + hBoost);
+      f2 = 0; h2 = Phaser.Math.Between(50 + hBoost, 60 + hBoost);
+    } else if (duoRoll < 0.58) {
+      // Normal + long
+      f1 = 0; h1 = Phaser.Math.Between(48 + hBoost, 58 + hBoost);
+      f2 = 2; h2 = Phaser.Math.Between(48 + hBoost, 58 + hBoost);
+    } else if (duoRoll < 0.80) {
+      // Petit + grand (en rampe)
+      f1 = 0; h1 = Phaser.Math.Between(38, 46);
+      f2 = 1; h2 = Phaser.Math.Between(62 + hBoost, 72 + hBoost);
+    } else {
+      // Grand + petit
+      f1 = 1; h1 = Phaser.Math.Between(62 + hBoost, 72 + hBoost);
+      f2 = 0; h2 = Phaser.Math.Between(38, 46);
+    }
+
+    const ob1 = makeAndPush(startX, f1, h1);
+    const ob2 = makeAndPush(startX, f2, h2);
+    const edgeGap = Phaser.Math.Between(-2, 10);
+    ob2.x = startX + Math.round((ob1.w + ob2.w) * 0.5) + edgeGap;
+    if (ob2.obj) ob2.obj.x = ob2.x;
+
+    const leftEdge = ob1.x - ob1.w * 0.30;
+    const rightEdge = ob2.x + ob2.w * 0.30;
+    return {
+      groupSpan: Math.max(ob1.w, rightEdge - leftEdge),
+      needsLongJump: true,
+      pattern
+    };
+  }
+
+  let frameIdx = 0;
+  let targetHeight = 48;
+  let needsLongJump = false;
+
+  if (pattern === 'small') {
+    frameIdx = 0;
+    targetHeight = Phaser.Math.Between(34, 42);
+  } else if (pattern === 'medium') {
+    frameIdx = 0;
+    targetHeight = Phaser.Math.Between(48, 58);
+  } else if (pattern === 'long') {
+    frameIdx = 2;
+    targetHeight = Phaser.Math.Between(44, 56);
+    needsLongJump = progress < 0.35;
+  } else {
+    // 'tall' : grand rocher
+    frameIdx = 1;
+    targetHeight = progress < 0.40
+      ? Phaser.Math.Between(62, 74)
+      : Phaser.Math.Between(70, 86);
+    needsLongJump = progress < 0.55 || targetHeight >= 76;
+  }
+
+  const ob = makeAndPush(startX, frameIdx, targetHeight);
+  return {
+    groupSpan: ob.w * 0.60,
+    needsLongJump,
+    pattern
+  };
 }
 
 function startLevel6WillyDrowning(scene, st) {
@@ -4330,8 +4437,9 @@ function startLevel6WillyPhase(scene) {
   st.p2Hearts = 3;
   st.p2InvulnTimer = 0;
   st.p2ElapsedMs = 0;
-  st.p2Speed = 305;
-  st.p2SpawnTimer = 1.45;
+  st.p2Speed = 245;
+  st.p2SpawnTimer = 1.65;
+  st.p2LastPattern = null;
   st.p2Obstacles = [];
   st.p2Waves = [];
   st.p2Peaks = [];
@@ -4485,7 +4593,9 @@ function updateLevel6Willy(scene, st, time, dt) {
   const { w } = getL6ViewSize(scene);
   st.p2ElapsedMs += dt * 1000;
   const progress = Phaser.Math.Clamp(st.p2ElapsedMs / LEVEL6_WILLY_DURATION_MS, 0, 1);
-  st.p2Speed = 305 + progress * 125;
+  // Accélération progressive : doux au début (245), puis de plus en plus rapide (jusqu'à 520)
+  const speedCurve = progress * 0.45 + progress * progress * 0.55;
+  st.p2Speed = 245 + speedCurve * 275;
 
    const pad = getL6ConnectedGamepad();
   const crossDown = !!(pad && pad.buttons[0] && pad.buttons[0].pressed);
@@ -4702,7 +4812,8 @@ function updateLevel6Willy(scene, st, time, dt) {
           st.p2WillySprite.setTexture('l6_willy_swim', '0');
           st.p2WillySprite.setScale(st.p2SwimScale);
         }
-        st.p2AnimTime += dt * 7;
+          const swimFps = 6 + speedCurve * 4.5;
+          st.p2AnimTime += dt * swimFps;
         const fIdx = String(Math.floor(st.p2AnimTime) % 4);
         if (hasValidL6Frame(scene, 'l6_willy_swim', fIdx)) {
           st.p2WillySprite.setFrame(fIdx);
@@ -4733,23 +4844,30 @@ function updateLevel6Willy(scene, st, time, dt) {
     }
   }
 
-  if (progress < 0.96) {
+    if (progress < 0.96) {
     st.p2SpawnTimer -= dt;
     if (st.p2SpawnTimer <= 0) {
-      spawnL6WillyObstacle(scene, st);
-      const minGap = Math.max(1.08, 1.75 - progress * 0.55);
-      const maxGap = Math.max(1.48, 2.25 - progress * 0.65);
-      st.p2SpawnTimer = Phaser.Math.FloatBetween(minGap, maxGap);
+      const info = spawnL6WillyObstacle(scene, st);
+      const jumpTailMargin = info.needsLongJump ? 0.66 : 0.36;
+      const minRec = Phaser.Math.Linear(0.75, 0.32, progress);
+      const maxRec = Phaser.Math.Linear(1.55, 0.85, progress);
+      const extraPause = Math.random() < 0.22 ? Phaser.Math.FloatBetween(0.25, 0.55) : 0;
+      const baseGap = (info.groupSpan / Math.max(180, st.p2Speed)) + jumpTailMargin;
+      st.p2SpawnTimer = baseGap + Phaser.Math.FloatBetween(minRec, maxRec) + extraPause;
     }
   } else if (!st.p2FinalSpawned) {
-    st.p2FinalSpawned = true;
-    const big = createL6RockObject(scene, st, w + 130, 1, 210);
-    big.obj.setTint(0xcff6ff).setDepth(12);
-    big.isFinal = true;
-    st.p2Obstacles.push(big);
+    st.p2SpawnTimer -= dt;
+    if (st.p2SpawnTimer <= 0.35 || progress >= 0.985) {
+      st.p2FinalSpawned = true;
+      const big = createL6RockObject(scene, st, w + 130, 1, 210);
+      big.obj.setTint(0xcff6ff).setDepth(12);
+      big.isFinal = true;
+      st.p2Obstacles.push(big);
+    }
   }
 
-  const wRect = new Phaser.Geom.Rectangle(st.p2WillyX - 42, st.p2WillyY - 48, 82, 40);
+
+  const wRect = new Phaser.Geom.Rectangle(st.p2WillyX - 29, st.p2WillyY - 46, 58, 36);
   for (let i = st.p2Obstacles.length - 1; i >= 0; i--) {
   const ob = st.p2Obstacles[i];
   ob.x -= st.p2Speed * dt;
@@ -4764,12 +4882,13 @@ function updateLevel6Willy(scene, st, time, dt) {
       continue;
     }
 
-    const rRect = new Phaser.Geom.Rectangle(
-      ob.x - ob.w * 0.36,
-      st.p2WaterY + 18 - ob.h + 12,
-      ob.w * 0.72,
-      Math.max(18, ob.h - 16)
+      const rRect = new Phaser.Geom.Rectangle(
+      ob.x - ob.w * 0.30,
+      st.p2WaterY + 18 - ob.h + 15,
+      ob.w * 0.60,
+      Math.max(16, ob.h - 20)
     );
+
     if (st.p2InvulnTimer <= 0 && Phaser.Geom.Intersects.RectangleToRectangle(wRect, rRect)) {
       st.p2Hearts = Math.max(0, st.p2Hearts - 1);
       st.p2InvulnTimer = 1.35;

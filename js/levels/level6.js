@@ -5895,16 +5895,39 @@ function updateLevel6Willy(scene, st, time, dt) {
 // =========================================================
 function getL6RcpTier(progress) {
   if (progress < 25) {
-    return { zoneHalf: 0.13, goldHalf: 0.042, speed: 1.02, shiftOnHit: false };
+    return { zoneHalf: 0.13, goldHalf: 0.042, speed: 1.02 };
   }
   if (progress < 55) {
-    return { zoneHalf: 0.11, goldHalf: 0.036, speed: 1.28, shiftOnHit: true };
+    return { zoneHalf: 0.11, goldHalf: 0.036, speed: 1.28 };
   }
   if (progress < 80) {
-    return { zoneHalf: 0.092, goldHalf: 0.030, speed: 1.54, shiftOnHit: true };
+    return { zoneHalf: 0.092, goldHalf: 0.030, speed: 1.54 };
   }
-  return { zoneHalf: 0.075, goldHalf: 0.025, speed: 1.78, shiftOnHit: true };
+  return { zoneHalf: 0.075, goldHalf: 0.025, speed: 1.78 };
 }
+
+function applyL6RcpDifficulty(st, checkMilestone = false) {
+  const p = st.p3Progress || 0;
+  const tier = getL6RcpTier(p);
+  st.p3ZoneHalf = tier.zoneHalf;
+  st.p3GoldHalf = tier.goldHalf;
+  st.p3Speed = tier.speed;
+
+  if (checkMilestone) {
+    if (st.p3ZoneStage === 0 && p >= 33) {
+      st.p3ZoneStage = 1;
+      st.p3ZoneTarget = 0.50 + st.p3FirstSide * 0.24; // un côté (0.26 ou 0.74)
+    } else if (st.p3ZoneStage === 1 && p >= 66) {
+      st.p3ZoneStage = 2;
+      st.p3ZoneTarget = 0.50 - st.p3FirstSide * 0.24; // l'autre côté (0.74 ou 0.26)
+    } else if (st.p3ZoneStage === 2 && p >= 85) {
+      st.p3ZoneStage = 3;
+      st.p3ZoneTarget = 0.50; // retour au centre pour la fin
+    }
+  }
+  syncL6RcpZoneVisuals(st);
+}
+
 
 function syncL6RcpZoneVisuals(st) {
   if (!st || !st.p3BarW) return;
@@ -5917,30 +5940,6 @@ function syncL6RcpZoneVisuals(st) {
     st.p3GoldRect.setSize(st.p3BarW * st.p3GoldHalf * 2, 22);
     st.p3GoldRect.x = x;
   }
-}
-
-function pickNextL6RcpZoneCenter(prevCenter, needlePos, zoneHalf) {
-  const minC = Math.max(0.22, zoneHalf + 0.05);
-  const maxC = Math.min(0.78, 1 - zoneHalf - 0.05);
-  for (let i = 0; i < 20; i++) {
-    const c = Phaser.Math.FloatBetween(minC, maxC);
-    if (Math.abs(c - prevCenter) >= 0.14 && Math.abs(c - needlePos) >= 0.16) {
-      return c;
-    }
-  }
-  return needlePos > 0.5 ? minC + 0.06 : maxC - 0.06;
-}
-
-function applyL6RcpDifficulty(st, shiftZone = false) {
-  const tier = getL6RcpTier(st.p3Progress || 0);
-  st.p3ZoneHalf = tier.zoneHalf;
-  st.p3GoldHalf = tier.goldHalf;
-  st.p3Speed = tier.speed;
-
-  if (shiftZone && tier.shiftOnHit) {
-    st.p3ZoneCenter = pickNextL6RcpZoneCenter(st.p3ZoneCenter, st.p3NeedlePos, st.p3ZoneHalf);
-  }
-  syncL6RcpZoneVisuals(st);
 }
 
 function drawL6RcpFallback(scene, st, w, h) {
@@ -6195,6 +6194,9 @@ function startLevel6RcpPhase(scene) {
   st.p3NeedlePos = 0.05;
   st.p3NeedleDir = 1;
   st.p3ZoneCenter = 0.50;
+  st.p3ZoneTarget = 0.50;
+  st.p3ZoneStage = 0;
+  st.p3FirstSide = Math.random() < 0.5 ? -1 : 1; // gauche puis droite, ou l'inverse
   st.p3Failed = false;
   st.p3Won = false;
   st.p3OpenedAt = performance.now();
@@ -6354,6 +6356,14 @@ function startLevel6RcpPhase(scene) {
     .setDepth(33));
   st.p3SubW = subW;
 
+
+   if (Math.abs(st.p3ZoneTarget - st.p3ZoneCenter) > 0.0005) {
+    const k = 1 - Math.exp(-6 * dt);
+    st.p3ZoneCenter = Phaser.Math.Linear(st.p3ZoneCenter, st.p3ZoneTarget, k);
+  } else {
+    st.p3ZoneCenter = st.p3ZoneTarget;
+  }
+
   applyL6RcpDifficulty(st, false);
   setL6RcpCloseVisible(scene, st, true);
 
@@ -6397,7 +6407,15 @@ function updateLevel6Rcp(scene, st, time, dt) {
   if (st.p3Progress > 0) {
     st.p3Progress = Math.max(0, st.p3Progress - 0.35 * dt);
   }
-  st.p3Vitals = Math.max(0, st.p3Vitals - 2.25 * dt);
+    st.p3Vitals = Math.max(0, st.p3Vitals - 2.25 * dt);
+
+  if (Math.abs(st.p3ZoneTarget - st.p3ZoneCenter) > 0.0005) {
+    const k = 1 - Math.exp(-6 * dt);
+    st.p3ZoneCenter = Phaser.Math.Linear(st.p3ZoneCenter, st.p3ZoneTarget, k);
+  } else {
+    st.p3ZoneCenter = st.p3ZoneTarget;
+  }
+
   applyL6RcpDifficulty(st, false);
 
   if (st.p3ProgFill) {

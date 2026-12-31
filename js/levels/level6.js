@@ -1283,7 +1283,7 @@ function didL6DialogueProgress(before, after) {
   if (before.idx !== null && after.idx !== null && before.idx !== after.idx) return true;
   if (before.queueLen !== null && after.queueLen !== null && before.queueLen !== after.queueLen) return true;
   if (before.fullText !== null && after.fullText !== null && before.fullText !== after.fullText) return true;
-  if (before.text && after.text && after.text !== before.text && !after.text.startsWith(before.text)) return true;
+  if (before.text !== after.text && !after.text.startsWith(before.text)) return true;
   if (after.textLen - before.textLen > 12) return true;
   return false;
 }
@@ -1321,22 +1321,11 @@ function advanceL6ActiveDialogue(scene, st) {
     } catch (e) {}
   }
 
-  const snapBefore = getL6DialogueSnapshot(scene);
-  st._l6ForwardingDialogueKey = true;
+    st._l6ForwardingDialogueKey = true;
   try {
-    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }));
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }));
   } catch (e) {}
   st._l6ForwardingDialogueKey = false;
-
-  setTimeout(() => {
-    if (!isLevel6Active(scene) || scene.isPaused || !scene.dialogueActive) return;
-    if (didL6DialogueProgress(snapBefore, getL6DialogueSnapshot(scene))) return;
-    st._l6ForwardingDialogueKey = true;
-    try {
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'x', code: 'KeyX', bubbles: true, cancelable: true }));
-    } catch (e) {}
-    st._l6ForwardingDialogueKey = false;
-  }, 24);
 }
 
 function setupLevel6UnifiedInput(scene, st) {
@@ -1368,7 +1357,7 @@ function setupLevel6UnifiedInput(scene, st) {
       if (!isLevel6Active(scene) || scene.isPaused || !scene.dialogueActive) return;
       if (didL6DialogueProgress(snapBefore, getL6DialogueSnapshot(scene))) return;
       advanceL6ActiveDialogue(scene, st);
-    }, 35);
+    }, 120);
   };
 
   const onUnifiedKeyDown = (e) => {
@@ -6071,10 +6060,13 @@ function triggerL6RcpAction(scene) {
       st.p3ProgFill.setSize(st.p3SubW * Phaser.Math.Clamp(st.p3Progress / 100, 0, 1), 10);
     }
 
-    if (st.p3Progress >= 100) {
+      if (st.p3Progress >= 100) {
       st.p3Won = true;
+      if (typeof scene.setHeartsEmptyBlink === 'function') scene.setHeartsEmptyBlink(false);
+      syncLevel6HudLives(scene, 3); // remplace 3 par 1 si tu préfères qu'il ne retrouve qu'un seul cœur au réveil
       setL6RcpCloseVisible(scene, st, false);
       playL6Tone(880, 880, 0.18, 'sine', 0.09);
+
       trackL6Timer(st, scene.time.delayedCall(260, () => playL6Tone(1046, 1046, 0.22, 'sine', 0.08)));
 
       const flash = trackL6Obj(st, scene.add.rectangle(w / 2, 240, w, 480, 0xffffff, 0.55)
@@ -6225,7 +6217,12 @@ function startLevel6RcpPhase(scene) {
   st.p3CloseContainer = null;
 
   setL6ObjectiveBannerVisible(scene, false);
+  syncLevel6HudHero(scene, 'TIMIO', 0);
+  syncLevel6HudLives(scene, 0);
+  if (typeof scene.setHeartsEmptyBlink === 'function') scene.setHeartsEmptyBlink(true);
+  if (typeof scene.setControlsHintVisible === 'function') scene.setControlsHintVisible(false);
   playL6Music(scene, 'rcp');
+
 
   const cam = scene.cameras && scene.cameras.main;
   if (cam) {
@@ -6399,8 +6396,11 @@ function startLevel6RcpPhase(scene) {
   trackL6Cleanup(st, () => {
     window.removeEventListener('keydown', onP3KeyDown);
     if (scene.input) scene.input.off('pointerdown', onP3PointerDown);
+    if (typeof scene.setHeartsEmptyBlink === 'function') scene.setHeartsEmptyBlink(false);
+    if (typeof scene.setControlsHintVisible === 'function') scene.setControlsHintVisible(true);
   });
 }
+
 
 function updateLevel6Rcp(scene, st, time, dt) {
   drawL6Ecg(st, time);

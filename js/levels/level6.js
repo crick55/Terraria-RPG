@@ -6434,7 +6434,7 @@ function updateLevel6Rcp(scene, st, time, dt) {
       st,
       "TU N'AS PAS RÉANIMÉ\nTIMIO…",
       'Reprends le rythme des compressions pour faire repartir son cœur !',
-      '↺ RÉESSAYER LA RCP',
+      '↺ RÉESSAYER',
       () => startLevel6RcpPhase(scene)
     );
   }

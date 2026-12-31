@@ -1738,7 +1738,7 @@ class BootScene extends Phaser.Scene {
       console.warn('Image introuvable ou en erreur :', file.key, file.src);
     });
 
-    this.load.image('title_bg', './images/icones/Icon.jepg');
+    this.load.image('title_bg', './images/icones/Icon.jpeg');
     this.load.image('fond_grotte', './images/jeu/fondgrotte.jpg');
     this.load.image('grotte_tiles', './images/jeu/grotte_sheet.png');
 

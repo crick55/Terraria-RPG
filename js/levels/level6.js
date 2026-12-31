@@ -6545,7 +6545,7 @@ registerLevel({
   order: 6,
   useDefinitiveHeroes: true,
   heroTargetHeight: 74,
-  menuLabel: 'Niveau 6',
+  menuLabel: 'Niveau 6 : Voyage vers le Royaume des Glaces',
   hudTitle: 'CÉLÈS',
   initialHero: 'celes',
   initialPortrait: 2, // Inversé avec Galathéa (1 -> 2)

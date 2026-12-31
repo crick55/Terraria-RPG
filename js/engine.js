@@ -2023,7 +2023,7 @@ class BootScene extends Phaser.Scene {
     g.fillStyle(0xffffff); g.fillCircle(3, 3, 1);
     g.generateTexture('sparkle', 8, 8);
 
-    const makeSmoothHeartTexture = (key, isFull) => {
+    const makeSmoothHeartTexture = (key, isFull, isAlert = false) => {
       const size = 64;
       const canvas = document.createElement('canvas');
       canvas.width = size;
@@ -2053,11 +2053,15 @@ class BootScene extends Phaser.Scene {
 
       drawHeartPath();
       const grad = ctx.createRadialGradient(23, 18, 3, 32, 30, 32);
-      if (isFull) {
+        if (isFull) {
         grad.addColorStop(0, '#ff85a1');
         grad.addColorStop(0.35, '#ff1e56');
         grad.addColorStop(0.85, '#c9184a');
         grad.addColorStop(1, '#800f2f');
+      } else if (isAlert) {
+        grad.addColorStop(0, '#59162a');
+        grad.addColorStop(0.7, '#330c18');
+        grad.addColorStop(1, '#1c060d');
       } else {
         grad.addColorStop(0, '#362959');
         grad.addColorStop(0.7, '#22193b');
@@ -2066,9 +2070,10 @@ class BootScene extends Phaser.Scene {
       ctx.fillStyle = grad;
       ctx.fill();
 
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = isFull ? '#ffd6e0' : '#4a3b78';
+      ctx.lineWidth = isAlert ? 4 : 3;
+      ctx.strokeStyle = isFull ? '#ffd6e0' : (isAlert ? '#ff3b5c' : '#4a3b78');
       ctx.stroke();
+
 
       if (isFull) {
         ctx.save();
@@ -2092,6 +2097,8 @@ class BootScene extends Phaser.Scene {
 
     makeSmoothHeartTexture('heart_full', true);
     makeSmoothHeartTexture('heart_empty', false);
+    makeSmoothHeartTexture('heart_empty_alert', false, true);
+
 
     g.clear();
     g.fillStyle(0x2c2442); g.fillRect(6, 26, 68, 94);
@@ -3180,6 +3187,10 @@ class LevelPlayScene extends Phaser.Scene {
       this.dialogueQueue = [];
       this.interactables = [];
       this.levelState = {};
+      this.controlsHintForcedHidden = false;
+      this._heartsBlinkActive = false;
+      this._heartsBlinkTimer = null;
+
 
       const cfg = this.levelConfig;
       this.worldWidth = cfg.worldWidth || 6800;
@@ -3283,10 +3294,15 @@ class LevelPlayScene extends Phaser.Scene {
       this.events.once('shutdown', () => {
         this.isLeavingScene = true;
         this.isPaused = false;
-        if (this.banterTimer) {
+          if (this.banterTimer) {
           this.banterTimer.remove(false);
           this.banterTimer = null;
         }
+        if (this._heartsBlinkTimer) {
+          this._heartsBlinkTimer.remove(false);
+          this._heartsBlinkTimer = null;
+        }
+        this._heartsBlinkActive = false;
         sfx.stopBGM();
         if (this.pauseNav) {
           this.pauseNav.destroy();
@@ -4009,11 +4025,19 @@ class LevelPlayScene extends Phaser.Scene {
     this.progIcon.x = startX + barW;
   }
 
-  updateHeartsUI(lostIndex = -1) {
+   updateHeartsUI(lostIndex = -1) {
     if (!this.heartSprites) return;
+    if (this._heartsBlinkActive) {
+      if (this.lives > 0) {
+        this.setHeartsEmptyBlink(false);
+      }
+      return;
+    }
     this.heartSprites.forEach((heart, idx) => {
       const alive = idx < this.lives;
       heart.setTexture(alive ? 'heart_full' : 'heart_empty');
+      heart.setAlpha(1);
+      heart.setScale(0.40);
       if (idx === lostIndex) {
         this.tweens.add({
           targets: heart,
@@ -4025,6 +4049,55 @@ class LevelPlayScene extends Phaser.Scene {
       }
     });
   }
+
+  setHeartsEmptyBlink(enabled) {
+    if (!this.heartSprites) return;
+    const shouldBlink = !!enabled;
+    this._heartsBlinkActive = shouldBlink;
+
+    if (this._heartsBlinkTimer) {
+      this._heartsBlinkTimer.remove(false);
+      this._heartsBlinkTimer = null;
+    }
+
+    this.heartSprites.forEach((heart) => {
+      if (!heart) return;
+      this.tweens.killTweensOf(heart);
+      heart.setAlpha(1);
+      heart.setScale(0.40);
+    });
+
+    if (!shouldBlink) {
+      this.updateHeartsUI();
+      return;
+    }
+
+    let alertOn = true;
+    const applyBlinkFrame = () => {
+      if (!this.heartSprites) return;
+      const texKey = (alertOn && this.textures.exists('heart_empty_alert'))
+        ? 'heart_empty_alert'
+        : 'heart_empty';
+      this.heartSprites.forEach((heart) => {
+        if (!heart) return;
+        heart.setTexture(texKey);
+        heart.setScale(alertOn ? 0.45 : 0.40);
+        heart.setAlpha(alertOn ? 1 : 0.55);
+      });
+    };
+
+    applyBlinkFrame();
+    this._heartsBlinkTimer = this.time.addEvent({
+      delay: 360,
+      loop: true,
+      callback: () => {
+        if (!this.sys || !this.sys.isActive() || this.isPaused) return;
+        alertOn = !alertOn;
+        applyBlinkFrame();
+      }
+    });
+  }
+
 
     triggerLevelGameOver() {
     if (this.isGameOver) return;
@@ -4533,13 +4606,24 @@ class LevelPlayScene extends Phaser.Scene {
       gloss: false
     });
 
-    const centerX = (GAME_WIDTH - 10) - barW / 2;
+        const centerX = (GAME_WIDTH - 10) - barW / 2;
     const centerY = GAME_HEIGHT - 20;
     this.controlsHintBg.setTexture(panelKey);
     this.controlsHintBg.setSize(barW, barH);
     this.controlsHintBg.setPosition(centerX, centerY);
     this.controlsHintText.setPosition(centerX, centerY);
+    const show = !this.controlsHintForcedHidden;
+    this.controlsHintBg.setVisible(show);
+    this.controlsHintText.setVisible(show);
   }
+
+  setControlsHintVisible(visible) {
+    const show = !!visible;
+    this.controlsHintForcedHidden = !show;
+    if (this.controlsHintBg) this.controlsHintBg.setVisible(show);
+    if (this.controlsHintText) this.controlsHintText.setVisible(show);
+  }
+
 
   pollGamepad() {
 

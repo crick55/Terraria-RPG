@@ -749,6 +749,8 @@ function clearL6PhaseObjects(scene, st) {
   }
     st.phaseObjects = [];
   st.p3ReleaseTimer = null;
+  st.p3EcgPulseAt = 0;
+  st.p3EcgPulsePower = 0;
 
   if (st.p2WaterGfx) {
     try { st.p2WaterGfx.destroy(); } catch (e) {}
@@ -6048,6 +6050,8 @@ function triggerL6RcpAction(scene) {
 
   if (dist <= st.p3ZoneHalf) {
     const perfect = dist <= st.p3GoldHalf;
+    st.p3EcgPulseAt = now;
+    st.p3EcgPulsePower = perfect ? 19 : 14;
 
     st.p3Progress = Math.min(100, st.p3Progress + (perfect ? 2.8 : 2.0));
     st.p3Vitals = Math.min(100, st.p3Vitals + (perfect ? 2.2 : 1.3));
@@ -6095,6 +6099,9 @@ function triggerL6RcpAction(scene) {
       trackL6Timer(st, scene.time.delayedCall(1500, () => {
         if (!isLevel6Active(scene) || st.phase !== 'rcp') return;
         if (winBanner && winBanner.active) winBanner.setVisible(false);
+        if (st.p3TitleText && st.p3TitleText.active) st.p3TitleText.setVisible(false);
+        if (st.p3EcgFrame && st.p3EcgFrame.active) st.p3EcgFrame.setVisible(false);
+        if (st.p3EcgGfx && st.p3EcgGfx.active) st.p3EcgGfx.setVisible(false);
         playL6Tone(1720, 1680, 1.0, 'sine', 0.025);
         const endLevel = () => finishLevel6(scene);
         if (typeof scene.startDialogue === 'function') {
@@ -6141,6 +6148,8 @@ function triggerL6RcpAction(scene) {
     }
   } else {
     st.p3Progress = Math.max(0, st.p3Progress - 2.5);
+    st.p3EcgPulseAt = now;
+    st.p3EcgPulsePower = 6; // mets 0 si tu veux aucune réaction sur un raté
     st.p3Vitals = Math.max(0, st.p3Vitals - 7.5);
     applyL6RcpDifficulty(st, false);
     playL6Tone(125, 92, 0.14, 'sawtooth', 0.07);
@@ -6160,10 +6169,16 @@ function drawL6Ecg(st, time) {
   const bh = st.p3EcgH;
   const midY = by + bh / 2;
   const color = st.p3Won ? 0x3dff8b : (st.p3Progress > 50 ? 0xffe066 : 0xff4d6d);
-  const amp = st.p3Won ? 20 : (st.p3Progress > 50 ? 15 : (st.p3Progress > 15 ? 7 : 2));
+
+  const elapsed = st.p3EcgPulseAt ? (performance.now() - st.p3EcgPulseAt) : 9999;
+  const pulseRatio = elapsed >= 0 && elapsed < 650 ? (1 - elapsed / 650) : 0;
+  const boost = pulseRatio * (st.p3EcgPulsePower || 0);
+
+  const baseAmp = st.p3Won ? 20 : (st.p3Progress > 50 ? 15 : (st.p3Progress > 15 ? 7 : 2));
+  const amp = Math.min(21, baseAmp + boost);
   const phase = (time * 0.0024) % 1;
 
-  g.lineStyle(2.5, color, 0.95);
+  g.lineStyle(2.5 + pulseRatio * 1.0, color, 0.95);
   g.beginPath();
   for (let i = 0; i <= 64; i++) {
     const u = i / 64;
@@ -6277,7 +6292,7 @@ function startLevel6RcpPhase(scene) {
     st.p3CloseContainer = cCont;
   }
 
-  trackL6Obj(st, makeSharpText(scene, w / 2, 26, 'RÉANIMATION DE TIMIO', {
+   st.p3TitleText = trackL6Obj(st, makeSharpText(scene, w / 2, 26, 'RÉANIMATION DE TIMIO', {
     fontSize: '18px',
     fontStyle: 'bold',
     color: '#ffe6ea',
@@ -6289,11 +6304,12 @@ function startLevel6RcpPhase(scene) {
   st.p3EcgH = 46;
   st.p3EcgX = w / 2 - st.p3EcgW / 2;
   st.p3EcgY = 44;
-  trackL6Obj(st, scene.add.rectangle(w / 2, st.p3EcgY + st.p3EcgH / 2, st.p3EcgW + 10, st.p3EcgH + 6, 0x071219, 0.88)
+  st.p3EcgFrame = trackL6Obj(st, scene.add.rectangle(w / 2, st.p3EcgY + st.p3EcgH / 2, st.p3EcgW + 10, st.p3EcgH + 6, 0x071219, 0.88)
     .setStrokeStyle(1.8, 0x4ee6ff, 0.7)
     .setScrollFactor(0)
     .setDepth(31));
   st.p3EcgGfx = trackL6Obj(st, scene.add.graphics().setScrollFactor(0).setDepth(32));
+
 
   // Panneau compact (356 → 446) : sans texte d'étape ni consigne, au-dessus du bandeau manette
   const dockH = 70;

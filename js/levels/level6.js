@@ -1368,7 +1368,6 @@ function setupLevel6UnifiedInput(scene, st) {
       e.code === 'Space' ||
       e.key === ' ' ||
       e.code === 'Enter' ||
-      e.code === 'KeyX' ||
       e.code === 'KeyE'
     ) {
       scheduleDialogueAdvance(true);
@@ -1414,7 +1413,6 @@ function setupLevel6UnifiedInput(scene, st) {
         padWasReleased = true;
       } else if (padWasReleased && performance.now() - dialogueOpenedAt >= 280) {
         padWasReleased = false;
-        scheduleDialogueAdvance(true);
       }
     }
   });
@@ -6265,18 +6263,21 @@ function startLevel6RcpPhase(scene) {
   const closeMeta = ensureL6StripFrames(scene, 'l6_rcp_close', 4, { perFrameTrim: true });
   if (hasValidL6Frame(scene, 'l6_rcp_close', '0')) {
     const boxSize = 138;
-    const cCont = trackL6Obj(st, scene.add.container(w - 94, 224)
-      .setScrollFactor(0)
-      .setDepth(24)
-      .setAlpha(0));
-    const cFrame = scene.add.rectangle(0, 0, boxSize + 8, boxSize + 8, 0x07101c, 0.92)
-      .setStrokeStyle(2.5, 0x7ef2ff, 0.9);
     const cImg = scene.add.image(0, 0, 'l6_rcp_close', '0').setOrigin(0.5, 0.5).setFlipX(true);
     const fw = (closeMeta && closeMeta.baseW) || cImg.width || 1;
     const fh = (closeMeta && closeMeta.baseH) || cImg.height || 1;
     const cScale = Math.min(boxSize / fw, boxSize / fh);
-    cImg.setScale(cScale);
-    const cTag = makeSharpText(scene, 0, -(boxSize / 2) - 12, 'COMPRESSIONS', {
+    const imgW = Math.round(fw * cScale);
+    const imgH = Math.round(fh * cScale);
+    cImg.setDisplaySize(imgW, imgH);
+
+    const cCont = trackL6Obj(st, scene.add.container(w - 94, 224)
+      .setScrollFactor(0)
+      .setDepth(24)
+      .setAlpha(0));
+    const cFrame = scene.add.rectangle(0, 0, imgW + 2, imgH + 2, 0x07101c, 0.92)
+      .setStrokeStyle(3, 0x7ef2ff, 0.9);
+    const cTag = makeSharpText(scene, 0, -(imgH / 2) - 12, 'COMPRESSIONS', {
       fontSize: '10px',
       fontStyle: 'bold',
       color: '#a8f4ff',
@@ -6288,6 +6289,7 @@ function startLevel6RcpPhase(scene) {
     st.p3CloseSprite = cImg;
     st.p3CloseContainer = cCont;
   }
+
 
    st.p3TitleText = trackL6Obj(st, makeSharpText(scene, w / 2, 26, 'RÉANIMATION DE TIMIO', {
     fontSize: '18px',

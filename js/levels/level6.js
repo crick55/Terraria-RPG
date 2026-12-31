@@ -5893,6 +5893,56 @@ function updateLevel6Willy(scene, st, time, dt) {
 // =========================================================
 // PHASE 4 — MINI-JEU RCP (GALATHÉA RÉANIME TIMIO)
 // =========================================================
+function getL6RcpTier(progress) {
+  if (progress < 25) {
+    return { zoneHalf: 0.13, goldHalf: 0.042, speed: 1.02, shiftOnHit: false };
+  }
+  if (progress < 55) {
+    return { zoneHalf: 0.11, goldHalf: 0.036, speed: 1.28, shiftOnHit: true };
+  }
+  if (progress < 80) {
+    return { zoneHalf: 0.092, goldHalf: 0.030, speed: 1.54, shiftOnHit: true };
+  }
+  return { zoneHalf: 0.075, goldHalf: 0.025, speed: 1.78, shiftOnHit: true };
+}
+
+function syncL6RcpZoneVisuals(st) {
+  if (!st || !st.p3BarW) return;
+  const x = st.p3BarX - st.p3BarW / 2 + st.p3BarW * st.p3ZoneCenter;
+  if (st.p3ZoneRect) {
+    st.p3ZoneRect.setSize(st.p3BarW * st.p3ZoneHalf * 2, 22);
+    st.p3ZoneRect.x = x;
+  }
+  if (st.p3GoldRect) {
+    st.p3GoldRect.setSize(st.p3BarW * st.p3GoldHalf * 2, 22);
+    st.p3GoldRect.x = x;
+  }
+}
+
+function pickNextL6RcpZoneCenter(prevCenter, needlePos, zoneHalf) {
+  const minC = Math.max(0.22, zoneHalf + 0.05);
+  const maxC = Math.min(0.78, 1 - zoneHalf - 0.05);
+  for (let i = 0; i < 20; i++) {
+    const c = Phaser.Math.FloatBetween(minC, maxC);
+    if (Math.abs(c - prevCenter) >= 0.14 && Math.abs(c - needlePos) >= 0.16) {
+      return c;
+    }
+  }
+  return needlePos > 0.5 ? minC + 0.06 : maxC - 0.06;
+}
+
+function applyL6RcpDifficulty(st, shiftZone = false) {
+  const tier = getL6RcpTier(st.p3Progress || 0);
+  st.p3ZoneHalf = tier.zoneHalf;
+  st.p3GoldHalf = tier.goldHalf;
+  st.p3Speed = tier.speed;
+
+  if (shiftZone && tier.shiftOnHit) {
+    st.p3ZoneCenter = pickNextL6RcpZoneCenter(st.p3ZoneCenter, st.p3NeedlePos, st.p3ZoneHalf);
+  }
+  syncL6RcpZoneVisuals(st);
+}
+
 function drawL6RcpFallback(scene, st, w, h) {
   const bg = trackL6Obj(st, scene.add.graphics().setScrollFactor(0).setDepth(-8));
   bg.fillGradientStyle(0x0b0e1e, 0x0b0e1e, 0x1d1a2e, 0x120e1e, 1);
@@ -5908,7 +5958,7 @@ function drawL6RcpFallback(scene, st, w, h) {
 
 function showL6RcpFeedback(scene, st, label, color) {
   const { w } = getL6ViewSize(scene);
-  const txt = trackL6Obj(st, makeSharpText(scene, w / 2, 260, label, {
+  const txt = trackL6Obj(st, makeSharpText(scene, w / 2, 154, label, {
     fontSize: '20px',
     fontStyle: 'bold',
     color,
@@ -5917,7 +5967,7 @@ function showL6RcpFeedback(scene, st, label, color) {
   }).setOrigin(0.5).setScrollFactor(0).setDepth(38));
   scene.tweens.add({
     targets: txt,
-    y: 222,
+    y: 118,
     alpha: 0,
     duration: 560,
     ease: 'Cubic.easeOut',
@@ -5936,46 +5986,6 @@ function setL6RcpCloseVisible(scene, st, visible) {
     duration: 180,
     ease: 'Sine.easeInOut'
   });
-}
-
-function setL6RcpStepConfig(scene, st) {
-  if (st.p3Step === 'comp1') {
-    st.p3ZoneCenter = 0.50;
-    st.p3ZoneHalf = 0.145;
-    st.p3GoldHalf = 0.05;
-    st.p3Speed = 1.08;
-    if (st.p3StepLabel) st.p3StepLabel.setText('ÉTAPE 1/3 · COMPRESSIONS THORACIQUES (Reste dans le vert !)');
-    if (st.p3ZoneRect) st.p3ZoneRect.setFillStyle(0x2ecc71, 0.72);
-    if (st.p3GoldRect) st.p3GoldRect.setFillStyle(0xffe066, 0.92);
-    setL6RcpCloseVisible(scene, st, true);
-  } else if (st.p3Step === 'breath') {
-    st.p3ZoneCenter = 0.50;
-    st.p3ZoneHalf = 0.17;
-    st.p3GoldHalf = 0.06;
-    st.p3Speed = 0.92;
-    if (st.p3StepLabel) st.p3StepLabel.setText(`ÉTAPE 2/3 · BOUCHE-À-BOUCHE (${st.p3Breaths}/2 · Vise le bleu !)`);
-    if (st.p3ZoneRect) st.p3ZoneRect.setFillStyle(0x38d9ff, 0.74);
-    if (st.p3GoldRect) st.p3GoldRect.setFillStyle(0xffffff, 0.92);
-    setL6RcpCloseVisible(scene, st, false);
-  } else {
-    st.p3ZoneCenter = 0.50;
-    st.p3ZoneHalf = 0.125;
-    st.p3GoldHalf = 0.045;
-    st.p3Speed = 1.32;
-    if (st.p3StepLabel) st.p3StepLabel.setText('ÉTAPE 3/3 · DERNIÈRES COMPRESSIONS (Plus vite !)');
-    if (st.p3ZoneRect) st.p3ZoneRect.setFillStyle(0x2ecc71, 0.76);
-    if (st.p3GoldRect) st.p3GoldRect.setFillStyle(0xffe066, 0.95);
-    setL6RcpCloseVisible(scene, st, true);
-  }
-
-  if (st.p3ZoneRect && st.p3BarW) {
-    st.p3ZoneRect.setSize(st.p3BarW * st.p3ZoneHalf * 2, 24);
-    st.p3ZoneRect.x = st.p3BarX - st.p3BarW / 2 + st.p3BarW * st.p3ZoneCenter;
-  }
-  if (st.p3GoldRect && st.p3BarW) {
-    st.p3GoldRect.setSize(st.p3BarW * st.p3GoldHalf * 2, 24);
-    st.p3GoldRect.x = st.p3BarX - st.p3BarW / 2 + st.p3BarW * st.p3ZoneCenter;
-  }
 }
 
 function triggerL6RcpPressAnim(scene, st) {
@@ -5998,7 +6008,7 @@ function triggerL6RcpPressAnim(scene, st) {
   if (st.p3CloseSprite && hasValidL6Frame(scene, 'l6_rcp_close', downFrame)) {
     st.p3CloseSprite.setFrame(downFrame);
   }
-  if (st.p3CloseContainer && st.p3Step !== 'breath') {
+  if (st.p3CloseContainer && !st.p3Won) {
     st.p3CloseContainer.setScale(1);
     scene.tweens.add({
       targets: st.p3CloseContainer,
@@ -6027,49 +6037,34 @@ function triggerL6RcpAction(scene) {
   if (!st || st.phase !== 'rcp' || st.p3Failed || st.p3Won || scene.isPaused || scene.dialogueActive) return;
 
   const now = performance.now();
-  if (now - st.p3OpenedAt < 320 || now - (st.p3LastTapMs || 0) < 210) return;
+  if (now - st.p3OpenedAt < 320 || now - (st.p3LastTapMs || 0) < 280) return;
   st.p3LastTapMs = now;
 
   const { w } = getL6ViewSize(scene);
   const dist = Math.abs(st.p3NeedlePos - st.p3ZoneCenter);
+  const burstY = st.p3MainBaseY - 78;
 
   triggerL6RcpPressAnim(scene, st);
 
   if (dist <= st.p3ZoneHalf) {
     const perfect = dist <= st.p3GoldHalf;
 
-    if (st.p3Step === 'breath') {
-      st.p3Breaths += 1;
-      st.p3Progress = Math.min(100, st.p3Progress + (perfect ? 8 : 6));
-      st.p3Vitals = Math.min(100, st.p3Vitals + 3);
-      playL6Tone(260, 460, 0.24, 'sine', 0.08);
-      spawnL6Burst(scene, st, w / 2, 235, 0x62f2ff, 12, 60, 180);
-      showL6RcpFeedback(scene, st, perfect ? 'INSUFFLATION PARFAITE !' : 'SOUFFLE RÉUSSI !', '#7ef4ff');
+    st.p3Progress = Math.min(100, st.p3Progress + (perfect ? 2.8 : 2.0));
+    st.p3Vitals = Math.min(100, st.p3Vitals + (perfect ? 2.2 : 1.3));
 
-      if (st.p3Breaths >= 2) {
-        st.p3Step = 'comp2';
-        st.p3Progress = Math.max(st.p3Progress, 58);
-      }
-      setL6RcpStepConfig(scene, st);
+    if (perfect) {
+      playL6Tone(160, 82, 0.12, 'triangle', 0.09);
+      playL6Tone(660, 880, 0.12, 'sine', 0.06);
+      showL6RcpFeedback(scene, st, 'PARFAIT !', '#ffe66d');
+      spawnL6Burst(scene, st, w / 2, burstY, 0xffe066, 14, 70, 210);
     } else {
-      st.p3Progress = Math.min(100, st.p3Progress + (perfect ? 15 : 11));
-      st.p3Vitals = Math.min(100, st.p3Vitals + (perfect ? 2.5 : 1));
-      if (perfect) {
-        playL6Tone(160, 82, 0.12, 'triangle', 0.09);
-        playL6Tone(660, 880, 0.12, 'sine', 0.06);
-        showL6RcpFeedback(scene, st, 'PARFAIT !', '#ffe66d');
-        spawnL6Burst(scene, st, w / 2, 235, 0xffe066, 14, 70, 210);
-      } else {
-        playL6Tone(145, 75, 0.11, 'triangle', 0.08);
-        showL6RcpFeedback(scene, st, 'BIEN !', '#7dffb3');
-        spawnL6Burst(scene, st, w / 2, 235, 0x2ecc71, 9, 50, 150);
-      }
+      playL6Tone(145, 75, 0.11, 'triangle', 0.08);
+      showL6RcpFeedback(scene, st, 'BIEN !', '#7dffb3');
+      spawnL6Burst(scene, st, w / 2, burstY, 0x2ecc71, 9, 50, 150);
+    }
 
-      if (st.p3Step === 'comp1' && st.p3Progress >= 45) {
-        st.p3Step = 'breath';
-        st.p3Breaths = 0;
-        setL6RcpStepConfig(scene, st);
-      }
+    if (st.p3ProgFill) {
+      st.p3ProgFill.setSize(st.p3SubW * Phaser.Math.Clamp(st.p3Progress / 100, 0, 1), 10);
     }
 
     if (st.p3Progress >= 100) {
@@ -6082,7 +6077,7 @@ function triggerL6RcpAction(scene) {
         .setScrollFactor(0).setDepth(42));
       scene.tweens.add({ targets: flash, alpha: 0, duration: 550 });
 
-      const winBanner = trackL6Obj(st, makeSharpText(scene, w / 2, 220, 'TIMIO REPREND SON SOUFFLE !', {
+      const winBanner = trackL6Obj(st, makeSharpText(scene, w / 2, 138, 'TIMIO REPREND SON SOUFFLE !', {
         fontSize: '24px',
         fontStyle: 'bold',
         color: '#8effc1',
@@ -6140,9 +6135,13 @@ function triggerL6RcpAction(scene) {
           endLevel();
         }
       }));
+    } else {
+      applyL6RcpDifficulty(st, true);
     }
   } else {
-    st.p3Vitals = Math.max(0, st.p3Vitals - 5);
+    st.p3Progress = Math.max(0, st.p3Progress - 2.5);
+    st.p3Vitals = Math.max(0, st.p3Vitals - 7.5);
+    applyL6RcpDifficulty(st, false);
     playL6Tone(125, 92, 0.14, 'sawtooth', 0.07);
     if (scene.cameras && scene.cameras.main) scene.cameras.main.shake(120, 0.008);
     showL6RcpFeedback(scene, st, 'HORS RYTHME !', '#ff7b89');
@@ -6191,12 +6190,11 @@ function startLevel6RcpPhase(scene) {
   st.introSlidesActive = false;
   st.tritonSlideActive = false;
   st.phase = 'rcp';
-  st.p3Step = 'comp1';
-  st.p3Breaths = 0;
   st.p3Progress = 0;
   st.p3Vitals = 100;
   st.p3NeedlePos = 0.05;
   st.p3NeedleDir = 1;
+  st.p3ZoneCenter = 0.50;
   st.p3Failed = false;
   st.p3Won = false;
   st.p3OpenedAt = performance.now();
@@ -6234,8 +6232,13 @@ function startLevel6RcpPhase(scene) {
     .setScrollFactor(0)
     .setDepth(2));
 
+  // Timio & Galathéa posés directement sur le pont (+36 px vers le bas)
   const rcpMeta = ensureL6StripFrames(scene, 'l6_rcp_strip', 4);
-  st.p3MainBaseY = 316;
+  st.p3MainBaseY = 352;
+  trackL6Obj(st, scene.add.ellipse(w / 2, st.p3MainBaseY - 8, 168, 18, 0x050308, 0.38)
+    .setScrollFactor(0)
+    .setDepth(9.5));
+
   if (hasValidL6Frame(scene, 'l6_rcp_strip', '0')) {
     const spr = trackL6Obj(st, scene.add.image(w / 2, st.p3MainBaseY, 'l6_rcp_strip', '0')
       .setOrigin(0.5, 1)
@@ -6249,7 +6252,7 @@ function startLevel6RcpPhase(scene) {
   const closeMeta = ensureL6StripFrames(scene, 'l6_rcp_close', 4, { perFrameTrim: true });
   if (hasValidL6Frame(scene, 'l6_rcp_close', '0')) {
     const boxSize = 138;
-    const cCont = trackL6Obj(st, scene.add.container(w - 94, 212)
+    const cCont = trackL6Obj(st, scene.add.container(w - 94, 224)
       .setScrollFactor(0)
       .setDepth(24)
       .setAlpha(0));
@@ -6291,8 +6294,9 @@ function startLevel6RcpPhase(scene) {
     .setDepth(31));
   st.p3EcgGfx = trackL6Obj(st, scene.add.graphics().setScrollFactor(0).setDepth(32));
 
-  const dockH = 148;
-  const dockCenterY = h - 4 - dockH / 2;
+  // Panneau compact (356 → 446) : sans texte d'étape ni consigne, au-dessus du bandeau manette
+  const dockH = 90;
+  const dockCenterY = 401;
   trackL6Obj(st, scene.add.rectangle(w / 2, dockCenterY, Math.min(w - 24, 560), dockH, 0x06040e, 0.82)
     .setStrokeStyle(1.8, 0x9b86d6, 0.65)
     .setScrollFactor(0)
@@ -6300,35 +6304,27 @@ function startLevel6RcpPhase(scene) {
 
   const barW = 460;
   const barX = w / 2;
-  const barY = 374;
+  const barY = 384;
   st.p3BarW = barW;
   st.p3BarX = barX;
 
-  st.p3StepLabel = trackL6Obj(st, makeSharpText(scene, barX, 344, '', {
-    fontSize: '13px',
-    fontStyle: 'bold',
-    color: '#fff1b8',
-    stroke: '#07050f',
-    strokeThickness: 3
-  }).setOrigin(0.5).setScrollFactor(0).setDepth(34));
-
-  trackL6Obj(st, scene.add.rectangle(barX, barY, barW + 8, 32, 0x0c0a18, 0.95)
+  trackL6Obj(st, scene.add.rectangle(barX, barY, barW + 8, 28, 0x0c0a18, 0.95)
     .setStrokeStyle(2, 0xd8cbff, 0.9)
     .setScrollFactor(0)
     .setDepth(32));
-  st.p3ZoneRect = trackL6Obj(st, scene.add.rectangle(barX, barY, 120, 24, 0x2ecc71, 0.72)
+  st.p3ZoneRect = trackL6Obj(st, scene.add.rectangle(barX, barY, 120, 22, 0x2ecc71, 0.74)
     .setScrollFactor(0)
     .setDepth(33));
-  st.p3GoldRect = trackL6Obj(st, scene.add.rectangle(barX, barY, 44, 24, 0xffe066, 0.92)
+  st.p3GoldRect = trackL6Obj(st, scene.add.rectangle(barX, barY, 40, 22, 0xffe066, 0.94)
     .setScrollFactor(0)
     .setDepth(34));
-  st.p3Needle = trackL6Obj(st, scene.add.rectangle(barX - barW / 2, barY, 8, 38, 0xffffff, 1)
+  st.p3Needle = trackL6Obj(st, scene.add.rectangle(barX - barW / 2, barY, 8, 34, 0xffffff, 1)
     .setStrokeStyle(1.5, 0x0a0714, 1)
     .setScrollFactor(0)
     .setDepth(35));
 
   const subW = 210;
-  const subY = 428;
+  const subY = 427;
   trackL6Obj(st, makeSharpText(scene, w / 2 - 125, 412, 'POULS DE TIMIO', {
     fontSize: '11px',
     fontStyle: 'bold',
@@ -6358,15 +6354,8 @@ function startLevel6RcpPhase(scene) {
     .setDepth(33));
   st.p3SubW = subW;
 
-  trackL6Obj(st, makeSharpText(scene, w / 2, 458, 'ESPACE / Clic / Tactile · Appuie quand le curseur est dans la zone !', {
-    fontSize: '11px',
-    fontStyle: 'bold',
-    color: '#ffe66d',
-    stroke: '#07050f',
-    strokeThickness: 3
-  }).setOrigin(0.5).setScrollFactor(0).setDepth(33));
-
-  setL6RcpStepConfig(scene, st);
+  applyL6RcpDifficulty(st, false);
+  setL6RcpCloseVisible(scene, st, true);
 
   const onP3KeyDown = (e) => {
     if (st.phase !== 'rcp' || e.repeat) return;
@@ -6405,18 +6394,23 @@ function updateLevel6Rcp(scene, st, time, dt) {
     st.p3Needle.x = st.p3BarX - st.p3BarW / 2 + st.p3BarW * st.p3NeedlePos;
   }
 
-  st.p3Vitals = Math.max(0, st.p3Vitals - 2.15 * dt);
+  if (st.p3Progress > 0) {
+    st.p3Progress = Math.max(0, st.p3Progress - 0.35 * dt);
+  }
+  st.p3Vitals = Math.max(0, st.p3Vitals - 2.25 * dt);
+  applyL6RcpDifficulty(st, false);
 
   if (st.p3ProgFill) {
     st.p3ProgFill.setSize(st.p3SubW * Phaser.Math.Clamp(st.p3Progress / 100, 0, 1), 10);
   }
   if (st.p3VitalFill) {
     st.p3VitalFill.setSize(st.p3SubW * Phaser.Math.Clamp(st.p3Vitals / 100, 0, 1), 10);
+    st.p3VitalFill.setFillStyle(st.p3Vitals < 25 ? 0xff2a4b : 0xff5c7c, 1);
   }
 
   if (st.p3Vitals <= 0) {
     st.p3Failed = true;
-      showL6RetryOverlay(
+    showL6RetryOverlay(
       scene,
       st,
       "TU N'AS PAS RÉANIMÉ\nTIMIO…",
@@ -6426,6 +6420,7 @@ function updateLevel6Rcp(scene, st, time, dt) {
     );
   }
 }
+
 
 // =========================================================
 // NETTOYAGE & RACCOURCIS DEBUG (1, 2, 3, 4)

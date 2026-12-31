@@ -237,11 +237,15 @@ function createHDPanelTexture(scene, key, width, height, opts = {}) {
     ctx.restore();
   }
 
-  if (borderWidth > 0) {
+    if (borderWidth > 0) {
+    ctx.save();
+    ctx.globalAlpha = opts.borderAlpha ?? alpha;
     ctx.lineWidth = borderWidth;
     ctx.strokeStyle = border;
     ctx.stroke();
+    ctx.restore();
   }
+
 
   if (opts.innerGlow !== false && w > 16 && h > 16) {
     ctx.beginPath();
@@ -2611,7 +2615,8 @@ class IntroScene extends Phaser.Scene {
       bottomColor: '#0b071a',
       borderColor: '#9d4edd',
       radius: 14,
-      alpha: 0.95
+      alpha: 0.68,
+      borderAlpha: 0.92
     });
 
     if (this.textures.exists('portraits')) {
@@ -2783,8 +2788,10 @@ class CutsceneScene extends Phaser.Scene {
       borderColor: '#ffbe0b',
       borderWidth: 2,
       radius: 13,
-      alpha: 0.84
+      alpha: 0.62,
+      borderAlpha: 0.92
     }).setInteractive({ useHandCursor: true });
+
 
     this.pBg = makeHDPanel(this, -364, 0, this.dPortraitBoxSize, this.dPortraitBoxSize, {
       key: `cutscene_pbg_${this.dPortraitBoxSize}`,
@@ -3007,7 +3014,8 @@ class CutsceneScene extends Phaser.Scene {
     borderColor: '#ffbe0b',
     borderWidth: 2,
     radius: 13,
-    alpha: 0.84
+    alpha: 0.62,
+    borderAlpha: 0.92
   });
 
   this.dBg.setTexture(panelKey);
@@ -3832,14 +3840,16 @@ class LevelPlayScene extends Phaser.Scene {
 
     this.dialogueBox = this.add.container(GAME_WIDTH / 2, initCenterY).setScrollFactor(0).setDepth(105).setVisible(false);
 
-    this.dBg = makeHDPanel(this, 0, 0, initW, initH, {
+       this.dBg = makeHDPanel(this, 0, 0, initW, initH, {
       topColor: '#191138',
       bottomColor: '#0b071a',
       borderColor: '#9d4edd',
       borderWidth: 2.5,
       radius: 15,
-      alpha: 0.97
+      alpha: 0.62,
+      borderAlpha: 0.92
     });
+
 
     this.pBg = makeHDPanel(this, -342, 0, 74, 74, {
       topColor: '#251c4f',
@@ -3933,14 +3943,15 @@ class LevelPlayScene extends Phaser.Scene {
     const boxTopY = 68;
     this.dialogueBox.setPosition(GAME_WIDTH / 2, boxTopY + boxH / 2);
 
-    const panelKey = `dlg_panel_${boxW}x${boxH}`;
+        const panelKey = `dlg_panel_${boxW}x${boxH}`;
     createHDPanelTexture(this, panelKey, boxW, boxH, {
       topColor: '#191138',
       bottomColor: '#0b071a',
       borderColor: '#9d4edd',
       borderWidth: 2.5,
       radius: 14,
-      alpha: 0.97
+      alpha: 0.62,
+      borderAlpha: 0.92
     });
     this.dBg.setTexture(panelKey);
     this.dBg.setSize(boxW, boxH);
@@ -5249,16 +5260,7 @@ class VictoryScene extends Phaser.Scene {
       strokeThickness: 4
     }).setOrigin(0.5);
 
-    makeHDPanel(this, cx, 118, 776, 114, {
-      topColor: '#191138',
-      bottomColor: '#0b071c',
-      borderColor: '#ffbe0b',
-      borderWidth: 2.2,
-      radius: 14,
-      alpha: 0.92
-    });
-
-    makeSharpText(this, cx, 118, victoryCfg.text, {
+    const vText = makeSharpText(this, cx, 118, victoryCfg.text, {
       fontSize: '14.5px',
       fontStyle: 'bold',
       color: '#ffffff',
@@ -5266,6 +5268,24 @@ class VictoryScene extends Phaser.Scene {
       lineSpacing: 5,
       wordWrap: { width: 736 }
     }).setOrigin(0.5);
+
+    const boxW = Math.ceil(Phaser.Math.Clamp(Math.ceil(vText.displayWidth) + 56, 240, 776) / 2) * 2;
+    const boxH = Math.ceil(Phaser.Math.Clamp(Math.ceil(vText.displayHeight) + 28, 48, 152) / 2) * 2;
+    const boxY = 62 + boxH / 2;
+
+    vText.setPosition(cx, boxY);
+
+    makeHDPanel(this, cx, boxY, boxW, boxH, {
+      topColor: '#191138',
+      bottomColor: '#0b071c',
+      borderColor: '#ffbe0b',
+      borderWidth: 2.2,
+      radius: 14,
+      alpha: 0.56,
+      borderAlpha: 0.92
+    });
+
+    this.children.bringToTop(vText);
 
     const stageY = 336;
     const galPose = this.getVictoryPose('galathea');

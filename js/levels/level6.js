@@ -5958,7 +5958,7 @@ function drawL6RcpFallback(scene, st, w, h) {
 
 function showL6RcpFeedback(scene, st, label, color) {
   const { w } = getL6ViewSize(scene);
-  const txt = trackL6Obj(st, makeSharpText(scene, w / 2, 154, label, {
+  const txt = trackL6Obj(st, makeSharpText(scene, w / 2, 190, label, {
     fontSize: '20px',
     fontStyle: 'bold',
     color,
@@ -5967,7 +5967,7 @@ function showL6RcpFeedback(scene, st, label, color) {
   }).setOrigin(0.5).setScrollFactor(0).setDepth(38));
   scene.tweens.add({
     targets: txt,
-    y: 118,
+    y: 145,
     alpha: 0,
     duration: 560,
     ease: 'Cubic.easeOut',
@@ -6077,8 +6077,8 @@ function triggerL6RcpAction(scene) {
         .setScrollFactor(0).setDepth(42));
       scene.tweens.add({ targets: flash, alpha: 0, duration: 550 });
 
-      const winBanner = trackL6Obj(st, makeSharpText(scene, w / 2, 138, 'TIMIO REPREND SON SOUFFLE !', {
-        fontSize: '24px',
+        const winBanner = trackL6Obj(st, makeSharpText(scene, w / 2, 190, 'TIMIO REPREND SON SOUFFLE !', {
+        fontSize: '22px',
         fontStyle: 'bold',
         color: '#8effc1',
         stroke: '#061a12',
@@ -6094,6 +6094,7 @@ function triggerL6RcpAction(scene) {
 
       trackL6Timer(st, scene.time.delayedCall(1500, () => {
         if (!isLevel6Active(scene) || st.phase !== 'rcp') return;
+        if (winBanner && winBanner.active) winBanner.setVisible(false);
         playL6Tone(1720, 1680, 1.0, 'sine', 0.025);
         const endLevel = () => finishLevel6(scene);
         if (typeof scene.startDialogue === 'function') {
@@ -6237,10 +6238,7 @@ function startLevel6RcpPhase(scene) {
 
   // Timio & Galathéa posés directement sur le pont (+36 px vers le bas)
   const rcpMeta = ensureL6StripFrames(scene, 'l6_rcp_strip', 4);
-  st.p3MainBaseY = 370;
-  trackL6Obj(st, scene.add.ellipse(w / 2, st.p3MainBaseY - 8, 168, 18, 0x050308, 0.38)
-    .setScrollFactor(0)
-    .setDepth(9.5));
+  st.p3MainBaseY = 410;
 
   if (hasValidL6Frame(scene, 'l6_rcp_strip', '0')) {
     const spr = trackL6Obj(st, scene.add.image(w / 2, st.p3MainBaseY, 'l6_rcp_strip', '0')
@@ -6298,8 +6296,8 @@ function startLevel6RcpPhase(scene) {
   st.p3EcgGfx = trackL6Obj(st, scene.add.graphics().setScrollFactor(0).setDepth(32));
 
   // Panneau compact (356 → 446) : sans texte d'étape ni consigne, au-dessus du bandeau manette
-  const dockH = 80;
-  const dockCenterY = 406;
+  const dockH = 70;
+  const dockCenterY = 439;
   trackL6Obj(st, scene.add.rectangle(w / 2, dockCenterY, Math.min(w - 24, 560), dockH, 0x06040e, 0.82)
     .setStrokeStyle(1.8, 0x9b86d6, 0.65)
     .setScrollFactor(0)
@@ -6307,7 +6305,7 @@ function startLevel6RcpPhase(scene) {
 
   const barW = 460;
   const barX = w / 2;
-  const barY = 389;
+  const barY = 422;
   st.p3BarW = barW;
   st.p3BarX = barX;
 
@@ -6321,15 +6319,15 @@ function startLevel6RcpPhase(scene) {
   st.p3GoldRect = trackL6Obj(st, scene.add.rectangle(barX, barY, 40, 22, 0xffe066, 0.94)
     .setScrollFactor(0)
     .setDepth(34));
-  st.p3Needle = trackL6Obj(st, scene.add.rectangle(barX - barW / 2, barY, 8, 34, 0xffffff, 1)
+  st.p3Needle = trackL6Obj(st, scene.add.rectangle(barX - barW / 2, barY, 8, 30, 0xffffff, 1)
     .setStrokeStyle(1.5, 0x0a0714, 1)
     .setScrollFactor(0)
     .setDepth(35));
 
   const subW = 210;
-  const subY = 430;
-  trackL6Obj(st, makeSharpText(scene, w / 2 - 125, 415, 'POULS DE TIMIO', {
-    fontSize: '11px',
+  const subY = 460;
+  trackL6Obj(st, makeSharpText(scene, w / 2 - 125, 445, 'POULS DE TIMIO', {
+    fontSize: '10px',
     fontStyle: 'bold',
     color: '#9effc8'
   }).setOrigin(0.5).setScrollFactor(0).setDepth(33));
@@ -6342,8 +6340,8 @@ function startLevel6RcpPhase(scene) {
     .setScrollFactor(0)
     .setDepth(33));
 
-  trackL6Obj(st, makeSharpText(scene, w / 2 + 125, 415, 'TEMPS RESTANT', {
-    fontSize: '11px',
+  trackL6Obj(st, makeSharpText(scene, w / 2 + 125, 445, 'TEMPS RESTANT', {
+    fontSize: '10px',
     fontStyle: 'bold',
     color: '#ff9fae'
   }).setOrigin(0.5).setScrollFactor(0).setDepth(33));

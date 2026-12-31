@@ -5894,17 +5894,18 @@ function updateLevel6Willy(scene, st, time, dt) {
 // PHASE 4 — MINI-JEU RCP (GALATHÉA RÉANIME TIMIO)
 // =========================================================
 function getL6RcpTier(progress) {
-  if (progress < 25) {
-    return { zoneHalf: 0.13, goldHalf: 0.042, speed: 1.02 };
+  if (progress < 33) {
+    return { zoneHalf: 0.14, goldHalf: 0.048, speed: 1.02 }; // 28 % de la barre (début confortable)
   }
-  if (progress < 55) {
-    return { zoneHalf: 0.11, goldHalf: 0.036, speed: 1.28 };
+  if (progress < 66) {
+    return { zoneHalf: 0.13, goldHalf: 0.044, speed: 1.24 }; // 26 % (-2 % seulement)
   }
-  if (progress < 80) {
-    return { zoneHalf: 0.092, goldHalf: 0.030, speed: 1.54 };
+  if (progress < 88) {
+    return { zoneHalf: 0.12, goldHalf: 0.040, speed: 1.48 }; // 24 % (aiguille rapide, zone large)
   }
-  return { zoneHalf: 0.075, goldHalf: 0.025, speed: 1.78 };
+  return { zoneHalf: 0.09, goldHalf: 0.032, speed: 1.68 };   // 18 % uniquement sur les ~5 derniers coups
 }
+
 
 function applyL6RcpDifficulty(st, checkMilestone = false) {
   const p = st.p3Progress || 0;
@@ -6236,7 +6237,7 @@ function startLevel6RcpPhase(scene) {
 
   // Timio & Galathéa posés directement sur le pont (+36 px vers le bas)
   const rcpMeta = ensureL6StripFrames(scene, 'l6_rcp_strip', 4);
-  st.p3MainBaseY = 352;
+  st.p3MainBaseY = 370;
   trackL6Obj(st, scene.add.ellipse(w / 2, st.p3MainBaseY - 8, 168, 18, 0x050308, 0.38)
     .setScrollFactor(0)
     .setDepth(9.5));
@@ -6260,7 +6261,7 @@ function startLevel6RcpPhase(scene) {
       .setAlpha(0));
     const cFrame = scene.add.rectangle(0, 0, boxSize + 8, boxSize + 8, 0x07101c, 0.92)
       .setStrokeStyle(2.5, 0x7ef2ff, 0.9);
-    const cImg = scene.add.image(0, 0, 'l6_rcp_close', '0').setOrigin(0.5, 0.5);
+    const cImg = scene.add.image(0, 0, 'l6_rcp_close', '0').setOrigin(0.5, 0.5).setFlipX(true);
     const fw = (closeMeta && closeMeta.baseW) || cImg.width || 1;
     const fh = (closeMeta && closeMeta.baseH) || cImg.height || 1;
     const cScale = Math.min(boxSize / fw, boxSize / fh);
@@ -6297,8 +6298,8 @@ function startLevel6RcpPhase(scene) {
   st.p3EcgGfx = trackL6Obj(st, scene.add.graphics().setScrollFactor(0).setDepth(32));
 
   // Panneau compact (356 → 446) : sans texte d'étape ni consigne, au-dessus du bandeau manette
-  const dockH = 90;
-  const dockCenterY = 401;
+  const dockH = 80;
+  const dockCenterY = 406;
   trackL6Obj(st, scene.add.rectangle(w / 2, dockCenterY, Math.min(w - 24, 560), dockH, 0x06040e, 0.82)
     .setStrokeStyle(1.8, 0x9b86d6, 0.65)
     .setScrollFactor(0)
@@ -6306,7 +6307,7 @@ function startLevel6RcpPhase(scene) {
 
   const barW = 460;
   const barX = w / 2;
-  const barY = 384;
+  const barY = 389;
   st.p3BarW = barW;
   st.p3BarX = barX;
 
@@ -6326,8 +6327,8 @@ function startLevel6RcpPhase(scene) {
     .setDepth(35));
 
   const subW = 210;
-  const subY = 427;
-  trackL6Obj(st, makeSharpText(scene, w / 2 - 125, 412, 'POULS DE TIMIO', {
+  const subY = 430;
+  trackL6Obj(st, makeSharpText(scene, w / 2 - 125, 415, 'POULS DE TIMIO', {
     fontSize: '11px',
     fontStyle: 'bold',
     color: '#9effc8'
@@ -6341,7 +6342,7 @@ function startLevel6RcpPhase(scene) {
     .setScrollFactor(0)
     .setDepth(33));
 
-  trackL6Obj(st, makeSharpText(scene, w / 2 + 125, 412, 'TEMPS RESTANT', {
+  trackL6Obj(st, makeSharpText(scene, w / 2 + 125, 415, 'TEMPS RESTANT', {
     fontSize: '11px',
     fontStyle: 'bold',
     color: '#ff9fae'

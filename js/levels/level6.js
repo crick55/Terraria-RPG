@@ -5483,8 +5483,8 @@ function updateLevel6Willy(scene, st, time, dt) {
     speed += rushBoost;
   }
 
-  st.p2Speed = speed;
-
+ st.p2Speed = speed;
+ const speedNorm = Phaser.Math.Clamp((st.p2Speed - 460) / (1180 - 460), 0, 1);
 
    const pad = getL6ConnectedGamepad();
   const crossDown = !!(pad && pad.buttons[0] && pad.buttons[0].pressed);
@@ -5695,7 +5695,6 @@ function updateLevel6Willy(scene, st, time, dt) {
     st.p2WillyY = groundY + Math.sin(time * 0.009) * 3;
         st.p2WakeTimer = (st.p2WakeTimer || 0) - dt;
     if (st.p2WakeTimer <= 0) {
-      const speedNorm = Phaser.Math.Clamp((st.p2Speed - 460) / (1180 - 460), 0, 1);
       st.p2WakeTimer = Phaser.Math.Clamp(0.068 - speedNorm * 0.026, 0.024, 0.068);
       spawnL6WaterSplash(scene, st, st.p2WillyX + 34, st.p2WaterY + 8, 0.72, 2, 0.32);
       spawnL6WaterSplash(scene, st, st.p2WillyX - 18, st.p2WaterY + 8, 0.62, 2, 0.28);
